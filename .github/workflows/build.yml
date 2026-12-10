@@ -39,6 +39,11 @@ jobs:
           if 'android.permission.INTERNET' not in s:
               s = re.sub(r'(<manifest[^>]*>)', r'\1\n    <uses-permission android:name="android.permission.INTERNET"/>', s, count=1)
           s = re.sub(r'android:label="[^"]*"', 'android:label="B站小助手"', s, count=1)
+          # 下载视频存相册（gal 插件 README 要求：Android 9 及以下要存储权限，Android 10 要 legacy 存储）
+          if 'WRITE_EXTERNAL_STORAGE' not in s:
+              s = re.sub(r'(<manifest[^>]*>)', r'\1\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>', s, count=1)
+          if 'requestLegacyExternalStorage' not in s:
+              s = s.replace('<application', '<application android:requestLegacyExternalStorage="true"', 1)
           p.write_text(s, encoding='utf-8')
           print(s)
           PY

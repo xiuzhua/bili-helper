@@ -2,10 +2,13 @@
 // 接口地址与参数均对照以下来源核对（2026-12-10）：
 //   - guohuiyuan/biligo v1.0.0（秀猪 B站后台在用的 Go 库）
 //   - bggRGjQaUbCoE/PiliPlus main 分支 lib/http/api.dart
+//   - wzgrx/PureLive packages/live_vod/lib/src/ugc_api.dart（MP4 直链取流）
 import 'dart:convert';
 import 'dart:io' show Cookie;
+import 'dart:math';
 
 import 'package:cookie_jar/cookie_jar.dart';
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 import 'package:path_provider/path_provider.dart';
@@ -42,6 +45,9 @@ class VideoItem {
   final int upMid;
   final String upName;
   final int pubTs;
+  final String cover;
+  final String duration; // 形如 "12:34"
+  final String play; // 播放量文字
   VideoItem({
     required this.aid,
     required this.bvid,
@@ -49,7 +55,65 @@ class VideoItem {
     required this.upMid,
     required this.upName,
     required this.pubTs,
+    this.cover = '',
+    this.duration = '',
+    this.play = '',
   });
+}
+
+/// 某个 UP 的全部投稿，分页拉取。
+/// 优先走空间投稿接口（wbi 签名）；被风控拦了就自动改走按 UP 翻动态。
+class VideoPager {
+  final int mid;
+  VideoPager(this.mid);
+
+  final List<VideoItem> items = [];
+  bool hasMore = true;
+  int? total;
+  bool _useDyn = false;
+  int _pn = 1;
+  String _offset = '';
+
+  bool get usingFallback => _useDyn;
+
+  Future<List<VideoItem>> next() async {
+    if (!hasMore) return const [];
+    final api = BiliApi.I;
+    if (_pn == 1 && api.spaceBlocked) _useDyn = true;
+    if (!_useDyn) {
+      try {
+        final (list, count) = await api.spaceVideos(mid, _pn);
+        total = count;
+        _pn++;
+        items.addAll(list);
+        hasMore = list.isNotEmpty && items.length < count;
+        return list;
+      } catch (e) {
+        if (_pn > 1) rethrow; // 翻到一半才出错，就别换方式了，免得重复
+        if (e is ApiError && e.isRiskControl) api.spaceBlocked = true; // 本次运行不再试空间接口
+        _useDyn = true;
+      }
+    }
+    final (list, offset, more) = await api.dynVideos(mid, _offset);
+    _offset = offset;
+    hasMore = more && offset.isNotEmpty;
+    final seen = items.map((e) => e.aid).toSet();
+    final fresh = list.where((v) => seen.add(v.aid)).toList();
+    items.addAll(fresh);
+    return fresh;
+  }
+
+  /// 一直翻到底
+  Future<List<VideoItem>> all({void Function(int)? onProgress, bool Function()? cancelled}) async {
+    final rnd = Random();
+    while (hasMore) {
+      if (cancelled?.call() == true) break;
+      await next();
+      onProgress?.call(items.length);
+      if (hasMore) await Future.delayed(Duration(milliseconds: 1000 + rnd.nextInt(1000)));
+    }
+    return items;
+  }
 }
 
 class NavInfo {
@@ -86,6 +150,9 @@ class BiliApi {
   late Dio _dio;
   late PersistCookieJar _jar;
   bool _inited = false;
+
+  /// 空间投稿接口被风控过，本次运行改走动态接口
+  bool spaceBlocked = false;
 
   Future<void> init() async {
     if (_inited) return;
@@ -305,46 +372,199 @@ class BiliApi {
 
   // ---------------- 某个关注 UP 的最近投稿 ----------------
 
-  /// 按 UP 单独拉关注动态（feed/all + host_mid，PiliPlus 同款写法，不需要 wbi 签名）。
-  /// 旧版是拉"全部关注的混合动态"再筛，关注多的号 3 页翻不到冷门 UP，会漏。
-  /// 返回该 UP 自己发的视频（不含转发），按发布时间从新到旧。
+  /// 按 UP 单独拉关注动态的一页（feed/all + host_mid，PiliPlus 同款写法，不需要 wbi 签名）。
+  /// 返回 (该 UP 自己发的视频（不含转发）, 下一页 offset, 是否还有)
+  Future<(List<VideoItem>, String, bool)> dynVideos(int mid, String offset) async {
+    final d = await _get('$_api/x/polymer/web-dynamic/v1/feed/all', {
+      'host_mid': mid,
+      'features': 'itemOpusStyle',
+      if (offset.isNotEmpty) 'offset': offset,
+    });
+    if (toInt(d['code']) == 4101132) return (<VideoItem>[], '', false); // 没有数据
+    _check(d);
+    final data = d['data'] as Map<String, dynamic>;
+    final out = <VideoItem>[];
+    for (final it in (data['items'] as List?) ?? const []) {
+      final m = it['modules'];
+      final author = m?['module_author'];
+      final archive = m?['module_dynamic']?['major']?['archive'];
+      if (author == null || archive == null) continue;
+      if (toInt(author['mid']) != mid) continue;
+      final aid = toInt(archive['aid']);
+      if (aid <= 0) continue;
+      out.add(VideoItem(
+        aid: aid,
+        bvid: '${archive['bvid'] ?? ''}',
+        title: '${archive['title'] ?? ''}',
+        upMid: mid,
+        upName: '${author['name'] ?? ''}',
+        pubTs: toInt(author['pub_ts']),
+        cover: '${archive['cover'] ?? ''}',
+        duration: '${archive['duration_text'] ?? ''}',
+        play: '${archive['stat']?['play'] ?? ''}',
+      ));
+    }
+    return (out, '${data['offset'] ?? ''}', data['has_more'] == true);
+  }
+
+  /// 巡检用：某 UP 最新的几个视频。按发布时间从新到旧。
   Future<List<VideoItem>> upVideos(int mid, {int maxPages = 2}) async {
     final out = <VideoItem>[];
     var offset = '';
     for (var p = 0; p < maxPages; p++) {
-      final d = await _get('$_api/x/polymer/web-dynamic/v1/feed/all', {
-        'host_mid': mid,
-        'features': 'itemOpusStyle',
-        if (offset.isNotEmpty) 'offset': offset,
-      });
-      if (toInt(d['code']) == 4101132) break; // 没有数据
-      _check(d);
-      final data = d['data'] as Map<String, dynamic>;
-      for (final it in (data['items'] as List?) ?? const []) {
-        final m = it['modules'];
-        final author = m?['module_author'];
-        final archive = m?['module_dynamic']?['major']?['archive'];
-        if (author == null || archive == null) continue;
-        if (toInt(author['mid']) != mid) continue;
-        final aid = toInt(archive['aid']);
-        if (aid <= 0) continue;
-        out.add(VideoItem(
-          aid: aid,
-          bvid: '${archive['bvid'] ?? ''}',
-          title: '${archive['title'] ?? ''}',
-          upMid: mid,
-          upName: '${author['name'] ?? ''}',
-          pubTs: toInt(author['pub_ts']),
-        ));
-      }
+      final (list, next, more) = await dynVideos(mid, offset);
+      out.addAll(list);
       // 第一页已经有视频就够了；全是图文动态才翻第二页
-      if (out.isNotEmpty || data['has_more'] != true) break;
-      offset = '${data['offset'] ?? ''}';
-      if (offset.isEmpty) break;
+      if (out.isNotEmpty || !more || next.isEmpty) break;
+      offset = next;
       await Future.delayed(const Duration(milliseconds: 1200));
     }
     out.sort((a, b) => b.pubTs.compareTo(a.pubTs)); // 置顶的老视频也能排对
     return out;
+  }
+
+  // ---------------- wbi 签名（照 PiliPlus lib/utils/wbi_sign.dart） ----------------
+
+  static const _mixinTab = <int>[
+    46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35, //
+    27, 43, 5, 49, 33, 9, 42, 19, 29, 28, 14, 39, 12, 38, 41, 13,
+  ];
+  static final _chrFilter = RegExp(r"[!'()*]");
+  static final _rnd = Random();
+  String? _mixinKey;
+  String _mixinDay = '';
+
+  Future<String> _wbiKey() async {
+    final n = DateTime.now();
+    final day = '${n.year}-${n.month}-${n.day}';
+    if (_mixinKey != null && _mixinDay == day) return _mixinKey!;
+    final d = await _get('$_api/x/web-interface/nav');
+    final img = d['data']?['wbi_img'];
+    String stem(dynamic u) {
+      final s = '${u ?? ''}';
+      final f = s.substring(s.lastIndexOf('/') + 1);
+      final dot = f.indexOf('.');
+      return dot < 0 ? f : f.substring(0, dot);
+    }
+
+    final orig = stem(img?['img_url']) + stem(img?['sub_url']);
+    if (orig.length < 64) throw ApiError(-1, '拿不到 wbi 签名密钥');
+    _mixinKey = String.fromCharCodes(_mixinTab.map(orig.codeUnitAt));
+    _mixinDay = day;
+    return _mixinKey!;
+  }
+
+  Future<Map<String, Object>> _wbiSign(Map<String, Object> p) async {
+    final key = await _wbiKey();
+    final params = Map<String, Object>.from(p);
+    params['wts'] = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final keys = params.keys.toList()..sort();
+    final q = keys
+        .map((k) =>
+            '${Uri.encodeComponent(k)}=${Uri.encodeComponent(params[k].toString().replaceAll(_chrFilter, ''))}')
+        .join('&');
+    params['w_rid'] = md5.convert(utf8.encode(q + key)).toString();
+    return params;
+  }
+
+  static String _randB64(int minLen, int maxLen) {
+    final n = minLen + _rnd.nextInt(maxLen - minLen + 1);
+    final b = base64.encode(List<int>.generate(n, (_) => _rnd.nextInt(256)));
+    return b.substring(0, b.length - 2);
+  }
+
+  /// 空间投稿列表一页，返回 (视频, 总数)
+  Future<(List<VideoItem>, int)> spaceVideos(int mid, int pn, {int ps = 30}) async {
+    final q = await _wbiSign({
+      'mid': mid,
+      'ps': ps,
+      'tid': 0,
+      'pn': pn,
+      'order': 'pubdate',
+      'platform': 'web',
+      'web_location': 333.1387,
+      'order_avoided': true,
+      'dm_img_list': '[]',
+      'dm_img_str': _randB64(16, 64),
+      'dm_cover_img_str': _randB64(32, 128),
+      'dm_img_inter': '{"ds":[],"wh":[0,0,0],"of":[0,0,0]}',
+    });
+    final r = await _dio.get('$_api/x/space/wbi/arc/search',
+        queryParameters: q,
+        options: Options(headers: {
+          'Referer': 'https://space.bilibili.com/$mid',
+          'Origin': 'https://space.bilibili.com',
+        }));
+    final d = _json(r.data);
+    _check(d);
+    final data = d['data'] as Map<String, dynamic>;
+    final out = <VideoItem>[];
+    for (final e in (data['list']?['vlist'] as List?) ?? const []) {
+      final aid = toInt(e['aid']);
+      if (aid <= 0) continue;
+      out.add(VideoItem(
+        aid: aid,
+        bvid: '${e['bvid'] ?? ''}',
+        title: '${e['title'] ?? ''}',
+        upMid: mid,
+        upName: '${e['author'] ?? ''}',
+        pubTs: toInt(e['created']),
+        cover: '${e['pic'] ?? ''}',
+        duration: '${e['length'] ?? ''}',
+        play: '${e['play'] ?? ''}',
+      ));
+    }
+    return (out, toInt(data['page']?['count']));
+  }
+
+  // ---------------- 下载 ----------------
+
+  /// 视频的所有分 P：[(cid, 分P标题)]
+  Future<List<(int, String)>> videoPages(int aid) async {
+    final d = await _get('$_api/x/web-interface/view', {'aid': aid});
+    _check(d);
+    final data = d['data'] as Map<String, dynamic>;
+    final pages = (data['pages'] as List?) ?? const [];
+    final out = <(int, String)>[
+      for (final p in pages) (toInt(p['cid']), '${p['part'] ?? ''}'),
+    ];
+    if (out.isEmpty) out.add((toInt(data['cid']), ''));
+    return out;
+  }
+
+  /// 音画合一的 MP4 直链（platform=html5，不用再合并音轨）。返回 (地址, 实际清晰度 qn)
+  Future<(String, int)> mp4Url(String bvid, int cid, int qn) async {
+    final r = await _dio.get('$_api/x/player/playurl',
+        queryParameters: {
+          'bvid': bvid,
+          'cid': cid,
+          'qn': qn,
+          'fnval': 0,
+          'fnver': 0,
+          'fourk': 1,
+          'platform': 'html5',
+          'high_quality': 1,
+        },
+        options: Options(headers: {'Referer': 'https://www.bilibili.com/video/$bvid/'}));
+    final d = _json(r.data);
+    _check(d);
+    final durl = (d['data']?['durl'] as List?) ?? const [];
+    if (durl.isEmpty) throw ApiError(-1, '没拿到视频地址');
+    if (durl.length > 1) throw ApiError(-1, '这个视频是分段格式，暂不支持下载');
+    return ('${durl.first['url']}', toInt(d['data']?['quality']));
+  }
+
+  Future<void> download(String url, String path, String bvid,
+      {void Function(int, int)? onProgress, CancelToken? cancel}) async {
+    final r = await _dio.download(url, path,
+        onReceiveProgress: onProgress,
+        cancelToken: cancel,
+        options: Options(
+          headers: {'Referer': 'https://www.bilibili.com/video/$bvid/'},
+          receiveTimeout: const Duration(seconds: 60),
+        ));
+    final code = r.statusCode ?? 0;
+    if (code >= 400) throw ApiError(code, '下载失败（HTTP $code）');
   }
 
   // ---------------- 点赞 / 投币 ----------------

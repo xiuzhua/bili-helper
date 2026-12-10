@@ -76,6 +76,18 @@ class Store {
   int get autoGapMin => _p.getInt('autoGapMin') ?? 20;
   set autoGapMin(int v) => _p.setInt('autoGapMin', v);
 
+  /// 下载清晰度 qn：80=1080P 64=720P 32=480P 16=360P
+  int get dlQn => _p.getInt('dlQn') ?? 80;
+  set dlQn(int v) => _p.setInt('dlQn', v);
+
+  /// 批量操作时，每个视频之间至少等几秒（防风控）
+  int get batchGapSec => _p.getInt('batchGapSec') ?? 4;
+  set batchGapSec(int v) => _p.setInt('batchGapSec', v);
+
+  /// 累计下载数
+  int get totalDownloads => _p.getInt('totalDownloads') ?? 0;
+  Future<void> addDownload() => _p.setInt('totalDownloads', totalDownloads + 1);
+
   // ---------- 今日投币计数 ----------
   String _today() {
     final n = DateTime.now();
@@ -91,6 +103,9 @@ class Store {
     await _p.setInt('coinUsed', used);
     await _p.setInt('totalCoins', totalCoins + n);
   }
+
+  /// 手动批量投的币：只记累计，不占"每天自动投币"的额度
+  Future<void> addCoinManual(int n) => _p.setInt('totalCoins', totalCoins + n);
 
   // ---------- 累计统计 ----------
   int get totalLikes => _p.getInt('totalLikes') ?? 0;

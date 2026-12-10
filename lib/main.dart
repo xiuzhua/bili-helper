@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'batch.dart';
 import 'pages/login_page.dart';
-import 'pages/up_select_page.dart';
+import 'pages/settings_page.dart';
+import 'pages/tasks_tab.dart';
+import 'pages/ups_tab.dart';
 import 'runner.dart';
 import 'store.dart';
+import 'widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -17,16 +20,25 @@ Future<void> main() async {
 class BiliHelperApp extends StatelessWidget {
   const BiliHelperApp({super.key});
 
+  ThemeData _theme(Brightness b) {
+    final base = ThemeData(colorSchemeSeed: biliPink, brightness: b, useMaterial3: true);
+    return base.copyWith(
+      cardTheme: base.cardTheme.copyWith(
+        elevation: 0,
+        color: base.colorScheme.surfaceContainerLow,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      appBarTheme: base.appBarTheme.copyWith(centerTitle: false, scrolledUnderElevation: 1),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'B站小助手',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorSchemeSeed: const Color(0xFFFB7299), useMaterial3: true),
-      darkTheme: ThemeData(
-          colorSchemeSeed: const Color(0xFFFB7299),
-          brightness: Brightness.dark,
-          useMaterial3: true),
+      theme: _theme(Brightness.light),
+      darkTheme: _theme(Brightness.dark),
       home: const HomePage(),
     );
   }
@@ -43,6 +55,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   DailyReward? _reward;
   bool _loading = true;
   String _status = '';
+  int _tab = 0;
 
   @override
   void initState() {
@@ -104,342 +117,321 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (mounted) setState(() => _status = r);
   }
 
+  Future<void> _openSettings() async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsPage()));
+    if (!mounted) return;
+    setState(() {});
+    await _refreshNav(); // 设置里可能退出了登录
+    if (_nav?.isLogin != true && mounted) setState(() => _tab = 0);
+  }
+
   @override
   Widget build(BuildContext context) {
     final logged = _nav?.isLogin == true;
+    if (_loading && _nav == null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (!logged) return Scaffold(body: SafeArea(child: _notLogged(context)));
+
+    const titles = ['B站小助手', '关照的 UP', '任务'];
     return Scaffold(
       appBar: AppBar(
-        title: const Text('B站小助手'),
+        title: Text(titles[_tab]),
         actions: [
-          if (logged)
-            IconButton(
-              tooltip: '设置',
-              icon: const Icon(Icons.tune),
-              onPressed: () => _openSettings(context),
-            ),
+          IconButton(
+              tooltip: '设置', icon: const Icon(Icons.settings_outlined), onPressed: _openSettings),
         ],
       ),
-      body: _loading && _nav == null
-          ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
-              onRefresh: _refreshNav,
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: logged ? _loggedIn(context) : _notLogged(context),
+      body: IndexedStack(index: _tab, children: [
+        RefreshIndicator(
+          onRefresh: _refreshNav,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+            children: _home(context),
+          ),
+        ),
+        UpsTab(myMid: _nav!.mid, onGoTasks: () => setState(() => _tab = 2)),
+        const TasksTab(),
+      ]),
+      bottomNavigationBar: ListenableBuilder(
+        listenable: Batch.I,
+        builder: (context, _) {
+          final pending = Batch.I.pending;
+          Widget taskIcon(IconData i) => Badge(
+                isLabelVisible: pending > 0,
+                label: Text('$pending'),
+                child: Icon(i),
+              );
+          return NavigationBar(
+            selectedIndex: _tab,
+            onDestinationSelected: (i) => setState(() => _tab = i),
+            destinations: [
+              const NavigationDestination(
+                  icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: '首页'),
+              const NavigationDestination(
+                  icon: Icon(Icons.people_outline),
+                  selectedIcon: Icon(Icons.people),
+                  label: 'UP 主'),
+              NavigationDestination(
+                icon: taskIcon(Icons.task_alt_outlined),
+                selectedIcon: taskIcon(Icons.task_alt),
+                label: '任务',
               ),
-            ),
+            ],
+          );
+        },
+      ),
     );
   }
 
-  List<Widget> _notLogged(BuildContext context) => [
-        const SizedBox(height: 60),
-        const Icon(Icons.qr_code_2, size: 96),
-        const SizedBox(height: 16),
-        const Text('还没登录，建议用小号扫码', textAlign: TextAlign.center),
-        const SizedBox(height: 24),
-        FilledButton.icon(
-          icon: const Icon(Icons.login),
-          label: const Text('扫码登录'),
-          onPressed: () async {
-            final ok = await Navigator.push<bool>(
-                context, MaterialPageRoute(builder: (_) => const LoginPage()));
-            if (ok == true) await _boot();
-          },
-        ),
-        if (_status.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 16),
-            child: Text(_status, textAlign: TextAlign.center),
+  Widget _notLogged(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: 112,
+            height: 112,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(colors: [biliPink, cs.tertiary]),
+            ),
+            child: const Icon(Icons.smart_display_rounded, size: 60, color: Colors.white),
           ),
-      ];
+          const SizedBox(height: 20),
+          Text('B站小助手', style: Theme.of(context).textTheme.headlineSmall),
+          const SizedBox(height: 8),
+          Text('自动点赞投币 · 批量处理 · 视频下载\n建议用小号扫码登录',
+              textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyMedium),
+          const SizedBox(height: 28),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(minimumSize: const Size(220, 48)),
+            icon: const Icon(Icons.qr_code_scanner),
+            label: const Text('扫码登录'),
+            onPressed: () async {
+              final ok = await Navigator.push<bool>(
+                  context, MaterialPageRoute(builder: (_) => const LoginPage()));
+              if (ok == true) await _boot();
+            },
+          ),
+          if (_status.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: Text(_status, textAlign: TextAlign.center),
+            ),
+        ]),
+      ),
+    );
+  }
 
-  Widget _chip(String label, bool ok) => Chip(
-        visualDensity: VisualDensity.compact,
-        avatar: Icon(ok ? Icons.check_circle : Icons.radio_button_unchecked,
-            size: 16, color: ok ? Colors.green : Colors.grey),
-        label: Text(label, style: const TextStyle(fontSize: 12)),
+  Widget _chip(String label, bool ok) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: ok ? 0.30 : 0.14),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(ok ? Icons.check_circle : Icons.radio_button_unchecked,
+              size: 13, color: Colors.white),
+          const SizedBox(width: 3),
+          Text(label, style: const TextStyle(fontSize: 11, color: Colors.white)),
+        ]),
       );
 
   Widget _accountCard(BuildContext context) {
     final nav = _nav!;
     final st = Store.I;
-    final face = nav.face.replaceFirst('http:', 'https:');
     final full = nav.level >= 6;
-    final progress = full || nav.nextExp <= 0 ? 1.0 : (nav.curExp / nav.nextExp).clamp(0.0, 1.0);
+    final progress =
+        full || nav.nextExp <= 0 ? 1.0 : (nav.curExp / nav.nextExp).clamp(0.0, 1.0);
     final r = _reward;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            CircleAvatar(
-              radius: 22,
-              backgroundImage: face.isEmpty ? null : NetworkImage('$face@96w_96h.webp'),
-              child: face.isEmpty ? const Icon(Icons.person) : null,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Flexible(
-                      child: Text(nav.uname,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleMedium)),
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                    decoration: BoxDecoration(
-                        color: const Color(0xFFFB7299), borderRadius: BorderRadius.circular(4)),
-                    child: Text('LV${nav.level}',
-                        style: const TextStyle(color: Colors.white, fontSize: 11)),
-                  ),
-                ]),
-                const SizedBox(height: 2),
-                Text('硬币 ${nav.money}　今日已自动投 ${st.coinsUsedToday}/${st.coinPerDay}',
-                    style: Theme.of(context).textTheme.bodySmall),
-              ]),
-            ),
-          ]),
-          const SizedBox(height: 10),
-          LinearProgressIndicator(value: progress),
-          const SizedBox(height: 4),
-          Text(full ? '经验 ${nav.curExp}（已满级）' : '经验 ${nav.curExp} / ${nav.nextExp}',
-              style: Theme.of(context).textTheme.bodySmall),
-          if (r != null) ...[
-            const SizedBox(height: 6),
-            Wrap(spacing: 6, runSpacing: 4, children: [
-              _chip('登录', r.login),
-              _chip('观看', r.watch),
-              _chip('分享', r.share),
-              _chip('投币经验 ${r.coinsExp}/50', r.coinsExp >= 50),
-            ]),
-          ],
-        ]),
+    const white = TextStyle(color: Colors.white);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        gradient: const LinearGradient(
+          colors: [Color(0xFFFB7299), Color(0xFFFF9DB5)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
       ),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(
+            padding: const EdgeInsets.all(2),
+            decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+            child: Avatar(nav.face, r: 26),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Flexible(
+                  child: Text(nav.uname,
+                      overflow: TextOverflow.ellipsis,
+                      style: white.copyWith(fontSize: 18, fontWeight: FontWeight.w600)),
+                ),
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  decoration:
+                      BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(4)),
+                  child: Text('LV${nav.level}',
+                      style: const TextStyle(
+                          color: biliPink, fontSize: 11, fontWeight: FontWeight.bold)),
+                ),
+              ]),
+              const SizedBox(height: 2),
+              Text('UID ${nav.mid}', style: white.copyWith(fontSize: 12)),
+            ]),
+          ),
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text('${nav.money}',
+                style: white.copyWith(fontSize: 22, fontWeight: FontWeight.bold)),
+            Text('硬币', style: white.copyWith(fontSize: 11)),
+          ]),
+        ]),
+        const SizedBox(height: 14),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(4),
+          child: LinearProgressIndicator(
+            value: progress,
+            minHeight: 6,
+            color: Colors.white,
+            backgroundColor: Colors.white.withValues(alpha: 0.3),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Row(children: [
+          Text(full ? '经验 ${nav.curExp}（满级）' : '经验 ${nav.curExp} / ${nav.nextExp}',
+              style: white.copyWith(fontSize: 11)),
+          const Spacer(),
+          Text('今日自动投 ${st.coinsUsedToday}/${st.coinPerDay}',
+              style: white.copyWith(fontSize: 11)),
+        ]),
+        if (r != null) ...[
+          const SizedBox(height: 10),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            _chip('登录', r.login),
+            _chip('观看', r.watch),
+            _chip('分享', r.share),
+            _chip('投币 ${r.coinsExp}/50', r.coinsExp >= 50),
+          ]),
+        ],
+      ]),
     );
   }
 
   Widget _statsCard(BuildContext context) {
     final st = Store.I;
-    Widget cell(String n, String label) => Expanded(
+    Widget cell(IconData icon, String n, String label) => Expanded(
           child: Column(children: [
-            Text(n, style: Theme.of(context).textTheme.titleLarge),
+            Icon(icon, size: 20, color: Theme.of(context).colorScheme.primary),
+            const SizedBox(height: 4),
+            Text(n, style: Theme.of(context).textTheme.titleMedium),
             Text(label, style: Theme.of(context).textTheme.bodySmall),
           ]),
         );
     return Card(
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
+        padding: const EdgeInsets.symmetric(vertical: 14),
         child: Row(children: [
-          cell('${st.totalLikes}', '累计点赞'),
-          cell('${st.totalCoins}', '累计投币'),
-          cell('${st.totalRuns}', '巡检次数'),
+          cell(Icons.thumb_up_alt_outlined, '${st.totalLikes}', '累计点赞'),
+          cell(Icons.monetization_on_outlined, '${st.totalCoins}', '累计投币'),
+          cell(Icons.download_outlined, '${st.totalDownloads}', '累计下载'),
+          cell(Icons.radar, '${st.totalRuns}', '巡检次数'),
         ]),
       ),
     );
   }
 
-  List<Widget> _loggedIn(BuildContext context) {
+  List<Widget> _home(BuildContext context) {
     final st = Store.I;
     final ups = st.selectedUps;
-    final noCoin = st.noCoinMids;
     final last = st.lastRunMs == 0
         ? '还没巡检过'
         : DateTime.fromMillisecondsSinceEpoch(st.lastRunMs).toString().substring(5, 16);
-    final noCoinCount = ups.where((u) => noCoin.contains(u.mid)).length;
+    final cs = Theme.of(context).colorScheme;
+    final modes = [
+      if (st.autoLike) '点赞',
+      if (st.autoCoin) '投币 ×${st.coinPerVideo >= 2 ? 2 : 1}',
+      if (st.dailyTask) '每日任务',
+    ];
     return [
       _accountCard(context),
       _statsCard(context),
       Card(
-        child: ListTile(
-          leading: const Icon(Icons.people),
-          title: Text('关照的 UP：${ups.length} 位'
-              '${noCoinCount > 0 ? '（$noCoinCount 位只点赞）' : ''}'),
-          subtitle: Text(ups.isEmpty ? '点这里去选' : ups.map((u) => u.name).take(6).join('、')),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () async {
-            await Navigator.push(context,
-                MaterialPageRoute(builder: (_) => UpSelectPage(myMid: _nav!.mid)));
-            setState(() {});
-          },
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(Icons.radar, color: cs.primary),
+              const SizedBox(width: 8),
+              Text('自动巡检', style: Theme.of(context).textTheme.titleMedium),
+              const Spacer(),
+              Text(st.autoGapMin > 0 ? '每 ${st.autoGapMin} 分钟' : '自动已关',
+                  style: Theme.of(context).textTheme.bodySmall),
+            ]),
+            const SizedBox(height: 6),
+            Text(
+              ups.isEmpty
+                  ? '还没选 UP，去「UP 主」页挑几个'
+                  : '${ups.length} 位 UP · 每位最新 ${st.perUp} 个 · '
+                      '${modes.isEmpty ? '什么都没开' : modes.join(' / ')}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                icon: Runner.running
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.play_arrow),
+                label: Text(Runner.running ? '巡检中…' : '立即巡检'),
+                onPressed: Runner.running || ups.isEmpty ? null : _run,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text('上次：$last${_status.isEmpty ? '' : '\n$_status'}',
+                style: Theme.of(context).textTheme.bodySmall),
+          ]),
         ),
       ),
-      const SizedBox(height: 8),
-      FilledButton.icon(
-        icon: Runner.running
-            ? const SizedBox(
-                width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-            : const Icon(Icons.play_arrow),
-        label: const Text('立即巡检'),
-        onPressed: Runner.running ? null : _run,
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 8, 12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Text('日志', style: Theme.of(context).textTheme.titleSmall),
+              const Spacer(),
+              if (st.logs.isNotEmpty)
+                TextButton.icon(
+                  icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+                  label: const Text('清空'),
+                  onPressed: () async {
+                    await st.clearLogs();
+                    setState(() {});
+                  },
+                ),
+            ]),
+            if (st.logs.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Text('暂无日志', style: Theme.of(context).textTheme.bodySmall),
+              ),
+            ...st.logs.take(80).map((l) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Text(l, style: const TextStyle(fontSize: 12, height: 1.35)),
+                )),
+          ]),
+        ),
       ),
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Text('上次巡检：$last　${_status.isEmpty ? '' : '\n$_status'}',
-            style: Theme.of(context).textTheme.bodySmall),
-      ),
-      const Divider(),
-      Row(children: [
-        Text('日志', style: Theme.of(context).textTheme.titleSmall),
-        const Spacer(),
-        if (st.logs.isNotEmpty)
-          TextButton.icon(
-            icon: const Icon(Icons.delete_sweep, size: 18),
-            label: const Text('清空'),
-            onPressed: () async {
-              await st.clearLogs();
-              setState(() {});
-            },
-          ),
-      ]),
-      ...st.logs.take(80).map((l) => Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: Text(l, style: const TextStyle(fontSize: 12)),
-          )),
     ];
-  }
-
-  Future<void> _openSettings(BuildContext context) async {
-    await showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => const _SettingsSheet(),
-    );
-    setState(() {});
-    // 设置里可能点了退出登录
-    await _refreshNav();
-  }
-}
-
-class _SettingsSheet extends StatefulWidget {
-  const _SettingsSheet();
-  @override
-  State<_SettingsSheet> createState() => _SettingsSheetState();
-}
-
-class _SettingsSheetState extends State<_SettingsSheet> {
-  final st = Store.I;
-
-  Widget _stepper(String title, String sub, int value, int min, int max, void Function(int) set) {
-    return ListTile(
-      title: Text(title),
-      subtitle: Text(sub),
-      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-        IconButton(
-            icon: const Icon(Icons.remove),
-            onPressed: value > min ? () => setState(() => set(value - 1)) : null),
-        Text('$value'),
-        IconButton(
-            icon: const Icon(Icons.add),
-            onPressed: value < max ? () => setState(() => set(value + 1)) : null),
-      ]),
-    );
-  }
-
-  /// 点一下弹出输入框，数字随便填
-  Widget _numberTile(String title, String sub, int value, String unit, int max,
-      void Function(int) set) {
-    return ListTile(
-      title: Text(title),
-      subtitle: Text(sub),
-      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-        Text('$value $unit', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(width: 4),
-        const Icon(Icons.edit, size: 18),
-      ]),
-      onTap: () async {
-        final v = await _askNumber(title, value, max);
-        if (v != null) setState(() => set(v));
-      },
-    );
-  }
-
-  Future<int?> _askNumber(String title, int current, int max) {
-    final ctl = TextEditingController(text: '$current');
-    return showDialog<int>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: TextField(
-          controller: ctl,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: InputDecoration(helperText: '0 ～ $max'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
-          FilledButton(
-            onPressed: () {
-              final n = int.tryParse(ctl.text.trim());
-              Navigator.pop(ctx, n == null ? null : n.clamp(0, max));
-            },
-            child: const Text('确定'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _header(String s) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Text(s,
-              style: TextStyle(
-                  color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.bold)),
-        ),
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: SingleChildScrollView(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          _header('点赞 / 投币'),
-          SwitchListTile(
-            title: const Text('自动点赞'),
-            value: st.autoLike,
-            onChanged: (v) => setState(() => st.autoLike = v),
-          ),
-          SwitchListTile(
-            title: const Text('自动投币'),
-            subtitle: const Text('单个 UP 可在「选择 UP」里设为只点赞'),
-            value: st.autoCoin,
-            onChanged: (v) => setState(() => st.autoCoin = v),
-          ),
-          _numberTile('每天最多投币', '点一下随便填；硬币不够会自动停', st.coinPerDay, '个', 9999,
-              (v) => st.coinPerDay = v),
-          _stepper('每个视频投几个币', 'B站规定：原创最多 2，转载只能 1（自动降）', st.coinPerVideo, 1, 2,
-              (v) => st.coinPerVideo = v),
-          _numberTile('保留硬币', '账户至少留这么多个不投', st.coinReserve, '个', 9999,
-              (v) => st.coinReserve = v),
-          _header('巡检范围'),
-          _stepper('每位 UP 看最新几个视频', '1 = 只关照最新那一个', st.perUp, 1, 10,
-              (v) => st.perUp = v),
-          _stepper('每次最多处理几个视频', '越少越不容易被风控', st.maxPerRun, 1, 50,
-              (v) => st.maxPerRun = v),
-          _numberTile('自动巡检间隔', '打开 / 切回 App 时距上次超过这么久就自动跑；0 = 关闭',
-              st.autoGapMin, '分钟', 1440, (v) => st.autoGapMin = v),
-          _header('每日经验'),
-          SwitchListTile(
-            title: const Text('自动做每日任务'),
-            subtitle: const Text('巡检时顺手完成「观看」「分享」，各 +5 经验'),
-            value: st.dailyTask,
-            onChanged: (v) => setState(() => st.dailyTask = v),
-          ),
-          const Divider(),
-          ListTile(
-            leading: const Icon(Icons.logout, color: Colors.red),
-            title: const Text('退出登录并清空数据'),
-            onTap: () async {
-              await BiliApi.I.logout();
-              await st.clearAll();
-              if (context.mounted) Navigator.pop(context);
-            },
-          ),
-        ]),
-      ),
-    );
   }
 }
