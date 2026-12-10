@@ -1,0 +1,118 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+
+import '../api.dart';
+
+/// 扫码登录：用另一台手机上的 B站 App 扫，或截图后在 B站 App 里识别
+class LoginPage extends StatefulWidget {
+  const LoginPage({super.key});
+  @override
+  State<LoginPage> createState() => _LoginPageState();
+}
+
+class _LoginPageState extends State<LoginPage> {
+  String? _url;
+  String _key = '';
+  String _tip = '正在获取二维码…';
+  Timer? _timer;
+  bool _polling = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _newQr();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _newQr() async {
+    _timer?.cancel();
+    setState(() {
+      _url = null;
+      _tip = '正在获取二维码…';
+    });
+    try {
+      final (url, key) = await BiliApi.I.qrGenerate();
+      _key = key;
+      setState(() {
+        _url = url;
+        _tip = '用小号的 B站 App 扫码';
+      });
+      _timer = Timer.periodic(const Duration(seconds: 2), (_) => _poll());
+    } catch (e) {
+      setState(() => _tip = '获取失败：$e');
+    }
+  }
+
+  Future<void> _poll() async {
+    if (_polling) return;
+    _polling = true;
+    try {
+      final code = await BiliApi.I.qrPoll(_key);
+      switch (code) {
+        case 0:
+          _timer?.cancel();
+          final nav = await BiliApi.I.nav();
+          if (!mounted) return;
+          if (nav.isLogin) {
+            Navigator.pop(context, true);
+          } else {
+            setState(() => _tip = '扫码成功但登录状态没生效，请重试');
+          }
+        case 86090:
+          setState(() => _tip = '已扫码，请在手机上点确认');
+        case 86038:
+          _timer?.cancel();
+          setState(() => _tip = '二维码过期了，点下面刷新');
+        default:
+          break;
+      }
+    } catch (e) {
+      if (mounted) setState(() => _tip = '轮询出错：$e');
+    } finally {
+      _polling = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('扫码登录')),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (_url != null)
+              Container(
+                color: Colors.white,
+                padding: const EdgeInsets.all(12),
+                child: QrImageView(data: _url!, size: 240),
+              )
+            else
+              const SizedBox(height: 264, child: Center(child: CircularProgressIndicator())),
+            const SizedBox(height: 16),
+            Text(_tip, textAlign: TextAlign.center),
+            const SizedBox(height: 8),
+            const Text(
+              '只有一台手机的话：截图 → 在 B站 App 的扫一扫里选相册识别',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12),
+            ),
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.refresh),
+              label: const Text('刷新二维码'),
+              onPressed: _newQr,
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
