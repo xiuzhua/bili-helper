@@ -1,7 +1,7 @@
 name: bili_helper
 description: B站小号自动点赞投币小工具（自用）
 publish_to: 'none'
-version: 0.1.1+1
+version: 0.1.2+1
 
 environment:
   sdk: ^3.6.0

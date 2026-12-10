@@ -3,7 +3,7 @@ import 'dart:math';
 import 'api.dart';
 import 'store.dart';
 
-/// 一次巡检：逐个 UP 拉最新投稿 → 点赞 / 投币
+/// 一次巡检：逐个 UP 拉最新投稿 → 点赞 / 投币 → 每日经验任务
 class Runner {
   static bool running = false;
   static final _rand = Random();
@@ -42,18 +42,19 @@ class Runner {
         await log('还没有选择要关照的 UP');
         return '没选 UP';
       }
-      if (!st.autoLike && !st.autoCoin) {
-        await log('点赞和投币都关着，什么也不做');
-        return '功能都关着';
-      }
+      await st.addRun();
 
+      final noCoin = st.noCoinMids;
       await log('开始巡检：${ups.length} 位 UP，每位看最新 ${st.perUp} 个；'
-          '硬币 ${nav.money}，今日已投 ${st.coinsUsedToday}/${st.coinPerDay}');
+          '硬币 ${nav.money}，今日已投 ${st.coinsUsedToday}/${st.coinPerDay}'
+          '${st.coinReserve > 0 ? '，保留 ${st.coinReserve} 个不动' : ''}');
       final done = st.doneAids;
       var money = nav.money;
       var coinStopNoted = false;
+      VideoItem? anyVideo; // 给每日任务用
 
       for (final up in ups) {
+        if (!st.autoLike && !st.autoCoin) break; // 只跑每日任务
         if (handled >= st.maxPerRun) {
           await log('本次已处理 ${st.maxPerRun} 个视频，剩下的下次再处理');
           break;
@@ -64,6 +65,8 @@ class Runner {
           await log('「${up.name}」最近没有视频');
           continue;
         }
+        anyVideo ??= videos.first;
+        final wantCoin = st.autoCoin && !noCoin.contains(up.mid);
 
         for (final v in videos.take(st.perUp)) {
           if (done.contains(v.aid)) {
@@ -76,8 +79,16 @@ class Runner {
 
           await _pause();
           final (isLiked, coinCount) = await api.relation(v.aid);
+
+          // 这个视频应该投到几个币：设置值，且原创最多 2、转载最多 1
+          var target = wantCoin ? (st.coinPerVideo >= 2 ? 2 : 1) : 0;
+          if (target > coinCount && target == 2) {
+            final (_, _, original) = await api.videoView(v.aid);
+            if (!original) target = 1;
+          }
+
           var likeOk = !st.autoLike || isLiked;
-          var coinOk = !st.autoCoin || coinCount > 0;
+          var coinOk = coinCount >= target;
           if (likeOk && coinOk) {
             already++;
             await log('之前已赞/已投 $name');
@@ -85,39 +96,60 @@ class Runner {
 
           if (!likeOk) {
             await _pause();
-            await api.like(v.aid);
-            liked++;
+            try {
+              await api.like(v.aid);
+              liked++;
+              await st.addLike();
+              await log('点赞 $name');
+            } on ApiError catch (e) {
+              if (e.isRiskControl) rethrow;
+              await log('点赞失败 $name：${e.message}（${e.code}）');
+            }
             likeOk = true;
-            await log('点赞 $name');
           }
 
           if (!coinOk) {
-            if (st.coinsUsedToday >= st.coinPerDay || money < 1) {
+            final need = target - coinCount;
+            final quota = st.coinPerDay - st.coinsUsedToday;
+            final spare = money.floor() - st.coinReserve;
+            final n = min(need, min(quota, spare));
+            if (n <= 0) {
               if (!coinStopNoted) {
-                await log(money < 1
-                    ? '硬币不够了，后面只点赞不投币'
-                    : '今日投币额度（${st.coinPerDay}）用完，没投的下次补上');
+                await log(quota <= 0
+                    ? '今日投币额度（${st.coinPerDay}）用完，没投的下次补上'
+                    : '硬币不够了（要保留 ${st.coinReserve} 个），后面只点赞不投币');
                 coinStopNoted = true;
               }
             } else {
               await _pause();
               try {
-                await api.coin(v.aid);
-                coined++;
-                money -= 1;
-                await st.addCoinUsed();
-                await log('投币 $name');
+                await api.coin(v.aid, multiply: n);
+                coined += n;
+                money -= n;
+                await st.addCoinUsed(n);
+                await log('投币 ×$n $name');
+                coinOk = coinCount + n >= target; // 只投了一部分的，下次补齐
               } on ApiError catch (e) {
                 if (e.isRiskControl) rethrow;
                 await log('投币失败 $name：${e.message}（${e.code}）');
+                coinOk = true; // B站 明确拒绝（如已投满），不再重试
               }
-              coinOk = true; // 投成功或 B站 明确拒绝（如已投满），都不再重试
             }
           }
 
-          // 点赞、投币都落实了才记为完成；因为额度满没投的，下次巡检会补
+          // 点赞、投币都落实了才记为完成；因额度 / 硬币不够没投的，下次巡检会补
           if (likeOk && coinOk) await st.addDone(v.aid);
         }
+      }
+
+      if (st.dailyTask) {
+        final picked = anyVideo;
+        await _dailyTask(api, nav.mid, () async {
+          if (picked != null) return picked;
+          await _pause(1500, 2000);
+          final vs = await api.upVideos(ups.first.mid);
+          return vs.isEmpty ? null : vs.first;
+        }, log);
       }
 
       final summary = '完成：点赞 $liked，投币 $coined，之前已处理 $already';
@@ -135,6 +167,54 @@ class Runner {
     } finally {
       st.lastRunMs = DateTime.now().millisecondsSinceEpoch;
       running = false;
+    }
+  }
+
+  /// 每日经验任务：观看 +5、分享 +5（登录 +5 打开 App 就有）
+  static Future<void> _dailyTask(BiliApi api, int myMid, Future<VideoItem?> Function() pick,
+      Future<void> Function(String) log) async {
+    DailyReward r;
+    try {
+      r = await api.dailyReward();
+    } on ApiError catch (e) {
+      if (e.isRiskControl) rethrow;
+      await log('查每日任务失败：${e.message}（${e.code}）');
+      return;
+    }
+    if (r.watch && r.share) return;
+    final v = await pick();
+    if (v == null) {
+      await log('每日任务：没拿到可用的视频，跳过');
+      return;
+    }
+
+    if (!r.watch) {
+      await _pause(2000, 3000);
+      try {
+        final (cid, duration, _) = await api.videoView(v.aid);
+        final top = duration > 2 ? min(duration - 1, 60) : 1;
+        final played = top <= 15 ? top : 15 + _rand.nextInt(top - 14);
+        final startTs = DateTime.now().millisecondsSinceEpoch ~/ 1000 - played;
+        await api.heartbeat(
+            aid: v.aid, bvid: v.bvid, cid: cid, mid: myMid, playedTime: played, startTs: startTs);
+        await log('每日任务：观看「${v.title}」$played 秒');
+      } on ApiError catch (e) {
+        if (e.isRiskControl) rethrow;
+        await log('每日任务观看失败：${e.message}（${e.code}）');
+      }
+    }
+
+    if (!r.share) {
+      await _pause(2000, 3000);
+      try {
+        await api.share(v.aid);
+        await log('每日任务：分享「${v.title}」');
+      } on ApiError catch (e) {
+        if (e.isRiskControl) rethrow;
+        await log(e.code == -403
+            ? '每日任务分享被 B站拦了（-403，账号级限制），跳过'
+            : '每日任务分享失败：${e.message}（${e.code}）');
+      }
     }
   }
 }

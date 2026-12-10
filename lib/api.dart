@@ -57,7 +57,21 @@ class NavInfo {
   final int mid;
   final String uname;
   final double money;
-  NavInfo(this.isLogin, this.mid, this.uname, this.money);
+  final String face;
+  final int level;
+  final int curExp;
+  final int nextExp;
+  NavInfo(this.isLogin, this.mid, this.uname, this.money,
+      {this.face = '', this.level = 0, this.curExp = 0, this.nextExp = 0});
+}
+
+/// 每日经验任务完成情况（/x/member/web/exp/reward）
+class DailyReward {
+  final bool login;
+  final bool watch;
+  final bool share;
+  final int coinsExp; // 投币获得的经验，满 50
+  DailyReward(this.login, this.watch, this.share, this.coinsExp);
 }
 
 class BiliApi {
@@ -181,12 +195,85 @@ class BiliApi {
     final d = await _get('$_api/x/web-interface/nav');
     final data = (d['data'] as Map<String, dynamic>?) ?? {};
     final money = data['money'];
+    final lv = (data['level_info'] as Map?) ?? const {};
+    final level = toInt(lv['current_level']);
     return NavInfo(
       data['isLogin'] == true,
       toInt(data['mid']),
       '${data['uname'] ?? ''}',
       money is num ? money.toDouble() : double.tryParse('$money') ?? 0,
+      face: '${data['face'] ?? ''}',
+      level: level,
+      curExp: toInt(lv['current_exp']),
+      // 6 级满级时 next_exp 是字符串 "--"
+      nextExp: level >= 6 ? toInt(lv['current_exp']) : toInt(lv['next_exp']),
     );
+  }
+
+  // ---------------- 每日任务 ----------------
+
+  Future<DailyReward> dailyReward() async {
+    final r = await _dio.get('$_api/x/member/web/exp/reward',
+        options: Options(headers: {
+          'Referer': 'https://account.bilibili.com/account/home',
+          'Origin': 'https://account.bilibili.com',
+        }));
+    final d = _json(r.data);
+    _check(d);
+    final data = d['data'] as Map<String, dynamic>;
+    return DailyReward(data['login'] == true, data['watch'] == true,
+        data['share'] == true, toInt(data['coins']));
+  }
+
+  /// 返回 (cid, 时长秒, 是否原创)。原创 copyright=1，转载=2
+  Future<(int, int, bool)> videoView(int aid) async {
+    final d = await _get('$_api/x/web-interface/view', {'aid': aid});
+    _check(d);
+    final data = d['data'] as Map<String, dynamic>;
+    return (toInt(data['cid']), toInt(data['duration']), toInt(data['copyright']) != 2);
+  }
+
+  /// 上报观看进度（BiliBiliToolPro 同款字段）
+  Future<void> heartbeat({
+    required int aid,
+    required String bvid,
+    required int cid,
+    required int mid,
+    required int playedTime,
+    required int startTs,
+  }) async {
+    final r = await _dio.post(
+      '$_api/x/click-interface/web/heartbeat',
+      queryParameters: {'aid': aid, 'played_time': playedTime},
+      data: {
+        'aid': aid,
+        'cid': cid,
+        'bvid': bvid,
+        'mid': mid,
+        'csrf': await _csrf(),
+        'played_time': playedTime,
+        'real_played_time': playedTime,
+        'realtime': playedTime,
+        'start_ts': startTs,
+        'type': 3,
+        'dt': 2,
+        'play_type': 3,
+      },
+      options: Options(contentType: Headers.formUrlEncodedContentType),
+    );
+    _check(_json(r.data));
+  }
+
+  Future<void> share(int aid) async {
+    final d = await _postForm('$_api/x/web-interface/share/add', {
+      'aid': aid,
+      'csrf': await _csrf(),
+      'eab_x': 1,
+      'ramval': 3 + DateTime.now().millisecond % 17,
+      'source': 'web_normal',
+      'ga': 1,
+    });
+    _check(d);
   }
 
   // ---------------- 关注列表 ----------------
@@ -279,10 +366,11 @@ class BiliApi {
     _check(d);
   }
 
-  Future<void> coin(int aid) async {
+  /// multiply：投几个（B站规定原创最多 2、转载最多 1）
+  Future<void> coin(int aid, {int multiply = 1}) async {
     final d = await _postForm('$_api/x/web-interface/coin/add', {
       'aid': aid,
-      'multiply': 1,
+      'multiply': multiply,
       'select_like': 0,
       'csrf': await _csrf(),
     });

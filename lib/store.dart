@@ -4,7 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
 
-/// 本地存储：选中的 UP、已处理的视频、设置、日志
+/// 本地存储：选中的 UP、已处理的视频、设置、统计、日志
 class Store {
   Store._();
   static final Store I = Store._();
@@ -19,6 +19,16 @@ class Store {
 
   Future<void> setSelectedUps(List<UpInfo> ups) =>
       _p.setStringList('ups', ups.map((u) => jsonEncode(u.toJson())).toList());
+
+  /// 只点赞、不投币的 UP
+  Set<int> get noCoinMids =>
+      (_p.getStringList('noCoin') ?? const []).map(int.parse).toSet();
+
+  Future<void> setNoCoin(int mid, bool noCoin) async {
+    final s = noCoinMids;
+    noCoin ? s.add(mid) : s.remove(mid);
+    await _p.setStringList('noCoin', s.map((e) => '$e').toList());
+  }
 
   // ---------- 已处理的视频（避免重复操作） ----------
   Set<int> get doneAids =>
@@ -38,9 +48,17 @@ class Store {
   bool get autoCoin => _p.getBool('autoCoin') ?? false;
   set autoCoin(bool v) => _p.setBool('autoCoin', v);
 
-  /// 每天最多自动投几个币
+  /// 每天最多自动投几个币（随便设）
   int get coinPerDay => _p.getInt('coinPerDay') ?? 1;
   set coinPerDay(int v) => _p.setInt('coinPerDay', v);
+
+  /// 每个视频投几个币：1 或 2（转载视频 B站 只允许 1 个）
+  int get coinPerVideo => _p.getInt('coinPerVideo') ?? 1;
+  set coinPerVideo(int v) => _p.setInt('coinPerVideo', v);
+
+  /// 账户里至少留几个币不动
+  int get coinReserve => _p.getInt('coinReserve') ?? 0;
+  set coinReserve(int v) => _p.setInt('coinReserve', v);
 
   /// 每位 UP 只看最新几个视频
   int get perUp => _p.getInt('perUp') ?? 1;
@@ -49,6 +67,14 @@ class Store {
   /// 每次巡检最多处理几个视频
   int get maxPerRun => _p.getInt('maxPerRun') ?? 10;
   set maxPerRun(int v) => _p.setInt('maxPerRun', v);
+
+  /// 每日经验任务：自动观看 + 分享一个视频
+  bool get dailyTask => _p.getBool('dailyTask') ?? true;
+  set dailyTask(bool v) => _p.setBool('dailyTask', v);
+
+  /// 打开 / 切回 App 时，距上次巡检超过多少分钟就自动巡检
+  int get autoGapMin => _p.getInt('autoGapMin') ?? 20;
+  set autoGapMin(int v) => _p.setInt('autoGapMin', v);
 
   // ---------- 今日投币计数 ----------
   String _today() {
@@ -59,11 +85,19 @@ class Store {
   int get coinsUsedToday =>
       _p.getString('coinDay') == _today() ? (_p.getInt('coinUsed') ?? 0) : 0;
 
-  Future<void> addCoinUsed() async {
-    final used = coinsUsedToday + 1;
+  Future<void> addCoinUsed([int n = 1]) async {
+    final used = coinsUsedToday + n;
     await _p.setString('coinDay', _today());
     await _p.setInt('coinUsed', used);
+    await _p.setInt('totalCoins', totalCoins + n);
   }
+
+  // ---------- 累计统计 ----------
+  int get totalLikes => _p.getInt('totalLikes') ?? 0;
+  int get totalCoins => _p.getInt('totalCoins') ?? 0;
+  int get totalRuns => _p.getInt('totalRuns') ?? 0;
+  Future<void> addLike() => _p.setInt('totalLikes', totalLikes + 1);
+  Future<void> addRun() => _p.setInt('totalRuns', totalRuns + 1);
 
   // ---------- 上次巡检时间 ----------
   int get lastRunMs => _p.getInt('lastRun') ?? 0;
@@ -82,10 +116,11 @@ class Store {
     await _p.setStringList('logs', l);
   }
 
+  Future<void> clearLogs() => _p.remove('logs');
+
   Future<void> clearAll() async {
-    await _p.remove('ups');
-    await _p.remove('done');
-    await _p.remove('logs');
-    await _p.remove('lastRun');
+    for (final k in ['ups', 'noCoin', 'done', 'logs', 'lastRun']) {
+      await _p.remove(k);
+    }
   }
 }

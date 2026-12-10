@@ -14,6 +14,7 @@ class UpSelectPage extends StatefulWidget {
 class _UpSelectPageState extends State<UpSelectPage> {
   List<UpInfo> _all = [];
   final Set<int> _picked = {};
+  final Set<int> _noCoin = {};
   bool _loading = true;
   String _err = '';
   String _filter = '';
@@ -22,6 +23,7 @@ class _UpSelectPageState extends State<UpSelectPage> {
   void initState() {
     super.initState();
     _picked.addAll(Store.I.selectedUps.map((u) => u.mid));
+    _noCoin.addAll(Store.I.noCoinMids);
     _load();
   }
 
@@ -46,6 +48,9 @@ class _UpSelectPageState extends State<UpSelectPage> {
       map.putIfAbsent(u.mid, () => u);
     }
     await Store.I.setSelectedUps(_picked.where(map.containsKey).map((m) => map[m]!).toList());
+    for (final m in {..._noCoin, ...Store.I.noCoinMids}) {
+      await Store.I.setNoCoin(m, _noCoin.contains(m) && _picked.contains(m));
+    }
     if (mounted) Navigator.pop(context);
   }
 
@@ -81,18 +86,33 @@ class _UpSelectPageState extends State<UpSelectPage> {
                       itemCount: shown.length,
                       itemBuilder: (_, i) {
                         final u = shown[i];
-                        return CheckboxListTile(
-                          value: _picked.contains(u.mid),
-                          title: Text(u.name),
-                          subtitle: Text('UID ${u.mid}'),
-                          secondary: CircleAvatar(
+                        final picked = _picked.contains(u.mid);
+                        final noCoin = _noCoin.contains(u.mid);
+                        void toggle() => setState(
+                            () => picked ? _picked.remove(u.mid) : _picked.add(u.mid));
+                        return ListTile(
+                          onTap: toggle,
+                          leading: CircleAvatar(
                             backgroundImage: u.face.isEmpty
                                 ? null
                                 : NetworkImage(
                                     '${u.face.replaceFirst('http:', 'https:')}@80w_80h.webp'),
                           ),
-                          onChanged: (v) => setState(
-                              () => v == true ? _picked.add(u.mid) : _picked.remove(u.mid)),
+                          title: Text(u.name),
+                          subtitle: Text(picked && noCoin ? '只点赞，不投币' : 'UID ${u.mid}'),
+                          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                            if (picked)
+                              IconButton(
+                                tooltip: noCoin ? '当前：只点赞，点一下恢复投币' : '当前：会投币，点一下改为只点赞',
+                                icon: Icon(
+                                  noCoin ? Icons.money_off : Icons.monetization_on,
+                                  color: noCoin ? Colors.grey : Colors.amber[700],
+                                ),
+                                onPressed: () => setState(
+                                    () => noCoin ? _noCoin.remove(u.mid) : _noCoin.add(u.mid)),
+                              ),
+                            Checkbox(value: picked, onChanged: (_) => toggle()),
+                          ]),
                         );
                       },
                     ),
