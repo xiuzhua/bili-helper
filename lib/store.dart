@@ -42,9 +42,9 @@ class Store {
   int get coinPerDay => _p.getInt('coinPerDay') ?? 1;
   set coinPerDay(int v) => _p.setInt('coinPerDay', v);
 
-  /// 只处理多少小时内发布的视频
-  int get withinHours => _p.getInt('withinHours') ?? 48;
-  set withinHours(int v) => _p.setInt('withinHours', v);
+  /// 每位 UP 只看最新几个视频
+  int get perUp => _p.getInt('perUp') ?? 1;
+  set perUp(int v) => _p.setInt('perUp', v);
 
   /// 每次巡检最多处理几个视频
   int get maxPerRun => _p.getInt('maxPerRun') ?? 10;

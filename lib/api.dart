@@ -216,45 +216,47 @@ class BiliApi {
     return out;
   }
 
-  // ---------------- 关注动态里的新视频 ----------------
+  // ---------------- 某个关注 UP 的最近投稿 ----------------
 
-  /// 一次请求拿到所有关注 UP 的新投稿，比逐个查 UP 空间省请求、也更不容易触发风控
-  Future<List<VideoItem>> videoFeed({required int sinceTs, int maxPages = 3}) async {
+  /// 按 UP 单独拉关注动态（feed/all + host_mid，PiliPlus 同款写法，不需要 wbi 签名）。
+  /// 旧版是拉"全部关注的混合动态"再筛，关注多的号 3 页翻不到冷门 UP，会漏。
+  /// 返回该 UP 自己发的视频（不含转发），按发布时间从新到旧。
+  Future<List<VideoItem>> upVideos(int mid, {int maxPages = 2}) async {
     final out = <VideoItem>[];
     var offset = '';
     for (var p = 0; p < maxPages; p++) {
       final d = await _get('$_api/x/polymer/web-dynamic/v1/feed/all', {
-        'type': 'video',
+        'host_mid': mid,
         'features': 'itemOpusStyle',
         if (offset.isNotEmpty) 'offset': offset,
       });
+      if (toInt(d['code']) == 4101132) break; // 没有数据
       _check(d);
       final data = d['data'] as Map<String, dynamic>;
-      var oldest = 1 << 62;
       for (final it in (data['items'] as List?) ?? const []) {
         final m = it['modules'];
         final author = m?['module_author'];
         final archive = m?['module_dynamic']?['major']?['archive'];
         if (author == null || archive == null) continue;
-        final ts = toInt(author['pub_ts']);
-        if (ts < oldest) oldest = ts;
-        if (ts < sinceTs) continue;
+        if (toInt(author['mid']) != mid) continue;
         final aid = toInt(archive['aid']);
         if (aid <= 0) continue;
         out.add(VideoItem(
           aid: aid,
           bvid: '${archive['bvid'] ?? ''}',
           title: '${archive['title'] ?? ''}',
-          upMid: toInt(author['mid']),
+          upMid: mid,
           upName: '${author['name'] ?? ''}',
-          pubTs: ts,
+          pubTs: toInt(author['pub_ts']),
         ));
       }
-      if (oldest < sinceTs || data['has_more'] != true) break;
+      // 第一页已经有视频就够了；全是图文动态才翻第二页
+      if (out.isNotEmpty || data['has_more'] != true) break;
       offset = '${data['offset'] ?? ''}';
       if (offset.isEmpty) break;
       await Future.delayed(const Duration(milliseconds: 1200));
     }
+    out.sort((a, b) => b.pubTs.compareTo(a.pubTs)); // 置顶的老视频也能排对
     return out;
   }
 

@@ -3,13 +3,20 @@ import 'dart:math';
 import 'api.dart';
 import 'store.dart';
 
-/// 一次巡检：拉关注动态里的新视频 → 过滤出选中的 UP → 点赞 / 投币
+/// 一次巡检：逐个 UP 拉最新投稿 → 点赞 / 投币
 class Runner {
   static bool running = false;
   static final _rand = Random();
 
-  static Future<void> _pause() =>
-      Future.delayed(Duration(milliseconds: 4000 + _rand.nextInt(6000)));
+  static Future<void> _pause([int minMs = 4000, int spanMs = 6000]) =>
+      Future.delayed(Duration(milliseconds: minMs + _rand.nextInt(spanMs)));
+
+  static String _ago(int ts) {
+    final s = DateTime.now().millisecondsSinceEpoch ~/ 1000 - ts;
+    if (s < 3600) return '${max(1, s ~/ 60)} 分钟前';
+    if (s < 86400) return '${s ~/ 3600} 小时前';
+    return '${s ~/ 86400} 天前';
+  }
 
   /// 返回本次的简短结果
   static Future<String> runOnce({void Function(String)? onProgress}) async {
@@ -17,7 +24,7 @@ class Runner {
     running = true;
     final st = Store.I;
     final api = BiliApi.I;
-    var liked = 0, coined = 0, skipped = 0;
+    var liked = 0, coined = 0, already = 0, handled = 0;
 
     Future<void> log(String s) async {
       await st.addLog(s);
@@ -39,61 +46,81 @@ class Runner {
         await log('点赞和投币都关着，什么也不做');
         return '功能都关着';
       }
-      final upSet = ups.map((u) => u.mid).toSet();
-      final since =
-          DateTime.now().millisecondsSinceEpoch ~/ 1000 - st.withinHours * 3600;
 
-      await log('开始巡检：关照 ${ups.length} 位 UP，硬币余额 ${nav.money}');
-      final feed = await api.videoFeed(sinceTs: since);
+      await log('开始巡检：${ups.length} 位 UP，每位看最新 ${st.perUp} 个；'
+          '硬币 ${nav.money}，今日已投 ${st.coinsUsedToday}/${st.coinPerDay}');
       final done = st.doneAids;
-      final todo = feed
-          .where((v) => upSet.contains(v.upMid) && !done.contains(v.aid))
-          .toList()
-        ..sort((a, b) => a.pubTs.compareTo(b.pubTs));
-
-      if (todo.isEmpty) {
-        await log('没有新视频');
-        return '没有新视频';
-      }
-
       var money = nav.money;
-      for (final v in todo.take(st.maxPerRun)) {
-        await _pause();
-        final (isLiked, coinCount) = await api.relation(v.aid);
-        final name = '「${v.upName}」${v.title}';
+      var coinStopNoted = false;
 
-        if (st.autoLike && !isLiked) {
-          await _pause();
-          await api.like(v.aid);
-          liked++;
-          await log('点赞 $name');
+      for (final up in ups) {
+        if (handled >= st.maxPerRun) {
+          await log('本次已处理 ${st.maxPerRun} 个视频，剩下的下次再处理');
+          break;
+        }
+        await _pause(1500, 2000);
+        final videos = await api.upVideos(up.mid);
+        if (videos.isEmpty) {
+          await log('「${up.name}」最近没有视频');
+          continue;
         }
 
-        final canCoin = st.autoCoin &&
-            coinCount == 0 &&
-            st.coinsUsedToday < st.coinPerDay &&
-            money >= 1;
-        if (canCoin) {
-          await _pause();
-          try {
-            await api.coin(v.aid);
-            coined++;
-            money -= 1;
-            await st.addCoinUsed();
-            await log('投币 $name');
-          } on ApiError catch (e) {
-            if (e.isRiskControl) rethrow;
-            await log('投币失败 $name：${e.message}');
+        for (final v in videos.take(st.perUp)) {
+          if (done.contains(v.aid)) {
+            already++;
+            continue;
           }
-        }
+          if (handled >= st.maxPerRun) break;
+          handled++;
+          final name = '「${v.upName}」${v.title}（${_ago(v.pubTs)}）';
 
-        if (isLiked && !canCoin) skipped++;
-        await st.addDone(v.aid);
+          await _pause();
+          final (isLiked, coinCount) = await api.relation(v.aid);
+          var likeOk = !st.autoLike || isLiked;
+          var coinOk = !st.autoCoin || coinCount > 0;
+          if (likeOk && coinOk) {
+            already++;
+            await log('之前已赞/已投 $name');
+          }
+
+          if (!likeOk) {
+            await _pause();
+            await api.like(v.aid);
+            liked++;
+            likeOk = true;
+            await log('点赞 $name');
+          }
+
+          if (!coinOk) {
+            if (st.coinsUsedToday >= st.coinPerDay || money < 1) {
+              if (!coinStopNoted) {
+                await log(money < 1
+                    ? '硬币不够了，后面只点赞不投币'
+                    : '今日投币额度（${st.coinPerDay}）用完，没投的下次补上');
+                coinStopNoted = true;
+              }
+            } else {
+              await _pause();
+              try {
+                await api.coin(v.aid);
+                coined++;
+                money -= 1;
+                await st.addCoinUsed();
+                await log('投币 $name');
+              } on ApiError catch (e) {
+                if (e.isRiskControl) rethrow;
+                await log('投币失败 $name：${e.message}（${e.code}）');
+              }
+              coinOk = true; // 投成功或 B站 明确拒绝（如已投满），都不再重试
+            }
+          }
+
+          // 点赞、投币都落实了才记为完成；因为额度满没投的，下次巡检会补
+          if (likeOk && coinOk) await st.addDone(v.aid);
+        }
       }
 
-      final left = todo.length - min(todo.length, st.maxPerRun);
-      final summary =
-          '完成：点赞 $liked，投币 $coined，已处理过 $skipped${left > 0 ? '，还剩 $left 个下次再处理' : ''}';
+      final summary = '完成：点赞 $liked，投币 $coined，之前已处理 $already';
       await log(summary);
       return summary;
     } on ApiError catch (e) {
