@@ -71,17 +71,43 @@ class Cover extends StatelessWidget {
           left: 7,
           right: 7,
           bottom: 4,
-          child: Row(
-            children: [
-              if (v.play.isNotEmpty) ...[
-                const Icon(Icons.play_circle_outline, size: 13, color: Colors.white),
-                const SizedBox(width: 2),
-                Text(playText(v.play), style: const TextStyle(color: Colors.white, fontSize: 11)),
-              ],
-              const Spacer(),
-              if (v.duration.isNotEmpty)
-                Text(v.duration, style: const TextStyle(color: Colors.white, fontSize: 11)),
-            ],
+          child: LayoutBuilder(
+            builder: (context, c) {
+              const st = TextStyle(color: Colors.white, fontSize: 11);
+              final dur = v.duration.isEmpty
+                  ? null
+                  : Text(
+                      v.duration,
+                      style: st,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.fade,
+                    );
+              // 封面太窄（任务页 / 列表行的小图）就只留时长，播放量太长就省略号
+              final showPlay = v.play.isNotEmpty && c.maxWidth >= 110;
+              if (!showPlay) {
+                return Align(
+                  alignment: Alignment.centerRight,
+                  child: dur ?? const SizedBox.shrink(),
+                );
+              }
+              return Row(
+                children: [
+                  const Icon(Icons.play_circle_outline, size: 13, color: Colors.white),
+                  const SizedBox(width: 2),
+                  Expanded(
+                    child: Text(
+                      playText(v.play),
+                      style: st,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (dur != null) ...[const SizedBox(width: 4), dur],
+                ],
+              );
+            },
           ),
         ),
       ],
