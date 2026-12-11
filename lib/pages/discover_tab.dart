@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../batch.dart';
+import '../ui.dart';
 import '../widgets.dart';
 import 'at_page.dart';
 import 'episodes_page.dart';
@@ -11,6 +12,9 @@ class DiscoverTab extends StatefulWidget {
   final int myMid;
   final VoidCallback onGoTasks;
   const DiscoverTab({super.key, required this.myMid, required this.onGoTasks});
+
+  /// 底栏右边的搜索钮 +1 → 切到搜索并弹出键盘
+  static final wantSearch = ValueNotifier<int>(0);
   @override
   State<DiscoverTab> createState() => _DiscoverTabState();
 }
@@ -25,6 +29,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
   final Map<int, VideoItem> _sel = {};
   final _scroll = ScrollController();
   final _kw = TextEditingController();
+  final _focus = FocusNode();
   String _keyword = '';
   bool _loading = false;
   String _err = '';
@@ -38,13 +43,29 @@ class _DiscoverTabState extends State<DiscoverTab> {
       if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 400) _more();
     });
     _more();
+    DiscoverTab.wantSearch.addListener(_onWantSearch);
+  }
+
+  void _onWantSearch() {
+    _switch(_Src.search);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
   }
 
   @override
   void dispose() {
+    DiscoverTab.wantSearch.removeListener(_onWantSearch);
     _scroll.dispose();
     _kw.dispose();
+    _focus.dispose();
     super.dispose();
+  }
+
+  void _submit(String v) {
+    _keyword = v.trim();
+    if (_src != _Src.search) setState(() => _src = _Src.search);
+    _more(reset: true);
   }
 
   Future<void> _more({bool reset = false}) async {
@@ -119,115 +140,153 @@ class _DiscoverTabState extends State<DiscoverTab> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final selecting = _sel.isNotEmpty;
+    final top = MediaQuery.paddingOf(context).top;
+    final bottom = MediaQuery.paddingOf(context).bottom; // 磨砂底栏（含多选操作栏）占的高度
+    Widget tab(_Src s, String t, IconData i) {
+      final on = _src == s;
+      return Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: Material(
+          color: on ? cs.onSurface : glassFill(context, 0.9),
+          shape: StadiumBorder(side: BorderSide(color: on ? cs.onSurface : glassEdge(context))),
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: () => _switch(s),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(i, size: 16, color: on ? cs.surface : cs.onSurfaceVariant),
+                  const SizedBox(width: 4),
+                  Text(
+                    t,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+                      color: on ? cs.surface : cs.onSurface,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
-      body: Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-          child: SegmentedButton<_Src>(
-            segments: const [
-              ButtonSegment(value: _Src.rcmd, icon: Icon(Icons.auto_awesome), label: Text('推荐')),
-              ButtonSegment(value: _Src.hot, icon: Icon(Icons.local_fire_department), label: Text('热门')),
-              ButtonSegment(value: _Src.search, icon: Icon(Icons.search), label: Text('搜索')),
-            ],
-            selected: {_src},
-            showSelectedIcon: false,
-            onSelectionChanged: (s) => _switch(s.first),
-          ),
-        ),
-        if (_src == _Src.search)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            child: TextField(
-              controller: _kw,
-              textInputAction: TextInputAction.search,
-              decoration: InputDecoration(
-                hintText: '搜视频，比如：抽象 / 鬼畜 / 搞笑',
-                isDense: true,
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: IconButton(
-                  icon: const Icon(Icons.arrow_forward),
-                  onPressed: () {
-                    _keyword = _kw.text.trim();
-                    _more(reset: true);
-                  },
-                ),
-              ),
-              onSubmitted: (v) {
-                _keyword = v.trim();
-                _more(reset: true);
-              },
-            ),
-          ),
-        Container(
-          width: double.infinity,
-          color: cs.surfaceContainerLow,
-          padding: const EdgeInsets.fromLTRB(20, 6, 8, 6),
-          child: Row(children: [
-            Expanded(
-              child: Text(
-                selecting ? '已选 ${_sel.length} 个（可跨标签页选）' : '已加载 ${_items.length} 个，点一下选中，长按挑合集 / 分P',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
-            if (selecting)
-              TextButton(onPressed: () => setState(_sel.clear), child: const Text('清空'))
-            else
-              TextButton(
-                onPressed: _items.isEmpty
-                    ? null
-                    : () => setState(() => _sel.addAll({for (final v in _items) v.aid: v})),
-                child: const Text('全选已加载'),
-              ),
-            IconButton(
-              tooltip: '换一批',
-              icon: const Icon(Icons.refresh, size: 20),
-              onPressed: _loading ? null : () => _more(reset: true),
-            ),
-          ]),
-        ),
-        if (_err.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.all(8),
-            child: Text(_err, style: TextStyle(color: cs.error)),
-          ),
-        Expanded(
-          child: _items.isEmpty
-              ? Center(
-                  child: _loading
-                      ? const CircularProgressIndicator()
-                      : Text(_src == _Src.search ? '输入关键词搜一搜' : '没有内容，点右上角刷新'),
-                )
-              : RefreshIndicator(
-                  onRefresh: () => _more(reset: true),
-                  child: ListView.builder(
-                    controller: _scroll,
-                    itemCount: _items.length + 1,
-                    itemBuilder: (_, i) {
-                      if (i == _items.length) {
-                        return Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Center(
-                            child: _loading
-                                ? const CircularProgressIndicator()
-                                : Text(_end[_src]! ? '到底啦' : '上滑加载更多',
-                                    style: Theme.of(context).textTheme.bodySmall),
-                          ),
-                        );
-                      }
-                      final v = _items[i];
-                      final on = _sel.containsKey(v.aid);
-                      return VideoTile(
-                        v,
-                        showUp: true,
-                        selected: on,
-                        onTap: () => setState(() => on ? _sel.remove(v.aid) : _sel[v.aid] = v),
-                        onLongPress: () => openEpisodes(context, v, widget.myMid),
-                      );
-                    },
+      backgroundColor: Colors.transparent,
+      extendBody: true,
+      body: Backdrop(
+        color: Pal.graphite,
+        height: 260,
+        child: Column(
+          children: [
+            SizedBox(height: top + 8),
+            // 圆角搜索框（PiliPlus 首页那种）
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+              child: TextField(
+                controller: _kw,
+                focusNode: _focus,
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  hintText: '搜视频，比如：抽象 / 鬼畜 / 搞笑',
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: IconButton(
+                    icon: const Icon(Icons.arrow_forward_rounded),
+                    onPressed: () => _submit(_kw.text),
                   ),
                 ),
+                onSubmitted: _submit,
+              ),
+            ),
+            SizedBox(
+              height: 40,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                children: [
+                  tab(_Src.rcmd, '推荐', Icons.auto_awesome),
+                  tab(_Src.hot, '热门', Icons.local_fire_department),
+                  tab(_Src.search, _keyword.isEmpty ? '搜索' : '搜「$_keyword」', Icons.search),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+            onDark(
+              context,
+              HintBar(
+                light: true,
+                selecting
+                    ? '已选 ${_sel.length} 个（可跨标签页选）'
+                    : '已加载 ${_items.length} 个 · 点一下选中，长按挑合集 / 分P',
+                actions: [
+                  if (selecting)
+                    TextButton(onPressed: () => setState(_sel.clear), child: const Text('清空'))
+                  else
+                    TextButton(
+                      onPressed: _items.isEmpty
+                          ? null
+                          : () => setState(() => _sel.addAll({for (final v in _items) v.aid: v})),
+                      child: const Text('全选已加载'),
+                    ),
+                  IconButton(
+                    tooltip: '换一批',
+                    icon: const Icon(Icons.refresh, size: 20),
+                    onPressed: _loading ? null : () => _more(reset: true),
+                  ),
+                ],
+              ),
+            ),
+            if (_err.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: Text(_err, style: TextStyle(color: cs.error)),
+              ),
+            Expanded(
+              child: _items.isEmpty
+                  ? Center(
+                      child: _loading
+                          ? const CircularProgressIndicator()
+                          : Text(_src == _Src.search ? '输入关键词搜一搜' : '没有内容，点右边刷新'),
+                    )
+                  : RefreshIndicator(
+                      onRefresh: () => _more(reset: true),
+                      child: CustomScrollView(
+                        controller: _scroll,
+                        slivers: [
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                            sliver: SliverGrid.builder(
+                              gridDelegate: videoGridDelegate(context),
+                              itemCount: _items.length,
+                              itemBuilder: (_, i) {
+                                final v = _items[i];
+                                final on = _sel.containsKey(v.aid);
+                                return VideoCard(
+                                  v,
+                                  showUp: true,
+                                  selected: on,
+                                  onTap: () =>
+                                      setState(() => on ? _sel.remove(v.aid) : _sel[v.aid] = v),
+                                  onLongPress: () => openEpisodes(context, v, widget.myMid),
+                                );
+                              },
+                            ),
+                          ),
+                          SliverToBoxAdapter(
+                            child: listFooter(context, loading: _loading, end: _end[_src]!),
+                          ),
+                          SliverToBoxAdapter(child: SizedBox(height: bottom + 16)),
+                        ],
+                      ),
+                    ),
+            ),
+          ],
         ),
-      ]),
+      ),
       bottomNavigationBar: selecting
           ? SelectionBar(onAct: _act, onDownload: _download, onAt: _at, count: _sel.length)
           : null,

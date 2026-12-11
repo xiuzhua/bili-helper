@@ -112,14 +112,17 @@ class _VideosPageState extends State<VideosPage> {
     final total = _pager.total;
     final selecting = _sel.isNotEmpty;
     return Scaffold(
+      extendBody: true,
       appBar: AppBar(
         title: selecting
             ? Text('已选 ${_sel.length} 个')
-            : Row(children: [
-                Avatar(widget.up.face, r: 14),
-                const SizedBox(width: 8),
-                Flexible(child: Text(widget.up.name, overflow: TextOverflow.ellipsis)),
-              ]),
+            : Row(
+                children: [
+                  Avatar(widget.up.face, r: 14),
+                  const SizedBox(width: 8),
+                  Flexible(child: Text(widget.up.name, overflow: TextOverflow.ellipsis)),
+                ],
+              ),
         leading: selecting
             ? IconButton(icon: const Icon(Icons.close), onPressed: () => setState(_sel.clear))
             : null,
@@ -132,7 +135,9 @@ class _VideosPageState extends State<VideosPage> {
             ),
           if (_loadingAll)
             TextButton(
-                onPressed: () => setState(() => _loadingAll = false), child: const Text('停止'))
+              onPressed: () => setState(() => _loadingAll = false),
+              child: const Text('停止'),
+            )
           else
             TextButton.icon(
               icon: const Icon(Icons.select_all),
@@ -141,12 +146,9 @@ class _VideosPageState extends State<VideosPage> {
             ),
         ],
       ),
-      body: Column(children: [
-        Container(
-          width: double.infinity,
-          color: cs.surfaceContainerLow,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-          child: Text(
+      body: Column(
+        children: [
+          HintBar(
             [
               total != null ? '共 $total 个投稿' : '已加载 ${_items.length} 个',
               if (total != null) '已加载 ${_items.length}',
@@ -154,48 +156,50 @@ class _VideosPageState extends State<VideosPage> {
               if (_loadingAll) '· 正在加载全部…',
               if (!_loadingAll && _items.isNotEmpty) '· 长按视频可挑合集 / 分P',
             ].join('　'),
-            style: Theme.of(context).textTheme.bodySmall,
           ),
-        ),
-        if (_err.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.all(8),
-            child: Text(_err, style: TextStyle(color: cs.error)),
+          if (_err.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Text(_err, style: TextStyle(color: cs.error)),
+            ),
+          Expanded(
+            child: _items.isEmpty && _loading
+                ? const Center(child: CircularProgressIndicator())
+                : _items.isEmpty
+                ? const Center(child: Text('这个 UP 还没有视频'))
+                : CustomScrollView(
+                    controller: _scroll,
+                    slivers: [
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                        sliver: SliverGrid.builder(
+                          gridDelegate: videoGridDelegate(context),
+                          itemCount: _items.length,
+                          itemBuilder: (_, i) {
+                            final v = _items[i];
+                            final on = _sel.contains(v.aid);
+                            return VideoCard(
+                              v,
+                              selected: on,
+                              onTap: () =>
+                                  setState(() => on ? _sel.remove(v.aid) : _sel.add(v.aid)),
+                              onLongPress: () => openEpisodes(context, v, widget.myMid),
+                            );
+                          },
+                        ),
+                      ),
+                      SliverToBoxAdapter(
+                        child: listFooter(context, loading: _loading, end: !_pager.hasMore),
+                      ),
+                      SliverToBoxAdapter(
+                        child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 16),
+                      ),
+                    ],
+                  ),
           ),
-        Expanded(
-          child: _items.isEmpty && _loading
-              ? const Center(child: CircularProgressIndicator())
-              : _items.isEmpty
-                  ? const Center(child: Text('这个 UP 还没有视频'))
-                  : ListView.builder(
-                      controller: _scroll,
-                      itemCount: _items.length + 1,
-                      itemBuilder: (_, i) {
-                        if (i == _items.length) {
-                          return Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Center(
-                              child: _loading
-                                  ? const CircularProgressIndicator()
-                                  : Text(_pager.hasMore ? '上滑加载更多' : '到底啦',
-                                      style: Theme.of(context).textTheme.bodySmall),
-                            ),
-                          );
-                        }
-                        final v = _items[i];
-                        final on = _sel.contains(v.aid);
-                        return VideoTile(
-                          v,
-                          selected: on,
-                          onTap: () => setState(() => on ? _sel.remove(v.aid) : _sel.add(v.aid)),
-                          onLongPress: () => openEpisodes(context, v, widget.myMid),
-                        );
-                      },
-                    ),
-        ),
-      ]),
-      bottomNavigationBar:
-          selecting
+        ],
+      ),
+      bottomNavigationBar: selecting
           ? SelectionBar(onAct: _act, onDownload: _download, onAt: _at, count: _sel.length)
           : null,
     );

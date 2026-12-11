@@ -1,0 +1,193 @@
+// 界面冒烟测试：不联网，用假数据把新皮肤的各个页面在小屏手机尺寸上画一遍，
+// 有布局溢出（黄黑条）或异常就直接失败。
+import 'package:bili_helper/api.dart';
+import 'package:bili_helper/batch.dart';
+import 'package:bili_helper/pages/home_tab.dart';
+import 'package:bili_helper/pages/tasks_tab.dart';
+import 'package:bili_helper/pages/ups_tab.dart';
+import 'package:bili_helper/store.dart';
+import 'package:bili_helper/ui.dart';
+import 'package:bili_helper/widgets.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+VideoItem _v(int i, {String title = '一个标题有点长的视频，看看两行会不会挤出去呢呢呢呢呢呢呢'}) => VideoItem(
+  aid: 1000 + i,
+  bvid: 'BV1xx$i',
+  title: title,
+  upMid: 42,
+  upName: '一个名字很长很长的UP主',
+  pubTs: 1700000000,
+  duration: '12:34',
+  play: '1234567',
+);
+
+Widget _app(Widget child, {Brightness b = Brightness.light}) =>
+    MaterialApp(theme: appTheme(b), home: child);
+
+Future<void> _phone(WidgetTester t, {double w = 360, double h = 780}) async {
+  t.view.physicalSize = Size(w * 3, h * 3);
+  t.view.devicePixelRatio = 3;
+  addTearDown(t.view.reset);
+}
+
+void main() {
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({
+      'ups': [
+        '{"mid":1,"name":"短名","face":""}',
+        '{"mid":2,"name":"一个名字特别特别特别长的 UP 主看看会不会溢出","face":""}',
+      ],
+      'totalLikes': 123456,
+      'totalCoins': 789,
+      'totalDownloads': 4321,
+      'totalRuns': 56,
+      'logs': ['12-11 10:00 巡检完成：点赞 3，投币 1', '12-11 09:00 开始巡检'],
+    });
+    await Store.I.init();
+    Batch.I.jobs.clear();
+  });
+
+  for (final b in Brightness.values) {
+    testWidgets('概览页（${b.name}）', (t) async {
+      await _phone(t);
+      final nav = NavInfo(
+        true,
+        123456789,
+        '一头秀猪的小号名字有点长',
+        1234.5,
+        level: 5,
+        curExp: 15000,
+        nextExp: 28800,
+        vipStatus: 1,
+        vipLabel: '年度大会员',
+      );
+      await t.pumpWidget(
+        _app(
+          Scaffold(
+            body: HomeDashboard(
+              nav: nav,
+              reward: DailyReward(true, false, true, 20),
+              status: '巡检中… 第 3 / 12 个视频，这一行状态文字也可能很长很长很长',
+              onRefresh: () async {},
+              onRun: () {},
+              onSettings: () {},
+              onTab: (_) {},
+            ),
+          ),
+          b: b,
+        ),
+      );
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('累计投币'), findsOneWidget);
+      expect(find.text('自动巡检'), findsOneWidget);
+      // 滚到底，下面的卡片也要画出来
+      await t.drag(find.byType(Scrollable).first, const Offset(0, -2000));
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('日志'), findsOneWidget);
+    });
+  }
+
+  testWidgets('UP 页', (t) async {
+    await _phone(t);
+    await t.pumpWidget(_app(Scaffold(body: UpsTab(myMid: 1, onGoTasks: () {}))));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('一键处理全部'), findsOneWidget);
+    expect(find.text('短名'), findsOneWidget);
+  });
+
+  testWidgets('任务页：各种状态', (t) async {
+    await _phone(t);
+    final states = JobState.values;
+    final kinds = [
+      JobKind.video,
+      JobKind.mp3,
+      JobKind.like,
+      JobKind.coin,
+      JobKind.cover,
+      JobKind.face,
+    ];
+    for (var i = 0; i < states.length; i++) {
+      final j = Job(_v(i), kinds[i % kinds.length]);
+      j.state = states[i];
+      j.msg = i.isEven ? '这是一条很长的状态说明，看看会不会把存根挤歪掉' : '';
+      if (j.state == JobState.running) j.progress = 0.42;
+      if (j.state == JobState.done) j.files.add('/storage/emulated/0/Movies/a.mp4');
+      Batch.I.jobs.add(j);
+    }
+    await t.pumpWidget(_app(const Scaffold(body: TasksTab())));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('任务'), findsOneWidget);
+    await t.drag(find.byType(Scrollable).last, const Offset(0, -1500));
+    await t.pump(const Duration(milliseconds: 300));
+    Batch.I.jobs.clear();
+  });
+
+  for (final scale in [1.0, 1.3]) {
+    testWidgets('双列视频卡（字号 ×$scale）', (t) async {
+      await _phone(t);
+      final items = [for (var i = 0; i < 8; i++) _v(i, title: i.isEven ? '短标题' : '长' * 60)];
+      await t.pumpWidget(
+        MaterialApp(
+          theme: appTheme(Brightness.light),
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(360, 780),
+            ).copyWith(textScaler: TextScaler.linear(scale)),
+            child: Builder(
+              builder: (context) => Scaffold(
+                body: GridView.builder(
+                  padding: const EdgeInsets.all(12),
+                  gridDelegate: videoGridDelegate(context),
+                  itemCount: items.length,
+                  itemBuilder: (_, i) =>
+                      VideoCard(items[i], showUp: true, selected: i == 1, onTap: () {}),
+                ),
+                bottomNavigationBar: SelectionBar(
+                  onAct: (_) {},
+                  onDownload: () {},
+                  onAt: () {},
+                  count: 3,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.byType(VideoCard), findsWidgets);
+    });
+  }
+
+  testWidgets('列表行 + 底栏', (t) async {
+    await _phone(t);
+    await t.pumpWidget(
+      _app(
+        Scaffold(
+          body: ListView(
+            children: [
+              VideoTile(_v(1), selected: false, onTap: () {}, showUp: true, extra: '第 1 个 · 当前'),
+              VideoTile(_v(2), selected: true, onTap: () {}),
+            ],
+          ),
+          bottomNavigationBar: FloatingNav(
+            index: 3,
+            onTap: (_) {},
+            items: const [
+              NavItem(Icons.space_dashboard_outlined, Icons.space_dashboard, '概览'),
+              NavItem(Icons.people_outline, Icons.people, 'UP 主'),
+              NavItem(Icons.explore_outlined, Icons.explore, '发现'),
+              NavItem(Icons.receipt_long_outlined, Icons.receipt_long, '任务', badge: 12),
+            ],
+            actionIcon: Icons.search_rounded,
+            actionTip: '搜视频',
+            onAction: () {},
+          ),
+        ),
+      ),
+    );
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('概览'), findsOneWidget);
+  });
+}

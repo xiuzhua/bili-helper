@@ -155,15 +155,7 @@ class _SharePageState extends State<SharePage> {
     return Scaffold(
       appBar: AppBar(title: const Text('分享进来的链接')),
       body: ListView(children: [
-        Container(
-          width: double.infinity,
-          color: cs.surfaceContainerLow,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-          child: Text(widget.text.trim(),
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall),
-        ),
+        HintBar(widget.text.trim()),
         if (_loading) const LinearProgressIndicator(),
         if (empty)
           const Padding(

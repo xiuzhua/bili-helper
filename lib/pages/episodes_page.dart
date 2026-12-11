@@ -159,7 +159,6 @@ class _EpisodesPageState extends State<EpisodesPage> {
   // ---------------- 界面 ----------------
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final both = d.inSeason && d.multiPart;
     final total = _tab == _Tab.season ? d.episodes.length : d.pages.length;
     return Scaffold(
@@ -170,18 +169,10 @@ class _EpisodesPageState extends State<EpisodesPage> {
             : null,
       ),
       body: Column(children: [
-        Container(
-          width: double.infinity,
-          color: cs.surfaceContainerLow,
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
-          child: Text(
-            _tab == _Tab.season
-                ? '合集「${d.seasonTitle.isEmpty ? '未命名' : d.seasonTitle}」共 $total 个视频'
-                : '「${d.video.title}」共 $total P',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
+        HintBar(
+          _tab == _Tab.season
+              ? '合集「${d.seasonTitle.isEmpty ? '未命名' : d.seasonTitle}」共 $total 个视频'
+              : '「${d.video.title}」共 $total P',
         ),
         if (both)
           Padding(

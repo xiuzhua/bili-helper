@@ -5,6 +5,7 @@ import 'api.dart';
 import 'batch.dart';
 import 'native.dart';
 import 'store.dart';
+import 'ui.dart';
 
 const biliPink = Color(0xFFFB7299);
 
@@ -32,43 +33,193 @@ class Avatar extends StatelessWidget {
 
 class Cover extends StatelessWidget {
   final VideoItem v;
-  final double w;
-  const Cover(this.v, {super.key, this.w = 128});
+  final double? w; // null = 撑满父级宽度
+  final double radius;
+  const Cover(this.v, {super.key, this.w = 128, this.radius = 12});
   @override
   Widget build(BuildContext context) {
-    final url = httpsImg(v.cover, '320w_200h_1c');
+    final url = httpsImg(v.cover, '480w_300h_1c');
     final bg = Theme.of(context).colorScheme.surfaceContainerHighest;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
-      child: SizedBox(
-        width: w,
-        height: w * 10 / 16,
-        child: Stack(fit: StackFit.expand, children: [
-          url.isEmpty
-              ? Container(color: bg, child: const Icon(Icons.movie_outlined))
-              : Image.network(url,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) =>
-                      Container(color: bg, child: const Icon(Icons.broken_image_outlined))),
-          if (v.duration.isNotEmpty)
-            Positioned(
-              right: 4,
-              bottom: 4,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                decoration: BoxDecoration(
-                    color: Colors.black54, borderRadius: BorderRadius.circular(4)),
-                child: Text(v.duration,
-                    style: const TextStyle(color: Colors.white, fontSize: 10)),
+    final img = Stack(
+      fit: StackFit.expand,
+      children: [
+        url.isEmpty
+            ? Container(color: bg, child: const Icon(Icons.movie_outlined))
+            : Image.network(
+                url,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) =>
+                    Container(color: bg, child: const Icon(Icons.broken_image_outlined)),
+              ),
+        if (v.duration.isNotEmpty || v.play.isNotEmpty)
+          const Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: 34,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0x00000000), Color(0x8C000000)],
+                ),
               ),
             ),
-        ]),
+          ),
+        Positioned(
+          left: 7,
+          right: 7,
+          bottom: 4,
+          child: Row(
+            children: [
+              if (v.play.isNotEmpty) ...[
+                const Icon(Icons.play_circle_outline, size: 13, color: Colors.white),
+                const SizedBox(width: 2),
+                Text(playText(v.play), style: const TextStyle(color: Colors.white, fontSize: 11)),
+              ],
+              const Spacer(),
+              if (v.duration.isNotEmpty)
+                Text(v.duration, style: const TextStyle(color: Colors.white, fontSize: 11)),
+            ],
+          ),
+        ),
+      ],
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: w == null
+          ? AspectRatio(aspectRatio: 16 / 10, child: img)
+          : SizedBox(width: w, height: w! * 10 / 16, child: img),
+    );
+  }
+}
+
+/// 封面角上的勾选圈
+class _Check extends StatelessWidget {
+  final bool on;
+  const _Check(this.on);
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      width: 26,
+      height: 26,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: on ? cs.primary : Colors.black.withValues(alpha: 0.28),
+        border: Border.all(color: Colors.white, width: 2),
+      ),
+      child: on ? const Icon(Icons.check_rounded, size: 16, color: Colors.white) : null,
+    );
+  }
+}
+
+/// 双列网格里的一张视频卡（排版参考 PiliPlus）：大封面 + 两行标题 + UP / 时间，勾选圈在封面右上角
+class VideoCard extends StatelessWidget {
+  final VideoItem v;
+  final bool selected;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+  final bool showUp;
+  final String? extra;
+  const VideoCard(
+    this.v, {
+    super.key,
+    required this.selected,
+    required this.onTap,
+    this.onLongPress,
+    this.showUp = false,
+    this.extra,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final meta = [
+      if (showUp && v.upName.isNotEmpty) v.upName,
+      agoText(v.pubTs),
+      ?extra,
+    ].where((s) => s.isNotEmpty).join(' · ');
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      decoration: BoxDecoration(
+        color: selected ? cs.primary.withValues(alpha: 0.10) : ticketFill(context),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: selected ? cs.primary : glassEdge(context),
+          width: selected ? 1.6 : 1,
+        ),
+        boxShadow: softShadow(context),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          onLongPress: onLongPress,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Stack(
+                children: [
+                  Cover(v, w: null, radius: 15),
+                  Positioned(top: 6, right: 6, child: _Check(selected)),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(9, 7, 9, 0),
+                child: Text(
+                  v.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 13.5, height: 1.32, fontWeight: FontWeight.w500),
+                ),
+              ),
+              const Spacer(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(9, 0, 9, 8),
+                child: Row(
+                  children: [
+                    if (showUp && v.upName.isNotEmpty) ...[
+                      Icon(Icons.account_circle_outlined, size: 13, color: cs.outline),
+                      const SizedBox(width: 3),
+                    ],
+                    Expanded(
+                      child: Text(
+                        meta,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
 }
 
-/// 视频列表里的一行：封面 + 标题 + UP/播放/时间 + 勾选框
+/// 双列网格的布局：每格宽度自适应，高度 = 封面 + 两行标题 + 一行信息
+SliverGridDelegate videoGridDelegate(BuildContext context) {
+  final w = MediaQuery.sizeOf(context).width;
+  final cols = w >= 900 ? 4 : (w >= 600 ? 3 : 2);
+  final cellW = (w - 12 * 2 - 10 * (cols - 1)) / cols;
+  final scale = MediaQuery.textScalerOf(context).scale(1);
+  return SliverGridDelegateWithFixedCrossAxisCount(
+    crossAxisCount: cols,
+    crossAxisSpacing: 10,
+    mainAxisSpacing: 10,
+    mainAxisExtent: cellW * 10 / 16 + 72 * scale,
+  );
+}
+
+/// 列表里的一行（选集、分享页用）：圆角白卡 + 左封面 + 标题 + 信息，勾选圈压在封面上
 class VideoTile extends StatelessWidget {
   final VideoItem v;
   final bool selected;
@@ -76,107 +227,238 @@ class VideoTile extends StatelessWidget {
   final VoidCallback? onLongPress; // 长按：打开选集（合集 / 分P）
   final bool showUp;
   final String? extra;
-  const VideoTile(this.v,
-      {super.key,
-      required this.selected,
-      required this.onTap,
-      this.onLongPress,
-      this.showUp = false,
-      this.extra});
+  const VideoTile(
+    this.v, {
+    super.key,
+    required this.selected,
+    required this.onTap,
+    this.onLongPress,
+    this.showUp = false,
+    this.extra,
+  });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return InkWell(
-      onTap: onTap,
-      onLongPress: onLongPress,
-      child: Container(
-        color: selected ? cs.primaryContainer.withValues(alpha: 0.5) : null,
-        padding: const EdgeInsets.fromLTRB(16, 10, 6, 10),
-        child: Row(children: [
-          Cover(v, w: 128),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(v.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 15, height: 1.3)),
-              const SizedBox(height: 8),
-              Text(
-                [
-                  if (showUp && v.upName.isNotEmpty) v.upName,
-                  if (v.play.isNotEmpty) '${playText(v.play)} 播放',
-                  agoText(v.pubTs),
-                  ?extra,
-                ].where((s) => s.isNotEmpty).join(' · '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ]),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 5, 12, 5),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        decoration: BoxDecoration(
+          color: selected ? cs.primary.withValues(alpha: 0.10) : ticketFill(context),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: selected ? cs.primary : glassEdge(context),
+            width: selected ? 1.6 : 1,
           ),
-          Checkbox(value: selected, onChanged: (_) => onTap()),
-        ]),
+          boxShadow: softShadow(context),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: onTap,
+            onLongPress: onLongPress,
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Row(
+                children: [
+                  Stack(
+                    children: [
+                      Cover(v, w: 124, radius: 12),
+                      Positioned(top: 5, right: 5, child: _Check(selected)),
+                    ],
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          v.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 14.5,
+                            height: 1.3,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          [
+                            if (showUp && v.upName.isNotEmpty) v.upName,
+                            agoText(v.pubTs),
+                            ?extra,
+                          ].where((s) => s.isNotEmpty).join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
 }
 
-/// 多选时底部的操作栏：点赞 / 投币 / @名单 / 下载（图标在上、字在下，按钮大一点不挤）
+/// 列表顶部的一行提示（替代原来的灰条）
+class HintBar extends StatelessWidget {
+  final String text;
+  final List<Widget> actions;
+  final bool light; // 压在深色渐变上时用白字
+  const HintBar(this.text, {super.key, this.actions = const [], this.light = false});
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 4, 8, 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              text,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                color: light
+                    ? Colors.white.withValues(alpha: 0.85)
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          ...actions,
+        ],
+      ),
+    );
+  }
+}
+
+/// 列表末尾：转圈 / 到底啦
+Widget listFooter(BuildContext context, {required bool loading, required bool end}) => Padding(
+  padding: const EdgeInsets.all(16),
+  child: Center(
+    child: loading
+        ? const CircularProgressIndicator()
+        : Text(
+            end ? '到底啦' : '上滑加载更多',
+            style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+          ),
+  ),
+);
+
+/// 多选时底部的操作栏：磨砂胶囊，浮在内容上面
 class SelectionBar extends StatelessWidget {
   final void Function(JobKind) onAct;
   final VoidCallback onDownload;
   final VoidCallback? onAt;
   final int count;
-  const SelectionBar(
-      {super.key, required this.onAct, required this.onDownload, this.onAt, this.count = 0});
+  const SelectionBar({
+    super.key,
+    required this.onAct,
+    required this.onDownload,
+    this.onAt,
+    this.count = 0,
+  });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    Widget item(IconData i, String t, VoidCallback f, {bool main = false}) => Expanded(
-          child: InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: f,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: main ? cs.primary : cs.secondaryContainer,
-                    shape: BoxShape.circle,
+    Widget item(IconData i, String t, VoidCallback f) => Expanded(
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: f,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(i, size: 22, color: cs.onSurface),
+            const SizedBox(height: 2),
+            Text(t, maxLines: 1, style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+          ],
+        ),
+      ),
+    );
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
+        child: Row(
+          children: [
+            Expanded(
+              child: glassPanel(
+                context,
+                child: SizedBox(
+                  height: 64,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Row(
+                      children: [
+                        if (count > 0)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 10, right: 4),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  '$count',
+                                  style: TextStyle(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w800,
+                                    color: cs.primary,
+                                  ),
+                                ),
+                                Text(
+                                  '已选',
+                                  style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant),
+                                ),
+                              ],
+                            ),
+                          ),
+                        item(Icons.thumb_up_alt_outlined, '点赞', () => onAct(JobKind.like)),
+                        item(Icons.monetization_on_outlined, '投币', () => onAct(JobKind.coin)),
+                        if (onAt != null) item(Icons.alternate_email, '@ 名单', onAt!),
+                      ],
+                    ),
                   ),
-                  child: Icon(i, size: 22, color: main ? cs.onPrimary : cs.onSecondaryContainer),
                 ),
-                const SizedBox(height: 6),
-                Text(t, maxLines: 1, style: const TextStyle(fontSize: 13)),
-              ]),
-            ),
-          ),
-        );
-    return Material(
-      color: cs.surfaceContainer,
-      elevation: 6,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            if (count > 0)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 2),
-                child: Text('已选 $count 个视频', style: Theme.of(context).textTheme.labelMedium),
               ),
-            Row(children: [
-              item(Icons.thumb_up_alt_outlined, '点赞', () => onAct(JobKind.like)),
-              item(Icons.monetization_on_outlined, '投币', () => onAct(JobKind.coin)),
-              if (onAt != null) item(Icons.alternate_email, '@ 名单', onAt!),
-              item(Icons.download, '下载', onDownload, main: true),
-            ]),
-          ]),
+            ),
+            const SizedBox(width: 10),
+            Tooltip(
+              message: '下载',
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: cs.primary.withValues(alpha: 0.35),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: Material(
+                  color: cs.primary,
+                  shape: const CircleBorder(),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: onDownload,
+                    child: SizedBox(
+                      width: 64,
+                      height: 64,
+                      child: Icon(Icons.download_rounded, size: 28, color: cs.onPrimary),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -208,8 +490,7 @@ String dlDesc(JobKind k) {
   return switch (k) {
     JobKind.video =>
       '${qnLabel(st.dlQn)} ${st.dlCodec.toUpperCase()} MP4，存到${where('Movies/${Batch.album}（相册能看到）')}',
-    JobKind.mp3 =>
-      '${st.mp3Kbps}kbps 44.1kHz 立体声，老 MP3 机也能放，存到${where('Music/${Batch.album}')}',
+    JobKind.mp3 => '${st.mp3Kbps}kbps 44.1kHz 立体声，老 MP3 机也能放，存到${where('Music/${Batch.album}')}',
     JobKind.cover => '原图，存到${where('Pictures/${Batch.album}')}',
     JobKind.face => 'UP 头像原图，存到${where('Pictures/${Batch.album}')}',
     _ => '',
@@ -226,52 +507,59 @@ Future<Set<JobKind>?> pickDlKinds(BuildContext context, {bool withFace = false})
     isScrollControlled: true,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, set) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('下载哪些？（可多选）', style: Theme.of(ctx).textTheme.titleMedium),
-          const SizedBox(height: 4),
-          for (final k in kinds)
-            CheckboxListTile(
-              value: sel.contains(k),
-              secondary: Icon(kindIcon(k)),
-              title: Text(switch (k) {
-                JobKind.video => '视频',
-                JobKind.mp3 => 'MP3 音频',
-                JobKind.cover => '视频封面',
-                JobKind.face => 'UP 头像',
-                _ => k.label,
-              }),
-              subtitle: Text(dlDesc(k), style: const TextStyle(fontSize: 12)),
-              onChanged: (v) => set(() => v == true ? sel.add(k) : sel.remove(k)),
-            ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: sel.isEmpty ? null : () => Navigator.pop(ctx, sel),
-                child: Text('开始下载（${sel.length} 种）'),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('下载哪些？（可多选）', style: Theme.of(ctx).textTheme.titleMedium),
+            const SizedBox(height: 4),
+            for (final k in kinds)
+              CheckboxListTile(
+                value: sel.contains(k),
+                secondary: Icon(kindIcon(k)),
+                title: Text(switch (k) {
+                  JobKind.video => '视频',
+                  JobKind.mp3 => 'MP3 音频',
+                  JobKind.cover => '视频封面',
+                  JobKind.face => 'UP 头像',
+                  _ => k.label,
+                }),
+                subtitle: Text(dlDesc(k), style: const TextStyle(fontSize: 12)),
+                onChanged: (v) => set(() => v == true ? sel.add(k) : sel.remove(k)),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: sel.isEmpty ? null : () => Navigator.pop(ctx, sel),
+                  child: Text('开始下载（${sel.length} 种）'),
+                ),
               ),
             ),
-          ),
-        ]),
+          ],
+        ),
       ),
     ),
   );
 }
 
 IconData kindIcon(JobKind k) => switch (k) {
-      JobKind.like => Icons.thumb_up_alt_outlined,
-      JobKind.coin => Icons.monetization_on_outlined,
-      JobKind.video => Icons.movie_outlined,
-      JobKind.mp3 => Icons.music_note_outlined,
-      JobKind.cover => Icons.image_outlined,
-      JobKind.face => Icons.account_circle_outlined,
-      JobKind.comment => Icons.alternate_email,
-    };
+  JobKind.like => Icons.thumb_up_alt_outlined,
+  JobKind.coin => Icons.monetization_on_outlined,
+  JobKind.video => Icons.movie_outlined,
+  JobKind.mp3 => Icons.music_note_outlined,
+  JobKind.cover => Icons.image_outlined,
+  JobKind.face => Icons.account_circle_outlined,
+  JobKind.comment => Icons.alternate_email,
+};
 
 /// 加入队列前确认一下；投币会先算清楚要花多少币
-Future<bool> confirmBatch(BuildContext context, int count, Iterable<JobKind> kinds,
-    {String extra = ''}) async {
+Future<bool> confirmBatch(
+  BuildContext context,
+  int count,
+  Iterable<JobKind> kinds, {
+  String extra = '',
+}) async {
   final st = Store.I;
   final ks = kinds.toList();
   final name = ks.map((k) => k.label).join(' + ');
@@ -283,8 +571,10 @@ Future<bool> confirmBatch(BuildContext context, int count, Iterable<JobKind> kin
   }
   if (ks.contains(JobKind.coin)) {
     final per = st.coinPerVideo >= 2 ? 2 : 1;
-    lines.add('每个最多投 $per 个（转载自动降为 1），最多要花 ${count * per} 个硬币；'
-        '硬币不够时剩下的会自动跳过。');
+    lines.add(
+      '每个最多投 $per 个（转载自动降为 1），最多要花 ${count * per} 个硬币；'
+      '硬币不够时剩下的会自动跳过。',
+    );
     if (st.coinReserve > 0) lines.add('会保留 ${st.coinReserve} 个硬币不动。');
     lines.add('手动批量投币不占「每天自动投币」的额度。');
   }
@@ -326,11 +616,13 @@ Future<int?> downloadFlow(BuildContext context, List<VideoItem> vs, {String extr
 }
 
 void toast(BuildContext context, String s, {VoidCallback? goTasks}) {
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-    content: Text(s),
-    duration: const Duration(seconds: 2),
-    action: goTasks == null ? null : SnackBarAction(label: '看进度', onPressed: goTasks),
-  ));
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(s),
+      duration: const Duration(seconds: 2),
+      action: goTasks == null ? null : SnackBarAction(label: '看进度', onPressed: goTasks),
+    ),
+  );
 }
 
 // ---------------- 下载好的文件：打开 / 分享 / 删除 ----------------
@@ -357,9 +649,11 @@ Future<bool> deleteFiles(BuildContext context, List<String> paths) async {
     context: context,
     builder: (ctx) => AlertDialog(
       title: const Text('删除文件？'),
-      content: Text(paths.length == 1
-          ? '「${fileName(paths.first)}」会从手机里删掉，不能恢复。'
-          : '这 ${paths.length} 个文件会从手机里删掉，不能恢复。'),
+      content: Text(
+        paths.length == 1
+            ? '「${fileName(paths.first)}」会从手机里删掉，不能恢复。'
+            : '这 ${paths.length} 个文件会从手机里删掉，不能恢复。',
+      ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('算了')),
         FilledButton(
@@ -380,8 +674,12 @@ Future<bool> deleteFiles(BuildContext context, List<String> paths) async {
 }
 
 /// 长按 / 点「更多」弹出的文件菜单
-Future<void> fileSheet(BuildContext context,
-    {required String title, required List<String> paths, VoidCallback? onDeleted}) {
+Future<void> fileSheet(
+  BuildContext context, {
+  required String title,
+  required List<String> paths,
+  VoidCallback? onDeleted,
+}) {
   return showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -391,68 +689,77 @@ Future<void> fileSheet(BuildContext context,
       return SafeArea(
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.8),
-          child: ListView(shrinkWrap: true, children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
-              child: Text(title,
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+                child: Text(
+                  title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(ctx).textTheme.titleMedium),
-            ),
-            if (paths.length == 1)
-              ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-                leading: const Icon(Icons.open_in_new),
-                title: const Text('打开'),
-                subtitle: const Text('用手机里的播放器 / 相册 / 音乐打开'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  openFile(context, paths.first);
-                },
-              )
-            else
-              for (final p in paths)
+                  style: Theme.of(ctx).textTheme.titleMedium,
+                ),
+              ),
+              if (paths.length == 1)
                 ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-                  leading: const Icon(Icons.play_circle_outline),
-                  title: Text('打开 ${fileName(p)}', maxLines: 2, overflow: TextOverflow.ellipsis),
+                  leading: const Icon(Icons.open_in_new),
+                  title: const Text('打开'),
+                  subtitle: const Text('用手机里的播放器 / 相册 / 音乐打开'),
                   onTap: () {
                     Navigator.pop(ctx);
-                    openFile(context, p);
+                    openFile(context, paths.first);
                   },
+                )
+              else
+                for (final p in paths)
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                    leading: const Icon(Icons.play_circle_outline),
+                    title: Text('打开 ${fileName(p)}', maxLines: 2, overflow: TextOverflow.ellipsis),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      openFile(context, p);
+                    },
+                  ),
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                leading: const Icon(Icons.share_outlined),
+                title: Text(paths.length > 1 ? '分享全部 ${paths.length} 个文件' : '分享'),
+                subtitle: const Text('发给微信 / QQ 好友、蓝牙、存到网盘等'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  shareFiles(context, paths);
+                },
+              ),
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                leading: const Icon(Icons.copy_outlined),
+                title: const Text('复制文件位置'),
+                subtitle: Text(
+                  prettyPath(paths.first),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                 ),
-            ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-              leading: const Icon(Icons.share_outlined),
-              title: Text(paths.length > 1 ? '分享全部 ${paths.length} 个文件' : '分享'),
-              subtitle: const Text('发给微信 / QQ 好友、蓝牙、存到网盘等'),
-              onTap: () {
-                Navigator.pop(ctx);
-                shareFiles(context, paths);
-              },
-            ),
-            ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-              leading: const Icon(Icons.copy_outlined),
-              title: const Text('复制文件位置'),
-              subtitle: Text(prettyPath(paths.first), maxLines: 2, overflow: TextOverflow.ellipsis),
-              onTap: () {
-                Navigator.pop(ctx);
-                Clipboard.setData(ClipboardData(text: paths.join('\n')));
-                toast(context, '已复制，可以在「文件管理」里按这个位置找');
-              },
-            ),
-            ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-              leading: Icon(Icons.delete_outline, color: cs.error),
-              title: Text('删除文件', style: TextStyle(color: cs.error)),
-              onTap: () async {
-                Navigator.pop(ctx);
-                if (await deleteFiles(context, paths)) onDeleted?.call();
-              },
-            ),
-            const SizedBox(height: 8),
-          ]),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  Clipboard.setData(ClipboardData(text: paths.join('\n')));
+                  toast(context, '已复制，可以在「文件管理」里按这个位置找');
+                },
+              ),
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                leading: Icon(Icons.delete_outline, color: cs.error),
+                title: Text('删除文件', style: TextStyle(color: cs.error)),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  if (await deleteFiles(context, paths)) onDeleted?.call();
+                },
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
         ),
       );
     },
