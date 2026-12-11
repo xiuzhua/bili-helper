@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../batch.dart';
 import '../widgets.dart';
+import 'at_page.dart';
 
-/// 某个 UP 的全部投稿：可多选，批量点赞 / 投币 / 下载
+/// 某个 UP 的全部投稿：可多选，批量点赞 / 投币 / 下载（视频、MP3、封面）/ @
 class VideosPage extends StatefulWidget {
   final UpInfo up;
-  const VideosPage({super.key, required this.up});
+  final int myMid;
+  const VideosPage({super.key, required this.up, required this.myMid});
   @override
   State<VideosPage> createState() => _VideosPageState();
 }
@@ -21,6 +23,7 @@ class _VideosPageState extends State<VideosPage> {
   String _err = '';
 
   List<VideoItem> get _items => _pager.items;
+  List<VideoItem> get _picked => _items.where((v) => _sel.contains(v.aid)).toList();
 
   @override
   void initState() {
@@ -67,20 +70,40 @@ class _VideosPageState extends State<VideosPage> {
         if (mounted) setState(() => _loadingAll = false);
       }
     }
-    setState(() => _sel.addAll(_items.map((v) => v.aid)));
+    if (mounted) setState(() => _sel.addAll(_items.map((v) => v.aid)));
+  }
+
+  void _done(String s) {
+    setState(_sel.clear);
+    toast(context, s);
   }
 
   Future<void> _act(JobKind kind) async {
-    final vs = _items.where((v) => _sel.contains(v.aid)).toList();
+    final vs = _picked;
     if (vs.isEmpty) return;
-    if (!await confirmBatch(context, vs.length, kind)) return;
+    if (!await confirmBatch(context, vs.length, [kind])) return;
     final n = Batch.I.add(vs, kind);
-    if (!mounted) return;
-    setState(_sel.clear);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text('已加入任务队列 $n 个，去「任务」页看进度'),
-      duration: const Duration(seconds: 2),
-    ));
+    if (mounted) _done('已加入 $n 个任务，去「任务」页看进度');
+  }
+
+  Future<void> _download() async {
+    final n = await downloadFlow(context, _picked);
+    if (n == null || !mounted) return;
+    _done('已加入 $n 个下载任务，去「任务」页看进度');
+  }
+
+  Future<void> _at() async {
+    final vs = _picked;
+    if (vs.isEmpty) return;
+    final n = await Navigator.push<int>(
+        context, MaterialPageRoute(builder: (_) => AtPage(videos: vs, myMid: widget.myMid)));
+    if (n == null || !mounted) return;
+    _done('已排队 $n 条评论，会慢慢发');
+  }
+
+  void _face() {
+    final n = Batch.I.addFaces([widget.up]);
+    toast(context, n > 0 ? '头像已加入下载队列' : '头像已经在队列里了');
   }
 
   @override
@@ -101,6 +124,12 @@ class _VideosPageState extends State<VideosPage> {
             ? IconButton(icon: const Icon(Icons.close), onPressed: () => setState(_sel.clear))
             : null,
         actions: [
+          if (!selecting)
+            IconButton(
+              tooltip: '下载 UP 头像',
+              icon: const Icon(Icons.account_circle_outlined),
+              onPressed: _face,
+            ),
           if (_loadingAll)
             TextButton(
                 onPressed: () => setState(() => _loadingAll = false), child: const Text('停止'))
@@ -154,77 +183,17 @@ class _VideosPageState extends State<VideosPage> {
                         }
                         final v = _items[i];
                         final on = _sel.contains(v.aid);
-                        return InkWell(
+                        return VideoTile(
+                          v,
+                          selected: on,
                           onTap: () => setState(() => on ? _sel.remove(v.aid) : _sel.add(v.aid)),
-                          child: Container(
-                            color: on ? cs.primaryContainer.withValues(alpha: 0.5) : null,
-                            padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-                            child: Row(children: [
-                              Cover(v, w: 120),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(v.title,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(fontSize: 14)),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      [
-                                        if (v.play.isNotEmpty) '${playText(v.play)} 播放',
-                                        agoText(v.pubTs),
-                                      ].join(' · '),
-                                      style: Theme.of(context).textTheme.bodySmall,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Checkbox(
-                                value: on,
-                                onChanged: (_) =>
-                                    setState(() => on ? _sel.remove(v.aid) : _sel.add(v.aid)),
-                              ),
-                            ]),
-                          ),
                         );
                       },
                     ),
         ),
       ]),
-      bottomNavigationBar: selecting
-          ? SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-                child: Row(children: [
-                  Expanded(
-                    child: FilledButton.tonalIcon(
-                      icon: const Icon(Icons.thumb_up_alt_outlined),
-                      label: const Text('点赞'),
-                      onPressed: () => _act(JobKind.like),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton.tonalIcon(
-                      icon: const Icon(Icons.monetization_on_outlined),
-                      label: const Text('投币'),
-                      onPressed: () => _act(JobKind.coin),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton.icon(
-                      icon: const Icon(Icons.download),
-                      label: const Text('下载'),
-                      onPressed: () => _act(JobKind.download),
-                    ),
-                  ),
-                ]),
-              ),
-            )
-          : null,
+      bottomNavigationBar:
+          selecting ? SelectionBar(onAct: _act, onDownload: _download, onAt: _at) : null,
     );
   }
 }

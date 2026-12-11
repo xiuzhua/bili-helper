@@ -44,8 +44,23 @@ jobs:
               s = re.sub(r'(<manifest[^>]*>)', r'\1\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>', s, count=1)
           if 'requestLegacyExternalStorage' not in s:
               s = s.replace('<application', '<application android:requestLegacyExternalStorage="true"', 1)
+          # 自定义下载目录：安卓 11+ 写任意文件夹要「所有文件访问」
+          if 'MANAGE_EXTERNAL_STORAGE' not in s:
+              s = re.sub(r'(<manifest[^>]*>)', r'\1\n    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>', s, count=1)
           p.write_text(s, encoding='utf-8')
           print(s)
+          # FFmpegKit 要求 minSdk >= 24
+          for name in ['android/app/build.gradle.kts', 'android/app/build.gradle']:
+              g = pathlib.Path(name)
+              if not g.exists():
+                  continue
+              t = g.read_text(encoding='utf-8')
+              t2 = re.sub(r'minSdk(Version)?\s*=?\s*flutter\.minSdkVersion', 'minSdk = 24', t)
+              g.write_text(t2, encoding='utf-8')
+              print(name, 'minSdk patched' if t2 != t else 'minSdk NOT patched')
+              for line in t2.splitlines():
+                  if 'Sdk' in line:
+                      print('  ', line.strip())
           PY
 
       - name: 拉依赖

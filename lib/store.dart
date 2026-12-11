@@ -76,9 +76,59 @@ class Store {
   int get autoGapMin => _p.getInt('autoGapMin') ?? 20;
   set autoGapMin(int v) => _p.setInt('autoGapMin', v);
 
-  /// 下载清晰度 qn：80=1080P 64=720P 32=480P 16=360P
+  /// 下载清晰度 qn（见 api.dart qnLabel）；B站 不给这么高时自动取能拿到的最高档
   int get dlQn => _p.getInt('dlQn') ?? 80;
   set dlQn(int v) => _p.setInt('dlQn', v);
+
+  /// 视频编码偏好：avc（兼容最好）/ hevc（同画质更小）/ av1（最小，老手机放不了）
+  String get dlCodec => _p.getString('dlCodec') ?? 'avc';
+  set dlCodec(String v) => _p.setString('dlCodec', v);
+
+  /// 有无损 / 杜比音轨时优先用（一般要大会员）
+  bool get dlHiRes => _p.getBool('dlHiRes') ?? false;
+  set dlHiRes(bool v) => _p.setBool('dlHiRes', v);
+
+  /// 同时下载几个
+  int get dlConcurrency => _p.getInt('dlConcurrency') ?? 2;
+  set dlConcurrency(int v) => _p.setInt('dlConcurrency', v);
+
+  /// 自定义下载目录；空 = 视频 / 图片进相册「B站小助手」，MP3 进 Music/B站小助手
+  String get dlDir => _p.getString('dlDir') ?? '';
+  set dlDir(String v) => _p.setString('dlDir', v);
+
+  /// 自定义目录下按类型分子文件夹（视频 / 音乐 / 封面 / 头像）
+  bool get dlSubDirs => _p.getBool('dlSubDirs') ?? true;
+  set dlSubDirs(bool v) => _p.setBool('dlSubDirs', v);
+
+  /// 文件命名：0 = 标题，1 = UP主 - 标题，2 = 标题 [BV号]
+  int get dlNaming => _p.getInt('dlNaming') ?? 1;
+  set dlNaming(int v) => _p.setInt('dlNaming', v);
+
+  /// 自定义目录里已有同名文件就跳过
+  bool get dlSkipExist => _p.getBool('dlSkipExist') ?? true;
+  set dlSkipExist(bool v) => _p.setBool('dlSkipExist', v);
+
+  /// MP3 码率 kbps（CBR，44.1kHz 立体声）
+  int get mp3Kbps => _p.getInt('mp3Kbps') ?? 192;
+  set mp3Kbps(int v) => _p.setInt('mp3Kbps', v);
+
+  /// 多 P 视频：true = 全部分 P 都下，false = 只下 P1
+  bool get dlAllParts => _p.getBool('dlAllParts') ?? true;
+  set dlAllParts(bool v) => _p.setBool('dlAllParts', v);
+
+  // ---------- 推荐 @ 人 ----------
+  /// 上次 @ 用的评论模板
+  String get atTemplate => _p.getString('atTemplate') ?? '这个好好笑哈哈哈';
+  set atTemplate(String v) => _p.setString('atTemplate', v);
+
+  /// 每条评论之间至少隔几秒
+  int get atGapSec => _p.getInt('atGapSec') ?? 30;
+  set atGapSec(int v) => _p.setInt('atGapSec', v);
+
+  // ---------- 前台定时巡检 ----------
+  /// App 开着时，每隔多少分钟自动巡检一次；0 = 关（只在打开 / 切回 App 时检查）
+  int get pollMin => _p.getInt('pollMin') ?? 0;
+  set pollMin(int v) => _p.setInt('pollMin', v);
 
   /// 批量操作时，每个视频之间至少等几秒（防风控）
   int get batchGapSec => _p.getInt('batchGapSec') ?? 4;

@@ -2,7 +2,7 @@
 // 接口地址与参数均对照以下来源核对（2026-12-10）：
 //   - guohuiyuan/biligo v1.0.0（秀猪 B站后台在用的 Go 库）
 //   - bggRGjQaUbCoE/PiliPlus main 分支 lib/http/api.dart
-//   - wzgrx/PureLive packages/live_vod/lib/src/ugc_api.dart（MP4 直链取流）
+//   - PiliPlus lib/http/video.dart / download.dart（DASH 高清取流、推荐、搜索、评论）
 import 'dart:convert';
 import 'dart:io' show Cookie;
 import 'dart:math';
@@ -59,6 +59,79 @@ class VideoItem {
     this.duration = '',
     this.play = '',
   });
+
+  /// 下载头像任务用：把 UP 包成一个"视频"（aid 用负的 mid，避免和真视频撞）
+  factory VideoItem.faceOf(UpInfo u) => VideoItem(
+        aid: -u.mid,
+        bvid: '',
+        title: '${u.name} 的头像',
+        upMid: u.mid,
+        upName: u.name,
+        pubTs: 0,
+        cover: u.face,
+      );
+}
+
+/// 清晰度 qn → 文字
+String qnLabel(int qn) => switch (qn) {
+      129 => 'HDR Vivid',
+      127 => '8K',
+      126 => '杜比视界',
+      125 => 'HDR',
+      120 => '4K',
+      116 => '1080P60',
+      112 => '1080P+',
+      100 => '智能修复',
+      80 => '1080P',
+      74 => '720P60',
+      64 => '720P',
+      32 => '480P',
+      16 => '360P',
+      6 => '240P',
+      _ => 'qn$qn',
+    };
+
+/// 编码字符串 → 文字
+String codecLabel(String c) {
+  if (c.startsWith('avc')) return 'AVC';
+  if (c.startsWith('hev') || c.startsWith('hvc')) return 'HEVC';
+  if (c.startsWith('av01')) return 'AV1';
+  if (c.startsWith('dvh') || c.startsWith('dvav')) return '杜比视界';
+  return c;
+}
+
+/// 取流结果：DASH（音视频分开）或者老式分段
+class PlayPick {
+  final bool isDash;
+  final List<String> videoUrls; // 主地址在前，备用在后
+  final List<String> audioUrls; // 空 = 没有音轨
+  final List<List<String>> segments; // 非 DASH 时的分段，每段 [主, 备用…]
+  final int qn;
+  final String codecs;
+  final String audioCodecs;
+  final int width;
+  final int height;
+  final String fps;
+  PlayPick({
+    required this.isDash,
+    this.videoUrls = const [],
+    this.audioUrls = const [],
+    this.segments = const [],
+    required this.qn,
+    this.codecs = '',
+    this.audioCodecs = '',
+    this.width = 0,
+    this.height = 0,
+    this.fps = '',
+  });
+
+  bool get isHevc => codecs.startsWith('hev') || codecs.startsWith('hvc');
+  bool get isFlac => audioCodecs.toLowerCase().contains('flac');
+
+  String get label {
+    final c = codecLabel(codecs);
+    return c.isEmpty ? qnLabel(qn) : '${qnLabel(qn)} · $c';
+  }
 }
 
 /// 某个 UP 的全部投稿，分页拉取。
@@ -125,8 +198,17 @@ class NavInfo {
   final int level;
   final int curExp;
   final int nextExp;
+  final int vipStatus; // 1 = 大会员有效
+  final String vipLabel; // 「大会员」「年度大会员」
   NavInfo(this.isLogin, this.mid, this.uname, this.money,
-      {this.face = '', this.level = 0, this.curExp = 0, this.nextExp = 0});
+      {this.face = '',
+      this.level = 0,
+      this.curExp = 0,
+      this.nextExp = 0,
+      this.vipStatus = 0,
+      this.vipLabel = ''});
+
+  bool get isVip => vipStatus == 1;
 }
 
 /// 每日经验任务完成情况（/x/member/web/exp/reward）
@@ -274,6 +356,8 @@ class BiliApi {
       curExp: toInt(lv['current_exp']),
       // 6 级满级时 next_exp 是字符串 "--"
       nextExp: level >= 6 ? toInt(lv['current_exp']) : toInt(lv['next_exp']),
+      vipStatus: toInt(data['vipStatus']),
+      vipLabel: '${(data['vip_label'] as Map?)?['text'] ?? ''}',
     );
   }
 
@@ -532,39 +616,258 @@ class BiliApi {
     return out;
   }
 
-  /// 音画合一的 MP4 直链（platform=html5，不用再合并音轨）。返回 (地址, 实际清晰度 qn)
-  Future<(String, int)> mp4Url(String bvid, int cid, int qn) async {
-    final r = await _dio.get('$_api/x/player/playurl',
-        queryParameters: {
-          'bvid': bvid,
-          'cid': cid,
-          'qn': qn,
-          'fnval': 0,
-          'fnver': 0,
-          'fourk': 1,
-          'platform': 'html5',
-          'high_quality': 1,
-        },
+  /// 高清取流（/x/player/wbi/playurl，fnval=4048 拿全部格式；参数照 PiliPlus lib/http/video.dart videoUrl）
+  /// 登录后能拿 1080P；1080P60 / 1080P+ / 4K / HDR / 杜比 一般要大会员，不够格时 B站 只给低一档，这里自动取能拿到的最高档。
+  /// codec：'avc' / 'hevc' / 'av1'，同一清晰度下优先这个编码，没有就退回别的。
+  /// hiRes：有无损（FLAC）/ 杜比音轨时优先用（一般也要大会员）。
+  Future<PlayPick> playPick(String bvid, int cid, int qn,
+      {String codec = 'avc', bool hiRes = false, bool loggedIn = true}) async {
+    final q = await _wbiSign({
+      'bvid': bvid,
+      'cid': cid,
+      'qn': qn,
+      'fnval': 4048,
+      'fourk': 1,
+      'fnver': 0,
+      'voice_balance': 1,
+      'gaia_source': 'pre-load',
+      'isGaiaAvoided': true,
+      'web_location': 1315873,
+      if (!loggedIn) 'try_look': 1,
+      'dm_img_list': '[]',
+      'dm_img_str': _randB64(16, 64),
+      'dm_cover_img_str': _randB64(32, 128),
+      'dm_img_inter': '{"ds":[],"wh":[0,0,0],"of":[0,0,0]}',
+    });
+    final r = await _dio.get('$_api/x/player/wbi/playurl',
+        queryParameters: q,
         options: Options(headers: {'Referer': 'https://www.bilibili.com/video/$bvid/'}));
     final d = _json(r.data);
+    if (toInt(d['code']) == 87008) throw ApiError(87008, '充电专属视频，没充电下不了');
     _check(d);
-    final durl = (d['data']?['durl'] as List?) ?? const [];
+    final data = d['data'] as Map<String, dynamic>;
+
+    List<String> urlsOf(Map m) => [
+          '${m['baseUrl'] ?? m['base_url'] ?? m['url'] ?? ''}',
+          for (final b in ((m['backupUrl'] ?? m['backup_url']) as List?) ?? const []) '$b',
+        ].where((s) => s.startsWith('http')).toList();
+
+    final dash = data['dash'] as Map<String, dynamic>?;
+    final videos = ((dash?['video'] as List?) ?? const []).whereType<Map>().toList();
+    if (videos.isNotEmpty) {
+      // 清晰度：不超过想要的那档里最高的；全都比它高就取最低档
+      final ids = videos.map((v) => toInt(v['id'])).toSet().toList()..sort();
+      final under = ids.where((x) => x <= qn);
+      final target = under.isEmpty ? ids.first : under.last;
+      final same = videos.where((v) => toInt(v['id']) == target).toList();
+      final order = <String>[
+        ...switch (codec) {
+          'hevc' => ['hev', 'hvc'],
+          'av1' => ['av01'],
+          _ => ['avc'],
+        },
+        'avc', 'hev', 'hvc', 'av01', 'dvh', 'dva',
+      ];
+      Map pick = same.first;
+      outer:
+      for (final p in order) {
+        for (final v in same) {
+          if ('${v['codecs'] ?? ''}'.startsWith(p)) {
+            pick = v;
+            break outer;
+          }
+        }
+      }
+
+      // 音频：普通 AAC 按码率从高到低；开了「无损/杜比」就先看 FLAC、杜比
+      final normal = ((dash?['audio'] as List?) ?? const []).whereType<Map>().toList()
+        ..sort((a, b) => toInt(b['bandwidth']).compareTo(toInt(a['bandwidth'])));
+      final dolby = (((dash?['dolby'] as Map?)?['audio'] as List?) ?? const []).whereType<Map>();
+      final flac = (dash?['flac'] as Map?)?['audio'];
+      final audios = <Map>[
+        if (hiRes && flac is Map) flac,
+        if (hiRes) ...dolby,
+        ...normal,
+      ];
+      final audio = audios.isEmpty ? null : audios.first;
+      return PlayPick(
+        isDash: true,
+        videoUrls: urlsOf(pick),
+        audioUrls: audio == null ? const [] : urlsOf(audio),
+        qn: target,
+        codecs: '${pick['codecs'] ?? ''}',
+        audioCodecs: '${audio?['codecs'] ?? ''}',
+        width: toInt(pick['width']),
+        height: toInt(pick['height']),
+        fps: '${pick['frameRate'] ?? pick['frame_rate'] ?? ''}',
+      );
+    }
+
+    // 少数老视频没有 DASH，只给分段的 flv / mp4
+    final durl = ((data['durl'] as List?) ?? const []).whereType<Map>().toList();
     if (durl.isEmpty) throw ApiError(-1, '没拿到视频地址');
-    if (durl.length > 1) throw ApiError(-1, '这个视频是分段格式，暂不支持下载');
-    return ('${durl.first['url']}', toInt(d['data']?['quality']));
+    return PlayPick(
+      isDash: false,
+      segments: [for (final s in durl) urlsOf(s)],
+      qn: toInt(data['quality']),
+    );
   }
 
-  Future<void> download(String url, String path, String bvid,
+  /// 只要音轨（给 MP3 用）
+  Future<PlayPick> audioPick(String bvid, int cid) => playPick(bvid, cid, 32);
+
+  /// 下载一个文件；主地址失败会自动换备用地址
+  Future<void> fetch(List<String> urls, String path,
       {void Function(int, int)? onProgress, CancelToken? cancel}) async {
-    final r = await _dio.download(url, path,
-        onReceiveProgress: onProgress,
-        cancelToken: cancel,
+    Object? lastErr;
+    for (final u in urls) {
+      try {
+        final r = await _dio.download(u, path,
+            onReceiveProgress: onProgress,
+            cancelToken: cancel,
+            options: Options(
+              headers: {'Referer': 'https://www.bilibili.com/'},
+              receiveTimeout: const Duration(seconds: 60),
+            ));
+        final code = r.statusCode ?? 0;
+        if (code >= 400) throw ApiError(code, '下载失败（HTTP $code）');
+        return;
+      } on DioException catch (e) {
+        if (e.type == DioExceptionType.cancel) rethrow;
+        lastErr = e;
+      } on ApiError catch (e) {
+        lastErr = e;
+      }
+    }
+    if (lastErr is DioException) throw ApiError(-1, '下载出错：${lastErr.message ?? lastErr.type.name}');
+    throw lastErr ?? ApiError(-1, '没有可用的下载地址');
+  }
+
+  /// 图片原图地址（去掉 @ 后面的缩放参数，补 https）
+  static String rawImg(String url) {
+    var u = url.trim();
+    if (u.isEmpty) return '';
+    if (u.startsWith('//')) u = 'https:$u';
+    u = u.replaceFirst('http://', 'https://');
+    final at = u.indexOf('@', u.lastIndexOf('/'));
+    return at > 0 ? u.substring(0, at) : u;
+  }
+
+  // ---------------- 发现：推荐 / 热门 / 搜索 ----------------
+
+  static String _durText(int s) {
+    if (s <= 0) return '';
+    final h = s ~/ 3600, m = s % 3600 ~/ 60, sec = s % 60;
+    String two(int x) => x.toString().padLeft(2, '0');
+    return h > 0 ? '$h:${two(m)}:${two(sec)}' : '$m:${two(sec)}';
+  }
+
+  VideoItem _fromArchive(Map e, {int? aid}) => VideoItem(
+        aid: aid ?? toInt(e['aid']),
+        bvid: '${e['bvid'] ?? ''}',
+        title: '${e['title'] ?? ''}',
+        upMid: toInt(e['owner']?['mid']),
+        upName: '${e['owner']?['name'] ?? ''}',
+        pubTs: toInt(e['pubdate']),
+        cover: '${e['pic'] ?? ''}',
+        duration: _durText(toInt(e['duration'])),
+        play: '${e['stat']?['view'] ?? ''}',
+      );
+
+  /// 热门（/x/web-interface/popular）
+  Future<List<VideoItem>> popular(int pn, {int ps = 20}) async {
+    final d = await _get('$_api/x/web-interface/popular', {'pn': pn, 'ps': ps});
+    _check(d);
+    return [
+      for (final e in ((d['data']?['list'] as List?) ?? const []).whereType<Map>())
+        if (toInt(e['aid']) > 0) _fromArchive(e),
+    ];
+  }
+
+  /// 首页推荐（wbi 签名；参数照 PiliPlus rcmdVideoList 网页版分支）
+  Future<List<VideoItem>> recommend(int freshIdx, {int ps = 20}) async {
+    final q = await _wbiSign({
+      'version': 1,
+      'feed_version': 'V8',
+      'homepage_ver': 1,
+      'ps': ps,
+      'fresh_idx': freshIdx,
+      'brush': freshIdx,
+      'fresh_type': 4,
+    });
+    final d = await _get('$_api/x/web-interface/wbi/index/top/feed/rcmd', q);
+    _check(d);
+    return [
+      for (final e in ((d['data']?['item'] as List?) ?? const []).whereType<Map>())
+        if (e['goto'] == 'av' && toInt(e['id']) > 0) _fromArchive(e, aid: toInt(e['id'])),
+    ];
+  }
+
+  static final _tag = RegExp(r'<[^>]+>');
+  static String _plain(String s) => s
+      .replaceAll(_tag, '')
+      .replaceAll('&amp;', '&')
+      .replaceAll('&lt;', '<')
+      .replaceAll('&gt;', '>')
+      .replaceAll('&quot;', '"')
+      .replaceAll('&#39;', "'");
+
+  /// 搜索视频（wbi 签名；参数、请求头照 PiliPlus searchByType）
+  Future<List<VideoItem>> search(String keyword, int page, {String order = ''}) async {
+    final q = await _wbiSign({
+      'search_type': 'video',
+      'keyword': keyword,
+      'page': page,
+      if (order.isNotEmpty) 'order': order,
+      'page_size': 20,
+      'platform': 'pc',
+      'web_location': 1430654,
+    });
+    final r = await _dio.get('$_api/x/web-interface/wbi/search/type',
+        queryParameters: q,
+        options: Options(headers: {
+          'Origin': 'https://search.bilibili.com',
+          'Referer': 'https://search.bilibili.com/video?keyword=${Uri.encodeFull(keyword)}',
+        }));
+    final d = _json(r.data);
+    _check(d);
+    final data = (d['data'] as Map<String, dynamic>?) ?? const {};
+    if (data['v_voucher'] != null) throw ApiError(-352, '搜索触发了 B站 风控');
+    return [
+      for (final e in ((data['result'] as List?) ?? const []).whereType<Map>())
+        if (toInt(e['aid']) > 0)
+          VideoItem(
+            aid: toInt(e['aid']),
+            bvid: '${e['bvid'] ?? ''}',
+            title: _plain('${e['title'] ?? ''}'),
+            upMid: toInt(e['mid']),
+            upName: '${e['author'] ?? ''}',
+            pubTs: toInt(e['pubdate']),
+            cover: '${e['pic'] ?? ''}',
+            duration: '${e['duration'] ?? ''}',
+            play: '${e['play'] ?? ''}',
+          ),
+    ];
+  }
+
+  // ---------------- 评论（@ 人） ----------------
+
+  /// 发一条视频评论（/x/v2/reply/add，type=1）。
+  /// @ 人的写法照 PiliPlus：正文里写「@名字 」（名字后面一个空格），再用 at_name_to_mid 告诉 B站 名字对应的 mid
+  Future<void> replyAdd(int aid, String bvid, String message, Map<String, int> at) async {
+    final r = await _dio.post('$_api/x/v2/reply/add',
+        data: {
+          'type': 1,
+          'oid': aid,
+          'message': message,
+          if (at.isNotEmpty) 'at_name_to_mid': jsonEncode(at),
+          'csrf': await _csrf(),
+        },
         options: Options(
+          contentType: Headers.formUrlEncodedContentType,
           headers: {'Referer': 'https://www.bilibili.com/video/$bvid/'},
-          receiveTimeout: const Duration(seconds: 60),
         ));
-    final code = r.statusCode ?? 0;
-    if (code >= 400) throw ApiError(code, '下载失败（HTTP $code）');
+    _check(_json(r.data));
   }
 
   // ---------------- 点赞 / 投币 ----------------

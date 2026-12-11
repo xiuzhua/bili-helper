@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'batch.dart';
+import 'pages/discover_tab.dart';
 import 'pages/login_page.dart';
 import 'pages/settings_page.dart';
 import 'pages/tasks_tab.dart';
@@ -9,6 +12,10 @@ import 'pages/ups_tab.dart';
 import 'runner.dart';
 import 'store.dart';
 import 'widgets.dart';
+
+extension _OrElse on String {
+  String ifEmpty(String other) => isEmpty ? other : this;
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -56,6 +63,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool _loading = true;
   String _status = '';
   int _tab = 0;
+  Timer? _poll;
+  int _pollMin = 0;
+  bool _foreground = true;
+
+  static const _tasksTab = 3;
 
   @override
   void initState() {
@@ -66,19 +78,36 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _poll?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _autoRunIfDue();
+    _foreground = state == AppLifecycleState.resumed;
+    if (_foreground) _autoRunIfDue();
   }
 
   Future<void> _boot() async {
     await BiliApi.I.warmUp();
     await _refreshNav();
+    _setupPoll();
     await _autoRunIfDue();
+  }
+
+  /// App 开着时按「定时巡检」间隔自动跑（安卓不允许普通 App 后台常驻，所以只在前台有效）
+  void _setupPoll() {
+    final m = Store.I.pollMin;
+    if (m == _pollMin && (_poll != null || m <= 0)) return;
+    _poll?.cancel();
+    _poll = null;
+    _pollMin = m;
+    if (m <= 0) return;
+    _poll = Timer.periodic(Duration(minutes: m), (_) {
+      if (!_foreground || _nav?.isLogin != true || Store.I.selectedUps.isEmpty) return;
+      _run();
+    });
   }
 
   Future<void> _refreshNav() async {
@@ -121,6 +150,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     await Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsPage()));
     if (!mounted) return;
     setState(() {});
+    _setupPoll();
     await _refreshNav(); // 设置里可能退出了登录
     if (_nav?.isLogin != true && mounted) setState(() => _tab = 0);
   }
@@ -133,7 +163,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     if (!logged) return Scaffold(body: SafeArea(child: _notLogged(context)));
 
-    const titles = ['B站小助手', '关照的 UP', '任务'];
+    const titles = ['B站小助手', '关注的 UP', '发现', '任务'];
+    void goTasks() => setState(() => _tab = _tasksTab);
     return Scaffold(
       appBar: AppBar(
         title: Text(titles[_tab]),
@@ -150,7 +181,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             children: _home(context),
           ),
         ),
-        UpsTab(myMid: _nav!.mid, onGoTasks: () => setState(() => _tab = 2)),
+        UpsTab(myMid: _nav!.mid, onGoTasks: goTasks),
+        DiscoverTab(myMid: _nav!.mid, onGoTasks: goTasks),
         const TasksTab(),
       ]),
       bottomNavigationBar: ListenableBuilder(
@@ -172,6 +204,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   icon: Icon(Icons.people_outline),
                   selectedIcon: Icon(Icons.people),
                   label: 'UP 主'),
+              const NavigationDestination(
+                  icon: Icon(Icons.explore_outlined),
+                  selectedIcon: Icon(Icons.explore),
+                  label: '发现'),
               NavigationDestination(
                 icon: taskIcon(Icons.task_alt_outlined),
                 selectedIcon: taskIcon(Icons.task_alt),
@@ -283,9 +319,22 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       style: const TextStyle(
                           color: biliPink, fontSize: 11, fontWeight: FontWeight.bold)),
                 ),
+                if (nav.isVip) ...[
+                  const SizedBox(width: 4),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                    decoration: BoxDecoration(
+                        color: const Color(0xFFFFE08A), borderRadius: BorderRadius.circular(4)),
+                    child: Text(nav.vipLabel.isEmpty ? '大会员' : nav.vipLabel,
+                        style: const TextStyle(
+                            color: Color(0xFF8A5A00), fontSize: 11, fontWeight: FontWeight.bold)),
+                  ),
+                ],
               ]),
               const SizedBox(height: 2),
-              Text('UID ${nav.mid}', style: white.copyWith(fontSize: 12)),
+              Text(
+                  'UID ${nav.mid} · 最高可下 ${nav.isVip ? '4K / 杜比' : '1080P'}',
+                  style: white.copyWith(fontSize: 12)),
             ]),
           ),
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -360,9 +409,38 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (st.autoCoin) '投币 ×${st.coinPerVideo >= 2 ? 2 : 1}',
       if (st.dailyTask) '每日任务',
     ];
+    Widget quick(IconData i, String t, VoidCallback f) => Expanded(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: f,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Column(children: [
+                CircleAvatar(
+                  radius: 20,
+                  backgroundColor: cs.primaryContainer,
+                  child: Icon(i, color: cs.onPrimaryContainer, size: 20),
+                ),
+                const SizedBox(height: 6),
+                Text(t, style: Theme.of(context).textTheme.bodySmall),
+              ]),
+            ),
+          ),
+        );
     return [
       _accountCard(context),
       _statsCard(context),
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+          child: Row(children: [
+            quick(Icons.people_alt_outlined, 'UP 视频', () => setState(() => _tab = 1)),
+            quick(Icons.auto_awesome, '推荐 / @人', () => setState(() => _tab = 2)),
+            quick(Icons.download_for_offline_outlined, '下载任务', () => setState(() => _tab = _tasksTab)),
+            quick(Icons.tune, '下载设置', _openSettings),
+          ]),
+        ),
+      ),
       Card(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
@@ -372,7 +450,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               const SizedBox(width: 8),
               Text('自动巡检', style: Theme.of(context).textTheme.titleMedium),
               const Spacer(),
-              Text(st.autoGapMin > 0 ? '每 ${st.autoGapMin} 分钟' : '自动已关',
+              Text(
+                  [
+                    if (st.autoGapMin > 0) '打开时 ${st.autoGapMin} 分钟',
+                    if (st.pollMin > 0) '定时 ${st.pollMin} 分钟',
+                  ].join(' · ').ifEmpty('自动已关'),
                   style: Theme.of(context).textTheme.bodySmall),
             ]),
             const SizedBox(height: 6),

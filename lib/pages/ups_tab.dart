@@ -7,7 +7,7 @@ import '../widgets.dart';
 import 'up_select_page.dart';
 import 'videos_page.dart';
 
-/// 「UP 主」页：关照的 UP 列表，点进去看全部视频；也能一键批量处理全部视频
+/// 「UP 主」页：关注的 UP 列表，点进去看全部视频；也能一键批量处理全部视频
 class UpsTab extends StatefulWidget {
   final int myMid;
   final VoidCallback onGoTasks;
@@ -23,37 +23,41 @@ class _UpsTabState extends State<UpsTab> {
     if (mounted) setState(() {});
   }
 
-  /// 收集这些 UP 的全部视频 → 确认 → 排队
-  Future<void> _allOf(List<UpInfo> ups, JobKind kind) async {
+  /// 收集这些 UP 的全部视频 → 确认 → 排队（头像不用收集，直接排）
+  Future<void> _allOf(List<UpInfo> ups, Set<JobKind> kinds) async {
     final b = Batch.I;
     if (b.collecting.isNotEmpty) return;
-    final messenger = ScaffoldMessenger.of(context);
+    var faces = 0;
+    if (kinds.remove(JobKind.face)) faces = b.addFaces(ups);
+    if (kinds.isEmpty) {
+      toast(context, '已加入 $faces 个头像下载', goTasks: widget.onGoTasks);
+      return;
+    }
     List<VideoItem> vs;
     try {
       vs = await b.collect(ups);
     } on ApiError catch (e) {
-      messenger.showSnackBar(SnackBar(
-          content: Text(e.isRiskControl ? '收集时被 B站风控了（${e.code}），过一阵再试' : '收集失败：$e')));
+      if (mounted) {
+        toast(context, e.isRiskControl ? '收集时被 B站风控了（${e.code}），过一阵再试' : '收集失败：$e');
+      }
       return;
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('网络错误：$e')));
+      if (mounted) toast(context, '网络错误：$e');
       return;
     }
-    if (!mounted || vs.isEmpty) {
-      if (vs.isEmpty) messenger.showSnackBar(const SnackBar(content: Text('一个视频都没找到')));
+    if (!mounted) return;
+    if (vs.isEmpty) {
+      toast(context, '一个视频都没找到');
       return;
     }
     final who = ups.length == 1 ? '「${ups.first.name}」' : '${ups.length} 位 UP';
-    if (!await confirmBatch(context, vs.length, kind, extra: '范围：$who 的全部投稿。')) return;
-    final n = b.add(vs, kind);
-    messenger.showSnackBar(SnackBar(
-      content: Text('已加入 $n 个任务'),
-      action: SnackBarAction(label: '看进度', onPressed: widget.onGoTasks),
-    ));
+    if (!await confirmBatch(context, vs.length, kinds, extra: '范围：$who 的全部投稿。')) return;
+    final n = b.addAll(vs, kinds) + faces;
+    if (mounted) toast(context, '已加入 $n 个任务', goTasks: widget.onGoTasks);
   }
 
   Future<void> _askKind(List<UpInfo> ups, String title) async {
-    final kind = await showModalBottomSheet<JobKind>(
+    final pick = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
@@ -66,25 +70,32 @@ class _UpsTabState extends State<UpsTab> {
             leading: const Icon(Icons.thumb_up_alt_outlined),
             title: const Text('全部点赞'),
             subtitle: const Text('已经赞过的会自动跳过'),
-            onTap: () => Navigator.pop(ctx, JobKind.like),
+            onTap: () => Navigator.pop(ctx, 'like'),
           ),
           ListTile(
             leading: const Icon(Icons.monetization_on_outlined),
             title: const Text('全部投币'),
             subtitle: const Text('按设置里的「每个视频投几个」，硬币用完自动停'),
-            onTap: () => Navigator.pop(ctx, JobKind.coin),
+            onTap: () => Navigator.pop(ctx, 'coin'),
           ),
           ListTile(
             leading: const Icon(Icons.download),
-            title: const Text('全部下载'),
-            subtitle: Text('${Batch.qnLabel(Store.I.dlQn)} MP4，存到相册'),
-            onTap: () => Navigator.pop(ctx, JobKind.download),
+            title: const Text('全部下载…'),
+            subtitle: Text('视频（${qnLabel(Store.I.dlQn)}）/ MP3 / 封面 / UP 头像，可多选'),
+            onTap: () => Navigator.pop(ctx, 'dl'),
           ),
           const SizedBox(height: 8),
         ]),
       ),
     );
-    if (kind != null) await _allOf(ups, kind);
+    if (pick == null || !mounted) return;
+    final Set<JobKind>? kinds = switch (pick) {
+      'like' => {JobKind.like},
+      'coin' => {JobKind.coin},
+      _ => await pickDlKinds(context, withFace: true),
+    };
+    if (kinds == null || kinds.isEmpty || !mounted) return;
+    await _allOf(ups, {...kinds});
   }
 
   @override
@@ -139,13 +150,19 @@ class _UpsTabState extends State<UpsTab> {
                   const SizedBox(height: 12),
                   const Text('还没选 UP，点上面「选择 UP」从关注列表里挑'),
                 ]),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+                child: Text('共 ${ups.length} 位 · 点进去多选视频，右边「…」一键处理这位 UP',
+                    style: Theme.of(context).textTheme.bodySmall),
               ),
             ...ups.map((u) => Card(
                   margin: const EdgeInsets.symmetric(vertical: 4),
                   child: ListTile(
                     leading: Avatar(u.face),
                     title: Text(u.name),
-                    subtitle: Text(noCoin.contains(u.mid) ? '只点赞，不自动投币' : '点进去看全部视频、多选下载'),
+                    subtitle: Text(noCoin.contains(u.mid) ? '只点赞，不自动投币' : '自动点赞 + 投币'),
                     trailing: IconButton(
                       tooltip: '一键处理',
                       icon: const Icon(Icons.more_horiz),
@@ -154,7 +171,9 @@ class _UpsTabState extends State<UpsTab> {
                           : () => _askKind([u], '「${u.name}」的全部视频'),
                     ),
                     onTap: () => Navigator.push(
-                        context, MaterialPageRoute(builder: (_) => VideosPage(up: u))),
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => VideosPage(up: u, myMid: widget.myMid))),
                   ),
                 )),
           ],

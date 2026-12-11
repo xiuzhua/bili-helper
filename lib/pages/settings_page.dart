@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -5,6 +6,7 @@ import '../api.dart';
 import '../batch.dart';
 import '../store.dart';
 
+// 下载相关选项参考了 PiliPlus / BBDown / yt-dlp 的常用设置：清晰度、编码、音质、并发、目录、命名、跳过已存在、分 P
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
   @override
@@ -78,6 +80,24 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  /// 下拉选择
+  Widget _dropdown<T>(String title, String sub, T value, Map<T, String> items, void Function(T) set) {
+    return ListTile(
+      title: Text(title),
+      subtitle: Text(sub),
+      trailing: DropdownButton<T>(
+        value: items.containsKey(value) ? value : items.keys.first,
+        underline: const SizedBox(),
+        items: [
+          for (final e in items.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
+        ],
+        onChanged: (v) {
+          if (v != null) setState(() => set(v));
+        },
+      ),
+    );
+  }
+
   Widget _section(String title, List<Widget> children) => Padding(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -91,9 +111,65 @@ class _SettingsPageState extends State<SettingsPage> {
         ]),
       );
 
+  Future<void> _pickDir() async {
+    // ignore: deprecated_member_use
+    final dir = await FilePicker.getDirectoryPath(dialogTitle: '选下载目录');
+    if (dir == null || dir.isEmpty || !mounted) return;
+    if (dir.startsWith('content://')) {
+      _snack('这个位置拿不到真实路径（比如 SD 卡 / 云盘），换个手机内部存储的文件夹吧');
+      return;
+    }
+    final ok = await Batch.ensureWritable(dir);
+    if (!mounted) return;
+    if (!ok) {
+      _snack('没有写入权限：请在系统设置里给本 App「所有文件访问」权限后再选一次');
+      return;
+    }
+    setState(() => st.dlDir = dir);
+    _snack('以后下载都存到：$dir');
+  }
+
+  void _snack(String s) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+
+  void _formatHelp() {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('画质 / 格式怎么选'),
+        content: const SingleChildScrollView(
+          child: Text(
+            '【视频编码】\n'
+            '· AVC（H.264）：兼容性最好，老手机、电视、学习机、车载基本都能放。默认选这个。\n'
+            '· HEVC（H.265）：同样画质体积小 30～50%，近几年的手机电脑都能放，老设备可能只有声音没画面。\n'
+            '· AV1：体积最小、画质最好，但需要较新的手机 / 电脑硬解，老设备基本放不了。\n'
+            '\n【清晰度】\n'
+            '· 1080P 登录就能下；1080P+ / 1080P60 / 4K / HDR / 杜比视界 / 8K 一般要大会员。\n'
+            '· 选得比 B站 给的高时，会自动拿能拿到的最高档，任务里会显示实际清晰度。\n'
+            '· 4K、杜比视界、HDR 往往只有 HEVC / AV1，选 AVC 时会自动换成有的编码。\n'
+            '\n【声音】\n'
+            '· 普通音轨一般是 AAC 192kbps 左右。\n'
+            '· 打开「无损 / 杜比音轨」后，有 Hi-Res 无损（FLAC）或杜比全景声时优先用，要大会员，文件会大很多。\n'
+            '\n【MP3】\n'
+            '· 固定码率（CBR）+ 44.1kHz + 立体声 + ID3v2.3 标签，几十块的 MP3、学习机、复读机都认。\n'
+            '· 192kbps 音质和体积比较平衡；很老的机器选 128kbps 最稳。\n'
+            '\n下载的视频都是原画直接封装（不重新压缩），画质和 B站 网页上一样。',
+            style: TextStyle(height: 1.5),
+          ),
+        ),
+        actions: [
+          FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('知道了')),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    const qns = [80, 64, 32, 16];
+    final qns = <int, String>{
+      for (final q in const [127, 126, 125, 120, 116, 112, 80, 64, 32, 16])
+        q: q > 80 ? '${qnLabel(q)} ★' : qnLabel(q),
+    };
     return Scaffold(
       appBar: AppBar(title: const Text('设置')),
       body: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
@@ -116,12 +192,14 @@ class _SettingsPageState extends State<SettingsPage> {
           _numberTile('保留硬币', '账户至少留这么多个不投（批量投币也遵守）', st.coinReserve, '个', 9999,
               (v) => st.coinReserve = v),
         ]),
-        _section('巡检', [
+        _section('巡检（自动轮询）', [
           _stepper('每位 UP 看最新几个', '1 = 只关照最新那一个', st.perUp, 1, 10, (v) => st.perUp = v),
           _stepper('每次最多处理几个', '越少越不容易被风控', st.maxPerRun, 1, 50,
               (v) => st.maxPerRun = v),
-          _numberTile('自动巡检间隔', '打开 / 切回 App 时距上次超过这么久就自动跑；0 = 关',
+          _numberTile('打开 App 时自动巡检', '打开 / 切回 App 时距上次超过这么久就跑一次；0 = 关',
               st.autoGapMin, '分钟', 1440, (v) => st.autoGapMin = v),
+          _numberTile('开着 App 时定时巡检', '屏幕亮着、App 在前台时每隔多久跑一次；0 = 关（建议 ≥15）',
+              st.pollMin, '分钟', 1440, (v) => st.pollMin = v),
           SwitchListTile(
             title: const Text('自动做每日任务'),
             subtitle: const Text('巡检时顺手完成「观看」「分享」，各 +5 经验'),
@@ -129,21 +207,74 @@ class _SettingsPageState extends State<SettingsPage> {
             onChanged: (v) => setState(() => st.dailyTask = v),
           ),
         ]),
-        _section('批量操作 / 下载', [
+        _section('批量操作 / @ 评论', [
           _numberTile('批量操作间隔', '每个视频之间至少等几秒，太快容易被风控（建议 ≥3）', st.batchGapSec, '秒',
               120, (v) => st.batchGapSec = v),
-          ListTile(
-            title: const Text('下载清晰度'),
-            subtitle: const Text('B站 不给这么高时自动降；1080P 需要登录'),
-            trailing: DropdownButton<int>(
-              value: qns.contains(st.dlQn) ? st.dlQn : 80,
-              underline: const SizedBox(),
-              items: [
-                for (final q in qns) DropdownMenuItem(value: q, child: Text(Batch.qnLabel(q))),
-              ],
-              onChanged: (v) => setState(() => st.dlQn = v ?? 80),
-            ),
+          _numberTile('评论 @ 间隔', '每条评论之间至少隔几秒，发太快会被吞评 / 禁言（建议 ≥30）', st.atGapSec,
+              '秒', 600, (v) => st.atGapSec = v),
+        ]),
+        _section('下载 · 画质', [
+          _dropdown<int>('清晰度', '★ 一般要大会员；拿不到会自动降到最高可用', st.dlQn, qns,
+              (v) => st.dlQn = v),
+          _dropdown<String>('视频编码', '不懂就选 AVC，所有设备都能放', st.dlCodec,
+              const {'avc': 'AVC 兼容', 'hevc': 'HEVC 省空间', 'av1': 'AV1 最小'},
+              (v) => st.dlCodec = v),
+          SwitchListTile(
+            title: const Text('无损 / 杜比音轨'),
+            subtitle: const Text('有 Hi-Res 无损或杜比全景声时优先用（要大会员，文件更大）'),
+            value: st.dlHiRes,
+            onChanged: (v) => setState(() => st.dlHiRes = v),
           ),
+          _dropdown<int>('MP3 码率', '固定码率 44.1kHz，老 MP3 机 / 学习机都能放', st.mp3Kbps,
+              const {128: '128k 最稳', 192: '192k 推荐', 256: '256k', 320: '320k 最好'},
+              (v) => st.mp3Kbps = v),
+          SwitchListTile(
+            title: const Text('多 P 视频全部下载'),
+            subtitle: const Text('关掉就只下 P1'),
+            value: st.dlAllParts,
+            onChanged: (v) => setState(() => st.dlAllParts = v),
+          ),
+          ListTile(
+            leading: const Icon(Icons.help_outline),
+            title: const Text('画质 / 格式怎么选？'),
+            onTap: _formatHelp,
+          ),
+        ]),
+        _section('下载 · 文件', [
+          _stepper('同时下载几个', '太多会抢网速，手机也会烫（1～6）', st.dlConcurrency, 1, 6,
+              (v) => st.dlConcurrency = v),
+          ListTile(
+            title: const Text('下载目录'),
+            subtitle: Text(st.dlDir.isEmpty
+                ? '默认：视频 / 图片进相册「${Batch.album}」，MP3 进 Music/${Batch.album}'
+                : st.dlDir),
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (st.dlDir.isNotEmpty)
+                IconButton(
+                  tooltip: '恢复默认',
+                  icon: const Icon(Icons.restart_alt),
+                  onPressed: () => setState(() => st.dlDir = ''),
+                ),
+              const Icon(Icons.folder_open),
+            ]),
+            onTap: _pickDir,
+          ),
+          if (st.dlDir.isNotEmpty) ...[
+            SwitchListTile(
+              title: const Text('按类型分文件夹'),
+              subtitle: const Text('视频 / 音乐 / 封面 / 头像 各放一个子文件夹'),
+              value: st.dlSubDirs,
+              onChanged: (v) => setState(() => st.dlSubDirs = v),
+            ),
+            SwitchListTile(
+              title: const Text('已存在就跳过'),
+              subtitle: const Text('目录里已有同名文件时不重复下载'),
+              value: st.dlSkipExist,
+              onChanged: (v) => setState(() => st.dlSkipExist = v),
+            ),
+          ],
+          _dropdown<int>('文件命名', '', st.dlNaming,
+              const {0: '标题', 1: 'UP主 - 标题', 2: '标题 [BV号]'}, (v) => st.dlNaming = v),
         ]),
         _section('账号', [
           ListTile(
@@ -172,7 +303,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ]),
         Padding(
           padding: const EdgeInsets.all(16),
-          child: Text('自用小工具 · 仅调用 B站 网页接口',
+          child: Text('自用小工具 · 仅调用 B站 网页接口 · v0.3.0',
               textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
         ),
       ]),
