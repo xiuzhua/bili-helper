@@ -340,7 +340,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ]),
         Padding(
           padding: const EdgeInsets.all(16),
-          child: Text('开源小工具（GPL-3.0）· 仅调用 B站 网页接口 · v0.5.1',
+          child: Text('开源小工具（GPL-3.0）· 仅调用 B站 网页接口 · v0.6.0',
               textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
         ),
       ]),
