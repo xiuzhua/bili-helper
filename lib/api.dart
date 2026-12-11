@@ -8,10 +8,14 @@ import 'dart:io' show Cookie;
 import 'dart:math';
 
 import 'package:cookie_jar/cookie_jar.dart';
-import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 import 'package:path_provider/path_provider.dart';
+
+import 'native.dart';
+import 'secure_cookie.dart';
+import 'store.dart';
+import 'wbi.dart';
 
 class ApiError implements Exception {
   final int code;
@@ -59,6 +63,30 @@ class VideoItem {
     this.duration = '',
     this.play = '',
   });
+
+  Map<String, dynamic> toJson() => {
+        'aid': aid,
+        'bvid': bvid,
+        'title': title,
+        'mid': upMid,
+        'up': upName,
+        'ts': pubTs,
+        'cover': cover,
+        'dur': duration,
+        'play': play,
+      };
+
+  factory VideoItem.fromJson(Map<String, dynamic> j) => VideoItem(
+        aid: toInt(j['aid']),
+        bvid: '${j['bvid'] ?? ''}',
+        title: '${j['title'] ?? ''}',
+        upMid: toInt(j['mid']),
+        upName: '${j['up'] ?? ''}',
+        pubTs: toInt(j['ts']),
+        cover: '${j['cover'] ?? ''}',
+        duration: '${j['dur'] ?? ''}',
+        play: '${j['play'] ?? ''}',
+      );
 
   /// 下载头像任务用：把 UP 包成一个"视频"（aid 用负的 mid，避免和真视频撞）
   factory VideoItem.faceOf(UpInfo u) => VideoItem(
@@ -236,10 +264,30 @@ class BiliApi {
   /// 空间投稿接口被风控过，本次运行改走动态接口
   bool spaceBlocked = false;
 
+  /// 登录 Cookie 是否加密保存（Keystore 不可用的手机会退回明文）
+  bool cookieEncrypted = false;
+
+  /// 给分段下载器等外部模块用（带 Cookie 和 B站 请求头）
+  Dio get dio => _dio;
+
   Future<void> init() async {
     if (_inited) return;
     final dir = await getApplicationSupportDirectory();
-    _jar = PersistCookieJar(storage: FileStorage('${dir.path}/cookies/'));
+    final plain = '${dir.path}/cookies/';
+    if (await Native.secureOk()) {
+      cookieEncrypted = true;
+      _jar = PersistCookieJar(
+        storage: SecureFileStorage(
+          '${dir.path}/cookies_enc/',
+          encrypt: Native.encrypt,
+          decrypt: Native.decrypt,
+          legacyDir: plain,
+          onLog: (m) => Store.I.addLog(m),
+        ),
+      );
+    } else {
+      _jar = PersistCookieJar(storage: FileStorage(plain));
+    }
     _dio = Dio(BaseOptions(
       connectTimeout: const Duration(seconds: 15),
       receiveTimeout: const Duration(seconds: 15),
@@ -507,13 +555,8 @@ class BiliApi {
     return out;
   }
 
-  // ---------------- wbi 签名（照 PiliPlus lib/utils/wbi_sign.dart） ----------------
+  // ---------------- wbi 签名（算法在 wbi.dart，有离线测试） ----------------
 
-  static const _mixinTab = <int>[
-    46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35, //
-    27, 43, 5, 49, 33, 9, 42, 19, 29, 28, 14, 39, 12, 38, 41, 13,
-  ];
-  static final _chrFilter = RegExp(r"[!'()*]");
   static final _rnd = Random();
   String? _mixinKey;
   String _mixinDay = '';
@@ -524,32 +567,15 @@ class BiliApi {
     if (_mixinKey != null && _mixinDay == day) return _mixinKey!;
     final d = await _get('$_api/x/web-interface/nav');
     final img = d['data']?['wbi_img'];
-    String stem(dynamic u) {
-      final s = '${u ?? ''}';
-      final f = s.substring(s.lastIndexOf('/') + 1);
-      final dot = f.indexOf('.');
-      return dot < 0 ? f : f.substring(0, dot);
-    }
-
-    final orig = stem(img?['img_url']) + stem(img?['sub_url']);
+    final orig = wbiStem('${img?['img_url'] ?? ''}') + wbiStem('${img?['sub_url'] ?? ''}');
     if (orig.length < 64) throw ApiError(-1, '拿不到 wbi 签名密钥');
-    _mixinKey = String.fromCharCodes(_mixinTab.map(orig.codeUnitAt));
+    _mixinKey = wbiMixinKey(orig);
     _mixinDay = day;
     return _mixinKey!;
   }
 
-  Future<Map<String, Object>> _wbiSign(Map<String, Object> p) async {
-    final key = await _wbiKey();
-    final params = Map<String, Object>.from(p);
-    params['wts'] = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    final keys = params.keys.toList()..sort();
-    final q = keys
-        .map((k) =>
-            '${Uri.encodeComponent(k)}=${Uri.encodeComponent(params[k].toString().replaceAll(_chrFilter, ''))}')
-        .join('&');
-    params['w_rid'] = md5.convert(utf8.encode(q + key)).toString();
-    return params;
-  }
+  Future<Map<String, Object>> _wbiSign(Map<String, Object> p) async =>
+      wbiSignWith(p, await _wbiKey(), DateTime.now().millisecondsSinceEpoch ~/ 1000);
 
   static String _randB64(int minLen, int maxLen) {
     final n = minLen + _rnd.nextInt(maxLen - minLen + 1);
@@ -614,6 +640,40 @@ class BiliApi {
     ];
     if (out.isEmpty) out.add((toInt(data['cid']), ''));
     return out;
+  }
+
+  /// 单个视频的信息（分享进来的 BV / av 号用）
+  Future<VideoItem> videoInfo({String bvid = '', int aid = 0}) async {
+    final d = await _get('$_api/x/web-interface/view', {
+      if (bvid.isNotEmpty) 'bvid': bvid else 'aid': aid,
+    });
+    _check(d);
+    return _fromArchive(d['data'] as Map);
+  }
+
+  /// UP 主名片（分享进来的空间链接用）
+  Future<UpInfo> upCard(int mid) async {
+    final d = await _get('$_api/x/web-interface/card', {'mid': mid});
+    _check(d);
+    final c = d['data']?['card'] as Map? ?? const {};
+    return UpInfo(mid: mid, name: '${c['name'] ?? mid}', face: '${c['face'] ?? ''}');
+  }
+
+  /// b23.tv 等短链 → 跳转后的完整地址（只跟跳转，不下载页面内容）
+  Future<String> resolveShort(String url) async {
+    var cur = url;
+    for (var i = 0; i < 5; i++) {
+      final r = await _dio.get(cur,
+          options: Options(
+            followRedirects: false,
+            responseType: ResponseType.plain,
+            validateStatus: (s) => s != null && s < 400,
+          ));
+      final loc = r.headers.value('location');
+      if (loc == null || loc.isEmpty) return cur;
+      cur = Uri.parse(cur).resolve(loc).toString();
+    }
+    return cur;
   }
 
   /// 高清取流（/x/player/wbi/playurl，fnval=4048 拿全部格式；参数照 PiliPlus lib/http/video.dart videoUrl）

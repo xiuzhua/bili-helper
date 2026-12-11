@@ -20,9 +20,11 @@ class TasksTab extends StatelessWidget {
         final jobs = b.jobs.reversed.toList(); // 新加的在上面
         final running = jobs.where((j) => j.state == JobState.running).toList();
         final waiting = jobs.where((j) => j.state == JobState.waiting).toList();
+        final paused = jobs.where((j) => j.state == JobState.paused).toList();
         final ended = jobs.where((j) => j.finished).toList();
-        final shown = [...running, ...waiting.reversed, ...ended];
+        final shown = [...running, ...waiting.reversed, ...paused.reversed, ...ended];
         final dlWait = waiting.where((j) => j.kind.isDownload).length;
+        final dlActive = dlWait + running.where((j) => j.kind.isDownload).length;
         return Column(children: [
           // 已下载入口：App 重开后也能找到之前下好的文件
           Padding(
@@ -62,16 +64,37 @@ class TasksTab extends StatelessWidget {
             child: Wrap(spacing: 8, runSpacing: 6, children: [
               _count('等待', b.count(JobState.waiting), cs.outline),
               _count('进行中', b.count(JobState.running), cs.primary),
+              if (paused.isNotEmpty) _count('暂停', paused.length, cs.tertiary),
               _count('完成', b.count(JobState.done), Colors.green),
               _count('跳过', b.count(JobState.skipped), Colors.orange),
               _count('失败', b.count(JobState.failed), cs.error),
             ]),
           ),
-          if (dlWait > 0 || running.any((j) => j.kind.isDownload))
+          if (dlActive > 0)
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
-              child: Text('下载同时进行 ${Store.I.dlConcurrency} 个（设置里可改）',
+              child: Text(
+                  '同时下 ${Store.I.dlConcurrency} 个 · 每个 ${Store.I.dlConns} 条连接'
+                  '${Store.I.dlNotify ? ' · 切到后台也会继续（看通知栏）' : ''}',
                   style: Theme.of(context).textTheme.bodySmall),
+            ),
+          if (paused.isNotEmpty || dlActive > 0)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 2, 8, 0),
+              child: Row(children: [
+                if (dlActive > 0)
+                  TextButton.icon(
+                    icon: const Icon(Icons.pause_circle_outline, size: 20),
+                    label: const Text('暂停下载'),
+                    onPressed: b.pauseDownloads,
+                  ),
+                if (paused.isNotEmpty)
+                  FilledButton.tonalIcon(
+                    icon: const Icon(Icons.play_arrow, size: 20),
+                    label: Text('继续 ${paused.length} 个'),
+                    onPressed: b.resumePaused,
+                  ),
+              ]),
             ),
           if (b.actPaused)
             Card(
@@ -163,6 +186,7 @@ class _JobTile extends StatelessWidget {
       JobState.done => (Icons.check_circle, Colors.green),
       JobState.skipped => (Icons.remove_circle_outline, Colors.orange),
       JobState.failed => (Icons.error_outline, cs.error),
+      JobState.paused => (Icons.pause_circle_outline, cs.tertiary),
     };
     final isFace = j.kind == JobKind.face;
     final hasFiles = j.finished && j.files.isNotEmpty;
@@ -202,13 +226,15 @@ class _JobTile extends StatelessWidget {
                   ),
                 ),
               ]),
-              if (j.kind.isDownload && j.state == JobState.running)
+              if (j.kind.isDownload && (j.state == JobState.running || j.state == JobState.paused))
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(4),
                     child: LinearProgressIndicator(
-                        minHeight: 5, value: j.progress > 0 ? j.progress : null),
+                        minHeight: 5,
+                        color: j.state == JobState.paused ? cs.tertiary : null,
+                        value: j.progress > 0 || j.state == JobState.paused ? j.progress : null),
                   ),
                 ),
               if (hasFiles)
@@ -223,11 +249,20 @@ class _JobTile extends StatelessWidget {
           ),
           const SizedBox(width: 4),
           if (!j.finished)
-            IconButton(
-              tooltip: '取消',
-              icon: Icon(Icons.close, size: 22, color: cs.outline),
-              onPressed: () => Batch.I.cancelJob(j),
-            )
+            Column(mainAxisSize: MainAxisSize.min, children: [
+              if (j.kind.isDownload)
+                IconButton(
+                  tooltip: j.state == JobState.paused ? '继续' : '暂停',
+                  icon: Icon(j.state == JobState.paused ? Icons.play_arrow : Icons.pause,
+                      size: 22, color: cs.primary),
+                  onPressed: () => Batch.I.togglePause(j),
+                ),
+              IconButton(
+                tooltip: '取消',
+                icon: Icon(Icons.close, size: 22, color: cs.outline),
+                onPressed: () => Batch.I.cancelJob(j),
+              ),
+            ])
           else if (hasFiles)
             Column(mainAxisSize: MainAxisSize.min, children: [
               Icon(icon, color: color, size: 20),

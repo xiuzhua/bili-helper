@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'api.dart';
+import 'fastdl.dart';
 import 'native.dart';
 import 'runner.dart';
 import 'store.dart';
@@ -35,7 +36,8 @@ extension JobKindName on JobKind {
       this == JobKind.video || this == JobKind.mp3 || this == JobKind.cover || this == JobKind.face;
 }
 
-enum JobState { waiting, running, done, skipped, failed }
+/// paused：下载暂停了 / 上次 App 被杀没下完，半成品还在，点「继续」接着下
+enum JobState { waiting, running, done, skipped, failed, paused }
 
 class Job {
   static int _seq = 0;
@@ -54,11 +56,18 @@ class Job {
   CancelToken? cancel;
   int? ffSession;
   bool stop = false;
+  bool pause = false; // 停下来是因为「暂停」：保留半成品
+  FastDownloader? dl; // 正在用的分段下载器（显示网速用）
 
   Job(this.v, this.kind, {this.text = '', this.at = const {}});
 
   bool get finished =>
       state == JobState.done || state == JobState.skipped || state == JobState.failed;
+
+  /// 半成品文件名前缀（在 dl_parts 目录里），同一个视频同一种下载每次都一样，才能断点续传
+  String get partPrefix => '${kind.name}_${v.aid}_';
+
+  Map<String, dynamic> toJson() => {'k': kind.name, 'v': v.toJson()};
 }
 
 class _Skip implements Exception {
@@ -85,6 +94,158 @@ class Batch extends ChangeNotifier {
   int get pending => jobs.where((j) => !j.finished).length;
   int count(JobState s) => jobs.where((j) => j.state == s).length;
 
+  // ---------------- 没下完的任务落盘（App 被杀 / 重启后接着下） ----------------
+  String _savedSig = '';
+
+  @override
+  void notifyListeners() {
+    _persist();
+    super.notifyListeners();
+  }
+
+  /// 下载任务的集合或状态变了才写一次（进度变化不写，免得狂写磁盘）
+  void _persist() {
+    final live = [for (final j in jobs) if (j.kind.isDownload && !j.finished) j];
+    final sig = live.map((j) => '${j.id}:${j.state.index}').join(',');
+    if (sig == _savedSig) return;
+    _savedSig = sig;
+    Store.I.setPendingJobs([for (final j in live) j.toJson()]);
+  }
+
+  /// App 启动时调用：把上次没下完的下载恢复成「已暂停」
+  Future<void> restore() async {
+    for (final m in Store.I.pendingJobs) {
+      try {
+        final k = JobKind.values.byName('${m['k']}');
+        if (!k.isDownload) continue;
+        final v = VideoItem.fromJson(m['v'] as Map<String, dynamic>);
+        if (jobs.any((j) => j.kind == k && j.v.aid == v.aid && !j.finished)) continue;
+        jobs.add(Job(v, k)
+          ..state = JobState.paused
+          ..msg = '上次没下完，点「继续」接着下');
+      } catch (_) {}
+    }
+    notifyListeners();
+    _sweepParts();
+  }
+
+  /// 暂停所有下载（进行中的保留半成品）
+  void pauseDownloads() {
+    for (final j in jobs) {
+      if (!j.kind.isDownload) continue;
+      if (j.state == JobState.waiting) {
+        j.state = JobState.paused;
+        j.msg = '已暂停';
+      } else if (j.state == JobState.running) {
+        j.pause = true;
+        _abort(j);
+      }
+    }
+    notifyListeners();
+  }
+
+  /// 继续所有暂停的下载
+  void resumePaused() {
+    for (final j in jobs) {
+      if (j.state == JobState.paused) {
+        j.state = JobState.waiting;
+        j.msg = '';
+        j.stop = false;
+        j.pause = false;
+      }
+    }
+    notifyListeners();
+    _kick();
+  }
+
+  // ---------------- 后台运行：前台服务 + 通知栏进度 ----------------
+  bool _svcOn = false;
+  Timer? _svcTimer;
+  int _sessOk = 0, _sessFail = 0;
+  String _sessLast = '';
+
+  Future<void> _svcBegin() async {
+    if (_svcOn || !Store.I.dlNotify) return;
+    _svcOn = true;
+    _sessOk = 0;
+    _sessFail = 0;
+    _sessLast = '';
+    try {
+      // 安卓 13+ 发通知要权限；不给也能下载，只是看不到通知栏进度
+      if (await Permission.notification.isDenied) await Permission.notification.request();
+    } catch (_) {}
+    if (!_svcOn) return;
+    final err = await Native.svcStart('B站小助手', '准备中…');
+    if (err != null) await Store.I.addLog('后台服务没启动（下载照常，切后台可能被系统停掉）：$err');
+    _svcTimer?.cancel();
+    _svcTimer = Timer.periodic(const Duration(seconds: 1), (_) => _svcPing());
+  }
+
+  void _svcPing() {
+    if (!_actRunning && _dlWorkers == 0) {
+      _svcEnd();
+      return;
+    }
+    final run = jobs.where((j) => j.state == JobState.running).toList();
+    final wait = jobs.where((j) => j.state == JobState.waiting).length;
+    final dls = run.where((j) => j.kind.isDownload).toList();
+    final title = dls.isNotEmpty
+        ? '正在下载 ${dls.length} 个${wait > 0 ? ' · 还有 $wait 个排队' : ''}'
+        : '批量操作中${wait > 0 ? ' · 还剩 $wait 个' : ''}';
+    final first = dls.isNotEmpty ? dls.first : (run.isEmpty ? null : run.first);
+    final text = first == null ? '' : '${first.v.title}  ${first.msg}';
+    final pct = dls.isEmpty
+        ? -1
+        : (dls.fold<double>(0, (a, j) => a + j.progress) / dls.length * 100).round();
+    Native.svcUpdate(title, text, pct);
+  }
+
+  void _svcEnd() {
+    _svcTimer?.cancel();
+    _svcTimer = null;
+    if (!_svcOn) return;
+    _svcOn = false;
+    Native.svcStop();
+    if (_sessOk + _sessFail > 0) {
+      Native.notifyResult(
+        _sessFail == 0 ? '下载完成' : '下载结束，有 $_sessFail 个失败',
+        _sessOk == 1 && _sessFail == 0
+            ? '${_sessLast.split('/').last} · 点一下打开'
+            : '成功 $_sessOk 个${_sessFail > 0 ? '，失败 $_sessFail 个（去「任务」页重试）' : ''}',
+        _sessOk == 1 && _sessFail == 0 ? _sessLast : '',
+      );
+    }
+  }
+
+  // ---------------- 半成品目录 ----------------
+  static Future<String> _partsDir() async {
+    final d = '${(await getApplicationSupportDirectory()).path}/dl_parts';
+    await Directory(d).create(recursive: true);
+    return d;
+  }
+
+  /// 删掉某个任务的半成品
+  static Future<void> _dropParts(Job j) async {
+    if (j.kind != JobKind.video && j.kind != JobKind.mp3) return;
+    try {
+      final d = Directory(await _partsDir());
+      await for (final f in d.list()) {
+        if (f is File && f.uri.pathSegments.last.startsWith(j.partPrefix)) await f.delete();
+      }
+    } catch (_) {}
+  }
+
+  /// 超过 7 天没动过的半成品清掉，免得越积越多
+  static Future<void> _sweepParts() async {
+    try {
+      final d = Directory(await _partsDir());
+      final old = DateTime.now().subtract(const Duration(days: 7));
+      await for (final f in d.list()) {
+        if (f is File && (await f.lastModified()).isBefore(old)) await f.delete();
+      }
+    } catch (_) {}
+  }
+
   void _tick({bool force = false}) {
     final now = DateTime.now();
     if (!force && now.difference(_lastTick).inMilliseconds < 300) return; // 进度刷新别太频繁
@@ -94,14 +255,24 @@ class Batch extends ChangeNotifier {
 
   /// 加入任务，同一个视频同一种操作不会重复排队
   int add(Iterable<VideoItem> vs, JobKind kind) {
-    final exist = {
+    final exist = <int, Job>{
       for (final j in jobs)
-        if (j.kind == kind && !j.finished) j.v.aid
+        if (j.kind == kind && !j.finished) j.v.aid: j
     };
     var n = 0;
     for (final v in vs) {
-      if (exist.add(v.aid)) {
-        jobs.add(Job(v, kind));
+      final old = exist[v.aid];
+      if (old == null) {
+        final j = Job(v, kind);
+        exist[v.aid] = j;
+        jobs.add(j);
+        n++;
+      } else if (old.state == JobState.paused) {
+        // 之前暂停的：再点一次下载就当作继续
+        old.state = JobState.waiting;
+        old.msg = '';
+        old.stop = false;
+        old.pause = false;
         n++;
       }
     }
@@ -205,22 +376,46 @@ class Batch extends ChangeNotifier {
   /// 取消单个任务
   void cancelJob(Job j) {
     if (j.finished) return;
-    if (j.state == JobState.waiting) {
+    if (j.state == JobState.waiting || j.state == JobState.paused) {
       j.state = JobState.skipped;
       j.msg = '已取消';
+      _dropParts(j);
     } else {
+      j.pause = false;
       _abort(j);
     }
     notifyListeners();
   }
 
+  /// 暂停 / 继续单个下载
+  void togglePause(Job j) {
+    if (!j.kind.isDownload) return;
+    if (j.state == JobState.paused) {
+      j.state = JobState.waiting;
+      j.msg = '';
+      j.stop = false;
+      j.pause = false;
+      notifyListeners();
+      _kick();
+    } else if (j.state == JobState.waiting) {
+      j.state = JobState.paused;
+      j.msg = '已暂停';
+      notifyListeners();
+    } else if (j.state == JobState.running) {
+      j.pause = true;
+      _abort(j);
+    }
+  }
+
   /// 停掉所有没完成的任务（已完成的保留）
   void cancelAll() {
     for (final j in jobs) {
-      if (j.state == JobState.waiting) {
+      if (j.state == JobState.waiting || j.state == JobState.paused) {
         j.state = JobState.skipped;
         j.msg = '已取消';
+        _dropParts(j);
       } else if (j.state == JobState.running) {
+        j.pause = false;
         _abort(j);
       }
     }
@@ -236,6 +431,9 @@ class Batch extends ChangeNotifier {
   }
 
   void clearFinished() {
+    for (final j in jobs) {
+      if (j.state == JobState.failed) _dropParts(j); // 失败的不重试了，半成品也删掉
+    }
     jobs.removeWhere((j) => j.finished);
     notifyListeners();
   }
@@ -247,6 +445,7 @@ class Batch extends ChangeNotifier {
         j.msg = '';
         j.progress = 0;
         j.stop = false;
+        j.pause = false;
         j.files.clear();
       }
     }
@@ -256,9 +455,11 @@ class Batch extends ChangeNotifier {
   }
 
   void _kick() {
-    if (!_actRunning && !actPaused) _runAct();
+    final hasAct = !actPaused && _nextOf(false) != null;
     final want = Store.I.dlConcurrency.clamp(1, 6);
     var waiting = jobs.where((j) => j.state == JobState.waiting && j.kind.isDownload).length;
+    if (hasAct || waiting > 0) _svcBegin();
+    if (!_actRunning && !actPaused) _runAct();
     while (_dlWorkers < want && waiting > 0) {
       _dlWorkers++;
       waiting--;
@@ -486,6 +687,7 @@ class Batch extends ChangeNotifier {
         j.state = JobState.running;
         j.msg = '准备中…';
         j.stop = false;
+        j.pause = false;
         notifyListeners();
         try {
           switch (j.kind) {
@@ -509,12 +711,29 @@ class Batch extends ChangeNotifier {
         } on ApiError catch (e) {
           j.state = j.stop ? JobState.skipped : JobState.failed;
           j.msg = j.stop ? '已取消' : '${e.message}（${e.code}）';
+        } on DlError catch (e) {
+          j.state = j.stop ? JobState.skipped : JobState.failed;
+          j.msg = j.stop ? '已取消' : e.message;
         } catch (e) {
           j.state = j.stop ? JobState.skipped : JobState.failed;
           j.msg = j.stop ? '已取消' : '出错：$e';
         } finally {
           j.cancel = null;
           j.ffSession = null;
+          j.dl = null;
+        }
+        if (j.stop && j.pause) {
+          // 暂停：半成品留着，下次接着下
+          j.state = JobState.paused;
+          j.msg = '已暂停 · ${(j.progress * 100).round()}%';
+        } else if (j.state == JobState.skipped && j.stop) {
+          await _dropParts(j); // 用户取消：半成品删掉
+        }
+        if (j.state == JobState.done || (j.state == JobState.skipped && j.files.isNotEmpty)) {
+          _sessOk++;
+          if (j.files.isNotEmpty) _sessLast = j.files.last;
+        } else if (j.state == JobState.failed) {
+          _sessFail++;
         }
         _tick(force: true);
         // 图片很快，不用等；视频 / MP3 之间稍微歇一下
@@ -544,20 +763,102 @@ class Batch extends ChangeNotifier {
     ];
   }
 
-  /// 下载一个文件并刷新进度；[from, to] 是这一步在整个任务里占的进度区间
+  static String _mb(num b) => (b / 1048576).toStringAsFixed(1);
+
+  static String _speedText(double bps) {
+    if (bps <= 0) return '';
+    if (bps >= 1048576) return ' · ${(bps / 1048576).toStringAsFixed(1)} MB/s';
+    return ' · ${(bps / 1024).round()} KB/s';
+  }
+
+  /// 下载一个文件并刷新进度；[from, to] 是这一步在整个任务里占的进度区间。
+  /// [fast]：视频 / 音轨走「测速选线路 + 多连接分段 + 断点续传」；图片很小，直接普通下载
   Future<void> _fetch(Job j, List<String> urls, String path, double from, double to,
-      String prefix) async {
+      String prefix, {bool fast = true}) async {
     j.cancel = CancelToken();
-    await BiliApi.I.fetch(urls, path, cancel: j.cancel, onProgress: (got, all) {
+    void prog(int got, int all) {
+      final sp = _speedText(j.dl?.speed ?? 0);
       if (all <= 0) {
-        j.msg = '$prefix${(got / 1048576).toStringAsFixed(1)} MB';
+        j.msg = '$prefix${_mb(got)} MB$sp';
       } else {
         j.progress = from + (to - from) * got / all;
-        j.msg = '$prefix${(got / 1048576).toStringAsFixed(1)}/${(all / 1048576).toStringAsFixed(1)} MB';
+        j.msg = '$prefix${_mb(got)}/${_mb(all)} MB$sp';
       }
       _tick();
-    });
-    if (j.stop) throw DioException(requestOptions: RequestOptions(), type: DioExceptionType.cancel);
+    }
+
+    if (!fast) {
+      await BiliApi.I.fetch(urls, path, cancel: j.cancel, onProgress: prog);
+    } else {
+      final done = File('$path.ok');
+      if (await done.exists() && await File(path).exists()) {
+        j.progress = to; // 上次已经下完这一步了（比如画面下完、声音没下完就被杀了）
+      } else {
+        final st = Store.I;
+        final api = BiliApi.I;
+        const hdr = {'Referer': 'https://www.bilibili.com/'};
+        var list = urls;
+        if (st.dlSpeedTest && urls.length > 1) {
+          j.msg = '$prefix测速选线路…';
+          _tick(force: true);
+          list = await CdnRank.I.sort(api.dio, urls, headers: hdr, cancel: j.cancel);
+        }
+        if (j.stop) _cancelled();
+        final d = FastDownloader(
+          dio: api.dio,
+          urls: list,
+          path: path,
+          conns: st.dlConns.clamp(1, 8),
+          cancel: j.cancel,
+          headers: hdr,
+          onProgress: prog,
+        );
+        j.dl = d;
+        try {
+          await d.run();
+        } finally {
+          j.dl = null;
+        }
+        if (d.resumed) await Store.I.addLog('断点续传「${j.v.title}」');
+        await done.writeAsString('');
+      }
+    }
+    if (j.stop) _cancelled();
+  }
+
+  static Never _cancelled() =>
+      throw DioException(requestOptions: RequestOptions(), type: DioExceptionType.cancel);
+
+  /// 自动选编码：设置里选的 HEVC / AV1 本机硬解不了，就换成能硬解的（都不行就 AVC）
+  static bool _codecNoted = false;
+  Future<String> _codecFor(int qn) async {
+    final st = Store.I;
+    final want = st.dlCodec;
+    if (!st.dlAutoCodec || want == 'avc') return want;
+    final (w, h) = qn >= 120 ? (3840, 2160) : (qn >= 80 ? (1920, 1080) : (1280, 720));
+    final fps = (qn == 116 || qn == 74) ? 60.0 : 30.0;
+    final caps = await Native.codecs(w: w, h: h, fps: fps);
+    String pick = want;
+    if (caps['${want}Hw'] != true) {
+      pick = (want == 'av1' && caps['hevcHw'] == true) ? 'hevc' : 'avc';
+    }
+    if (pick != want && !_codecNoted) {
+      _codecNoted = true;
+      await st.addLog('本机 ${w}x$h 硬解不了 ${want.toUpperCase()}，自动改下 ${pick.toUpperCase()}（设置里可关）');
+    }
+    return pick;
+  }
+
+  /// 清掉一批临时文件（含分段下载的进度文件和完成标记）
+  static Future<void> _rmAll(Iterable<String> paths) async {
+    for (final t in paths) {
+      for (final p in [t, '$t.part.json', '$t.ok']) {
+        try {
+          final f = File(p);
+          if (await f.exists()) await f.delete();
+        } catch (_) {}
+      }
+    }
   }
 
   Future<void> _ffmpeg(Job j, List<String> args) async {
@@ -625,12 +926,13 @@ class Batch extends ChangeNotifier {
     final api = BiliApi.I;
     final st = Store.I;
     final dir = await _prepare(JobKind.video);
-    final tmp = (await getTemporaryDirectory()).path;
+    final tmp = '${await _partsDir()}/${j.partPrefix}';
     final parts = await _parts(j);
     final base = _baseName(j.v);
     var label = '';
     var saved = 0;
     var where = '';
+    final codec = await _codecFor(st.dlQn);
     for (var i = 0; i < parts.length; i++) {
       final (cid, suffix) = parts[i];
       final name = '$base$suffix.mp4';
@@ -642,14 +944,15 @@ class Batch extends ChangeNotifier {
       final pre = parts.length > 1 ? 'P${i + 1}/${parts.length} ' : '';
       j.msg = '$pre获取地址…';
       _tick(force: true);
-      final pick = await api.playPick(j.v.bvid, cid, st.dlQn, codec: st.dlCodec, hiRes: st.dlHiRes);
+      final pick = await api.playPick(j.v.bvid, cid, st.dlQn, codec: codec, hiRes: st.dlHiRes);
       label = pick.label;
-      final out = '$tmp/dl${j.id}_$i.mp4';
+      final out = '$tmp${cid}_out.mp4';
       final tmps = <String>[];
+      var ok = false;
       try {
         if (pick.isDash) {
-          final vPath = '$tmp/dl${j.id}_${i}_v.m4s';
-          final aPath = '$tmp/dl${j.id}_${i}_a.m4s';
+          final vPath = '$tmp${cid}_v.m4s';
+          final aPath = '$tmp${cid}_a.m4s';
           tmps.addAll([vPath, aPath]);
           await _fetch(j, pick.videoUrls, vPath, p0, p0 + span * 0.82, '$pre画面 ');
           final hasAudio = pick.audioUrls.isNotEmpty;
@@ -673,14 +976,14 @@ class Batch extends ChangeNotifier {
           // 老式分段：逐段下完再拼起来
           final segs = <String>[];
           for (var s = 0; s < pick.segments.length; s++) {
-            final sp = '$tmp/dl${j.id}_${i}_s$s.flv';
+            final sp = '$tmp${cid}_s$s.flv';
             segs.add(sp);
             tmps.add(sp);
             final a = p0 + span * 0.9 * s / pick.segments.length;
             final b = p0 + span * 0.9 * (s + 1) / pick.segments.length;
             await _fetch(j, pick.segments[s], sp, a, b, '$pre第 ${s + 1}/${pick.segments.length} 段 ');
           }
-          final list = '$tmp/dl${j.id}_$i.txt';
+          final list = '$tmp${cid}_list.txt';
           tmps.add(list);
           await File(list).writeAsString(segs.map((p) => "file '$p'").join('\n'));
           j.msg = '$pre拼接中…';
@@ -689,16 +992,14 @@ class Batch extends ChangeNotifier {
         }
         where = await _deliver(j, File(out), name, dir);
         saved++;
+        ok = true;
       } finally {
-        for (final t in [...tmps, out]) {
-          try {
-            final f = File(t);
-            if (await f.exists()) await f.delete();
-          } catch (_) {}
-        }
+        // 成功：临时文件全删；没成功：下好的分段留着下次续传，只删合并到一半的成品
+        await _rmAll(ok ? [...tmps, out] : [out]);
       }
     }
     if (saved == 0) throw _Skip('文件已存在，跳过（点一下可打开）');
+    await _dropParts(j);
     await st.addDownload();
     await _record(j, label);
     await st.addLog('下载视频「${j.v.upName}」${j.v.title}（$label）');
@@ -711,7 +1012,7 @@ class Batch extends ChangeNotifier {
     final api = BiliApi.I;
     final st = Store.I;
     final dir = await _prepare(JobKind.mp3); // MP3 一定有文件夹
-    final tmp = (await getTemporaryDirectory()).path;
+    final tmp = '${await _partsDir()}/${j.partPrefix}';
     final parts = await _parts(j);
     final base = _baseName(j.v);
     final kbps = st.mp3Kbps;
@@ -729,8 +1030,9 @@ class Batch extends ChangeNotifier {
       j.msg = '$pre获取地址…';
       _tick(force: true);
       final pick = await api.audioPick(j.v.bvid, cid);
-      final src = '$tmp/mp3${j.id}_$i.m4s';
-      final out = '$tmp/mp3${j.id}_$i.mp3';
+      final src = '$tmp${cid}_a.m4s';
+      final out = '$tmp${cid}_out.mp3';
+      var ok = false;
       try {
         if (pick.isDash) {
           if (pick.audioUrls.isEmpty) throw ApiError(-1, '这个视频没有音轨');
@@ -760,16 +1062,13 @@ class Batch extends ChangeNotifier {
         ]);
         where = await _deliver(j, File(out), name, dir);
         saved++;
+        ok = true;
       } finally {
-        for (final t in [src, out]) {
-          try {
-            final f = File(t);
-            if (await f.exists()) await f.delete();
-          } catch (_) {}
-        }
+        await _rmAll(ok ? [src, out] : [out]);
       }
     }
     if (saved == 0) throw _Skip('文件已存在，跳过（点一下可打开）');
+    await _dropParts(j);
     await st.addDownload();
     await _record(j, 'MP3 ${kbps}kbps');
     await st.addLog('下载 MP3「${j.v.upName}」${j.v.title}（${kbps}kbps）');
@@ -795,7 +1094,7 @@ class Batch extends ChangeNotifier {
     }
     final tmp = '${(await getTemporaryDirectory()).path}/img${j.id}.$ext';
     try {
-      await _fetch(j, [url], tmp, 0, 0.95, '');
+      await _fetch(j, [url], tmp, 0, 0.95, '', fast: false);
       final where = await _deliver(j, File(tmp), name, dir);
       await _record(j, '原图');
       j.state = JobState.done;

@@ -1,8 +1,8 @@
 # CI 在 `flutter create` 之后运行：把 android_src 里的原生代码接进生成的安卓工程
-#  1. MainActivity.kt（打开 / 分享 / 删除文件、读系统信息）
-#  2. Manifest 里注册 FileProvider（安卓 7+ 把文件交给别的 App 必须走它）
+#  1. 所有 .kt（MainActivity、后台下载服务、登录信息加密、解码能力检测）
+#  2. Manifest：FileProvider、前台服务、通知 / 唤醒锁 / 电池优化权限、接收分享（SEND text/plain）
 #  3. FileProvider 能访问的目录 xml
-#  4. androidx.core 依赖（FileProvider 在这里面）
+#  4. androidx.core 依赖（FileProvider、NotificationCompat、ServiceCompat 在这里面）
 import pathlib
 import re
 import shutil
@@ -10,17 +10,37 @@ import shutil
 here = pathlib.Path(__file__).resolve().parent
 app = pathlib.Path('android/app')
 
-# 1. MainActivity
+# 1. Kotlin 源码
 kt_dir = app / 'src/main/kotlin/com/xiuzhu/bili_helper'
 kt_dir.mkdir(parents=True, exist_ok=True)
 for old in kt_dir.glob('MainActivity.*'):
     old.unlink()
-shutil.copy(here / 'MainActivity.kt', kt_dir / 'MainActivity.kt')
-print('MainActivity.kt copied ->', kt_dir)
+for kt in sorted(here.glob('*.kt')):
+    shutil.copy(kt, kt_dir / kt.name)
+    print(kt.name, 'copied ->', kt_dir)
 
 # 2. Manifest
 mf = app / 'src/main/AndroidManifest.xml'
 s = mf.read_text(encoding='utf-8')
+
+
+def add_perm(s, name, extra=''):
+    if f'"android.permission.{name}"' in s:
+        return s
+    line = f'\n    <uses-permission android:name="android.permission.{name}"{extra}/>'
+    return re.sub(r'(<manifest[^>]*>)', lambda m: m.group(1) + line, s, count=1)
+
+
+for p in [
+    'ACCESS_NETWORK_STATE',
+    'FOREGROUND_SERVICE',
+    'FOREGROUND_SERVICE_DATA_SYNC',  # 安卓 14+ 前台服务要声明类型
+    'POST_NOTIFICATIONS',  # 安卓 13+ 发通知要动态申请
+    'WAKE_LOCK',
+    'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
+]:
+    s = add_perm(s, p)
+
 if 'BiliFileProvider' not in s:
     provider = (
         '\n        <provider\n'
@@ -35,6 +55,39 @@ if 'BiliFileProvider' not in s:
     )
     i = s.rindex('</application>')
     s = s[:i] + provider + s[i:]
+
+if '.DownloadService' not in s:
+    service = (
+        '\n        <service\n'
+        '            android:name=".DownloadService"\n'
+        '            android:exported="false"\n'
+        '            android:foregroundServiceType="dataSync"/>\n    '
+    )
+    i = s.rindex('</application>')
+    s = s[:i] + service + s[i:]
+
+# MainActivity：单实例（从别的 App 分享进来时复用已经打开的界面，走 onNewIntent）+ 分享入口
+m = re.search(r'<activity\b[^>]*android:name="\.MainActivity"[^>]*>', s, re.S)
+if not m:
+    raise SystemExit('Manifest 里找不到 .MainActivity')
+act = m.group(0)
+act2 = re.sub(r'android:launchMode="[^"]*"', 'android:launchMode="singleTask"', act)
+if 'launchMode' not in act2:
+    act2 = act2.replace('<activity', '<activity\n            android:launchMode="singleTask"', 1)
+s = s.replace(act, act2, 1)
+if 'android.intent.action.SEND' not in s:
+    share = (
+        '\n            <!-- 在 B站 App 里点「分享」可以直接选本应用 -->\n'
+        '            <intent-filter android:label="B站小助手下载 / @">\n'
+        '                <action android:name="android.intent.action.SEND"/>\n'
+        '                <category android:name="android.intent.category.DEFAULT"/>\n'
+        '                <data android:mimeType="text/plain"/>\n'
+        '            </intent-filter>'
+    )
+    start = s.index(act2)
+    end = s.index('</activity>', start)
+    s = s[:end] + share + '\n        ' + s[end:]
+
 # 安卓 10 及以下读写公共目录（安卓 11+ 写 Movies / Music / Pictures 不需要权限）
 s = re.sub(r'(android\.permission\.READ_EXTERNAL_STORAGE"\s+android:maxSdkVersion=")29(")', r'\g<1>32\2', s)
 mf.write_text(s, encoding='utf-8')

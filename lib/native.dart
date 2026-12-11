@@ -65,6 +65,128 @@ class Native {
       return DeviceInfo(sdk: 0, release: '', brand: '', manufacturer: '', model: '', harmony: '', abis: '');
     }
   }
+
+  // ---------- 从别的 App 分享进来的链接 ----------
+  static void Function(String text)? _onShared;
+
+  /// 注册"别的 App 分享文字进来"的回调（App 已在运行时由原生主动推）
+  static void listenShared(void Function(String text) cb) {
+    _onShared = cb;
+    _c.setMethodCallHandler((call) async {
+      if (call.method == 'shared' && call.arguments is String) {
+        _onShared?.call(call.arguments as String);
+      }
+      return null;
+    });
+  }
+
+  /// 冷启动时取走分享进来的文字（只取一次）
+  static Future<String?> sharedText() async {
+    try {
+      final s = await _c.invokeMethod<String>('sharedText');
+      return (s == null || s.trim().isEmpty) ? null : s;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // ---------- 前台服务（后台下载不被杀） ----------
+  /// 返回 null = 启动成功，否则是原因（比如 App 在后台、没通知权限也会照常跑但看不到进度）
+  static Future<String?> svcStart(String title, String text) async {
+    try {
+      final r = await _c.invokeMethod<String>('svcStart', {'title': title, 'text': text});
+      return (r == null || r.isEmpty) ? null : r;
+    } catch (e) {
+      return '$e';
+    }
+  }
+
+  /// pct：0~100，-1 = 不确定进度
+  static Future<void> svcUpdate(String title, String text, int pct) async {
+    try {
+      await _c.invokeMethod('svcUpdate', {'title': title, 'text': text, 'pct': pct});
+    } catch (_) {}
+  }
+
+  static Future<void> svcStop() async {
+    try {
+      await _c.invokeMethod('svcStop');
+    } catch (_) {}
+  }
+
+  /// 下载完成 / 失败的通知；path 非空时点通知直接打开文件
+  static Future<void> notifyResult(String title, String text, [String path = '']) async {
+    try {
+      await _c.invokeMethod('notifyResult', {'title': title, 'text': text, 'path': path});
+    } catch (_) {}
+  }
+
+  // ---------- 电池优化 ----------
+  static Future<bool> batteryIgnored() async {
+    try {
+      return await _c.invokeMethod<bool>('batteryIgnored') ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// 返回 null = 已弹出系统对话框；'list' = 弹的是列表页（要自己找到本 App）；其他 = 错误
+  static Future<String?> requestBattery() async {
+    try {
+      final r = await _c.invokeMethod<String>('requestBattery');
+      return (r == null || r.isEmpty) ? null : r;
+    } catch (e) {
+      return '$e';
+    }
+  }
+
+  /// 打开本 App 的系统设置页（华为：在这里改「启动管理」）
+  static Future<String?> appSettings() async {
+    try {
+      final r = await _c.invokeMethod<String>('appSettings');
+      return (r == null || r.isEmpty) ? null : r;
+    } catch (e) {
+      return '$e';
+    }
+  }
+
+  // ---------- 登录信息加密（Android Keystore） ----------
+  static bool? _secureOk;
+
+  /// 本机 Keystore 能不能正常加解密（有些魔改系统会坏，坏了就退回明文存储）
+  static Future<bool> secureOk() async {
+    final c = _secureOk;
+    if (c != null) return c;
+    try {
+      return _secureOk = await _c.invokeMethod<bool>('secureOk') ?? false;
+    } catch (_) {
+      return _secureOk = false;
+    }
+  }
+
+  /// 入参出参都是 base64；失败抛异常
+  static Future<String> encrypt(String b64) async =>
+      (await _c.invokeMethod<String>('encrypt', {'data': b64}))!;
+
+  static Future<String> decrypt(String b64) async =>
+      (await _c.invokeMethod<String>('decrypt', {'data': b64}))!;
+
+  // ---------- 解码能力 ----------
+  static final Map<String, Map<String, bool>> _caps = {};
+
+  /// 这台手机在 w×h@fps 下能解哪些编码：avc / hevc / av1（含软解），avcHw / hevcHw / av1Hw（仅硬解）
+  static Future<Map<String, bool>> codecs({int w = 1920, int h = 1080, double fps = 30}) async {
+    final k = '${w}x$h@$fps';
+    final c = _caps[k];
+    if (c != null) return c;
+    try {
+      final m = await _c.invokeMapMethod<String, dynamic>('codecs', {'w': w, 'h': h, 'fps': fps}) ?? const {};
+      return _caps[k] = {for (final e in m.entries) e.key: e.value == true};
+    } catch (_) {
+      // 查不到就当只有 avc 能放，保守
+      return {'avc': true, 'hevc': false, 'av1': false, 'avcHw': true, 'hevcHw': false, 'av1Hw': false};
+    }
+  }
 }
 
 class DeviceInfo {

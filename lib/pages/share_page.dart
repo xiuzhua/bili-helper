@@ -1,0 +1,162 @@
+import 'package:flutter/material.dart';
+
+import '../api.dart';
+import '../batch.dart';
+import '../share_parse.dart';
+import '../widgets.dart';
+import 'at_page.dart';
+import 'videos_page.dart';
+
+/// 从 B站 App / 浏览器「分享 → B站小助手」进来：认出里面的视频 / UP 主，直接下载、点赞、投币、@。
+/// 分享入口的做法参考 link-downloader（GPL-3.0）的 ACTION_SEND 处理。
+class SharePage extends StatefulWidget {
+  final String text;
+  final int myMid;
+  const SharePage({super.key, required this.text, required this.myMid});
+  @override
+  State<SharePage> createState() => _SharePageState();
+}
+
+class _SharePageState extends State<SharePage> {
+  final List<VideoItem> _videos = [];
+  final List<UpInfo> _ups = [];
+  final Set<int> _sel = {};
+  final List<String> _errs = [];
+  bool _loading = true;
+
+  List<VideoItem> get _picked => _videos.where((v) => _sel.contains(v.aid)).toList();
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final api = BiliApi.I;
+    var targets = parseShare(widget.text);
+    // 短链先跳转一下，拿到真正的地址再认一遍
+    final expanded = <ShareTarget>[];
+    for (final t in targets) {
+      if (t.kind != ShareKind.short) {
+        expanded.add(t);
+        continue;
+      }
+      try {
+        final real = await api.resolveShort(t.value);
+        final again = parseShare(real).where((x) => x.kind != ShareKind.short);
+        if (again.isEmpty) _errs.add('短链没认出来：$real');
+        expanded.addAll(again);
+      } catch (e) {
+        _errs.add('短链打不开：${t.value}（$e）');
+      }
+    }
+    targets = expanded.toSet().toList();
+    for (final t in targets.take(30)) {
+      try {
+        switch (t.kind) {
+          case ShareKind.bv:
+            _add(await api.videoInfo(bvid: t.value));
+          case ShareKind.av:
+            _add(await api.videoInfo(aid: int.parse(t.value)));
+          case ShareKind.space:
+            final mid = int.parse(t.value);
+            if (!_ups.any((u) => u.mid == mid)) _ups.add(await api.upCard(mid));
+          case ShareKind.short:
+            break;
+        }
+      } on ApiError catch (e) {
+        _errs.add('$t：${e.message}');
+      } catch (e) {
+        _errs.add('$t：$e');
+      }
+      if (mounted) setState(() {});
+    }
+    if (mounted) setState(() => _loading = false);
+  }
+
+  void _add(VideoItem v) {
+    if (_videos.any((x) => x.aid == v.aid)) return;
+    _videos.add(v);
+    _sel.add(v.aid); // 分享进来的默认都选上
+  }
+
+  void _done(String s) {
+    toast(context, s);
+    Navigator.pop(context);
+  }
+
+  Future<void> _act(JobKind kind) async {
+    final vs = _picked;
+    if (vs.isEmpty) return;
+    if (!await confirmBatch(context, vs.length, [kind])) return;
+    final n = Batch.I.add(vs, kind);
+    if (mounted) _done('已加入 $n 个任务，去「任务」页看进度');
+  }
+
+  Future<void> _download() async {
+    final n = await downloadFlow(context, _picked);
+    if (n == null || !mounted) return;
+    _done('已加入 $n 个下载任务，去「任务」页看进度');
+  }
+
+  Future<void> _at() async {
+    final vs = _picked;
+    if (vs.isEmpty) return;
+    final n = await atFlow(context, vs, widget.myMid);
+    if (n == null || !mounted) return;
+    _done('已排队 $n 条评论，会慢慢发');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final empty = !_loading && _videos.isEmpty && _ups.isEmpty;
+    return Scaffold(
+      appBar: AppBar(title: const Text('分享进来的链接')),
+      body: ListView(children: [
+        Container(
+          width: double.infinity,
+          color: cs.surfaceContainerLow,
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+          child: Text(widget.text.trim(),
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall),
+        ),
+        if (_loading) const LinearProgressIndicator(),
+        if (empty)
+          const Padding(
+            padding: EdgeInsets.all(32),
+            child: Text('这段文字里没找到 B站 视频或 UP 主链接\n'
+                '支持：b23.tv 短链、BV 号、av 号、space.bilibili.com 空间链接',
+                textAlign: TextAlign.center, style: TextStyle(height: 1.6)),
+          ),
+        for (final u in _ups)
+          ListTile(
+            leading: Avatar(u.face, r: 20),
+            title: Text(u.name),
+            subtitle: Text('UP 主 · UID ${u.mid} · 点一下看全部投稿'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.pushReplacement(context,
+                MaterialPageRoute(builder: (_) => VideosPage(up: u, myMid: widget.myMid))),
+          ),
+        for (final v in _videos)
+          VideoTile(
+            v,
+            showUp: true,
+            selected: _sel.contains(v.aid),
+            onTap: () => setState(() => _sel.contains(v.aid) ? _sel.remove(v.aid) : _sel.add(v.aid)),
+          ),
+        for (final e in _errs)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+            child: Text(e, style: TextStyle(color: cs.error, fontSize: 12)),
+          ),
+      ]),
+      bottomNavigationBar: _sel.isEmpty
+          ? null
+          : SelectionBar(onAct: _act, onDownload: _download, onAt: _at, count: _sel.length),
+    );
+  }
+}

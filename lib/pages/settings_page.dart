@@ -277,7 +277,42 @@ class _SettingsPageState extends State<SettingsPage> {
           _dropdown<int>('文件命名', '', st.dlNaming,
               const {0: '标题', 1: 'UP主 - 标题', 2: '标题 [BV号]'}, (v) => st.dlNaming = v),
         ]),
-        _section('本机 / 兼容性', [const _DeviceTile()]),
+        _section('下载 · 加速', [
+          _stepper('每个文件几条连接', '把一个文件切成几段同时下，CDN 限速时提速明显；1 = 不切（1～8）',
+              st.dlConns, 1, 8, (v) => st.dlConns = v),
+          SwitchListTile(
+            title: const Text('先测速再选线路'),
+            subtitle: const Text('B站 每个视频给好几条 CDN，先各下一小段比比快慢，挑最快的'),
+            value: st.dlSpeedTest,
+            onChanged: (v) => setState(() => st.dlSpeedTest = v),
+          ),
+          SwitchListTile(
+            title: const Text('按手机能力自动换编码'),
+            subtitle: const Text('选了 HEVC / AV1 但这台手机硬解不了时，自动换成能流畅放的编码'),
+            value: st.dlAutoCodec,
+            onChanged: (v) => setState(() => st.dlAutoCodec = v),
+          ),
+          const _CodecTile(),
+        ]),
+        _section('后台运行', [
+          SwitchListTile(
+            title: const Text('下载完发通知'),
+            subtitle: const Text('全部下完弹一条通知，只下了一个时点通知能直接打开'),
+            value: st.dlNotify,
+            onChanged: (v) => setState(() => st.dlNotify = v),
+          ),
+          const _BatteryTile(),
+        ]),
+        _section('本机 / 兼容性', [
+          const _DeviceTile(),
+          ListTile(
+            leading: Icon(BiliApi.I.cookieEncrypted ? Icons.lock_outline : Icons.lock_open_outlined),
+            title: const Text('登录信息存储'),
+            subtitle: Text(BiliApi.I.cookieEncrypted
+                ? '已用系统密钥库（Android Keystore）加密保存，换手机 / 拷文件也拿不走'
+                : '这台手机的系统密钥库不可用，登录信息按普通文件保存（只有本 App 能读）'),
+          ),
+        ]),
         _section('账号', [
           ListTile(
             leading: const Icon(Icons.logout, color: Colors.red),
@@ -305,10 +340,120 @@ class _SettingsPageState extends State<SettingsPage> {
         ]),
         Padding(
           padding: const EdgeInsets.all(16),
-          child: Text('自用小工具 · 仅调用 B站 网页接口 · v0.4.0',
+          child: Text('开源小工具（GPL-3.0）· 仅调用 B站 网页接口 · v0.5.0',
               textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
         ),
       ]),
+    );
+  }
+}
+
+/// 电池优化状态 + 一键去关；从系统设置回来自动刷新
+class _BatteryTile extends StatefulWidget {
+  const _BatteryTile();
+  @override
+  State<_BatteryTile> createState() => _BatteryTileState();
+}
+
+class _BatteryTileState extends State<_BatteryTile> with WidgetsBindingObserver {
+  bool? _ignored;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final v = await Native.batteryIgnored();
+    if (mounted) setState(() => _ignored = v);
+  }
+
+  void _snack(String s) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+
+  @override
+  Widget build(BuildContext context) {
+    final ok = _ignored;
+    return Column(children: [
+      ListTile(
+        leading: Icon(ok == true ? Icons.battery_charging_full : Icons.battery_alert,
+            color: ok == false ? Theme.of(context).colorScheme.error : null),
+        title: const Text('电池优化'),
+        subtitle: Text(ok == null
+            ? '读取中…'
+            : ok
+                ? '已关闭：锁屏 / 切后台时下载不容易被系统掐断'
+                : '开着：锁屏久了系统可能暂停下载。点右边去关掉（只影响本 App）'),
+        trailing: ok == false
+            ? FilledButton.tonal(
+                onPressed: () async {
+                  final r = await Native.requestBattery();
+                  if (!mounted) return;
+                  if (r == 'list') {
+                    _snack('在列表里找到「B站小助手」，改成「不优化 / 允许」');
+                  } else if (r != null) {
+                    _snack('打不开系统设置：$r');
+                  }
+                },
+                child: const Text('去关闭'))
+            : null,
+      ),
+      ListTile(
+        leading: const Icon(Icons.settings_applications_outlined),
+        title: const Text('应用详情 / 启动管理'),
+        subtitle: const Text('华为、小米、OPPO 等还要在这里允许「自启动 / 后台活动」'),
+        trailing: const Icon(Icons.open_in_new, size: 18),
+        onTap: () async {
+          final r = await Native.appSettings();
+          if (r != null && mounted) _snack('打不开系统设置：$r');
+        },
+      ),
+    ]);
+  }
+}
+
+/// 显示这台手机能硬解哪些编码（1080P / 4K 各查一次）
+class _CodecTile extends StatelessWidget {
+  const _CodecTile();
+
+  static String _fmt(Map<String, bool> m) {
+    String one(String k, String name) {
+      if (m['${k}Hw'] == true) return '$name 硬解';
+      if (m[k] == true) return '$name 仅软解';
+      return '$name ×';
+    }
+
+    return '${one('avc', 'AVC')} · ${one('hevc', 'HEVC')} · ${one('av1', 'AV1')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<Map<String, bool>>>(
+      future: Future.wait([Native.codecs(), Native.codecs(w: 3840, h: 2160)]),
+      builder: (context, snap) {
+        final d = snap.data;
+        return ListTile(
+          leading: const Icon(Icons.memory),
+          title: const Text('本机解码能力'),
+          subtitle: Text(
+              d == null ? '检测中…' : '1080P：${_fmt(d[0])}\n4K：${_fmt(d[1])}\n「仅软解」能放但费电发烫，大视频可能卡',
+              style: const TextStyle(height: 1.5)),
+          isThreeLine: true,
+        );
+      },
     );
   }
 }
@@ -340,8 +485,8 @@ class _DeviceTile extends StatelessWidget {
           lines.add(d.harmony.isNotEmpty
               ? '鸿蒙 4 及以下可以直接用。下载完如果相册里没马上出现，过几秒或者重启相册就有'
               : '华为 / 荣耀手机：可以正常用');
-          lines.add('华为手机管家可能会在后台杀掉本 App：下载 / 批量操作时请把 App 留在前台，'
-              '或在「设置 → 应用启动管理」里把本 App 改成手动管理并允许后台活动');
+          lines.add('下载时会挂一个常驻通知保持后台运行；华为手机管家仍可能杀后台，'
+              '建议在下面「后台运行」里关掉电池优化，并在「应用启动管理」里把本 App 改成手动管理、允许后台活动');
         }
         return ListTile(
           leading: Icon(d.isHuawei ? Icons.phone_android : Icons.android),

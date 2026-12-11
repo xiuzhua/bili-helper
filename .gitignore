@@ -3,7 +3,6 @@
 build/
 android/
 ios/
-test/
 *.jks
 *.keystore
 key.properties

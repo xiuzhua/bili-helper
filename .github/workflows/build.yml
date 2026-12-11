@@ -36,7 +36,7 @@ jobs:
         run: |
           flutter --version
           flutter create --platforms=android --org com.xiuzhu --project-name bili_helper .
-          rm -rf test
+          rm -f test/widget_test.dart  # flutter create 生成的示例测试，引用的 MyApp 不存在；仓库自己的 test/ 保留
           python3 - <<'PY'
           import re, pathlib
           p = pathlib.Path('android/app/src/main/AndroidManifest.xml')
@@ -78,6 +78,10 @@ jobs:
 
       - name: 拉依赖
         run: flutter pub get
+
+      # 离线测试：wbi 签名、日志打码、分享解析、加密 Cookie、多连接下载（本地假 CDN），不连 B站
+      - name: 离线测试
+        run: flutter test test/
 
       - name: 编译
         run: flutter build apk --release --build-number=${{ github.run_number }} --target-platform android-arm,android-arm64

@@ -10,6 +10,7 @@
 
 | 版本 | 主要内容 |
 |:--|:--|
+| v0.5.0 | 从 B站 App 分享直达、后台下载（前台服务 + 通知）、多连接分段下载 + 测速选线路、断点续传 / 暂停、按手机解码能力自动换编码、登录信息 Keystore 加密、日志打码、离线测试 |
 | v0.4.0 | 下载文件点开 / 分享 / 删除、「已下载」页、@ 名单（人数不限、三种发法）、界面放宽、华为与低版本兼容 |
 | v0.3.0 | DASH 高清（1080P60/4K/杜比）、MP3/封面/头像、自定义目录与并发、发现页、@ 关注的人、定时巡检 |
 | v0.2.0 | 底部三栏 UI、一键全部点赞/投币、视频多选下载、任务队列 |
@@ -21,7 +22,16 @@
 
 ## 编译
 
-仓库只放 Dart 源码（`lib/`、`pubspec.yaml`）。`android/` 目录由 GitHub Actions 里的 `flutter create` 生成，再由 workflow 内嵌脚本补权限、minSdk 24、compileSdk 37，并去掉 x86 原生库；`android_src/patch.py` 负责接入 `MainActivity.kt`（文件打开 / 分享 / 删除）和 FileProvider。
+仓库只放 Dart 源码（`lib/`、`test/`、`pubspec.yaml`）和原生补丁（`android_src/`）。`android/` 目录由 GitHub Actions 里的 `flutter create` 生成，再由 workflow 内嵌脚本补权限、minSdk 24、compileSdk 37，并去掉 x86 原生库；`android_src/patch.py` 负责接入：
+
+| 文件 | 作用 |
+|:--|:--|
+| `MainActivity.kt` | 文件打开 / 分享 / 删除、接收分享、电池优化、通道方法 |
+| `DownloadService.kt` | 下载时的前台服务（常驻通知 + 唤醒锁 + Wi-Fi 锁） |
+| `SecureStore.kt` | Android Keystore AES-256-GCM 加解密（登录 Cookie） |
+| `MediaCaps.kt` | 查询本机 AVC / HEVC / AV1 解码能力 |
+
+编译前会先跑 `flutter test test/`（纯离线：wbi 签名向量、日志打码、分享解析、加密 Cookie 迁移、本地假 CDN 上的多连接 / 续传 / 回退），测试不过不出包。
 
 - 推送到 `main`：编译 APK，产物作为 Actions artifact 保留 7 天
 - 推送 `v*` 标签：编译后自动创建 Release，并把 APK 作为附件长期保留
@@ -47,3 +57,21 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 | `ghsearch.py` | GitHub 代码搜索、读取其他仓库文件 |
 | `release.py` | 手动把本地 APK 发成 Release（可重复执行，已存在的会跳过） |
 | `setsec.py` | 把 keystore 和密码写入仓库 Secrets（需要上级目录有 `keystore/`，依赖 PyNaCl） |
+
+## 许可证
+
+本项目以 **GPL-3.0** 发布，全文见 [LICENSE](LICENSE)。
+
+部分代码移植 / 改写自 GPL-3.0 项目 link-downloader，因此整个项目同样使用 GPL-3.0：你可以自由使用、修改、再分发，但分发修改版时需要同样以 GPL-3.0 开源并保留版权与致谢信息。
+
+## 致谢
+
+| 项目 | 用到的地方 |
+|:--|:--|
+| [MoyerZhang-Claude/link-downloader](https://github.com/MoyerZhang-Claude/link-downloader)（GPL-3.0） | 多连接分段下载 / 测速选 CDN / 续传（`lib/fastdl.dart`）、日志打码（`lib/logsafe.dart`）、前台下载服务（`DownloadService.kt`）、Keystore 加密（`SecureStore.kt`）、解码能力检测（`MediaCaps.kt`）、分享入口和电池优化引导的做法 |
+| [bggRGjQaUbCoE/PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus) | B站 接口写法参考：DASH 取流、wbi 签名、推荐 / 搜索、@ 评论 |
+| [SocialSisterYi/bilibili-API-collect](https://github.com/SocialSisterYi/bilibili-API-collect) | 接口文档、wbi 签名测试向量 |
+| [nilaoda/BBDown](https://github.com/nilaoda/BBDown)、[yt-dlp](https://github.com/yt-dlp/yt-dlp) | 下载选项设计参考 |
+| [FFmpegKit](https://github.com/arthenica/ffmpeg-kit)（`ffmpeg_kit_flutter_new_audio`） | 音视频合并、转 MP3 |
+
+本工具仅调用 B站 网页公开接口，仅供个人学习使用；请遵守 B站 用户协议，不要用于刷量、骚扰他人或传播他人作品。

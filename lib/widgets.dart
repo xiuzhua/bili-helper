@@ -289,7 +289,7 @@ Future<bool> confirmBatch(BuildContext context, int count, Iterable<JobKind> kin
     if (dls.contains(JobKind.video) && st.dlQn > 80) {
       lines.add('（${qnLabel(st.dlQn)} 一般要大会员，不够格会自动降到能拿到的最高档）');
     }
-    lines.add('下载期间请别把 App 划掉。');
+    lines.add('切到后台 / 锁屏也会继续下（通知栏会挂一条进度）；中途被杀掉的话，下次打开在「任务」里点继续就能接着下。');
   }
   if (count > 50 && acts.isNotEmpty) {
     lines.add('\n数量比较多，B站 可能会风控；被拦时会自动暂停，过一阵再点继续就行。');

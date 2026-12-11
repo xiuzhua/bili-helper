@@ -1,14 +1,18 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'batch.dart';
+import 'logsafe.dart';
+import 'native.dart';
 import 'pages/at_lists_page.dart';
 import 'pages/discover_tab.dart';
 import 'pages/downloads_page.dart';
 import 'pages/login_page.dart';
 import 'pages/settings_page.dart';
+import 'pages/share_page.dart';
 import 'pages/tasks_tab.dart';
 import 'pages/ups_tab.dart';
 import 'runner.dart';
@@ -23,6 +27,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Store.I.init();
   await BiliApi.I.init();
+  await Batch.I.restore(); // 上次没下完的下载恢复成「已暂停」
   runApp(const BiliHelperApp());
 }
 
@@ -96,7 +101,25 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     await BiliApi.I.warmUp();
     await _refreshNav();
     _setupPoll();
+    // 分享进来的链接：冷启动时取一次；App 开着时原生会直接推过来
+    Native.listenShared(_openShare);
+    final s = await Native.sharedText();
+    if (s != null) _openShare(s);
     await _autoRunIfDue();
+  }
+
+  String? _pendingShare;
+
+  void _openShare(String text) {
+    if (!mounted) return;
+    if (_nav?.isLogin != true) {
+      _pendingShare = text; // 先登录，登录完再打开
+      setState(() => _status = '先扫码登录，登录后会自动打开分享的链接');
+      return;
+    }
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    Navigator.push(context,
+        MaterialPageRoute(builder: (_) => SharePage(text: text, myMid: _nav!.mid)));
   }
 
   /// App 开着时按「定时巡检」间隔自动跑（安卓不允许普通 App 后台常驻，所以只在前台有效）
@@ -251,7 +274,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             onPressed: () async {
               final ok = await Navigator.push<bool>(
                   context, MaterialPageRoute(builder: (_) => const LoginPage()));
-              if (ok == true) await _boot();
+              if (ok == true) {
+                await _boot();
+                final s = _pendingShare;
+                _pendingShare = null;
+                if (s != null) _openShare(s);
+              }
             },
           ),
           if (_status.isNotEmpty)
@@ -503,6 +531,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             Row(children: [
               Text('日志', style: Theme.of(context).textTheme.titleSmall),
               const Spacer(),
+              if (st.logs.isNotEmpty)
+                TextButton.icon(
+                  icon: const Icon(Icons.copy_all_outlined, size: 18),
+                  label: const Text('复制'),
+                  onPressed: () async {
+                    // 写入时已打码；这里再过一遍，老版本留下的日志也安全
+                    await Clipboard.setData(
+                        ClipboardData(text: st.logs.map(redact).join('\n')));
+                    if (context.mounted) toast(context, '已复制（Cookie / 令牌已打码，可以放心发给别人）');
+                  },
+                ),
               if (st.logs.isNotEmpty)
                 TextButton.icon(
                   icon: const Icon(Icons.delete_sweep_outlined, size: 18),

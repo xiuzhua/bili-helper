@@ -1,68 +1,234 @@
 package com.xiuzhu.bili_helper
 
-// CI 会把这个文件复制到 android/app/src/main/kotlin/com/xiuzhu/bili_helper/MainActivity.kt
-// 提供：下载完的文件 打开 / 分享 / 删除 / 让相册扫到，以及读本机系统信息
+// CI 会把这个文件（以及同目录的其他 .kt）复制到 android/app/src/main/kotlin/com/xiuzhu/bili_helper/
+// 提供：下载完的文件 打开 / 分享 / 删除 / 让相册扫到、读本机系统信息、
+//      后台下载前台服务、登录信息加密、解码能力检测、电池优化引导、接收别的 App 分享过来的链接
 
+import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.Context
 import android.content.Intent
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.util.concurrent.Executors
 
 /** 自己的子类，避免和插件里的 FileProvider 在 Manifest 合并时撞名 */
 class BiliFileProvider : FileProvider()
 
+fun mimeOfPath(path: String): String {
+    val ext = path.substringAfterLast('.', "").lowercase()
+    return when (ext) {
+        "mp4" -> "video/mp4"
+        "mp3" -> "audio/mpeg"
+        "jpg", "jpeg" -> "image/jpeg"
+        "png" -> "image/png"
+        "webp" -> "image/webp"
+        "gif" -> "image/gif"
+        else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
+    }
+}
+
 class MainActivity : FlutterActivity() {
-    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "bili_helper/files")
-            .setMethodCallHandler { call, result ->
-                try {
-                    when (call.method) {
-                        "scan" -> {
-                            scan(call.argument<List<String>>("paths") ?: emptyList())
-                            result.success(true)
-                        }
-                        "open" -> result.success(open(call.argument<String>("path") ?: ""))
-                        "share" -> result.success(share(call.argument<List<String>>("paths") ?: emptyList()))
-                        "delete" -> result.success(delete(call.argument<List<String>>("paths") ?: emptyList()))
-                        "device" -> result.success(
-                            mapOf(
-                                "sdk" to Build.VERSION.SDK_INT,
-                                "release" to (Build.VERSION.RELEASE ?: ""),
-                                "brand" to (Build.BRAND ?: ""),
-                                "manufacturer" to (Build.MANUFACTURER ?: ""),
-                                "model" to (Build.MODEL ?: ""),
-                                "harmony" to harmonyVersion(),
-                                "abis" to Build.SUPPORTED_ABIS.joinToString(","),
-                            )
-                        )
-                        else -> result.notImplemented()
-                    }
-                } catch (e: Exception) {
-                    result.error("ERR", e.message ?: e.toString(), null)
-                }
-            }
+    private var channel: MethodChannel? = null
+    private var pendingShare: String? = null
+    private val worker = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // 从别的 App 分享进来时冷启动：先存着，等 Dart 准备好了来取
+        if (savedInstanceState == null) takeShare(intent)
     }
 
-    private fun mimeOf(path: String): String {
-        val ext = path.substringAfterLast('.', "").lowercase()
-        return when (ext) {
-            "mp4" -> "video/mp4"
-            "mp3" -> "audio/mpeg"
-            "jpg", "jpeg" -> "image/jpeg"
-            "png" -> "image/png"
-            "webp" -> "image/webp"
-            "gif" -> "image/gif"
-            else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        takeShare(intent)
+        // App 已经开着：直接推给 Dart
+        val s = pendingShare ?: return
+        channel?.let {
+            pendingShare = null
+            it.invokeMethod("shared", s)
         }
+    }
+
+    /** 读分享过来的文字（B站分享一般是「【标题】 https://b23.tv/xxxx」） */
+    private fun takeShare(i: Intent?) {
+        if (i?.action != Intent.ACTION_SEND) return
+        val parts = listOfNotNull(
+            i.getStringExtra(Intent.EXTRA_SUBJECT),
+            i.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString(),
+        ).filter { it.isNotBlank() }
+        if (parts.isNotEmpty()) pendingShare = parts.joinToString("\n")
+        // 处理过就清掉，转屏 / 重建时不会再弹一次
+        i.action = Intent.ACTION_MAIN
+    }
+
+    /** 慢的活（Keystore、遍历解码器）放后台线程，做完回主线程回结果 */
+    private fun bg(result: MethodChannel.Result, block: () -> Any?) {
+        worker.execute {
+            try {
+                val r = block()
+                main.post { result.success(r) }
+            } catch (e: Throwable) {
+                main.post { result.error("ERR", e.message ?: e.toString(), null) }
+            }
+        }
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        val ch = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "bili_helper/files")
+        channel = ch
+        ch.setMethodCallHandler { call, result ->
+            try {
+                when (call.method) {
+                    "scan" -> {
+                        scan(call.argument<List<String>>("paths") ?: emptyList())
+                        result.success(true)
+                    }
+                    "open" -> result.success(open(call.argument<String>("path") ?: ""))
+                    "share" -> result.success(share(call.argument<List<String>>("paths") ?: emptyList()))
+                    "delete" -> result.success(delete(call.argument<List<String>>("paths") ?: emptyList()))
+                    "device" -> result.success(
+                        mapOf(
+                            "sdk" to Build.VERSION.SDK_INT,
+                            "release" to (Build.VERSION.RELEASE ?: ""),
+                            "brand" to (Build.BRAND ?: ""),
+                            "manufacturer" to (Build.MANUFACTURER ?: ""),
+                            "model" to (Build.MODEL ?: ""),
+                            "harmony" to harmonyVersion(),
+                            "abis" to Build.SUPPORTED_ABIS.joinToString(","),
+                        )
+                    )
+
+                    // ---- 分享进来的链接 ----
+                    "sharedText" -> {
+                        val s = pendingShare
+                        pendingShare = null
+                        result.success(s)
+                    }
+
+                    // ---- 后台下载（前台服务 + 通知栏进度） ----
+                    "svcStart" -> result.success(
+                        DownloadService.start(
+                            applicationContext,
+                            call.argument<String>("title") ?: "", call.argument<String>("text") ?: ""
+                        )
+                    )
+                    "svcUpdate" -> {
+                        DownloadService.update(
+                            applicationContext,
+                            call.argument<String>("title") ?: "", call.argument<String>("text") ?: "",
+                            call.argument<Int>("pct") ?: -1
+                        )
+                        result.success(true)
+                    }
+                    "svcStop" -> {
+                        DownloadService.stop()
+                        result.success(true)
+                    }
+                    "notifyResult" -> {
+                        DownloadService.result(
+                            applicationContext,
+                            call.argument<String>("title") ?: "", call.argument<String>("text") ?: "",
+                            call.argument<String>("path") ?: ""
+                        )
+                        result.success(true)
+                    }
+
+                    // ---- 电池优化 / 后台运行 ----
+                    "batteryIgnored" -> result.success(batteryIgnored())
+                    "requestBattery" -> result.success(requestBattery())
+                    "appSettings" -> result.success(appSettings())
+
+                    // ---- 登录信息加密 ----
+                    "secureOk" -> bg(result) { SecureStore.selfTest() }
+                    "encrypt" -> {
+                        val d = call.argument<String>("data") ?: ""
+                        bg(result) { SecureStore.encrypt(d) }
+                    }
+                    "decrypt" -> {
+                        val d = call.argument<String>("data") ?: ""
+                        bg(result) { SecureStore.decrypt(d) }
+                    }
+
+                    // ---- 解码能力 ----
+                    "codecs" -> {
+                        val w = call.argument<Int>("w") ?: 1920
+                        val h = call.argument<Int>("h") ?: 1080
+                        val fps = call.argument<Double>("fps") ?: 30.0
+                        bg(result) { MediaCaps.summary(w, h, fps) }
+                    }
+                    "canDecode" -> {
+                        val mime = MediaCaps.mimeOf(call.argument<String>("codec") ?: "avc")
+                        val w = call.argument<Int>("w") ?: 0
+                        val h = call.argument<Int>("h") ?: 0
+                        val fps = call.argument<Double>("fps") ?: 30.0
+                        val hdr = call.argument<Boolean>("hdr") ?: false
+                        bg(result) { MediaCaps.canDecode(mime, w, h, fps, hdr) }
+                    }
+                    else -> result.notImplemented()
+                }
+            } catch (e: Exception) {
+                result.error("ERR", e.message ?: e.toString(), null)
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        channel = null
+        super.onDestroy()
+    }
+
+    private fun batteryIgnored(): Boolean {
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+        return pm.isIgnoringBatteryOptimizations(packageName)
+    }
+
+    /**
+     * 申请「不受电池优化限制」（照 link-downloader 的做法）：先弹系统的允许框，
+     * 有些系统（部分华为 / 小米）不给弹，就打开电池优化列表让用户自己找。
+     * 返回：空串 = 弹出了允许框；"list" = 打开了列表；其他 = 错误说明
+     */
+    @SuppressLint("BatteryLife")
+    private fun requestBattery(): String {
+        if (batteryIgnored()) return ""
+        return try {
+            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+            ""
+        } catch (e: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                "list"
+            } catch (e2: Exception) {
+                "这台手机打不开电池优化设置，请到系统设置里手动找"
+            }
+        }
+    }
+
+    /** 打开本 App 的系统设置页（华为「应用启动管理」、通知权限都从这里进） */
+    private fun appSettings(): String = try {
+        startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+        ""
+    } catch (e: Exception) {
+        e.message ?: "打不开"
     }
 
     private fun uriOf(path: String): Uri =
@@ -71,7 +237,7 @@ class MainActivity : FlutterActivity() {
     private fun scan(paths: List<String>) {
         if (paths.isEmpty()) return
         MediaScannerConnection.scanFile(
-            applicationContext, paths.toTypedArray(), paths.map { mimeOf(it) }.toTypedArray(), null
+            applicationContext, paths.toTypedArray(), paths.map { mimeOfPath(it) }.toTypedArray(), null
         )
     }
 
@@ -80,7 +246,7 @@ class MainActivity : FlutterActivity() {
         val f = File(path)
         if (!f.exists()) return "文件不在了（可能被删了或移走了）"
         val intent = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uriOf(path), mimeOf(path))
+            .setDataAndType(uriOf(path), mimeOfPath(path))
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         return try {
             startActivity(intent)
@@ -94,7 +260,7 @@ class MainActivity : FlutterActivity() {
         val files = paths.filter { File(it).exists() }
         if (files.isEmpty()) return "文件都不在了"
         val uris = ArrayList(files.map { uriOf(it) })
-        val mimes = files.map { mimeOf(it) }.distinct()
+        val mimes = files.map { mimeOfPath(it) }.distinct()
         val type = when {
             mimes.size == 1 -> mimes[0]
             mimes.all { it.startsWith("video/") } -> "video/*"

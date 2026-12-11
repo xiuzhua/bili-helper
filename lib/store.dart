@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'logsafe.dart';
 
 /// 本地存储：选中的 UP、已处理的视频、设置、统计、日志
 class Store {
@@ -115,6 +116,37 @@ class Store {
   /// 多 P 视频：true = 全部分 P 都下，false = 只下 P1
   bool get dlAllParts => _p.getBool('dlAllParts') ?? true;
   set dlAllParts(bool v) => _p.setBool('dlAllParts', v);
+
+  // ---------- 下载加速 / 后台（v0.5.0） ----------
+  /// 每个文件开几条连接分段下载（1 = 不分段）
+  int get dlConns => _p.getInt('dlConns') ?? 4;
+  set dlConns(int v) => _p.setInt('dlConns', v);
+
+  /// 下载前先测哪个 CDN 线路快
+  bool get dlSpeedTest => _p.getBool('dlSpeedTest') ?? true;
+  set dlSpeedTest(bool v) => _p.setBool('dlSpeedTest', v);
+
+  /// 选的编码本机硬解不了（比如老手机选了 AV1）就自动换一个能放的
+  bool get dlAutoCodec => _p.getBool('dlAutoCodec') ?? true;
+  set dlAutoCodec(bool v) => _p.setBool('dlAutoCodec', v);
+
+  /// 下载时开前台服务：通知栏显示进度，切到后台 / 息屏也不容易被杀
+  bool get dlNotify => _p.getBool('dlNotify') ?? true;
+  set dlNotify(bool v) => _p.setBool('dlNotify', v);
+
+  /// 没下完的下载任务（App 被杀 / 重启后可以继续）
+  List<Map<String, dynamic>> get pendingJobs {
+    final out = <Map<String, dynamic>>[];
+    for (final s in _p.getStringList('pendingJobs') ?? const <String>[]) {
+      try {
+        out.add(jsonDecode(s) as Map<String, dynamic>);
+      } catch (_) {}
+    }
+    return out;
+  }
+
+  Future<void> setPendingJobs(List<Map<String, dynamic>> l) =>
+      _p.setStringList('pendingJobs', l.map(jsonEncode).toList());
 
   // ---------- 推荐 @ 人 ----------
   /// 上次 @ 用的评论模板
@@ -230,7 +262,8 @@ class Store {
   Future<void> addLog(String s) async {
     final n = DateTime.now();
     String two(int x) => x.toString().padLeft(2, '0');
-    final line = '${two(n.month)}-${two(n.day)} ${two(n.hour)}:${two(n.minute)}  $s';
+    // 写进日志前先打码（Cookie / 令牌 / 签名之类），日志可以放心复制给别人看
+    final line = '${two(n.month)}-${two(n.day)} ${two(n.hour)}:${two(n.minute)}  ${redact(s)}';
     final l = _p.getStringList('logs') ?? <String>[];
     l.insert(0, line);
     if (l.length > 300) l.removeRange(300, l.length);
@@ -240,7 +273,7 @@ class Store {
   Future<void> clearLogs() => _p.remove('logs');
 
   Future<void> clearAll() async {
-    for (final k in ['ups', 'noCoin', 'done', 'logs', 'lastRun']) {
+    for (final k in ['ups', 'noCoin', 'done', 'logs', 'lastRun', 'pendingJobs']) {
       await _p.remove(k);
     }
   }
