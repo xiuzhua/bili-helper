@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api.dart';
+import '../batch.dart';
 import '../logsafe.dart';
 import '../runner.dart';
 import '../store.dart';
@@ -9,14 +10,22 @@ import '../ui.dart';
 import '../widgets.dart';
 import 'at_lists_page.dart';
 import 'downloads_page.dart';
+import 'me_page.dart';
 
 extension _OrElse on String {
   String ifEmpty(String other) => isEmpty ? other : this;
 }
 
-/// 「概览」页：照海报第一张排——扇形票卡 + 经验刻度尺 + 底部大白板
-class HomeDashboard extends StatelessWidget {
+String wanText(int n) {
+  if (n >= 100000000) return '${(n / 100000000).toStringAsFixed(1)}亿';
+  if (n >= 10000) return '${(n / 10000).toStringAsFixed(1)}万';
+  return '$n';
+}
+
+/// 「概览」页：照参考视频排——可左右拖的扇形票卡（头部颜色跟着卡变）+ 经验刻度尺 + 底部大白板
+class HomeDashboard extends StatefulWidget {
   final NavInfo nav;
+  final NavStat? stat;
   final DailyReward? reward;
   final String status;
   final Future<void> Function() onRefresh;
@@ -27,6 +36,7 @@ class HomeDashboard extends StatelessWidget {
   const HomeDashboard({
     super.key,
     required this.nav,
+    this.stat,
     required this.reward,
     required this.status,
     required this.onRefresh,
@@ -36,18 +46,44 @@ class HomeDashboard extends StatelessWidget {
     this.onLogs,
   });
 
-  void onLogsCleared() => onLogs?.call();
+  @override
+  State<HomeDashboard> createState() => _HomeDashboardState();
+}
+
+class _HomeDashboardState extends State<HomeDashboard> {
+  static const _tints = [Pal.terracotta, Pal.indigo, Pal.plum, Color(0xFF2E7D5B), Pal.slate];
+  static const _names = ['账号', '今日经验', '累计战绩', '任务队列', '巡检计划'];
+  final _scroll = ScrollController();
+  int _card = 0;
+
+  NavInfo get nav => widget.nav;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _openMe() => Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => MePage(nav: nav, stat: widget.stat),
+    ),
+  );
+
+  Color _stub(Color c) => isDark(context) ? Color.lerp(c, Colors.black, 0.62)! : c;
 
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
     const wk = ['一', '二', '三', '四', '五', '六', '日'];
     return Backdrop(
-      color: Pal.terracotta,
+      color: _tints[_card],
       height: 430,
       child: RefreshIndicator(
-        onRefresh: onRefresh,
+        onRefresh: widget.onRefresh,
         child: ListView(
+          controller: _scroll,
           padding: EdgeInsets.fromLTRB(
             0,
             MediaQuery.paddingOf(context).top + 4,
@@ -57,22 +93,47 @@ class HomeDashboard extends StatelessWidget {
           children: [
             BigHeader(
               title: nav.uname,
-              sub: '周${wk[now.weekday - 1]} · ${now.month}月${now.day}日',
+              sub: '周${wk[now.weekday - 1]} · ${now.month}月${now.day}日 · ${_names[_card]}',
               actions: [
-                GlassButton(
-                  icon: Icons.download_done_rounded,
-                  tooltip: '已下载',
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const DownloadsPage()),
-                  ),
-                ),
-                GlassButton(icon: Icons.tune_rounded, tooltip: '设置', onTap: onSettings),
+                GlassButton(icon: Icons.person_outline_rounded, tooltip: '我的主页', onTap: _openMe),
+                GlassButton(icon: Icons.tune_rounded, tooltip: '设置', onTap: widget.onSettings),
               ],
             ),
-            const SizedBox(height: 14),
-            Center(child: FanStack(front: _profileTicket(context))),
-            _ruler(context),
+            const SizedBox(height: 10),
+            // 往上推白板时，票卡区往后退：变小、变淡、慢半拍（视差）
+            AnimatedBuilder(
+              animation: _scroll,
+              builder: (context, child) {
+                final off = _scroll.hasClients ? _scroll.offset.clamp(0.0, 400.0) : 0.0;
+                final t = off / 320;
+                return Opacity(
+                  opacity: (1 - 0.7 * t).clamp(0.0, 1.0),
+                  child: Transform.translate(
+                    offset: Offset(0, off * 0.35),
+                    child: Transform.scale(scale: 1 - 0.1 * t.clamp(0.0, 1.0), child: child),
+                  ),
+                );
+              },
+              child: Column(
+                children: [
+                  FanCarousel(
+                    cardWidth: 224,
+                    cardHeight: 240,
+                    onPage: (i) => setState(() => _card = i),
+                    cards: [
+                      _accountCard(context),
+                      _todayCard(context),
+                      _totalCard(context),
+                      _queueCard(context),
+                      _patrolPlanCard(context),
+                    ],
+                  ),
+                  PageDots(count: _names.length, index: _card),
+                  const SizedBox(height: 6),
+                  _ruler(context),
+                ],
+              ),
+            ),
             const SizedBox(height: 10),
             Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: _sheet(context)),
           ],
@@ -81,68 +142,317 @@ class HomeDashboard extends StatelessWidget {
     );
   }
 
-  /// 正中间那张票：头像 + 名字 + 硬币余额
-  Widget _profileTicket(BuildContext context) {
+  // ======================= 票卡 =======================
+
+  Widget _cardTitle(IconData icon, String t, Color c) => Row(
+    children: [
+      Container(
+        width: 24,
+        height: 24,
+        decoration: BoxDecoration(color: c.withValues(alpha: 0.14), shape: BoxShape.circle),
+        child: Icon(icon, size: 15, color: c),
+      ),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Text(
+          t,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+        ),
+      ),
+    ],
+  );
+
+  /// 存根区的一格小统计
+  Widget _cell(String v, String t) {
     final cs = Theme.of(context).colorScheme;
-    return Ticket(
-      axis: Axis.horizontal,
-      cut: 140,
-      radius: 24,
+    return Expanded(
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          const SizedBox(height: 18),
-          Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: ticketFill(context),
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: softShadow(context),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(17),
-              child: SizedBox(width: 60, height: 60, child: _squareFace(context, nav.face)),
-            ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(v, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
           ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                'LV${nav.level}',
-                style: const TextStyle(
-                  color: Pal.terracotta,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              if (nav.isVip) ...[
-                const SizedBox(width: 6),
-                Pill(nav.vipLabel.isEmpty ? '大会员' : nav.vipLabel, color: Pal.plum),
-              ],
-            ],
-          ),
-          const SizedBox(height: 2),
-          Text('UID ${nav.mid}', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-          const Spacer(),
-          BigNum(nav.money, decimals: nav.money % 1 == 0 ? 0 : 1, suffix: ' 币', size: 30),
-          Text(
-            '今日自动投 ${Store.I.coinsUsedToday}/${Store.I.coinPerDay}',
-            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-          ),
-          const SizedBox(height: 14),
+          Text(t, maxLines: 1, style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant)),
         ],
       ),
     );
   }
 
-  Widget _squareFace(BuildContext context, String face) {
-    final url = httpsImg(face, '180w_180h');
-    final bg = Theme.of(context).colorScheme.surfaceContainerHighest;
-    if (url.isEmpty) return Container(color: bg, child: const Icon(Icons.person, size: 32));
-    return Image.network(
-      url,
-      fit: BoxFit.cover,
-      errorBuilder: (_, _, _) => Container(color: bg, child: const Icon(Icons.person)),
+  /// 第 1 张：头像 + 等级 + 粉丝 / 关注 / 动态 + 硬币，点进「我的主页」
+  Widget _accountCard(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final s = widget.stat;
+    return Ticket(
+      axis: Axis.horizontal,
+      cut: 160,
+      radius: 24,
+      stubColor: _stub(Pal.peach),
+      onTap: _openMe,
+      child: Column(
+        children: [
+          const SizedBox(height: 14),
+          Hero(
+            tag: 'me-face',
+            child: Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: ticketFill(context),
+                borderRadius: BorderRadius.circular(18),
+                boxShadow: softShadow(context),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(15),
+                child: SizedBox(width: 48, height: 48, child: squareFace(context, nav.face)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 22,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  'LV${nav.level}',
+                  style: const TextStyle(
+                    color: Pal.terracotta,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                if (nav.isVip) ...[
+                  const SizedBox(width: 6),
+                  Pill(nav.vipLabel.isEmpty ? '大会员' : nav.vipLabel, color: Pal.plum),
+                ],
+              ],
+            ),
+          ),
+          Text('UID ${nav.mid}', style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(
+              children: [
+                _cell(s == null ? '-' : wanText(s.follower), '粉丝'),
+                _cell(s == null ? '-' : wanText(s.following), '关注'),
+                _cell(s == null ? '-' : wanText(s.dynamics), '动态'),
+              ],
+            ),
+          ),
+          const Spacer(),
+          RollingNum(nav.money, decimals: nav.money % 1 == 0 ? 0 : 1, suffix: ' 币', size: 26),
+          Text(
+            '我的主页 · 历史 / 收藏 / 投稿 ›',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+          ),
+          const SizedBox(height: 12),
+        ],
+      ),
+    );
+  }
+
+  /// 第 2 张：今日经验（登录 / 观看 / 分享 / 投币）
+  Widget _todayCard(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final r = widget.reward;
+    final done = r == null
+        ? 0
+        : [r.login, r.watch, r.share].where((b) => b).length * 5 + r.coinsExp;
+    Widget chip(String t, bool ok) => Expanded(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            ok ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
+            size: 18,
+            color: ok ? const Color(0xFF2E8B57) : cs.outline,
+          ),
+          const SizedBox(height: 2),
+          Text(t, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+        ],
+      ),
+    );
+    return Ticket(
+      axis: Axis.horizontal,
+      cut: -64,
+      radius: 24,
+      stubColor: _stub(Pal.lavender),
+      onTap: widget.onRefresh,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _cardTitle(Icons.bolt_rounded, '今日经验', Pal.indigo),
+            const SizedBox(height: 14),
+            RollingNum(done, suffix: ' / 65', size: 36),
+            const SizedBox(height: 2),
+            Text(
+              r == null
+                  ? '还没拿到数据，下拉刷新'
+                  : done >= 65
+                  ? '今天的经验拿满啦'
+                  : '还差 ${65 - done} 经验',
+              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+            ),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: done / 65),
+                duration: const Duration(milliseconds: 1100),
+                curve: Curves.easeOutCubic,
+                builder: (_, v, _) => LinearProgressIndicator(
+                  value: v,
+                  minHeight: 6,
+                  color: Pal.indigoLight,
+                  backgroundColor: cs.onSurface.withValues(alpha: 0.08),
+                ),
+              ),
+            ),
+            const Spacer(),
+            SizedBox(
+              height: 64,
+              child: Row(
+                children: [
+                  chip('登录', r?.login ?? false),
+                  chip('观看', r?.watch ?? false),
+                  chip('分享', r?.share ?? false),
+                  chip('投币 ${r?.coinsExp ?? 0}', (r?.coinsExp ?? 0) >= 50),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 第 3 张：累计战绩
+  Widget _totalCard(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final st = Store.I;
+    return Ticket(
+      axis: Axis.horizontal,
+      cut: -64,
+      radius: 24,
+      stubColor: _stub(Pal.rose),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _cardTitle(Icons.emoji_events_outlined, '累计战绩', Pal.plum),
+            const SizedBox(height: 14),
+            RollingNum(st.totalLikes, size: 36),
+            Text('个赞送出去了', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+            const Spacer(),
+            SizedBox(
+              height: 64,
+              child: Row(
+                children: [
+                  _cell(wanText(st.totalCoins), '投币'),
+                  _cell(wanText(st.totalDownloads), '下载'),
+                  _cell(wanText(st.totalRuns), '巡检'),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 第 4 张：下载 / 批量任务队列（实时）
+  Widget _queueCard(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return ListenableBuilder(
+      listenable: Batch.I,
+      builder: (context, _) {
+        final b = Batch.I;
+        return Ticket(
+          axis: Axis.horizontal,
+          cut: -64,
+          radius: 24,
+          stubColor: _stub(Pal.mint),
+          onTap: () => widget.onTab(3),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _cardTitle(Icons.download_rounded, '任务队列', const Color(0xFF2E7D5B)),
+                const SizedBox(height: 14),
+                RollingNum(b.pending, suffix: ' 个待办', size: 36),
+                Text(
+                  b.pending == 0 ? '队列是空的，去挑几个视频吧' : '点开看进度 ›',
+                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                ),
+                const Spacer(),
+                SizedBox(
+                  height: 64,
+                  child: Row(
+                    children: [
+                      _cell('${b.count(JobState.running)}', '进行中'),
+                      _cell('${b.count(JobState.done)}', '已完成'),
+                      _cell('${b.count(JobState.failed)}', '失败'),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// 第 5 张：巡检计划
+  Widget _patrolPlanCard(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final st = Store.I;
+    final last = st.lastRunMs == 0
+        ? '还没跑过'
+        : DateTime.fromMillisecondsSinceEpoch(st.lastRunMs).toString().substring(5, 16);
+    return Ticket(
+      axis: Axis.horizontal,
+      cut: -64,
+      radius: 24,
+      stubColor: _stub(Pal.sky),
+      onTap: () => widget.onTab(1),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _cardTitle(Icons.radar, '巡检计划', Pal.slate),
+            const SizedBox(height: 14),
+            RollingNum(st.selectedUps.length, suffix: ' 位 UP', size: 36),
+            Text(
+              '上次 $last',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+            ),
+            const Spacer(),
+            SizedBox(
+              height: 64,
+              child: Row(
+                children: [
+                  _cell('${st.perUp}', '每位视频'),
+                  _cell(st.autoLike ? '开' : '关', '点赞'),
+                  _cell(st.autoCoin ? '×${st.coinPerVideo >= 2 ? 2 : 1}' : '关', '投币'),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -161,11 +471,13 @@ class HomeDashboard extends StatelessWidget {
     );
   }
 
-  /// 底部大白板：统计 + 每日任务 + 巡检 + 快捷入口 + 日志
+  // ======================= 底部白板 =======================
+
   Widget _sheet(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final st = Store.I;
-    final r = reward;
+    var k = 0;
+    Widget s(Widget w) => StaggerIn(index: k++, child: w);
     return GlassCard(
       radius: 30,
       color: isDark(context) ? const Color(0xFF1E1E21) : Pal.cream,
@@ -184,73 +496,84 @@ class HomeDashboard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('累计投币', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-                    BigNum(st.totalCoins, size: 34),
-                  ],
+          s(
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('累计投币', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+                      RollingNum(st.totalCoins, size: 34),
+                    ],
+                  ),
                 ),
-              ),
-              Text(
-                '巡检 ${st.totalRuns} 次',
-                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-              ),
-            ],
+                Text(
+                  '巡检 ${st.totalRuns} 次',
+                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 12),
-          _likeDlBar(context),
-          if (r != null) ...[const SizedBox(height: 14), _dailyCard(context, r)],
+          s(_likeDlBar(context)),
           const SizedBox(height: 12),
-          _patrolCard(context),
+          s(_patrolCard(context)),
           const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: IconTile(
-                  icon: Icons.people_alt_outlined,
-                  label: 'UP 视频',
-                  onTap: () => onTab(1),
-                ),
-              ),
-              Expanded(
-                child: IconTile(
-                  icon: Icons.local_fire_department_outlined,
-                  label: '推荐热门',
-                  color: Pal.needle,
-                  onTap: () => onTab(2),
-                ),
-              ),
-              Expanded(
-                child: IconTile(
-                  icon: Icons.alternate_email,
-                  label: '@ 名单',
-                  color: Pal.indigo,
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => AtListsPage(myMid: nav.mid)),
+          s(
+            Row(
+              children: [
+                Expanded(
+                  child: IconTile(
+                    icon: Icons.person_outline_rounded,
+                    label: '我的主页',
+                    color: Pal.plum,
+                    onTap: _openMe,
                   ),
                 ),
-              ),
-              Expanded(
-                child: IconTile(
-                  icon: Icons.folder_special_outlined,
-                  label: '已下载',
-                  color: const Color(0xFF2E8B57),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const DownloadsPage()),
+                Expanded(
+                  child: IconTile(
+                    icon: Icons.people_alt_outlined,
+                    label: 'UP 视频',
+                    onTap: () => widget.onTab(1),
                   ),
                 ),
-              ),
-            ],
+                Expanded(
+                  child: IconTile(
+                    icon: Icons.local_fire_department_outlined,
+                    label: '热门',
+                    color: Pal.needle,
+                    onTap: () => widget.onTab(2),
+                  ),
+                ),
+                Expanded(
+                  child: IconTile(
+                    icon: Icons.alternate_email,
+                    label: '@ 名单',
+                    color: Pal.indigo,
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => AtListsPage(myMid: nav.mid)),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: IconTile(
+                    icon: Icons.folder_special_outlined,
+                    label: '已下载',
+                    color: const Color(0xFF2E8B57),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const DownloadsPage()),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 10),
-          _logCard(context),
+          s(_logCard(context)),
         ],
       ),
     );
@@ -281,7 +604,7 @@ class HomeDashboard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('累计点赞', style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
-                  BigNum(st.totalLikes, size: 20),
+                  RollingNum(st.totalLikes, size: 20),
                 ],
               ),
             ),
@@ -303,7 +626,7 @@ class HomeDashboard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text('累计下载', style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
-                    BigNum(st.totalDownloads, size: 20),
+                    RollingNum(st.totalDownloads, size: 20),
                   ],
                 ),
               ),
@@ -311,59 +634,6 @@ class HomeDashboard extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-
-  /// 每日经验任务（四格小票）
-  Widget _dailyCard(BuildContext context, DailyReward r) {
-    final cs = Theme.of(context).colorScheme;
-    final dark = isDark(context);
-    Widget cell(String t, String v, bool ok, Color tint) => Expanded(
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 3),
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(
-          color: ok
-              ? (dark ? Color.lerp(tint, Colors.black, 0.6) : tint)
-              : cs.onSurface.withValues(alpha: 0.04),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: glassEdge(context)),
-        ),
-        child: Column(
-          children: [
-            Icon(
-              ok ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
-              size: 18,
-              color: ok ? const Color(0xFF2E8B57) : cs.outline,
-            ),
-            const SizedBox(height: 4),
-            Text(t, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-            Text(v, style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
-          ],
-        ),
-      ),
-    );
-    final done = [r.login, r.watch, r.share].where((b) => b).length * 5 + r.coinsExp;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            const Text('今日经验', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-            const Spacer(),
-            Text('$done / 65', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            cell('登录', '+5', r.login, Pal.mint),
-            cell('观看', '+5', r.watch, Pal.sky),
-            cell('分享', '+5', r.share, Pal.lemon),
-            cell('投币', '${r.coinsExp}/50', r.coinsExp >= 50, Pal.peach),
-          ],
-        ),
-      ],
     );
   }
 
@@ -440,14 +710,18 @@ class HomeDashboard extends StatelessWidget {
                   '${[if (st.autoGapMin > 0) '打开时 ${st.autoGapMin} 分钟', if (st.pollMin > 0) '定时 ${st.pollMin} 分钟'].join(' · ').ifEmpty('自动已关')} · 上次 $last',
                   style: const TextStyle(color: w70, fontSize: 12),
                 ),
-                if (status.isNotEmpty)
+                if (widget.status.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      status,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontSize: 12),
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 250),
+                      child: Text(
+                        widget.status,
+                        key: ValueKey(widget.status),
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontSize: 12),
+                      ),
                     ),
                   ),
               ],
@@ -459,7 +733,7 @@ class HomeDashboard extends StatelessWidget {
             shape: const CircleBorder(),
             child: InkWell(
               customBorder: const CircleBorder(),
-              onTap: canRun ? onRun : null,
+              onTap: canRun ? widget.onRun : null,
               child: SizedBox(
                 width: 56,
                 height: 56,
@@ -509,7 +783,8 @@ class HomeDashboard extends StatelessWidget {
                   label: const Text('清空'),
                   onPressed: () async {
                     await st.clearLogs();
-                    onLogsCleared();
+                    widget.onLogs?.call();
+                    if (mounted) setState(() {});
                   },
                 ),
               ],
@@ -532,4 +807,16 @@ class HomeDashboard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 方形头像（加载失败给个占位）
+Widget squareFace(BuildContext context, String face) {
+  final url = httpsImg(face, '180w_180h');
+  final bg = Theme.of(context).colorScheme.surfaceContainerHighest;
+  if (url.isEmpty) return Container(color: bg, child: const Icon(Icons.person, size: 32));
+  return Image.network(
+    url,
+    fit: BoxFit.cover,
+    errorBuilder: (_, _, _) => Container(color: bg, child: const Icon(Icons.person)),
+  );
 }

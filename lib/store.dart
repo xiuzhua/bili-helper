@@ -22,8 +22,7 @@ class Store {
       _p.setStringList('ups', ups.map((u) => jsonEncode(u.toJson())).toList());
 
   /// 只点赞、不投币的 UP
-  Set<int> get noCoinMids =>
-      (_p.getStringList('noCoin') ?? const []).map(int.parse).toSet();
+  Set<int> get noCoinMids => (_p.getStringList('noCoin') ?? const []).map(int.parse).toSet();
 
   Future<void> setNoCoin(int mid, bool noCoin) async {
     final s = noCoinMids;
@@ -32,8 +31,7 @@ class Store {
   }
 
   // ---------- 已处理的视频（避免重复操作） ----------
-  Set<int> get doneAids =>
-      (_p.getStringList('done') ?? const []).map(int.parse).toSet();
+  Set<int> get doneAids => (_p.getStringList('done') ?? const []).map(int.parse).toSet();
 
   Future<void> addDone(int aid) async {
     final l = _p.getStringList('done') ?? <String>[];
@@ -88,6 +86,18 @@ class Store {
   /// 有无损 / 杜比音轨时优先用（一般要大会员）
   bool get dlHiRes => _p.getBool('dlHiRes') ?? false;
   set dlHiRes(bool v) => _p.setBool('dlHiRes', v);
+
+  /// 无损 / 杜比时顺带塞一条 AAC 音轨（默认播放 AAC），任何播放器都有声
+  bool get dlAacCompat => _p.getBool('dlAacCompat') ?? true;
+  set dlAacCompat(bool v) => _p.setBool('dlAacCompat', v);
+
+  /// 字幕导出格式：txt / md / srt 的任意组合
+  Set<String> get subFormats => (_p.getStringList('subFormats') ?? const ['txt', 'srt']).toSet();
+  set subFormats(Set<String> v) => _p.setStringList('subFormats', v.toList());
+
+  /// 字幕：没有人工字幕时用 AI 字幕
+  bool get subUseAi => _p.getBool('subUseAi') ?? true;
+  set subUseAi(bool v) => _p.setBool('subUseAi', v);
 
   /// 同时下载几个
   int get dlConcurrency => _p.getInt('dlConcurrency') ?? 2;
@@ -232,8 +242,7 @@ class Store {
     return '${n.year}-${n.month}-${n.day}';
   }
 
-  int get coinsUsedToday =>
-      _p.getString('coinDay') == _today() ? (_p.getInt('coinUsed') ?? 0) : 0;
+  int get coinsUsedToday => _p.getString('coinDay') == _today() ? (_p.getInt('coinUsed') ?? 0) : 0;
 
   Future<void> addCoinUsed([int n = 1]) async {
     final used = coinsUsedToday + n;
@@ -293,21 +302,20 @@ class AtList {
   AtList({required this.name, required this.ups, this.group = 0, this.text = ''});
 
   Map<String, dynamic> toJson() => {
-        'name': name,
-        'ups': ups.map((u) => u.toJson()).toList(),
-        'group': group,
-        'text': text,
-      };
+    'name': name,
+    'ups': ups.map((u) => u.toJson()).toList(),
+    'group': group,
+    'text': text,
+  };
 
   factory AtList.fromJson(Map<String, dynamic> j) => AtList(
-        name: '${j['name'] ?? ''}',
-        ups: [
-          for (final e in (j['ups'] as List? ?? const []))
-            UpInfo.fromJson(e as Map<String, dynamic>),
-        ],
-        group: toInt(j['group']),
-        text: '${j['text'] ?? ''}',
-      );
+    name: '${j['name'] ?? ''}',
+    ups: [
+      for (final e in (j['ups'] as List? ?? const [])) UpInfo.fromJson(e as Map<String, dynamic>),
+    ],
+    group: toInt(j['group']),
+    text: '${j['text'] ?? ''}',
+  );
 }
 
 /// 一条下载记录（一个任务可能有好几个文件，比如多 P）
@@ -333,32 +341,33 @@ class DlRecord {
   });
 
   String get kindLabel => switch (kind) {
-        'video' => '视频',
-        'mp3' => 'MP3',
-        'cover' => '封面',
-        'face' => '头像',
-        _ => kind,
-      };
+    'video' => '视频',
+    'mp3' => 'MP3',
+    'cover' => '封面',
+    'face' => '头像',
+    'subtitle' => '字幕',
+    _ => kind,
+  };
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'kind': kind,
-        'title': title,
-        'up': upName,
-        'cover': cover,
-        'label': label,
-        'paths': paths,
-        'ts': ts,
-      };
+    'id': id,
+    'kind': kind,
+    'title': title,
+    'up': upName,
+    'cover': cover,
+    'label': label,
+    'paths': paths,
+    'ts': ts,
+  };
 
   factory DlRecord.fromJson(Map<String, dynamic> j) => DlRecord(
-        id: '${j['id'] ?? ''}',
-        kind: '${j['kind'] ?? ''}',
-        title: '${j['title'] ?? ''}',
-        upName: '${j['up'] ?? ''}',
-        cover: '${j['cover'] ?? ''}',
-        label: '${j['label'] ?? ''}',
-        paths: [for (final p in (j['paths'] as List? ?? const [])) '$p'],
-        ts: toInt(j['ts']),
-      );
+    id: '${j['id'] ?? ''}',
+    kind: '${j['kind'] ?? ''}',
+    title: '${j['title'] ?? ''}',
+    upName: '${j['up'] ?? ''}',
+    cover: '${j['cover'] ?? ''}',
+    label: '${j['label'] ?? ''}',
+    paths: [for (final p in (j['paths'] as List? ?? const [])) '$p'],
+    ts: toInt(j['ts']),
+  );
 }

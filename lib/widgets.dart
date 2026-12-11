@@ -519,13 +519,21 @@ String dlDesc(JobKind k) {
     JobKind.mp3 => '${st.mp3Kbps}kbps 44.1kHz 立体声，老 MP3 机也能放，存到${where('Music/${Batch.album}')}',
     JobKind.cover => '原图，存到${where('Pictures/${Batch.album}')}',
     JobKind.face => 'UP 头像原图，存到${where('Pictures/${Batch.album}')}',
+    JobKind.subtitle =>
+      '${st.subFormats.map((e) => e.toUpperCase()).join(' / ')}，中文优先，存到${where('Documents/${Batch.album}/字幕')}',
     _ => '',
   };
 }
 
 /// 选要下载什么（可多选）。返回 null = 取消
 Future<Set<JobKind>?> pickDlKinds(BuildContext context, {bool withFace = false}) {
-  final kinds = [JobKind.video, JobKind.mp3, JobKind.cover, if (withFace) JobKind.face];
+  final kinds = [
+    JobKind.video,
+    JobKind.mp3,
+    JobKind.subtitle,
+    JobKind.cover,
+    if (withFace) JobKind.face,
+  ];
   final sel = <JobKind>{JobKind.video};
   return showModalBottomSheet<Set<JobKind>>(
     context: context,
@@ -547,6 +555,7 @@ Future<Set<JobKind>?> pickDlKinds(BuildContext context, {bool withFace = false})
                   JobKind.mp3 => 'MP3 音频',
                   JobKind.cover => '视频封面',
                   JobKind.face => 'UP 头像',
+                  JobKind.subtitle => '字幕（txt / md / srt）',
                   _ => k.label,
                 }),
                 subtitle: Text(dlDesc(k), style: const TextStyle(fontSize: 12)),
@@ -577,6 +586,7 @@ IconData kindIcon(JobKind k) => switch (k) {
   JobKind.cover => Icons.image_outlined,
   JobKind.face => Icons.account_circle_outlined,
   JobKind.comment => Icons.alternate_email,
+  JobKind.subtitle => Icons.subtitles_outlined,
 };
 
 /// 加入队列前确认一下；投币会先算清楚要花多少币

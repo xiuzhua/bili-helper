@@ -21,32 +21,50 @@ class _SettingsPageState extends State<SettingsPage> {
     return ListTile(
       title: Text(title),
       subtitle: Text(sub),
-      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-        IconButton(
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
             icon: const Icon(Icons.remove_circle_outline),
-            onPressed: value > min ? () => setState(() => set(value - 1)) : null),
-        SizedBox(
+            onPressed: value > min ? () => setState(() => set(value - 1)) : null,
+          ),
+          SizedBox(
             width: 24,
-            child: Text('$value',
-                textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium)),
-        IconButton(
+            child: Text(
+              '$value',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+          IconButton(
             icon: const Icon(Icons.add_circle_outline),
-            onPressed: value < max ? () => setState(() => set(value + 1)) : null),
-      ]),
+            onPressed: value < max ? () => setState(() => set(value + 1)) : null,
+          ),
+        ],
+      ),
     );
   }
 
   /// 点一下弹出输入框，数字随便填
-  Widget _numberTile(String title, String sub, int value, String unit, int max,
-      void Function(int) set) {
+  Widget _numberTile(
+    String title,
+    String sub,
+    int value,
+    String unit,
+    int max,
+    void Function(int) set,
+  ) {
     return ListTile(
       title: Text(title),
       subtitle: Text(sub),
-      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-        Text('$value $unit', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(width: 4),
-        const Icon(Icons.edit_outlined, size: 18),
-      ]),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('$value $unit', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(width: 4),
+          const Icon(Icons.edit_outlined, size: 18),
+        ],
+      ),
       onTap: () async {
         final v = await _askNumber(title, value, max);
         if (v != null) setState(() => set(v));
@@ -82,7 +100,13 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   /// 下拉选择
-  Widget _dropdown<T>(String title, String sub, T value, Map<T, String> items, void Function(T) set) {
+  Widget _dropdown<T>(
+    String title,
+    String sub,
+    T value,
+    Map<T, String> items,
+    void Function(T) set,
+  ) {
     return ListTile(
       title: Text(title),
       subtitle: Text(sub),
@@ -100,17 +124,27 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _section(String title, List<Widget> children) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-            child: Text(title,
-                style: TextStyle(
-                    color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.bold)),
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+          child: Text(
+            title,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.primary,
+              fontWeight: FontWeight.bold,
+            ),
           ),
-          Card(margin: EdgeInsets.zero, child: Column(children: children)),
-        ]),
-      );
+        ),
+        Card(
+          margin: EdgeInsets.zero,
+          child: Column(children: children),
+        ),
+      ],
+    ),
+  );
 
   Future<void> _pickDir() async {
     // ignore: deprecated_member_use
@@ -130,8 +164,7 @@ class _SettingsPageState extends State<SettingsPage> {
     _snack('以后下载都存到：$dir');
   }
 
-  void _snack(String s) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+  void _snack(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
 
   void _formatHelp() {
     showDialog<void>(
@@ -158,9 +191,7 @@ class _SettingsPageState extends State<SettingsPage> {
             style: TextStyle(height: 1.5),
           ),
         ),
-        actions: [
-          FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('知道了')),
-        ],
+        actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('知道了'))],
       ),
     );
   }
@@ -173,177 +204,295 @@ class _SettingsPageState extends State<SettingsPage> {
     };
     return Scaffold(
       appBar: AppBar(title: const Text('设置')),
-      body: ListView(padding: const EdgeInsets.only(bottom: 24), children: [
-        _section('自动点赞 / 投币', [
-          SwitchListTile(
-            title: const Text('自动点赞'),
-            value: st.autoLike,
-            onChanged: (v) => setState(() => st.autoLike = v),
-          ),
-          SwitchListTile(
-            title: const Text('自动投币'),
-            subtitle: const Text('单个 UP 可在「选择 UP」里设为只点赞'),
-            value: st.autoCoin,
-            onChanged: (v) => setState(() => st.autoCoin = v),
-          ),
-          _numberTile('每天最多自动投币', '点一下随便填；硬币不够会自动停', st.coinPerDay, '个', 9999,
-              (v) => st.coinPerDay = v),
-          _stepper('每个视频投几个币', '原创最多 2，转载只能 1（自动降）', st.coinPerVideo, 1, 2,
-              (v) => st.coinPerVideo = v),
-          _numberTile('保留硬币', '账户至少留这么多个不投（批量投币也遵守）', st.coinReserve, '个', 9999,
-              (v) => st.coinReserve = v),
-        ]),
-        _section('巡检（自动轮询）', [
-          _stepper('每位 UP 看最新几个', '1 = 只关照最新那一个', st.perUp, 1, 10, (v) => st.perUp = v),
-          _stepper('每次最多处理几个', '越少越不容易被风控', st.maxPerRun, 1, 50,
-              (v) => st.maxPerRun = v),
-          _numberTile('打开 App 时自动巡检', '打开 / 切回 App 时距上次超过这么久就跑一次；0 = 关',
-              st.autoGapMin, '分钟', 1440, (v) => st.autoGapMin = v),
-          _numberTile('开着 App 时定时巡检', '屏幕亮着、App 在前台时每隔多久跑一次；0 = 关（建议 ≥15）',
-              st.pollMin, '分钟', 1440, (v) => st.pollMin = v),
-          SwitchListTile(
-            title: const Text('自动做每日任务'),
-            subtitle: const Text('巡检时顺手完成「观看」「分享」，各 +5 经验'),
-            value: st.dailyTask,
-            onChanged: (v) => setState(() => st.dailyTask = v),
-          ),
-        ]),
-        _section('批量操作 / @ 评论', [
-          _numberTile('批量操作间隔', '每个视频之间至少等几秒，太快容易被风控（建议 ≥3）', st.batchGapSec, '秒',
-              120, (v) => st.batchGapSec = v),
-          _numberTile('评论 @ 间隔', '每条评论之间至少隔几秒，发太快会被吞评 / 禁言（建议 ≥30）', st.atGapSec,
-              '秒', 600, (v) => st.atGapSec = v),
-        ]),
-        _section('下载 · 画质', [
-          _dropdown<int>('清晰度', '★ 一般要大会员；拿不到会自动降到最高可用', st.dlQn, qns,
-              (v) => st.dlQn = v),
-          _dropdown<String>('视频编码', '不懂就选 AVC，所有设备都能放', st.dlCodec,
-              const {'avc': 'AVC 兼容', 'hevc': 'HEVC 省空间', 'av1': 'AV1 最小'},
-              (v) => st.dlCodec = v),
-          SwitchListTile(
-            title: const Text('无损 / 杜比音轨'),
-            subtitle: const Text('有 Hi-Res 无损或杜比全景声时优先用（要大会员，文件更大）'),
-            value: st.dlHiRes,
-            onChanged: (v) => setState(() => st.dlHiRes = v),
-          ),
-          _dropdown<int>('MP3 码率', '固定码率 44.1kHz，老 MP3 机 / 学习机都能放', st.mp3Kbps,
-              const {128: '128k 最稳', 192: '192k 推荐', 256: '256k', 320: '320k 最好'},
-              (v) => st.mp3Kbps = v),
-          SwitchListTile(
-            title: const Text('多 P 视频全部下载'),
-            subtitle: const Text('关掉就只下 P1'),
-            value: st.dlAllParts,
-            onChanged: (v) => setState(() => st.dlAllParts = v),
-          ),
-          ListTile(
-            leading: const Icon(Icons.help_outline),
-            title: const Text('画质 / 格式怎么选？'),
-            onTap: _formatHelp,
-          ),
-        ]),
-        _section('下载 · 文件', [
-          _stepper('同时下载几个', '太多会抢网速，手机也会烫（1～6）', st.dlConcurrency, 1, 6,
-              (v) => st.dlConcurrency = v),
-          ListTile(
-            title: const Text('下载目录'),
-            subtitle: Text(st.dlDir.isEmpty
-                ? '默认：视频 → Movies/${Batch.album}，MP3 → Music/${Batch.album}，图片 → Pictures/${Batch.album}（相册 / 音乐 App 都能看到）'
-                : st.dlDir),
-            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (st.dlDir.isNotEmpty)
-                IconButton(
-                  tooltip: '恢复默认',
-                  icon: const Icon(Icons.restart_alt),
-                  onPressed: () => setState(() => st.dlDir = ''),
-                ),
-              const Icon(Icons.folder_open),
-            ]),
-            onTap: _pickDir,
-          ),
-          SwitchListTile(
-            title: const Text('已存在就跳过'),
-            subtitle: const Text('目录里已有同名文件时不重复下载'),
-            value: st.dlSkipExist,
-            onChanged: (v) => setState(() => st.dlSkipExist = v),
-          ),
-          if (st.dlDir.isNotEmpty) ...[
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 24),
+        children: [
+          _section('自动点赞 / 投币', [
             SwitchListTile(
-              title: const Text('按类型分文件夹'),
-              subtitle: const Text('视频 / 音乐 / 封面 / 头像 各放一个子文件夹'),
-              value: st.dlSubDirs,
-              onChanged: (v) => setState(() => st.dlSubDirs = v),
+              title: const Text('自动点赞'),
+              value: st.autoLike,
+              onChanged: (v) => setState(() => st.autoLike = v),
             ),
-          ],
-          _dropdown<int>('文件命名', '', st.dlNaming,
-              const {0: '标题', 1: 'UP主 - 标题', 2: '标题 [BV号]'}, (v) => st.dlNaming = v),
-        ]),
-        _section('下载 · 加速', [
-          _stepper('每个文件几条连接', '把一个文件切成几段同时下，CDN 限速时提速明显；1 = 不切（1～8）',
-              st.dlConns, 1, 8, (v) => st.dlConns = v),
-          SwitchListTile(
-            title: const Text('先测速再选线路'),
-            subtitle: const Text('B站 每个视频给好几条 CDN，先各下一小段比比快慢，挑最快的'),
-            value: st.dlSpeedTest,
-            onChanged: (v) => setState(() => st.dlSpeedTest = v),
+            SwitchListTile(
+              title: const Text('自动投币'),
+              subtitle: const Text('单个 UP 可在「选择 UP」里设为只点赞'),
+              value: st.autoCoin,
+              onChanged: (v) => setState(() => st.autoCoin = v),
+            ),
+            _numberTile(
+              '每天最多自动投币',
+              '点一下随便填；硬币不够会自动停',
+              st.coinPerDay,
+              '个',
+              9999,
+              (v) => st.coinPerDay = v,
+            ),
+            _stepper(
+              '每个视频投几个币',
+              '原创最多 2，转载只能 1（自动降）',
+              st.coinPerVideo,
+              1,
+              2,
+              (v) => st.coinPerVideo = v,
+            ),
+            _numberTile(
+              '保留硬币',
+              '账户至少留这么多个不投（批量投币也遵守）',
+              st.coinReserve,
+              '个',
+              9999,
+              (v) => st.coinReserve = v,
+            ),
+          ]),
+          _section('巡检（自动轮询）', [
+            _stepper('每位 UP 看最新几个', '1 = 只关照最新那一个', st.perUp, 1, 10, (v) => st.perUp = v),
+            _stepper('每次最多处理几个', '越少越不容易被风控', st.maxPerRun, 1, 50, (v) => st.maxPerRun = v),
+            _numberTile(
+              '打开 App 时自动巡检',
+              '打开 / 切回 App 时距上次超过这么久就跑一次；0 = 关',
+              st.autoGapMin,
+              '分钟',
+              1440,
+              (v) => st.autoGapMin = v,
+            ),
+            _numberTile(
+              '开着 App 时定时巡检',
+              '屏幕亮着、App 在前台时每隔多久跑一次；0 = 关（建议 ≥15）',
+              st.pollMin,
+              '分钟',
+              1440,
+              (v) => st.pollMin = v,
+            ),
+            SwitchListTile(
+              title: const Text('自动做每日任务'),
+              subtitle: const Text('巡检时顺手完成「观看」「分享」，各 +5 经验'),
+              value: st.dailyTask,
+              onChanged: (v) => setState(() => st.dailyTask = v),
+            ),
+          ]),
+          _section('批量操作 / @ 评论', [
+            _numberTile(
+              '批量操作间隔',
+              '每个视频之间至少等几秒，太快容易被风控（建议 ≥3）',
+              st.batchGapSec,
+              '秒',
+              120,
+              (v) => st.batchGapSec = v,
+            ),
+            _numberTile(
+              '评论 @ 间隔',
+              '每条评论之间至少隔几秒，发太快会被吞评 / 禁言（建议 ≥30）',
+              st.atGapSec,
+              '秒',
+              600,
+              (v) => st.atGapSec = v,
+            ),
+          ]),
+          _section('下载 · 画质', [
+            _dropdown<int>('清晰度', '★ 一般要大会员；拿不到会自动降到最高可用', st.dlQn, qns, (v) => st.dlQn = v),
+            _dropdown<String>('视频编码', '不懂就选 AVC，所有设备都能放', st.dlCodec, const {
+              'avc': 'AVC 兼容',
+              'hevc': 'HEVC 省空间',
+              'av1': 'AV1 最小',
+            }, (v) => st.dlCodec = v),
+            SwitchListTile(
+              title: const Text('无损 / 杜比音轨'),
+              subtitle: const Text('有 Hi-Res 无损或杜比全景声时优先用（要大会员，文件更大）'),
+              value: st.dlHiRes,
+              onChanged: (v) => setState(() => st.dlHiRes = v),
+            ),
+            if (st.dlHiRes)
+              SwitchListTile(
+                title: const Text('顺带一条 AAC 兼容音轨'),
+                subtitle: const Text('无损 / 杜比很多播放器放不出声，打开后 MP4 里有两条音轨，默认放 AAC'),
+                value: st.dlAacCompat,
+                onChanged: (v) => setState(() => st.dlAacCompat = v),
+              ),
+            _dropdown<int>('MP3 码率', '固定码率 44.1kHz，老 MP3 机 / 学习机都能放', st.mp3Kbps, const {
+              128: '128k 最稳',
+              192: '192k 推荐',
+              256: '256k',
+              320: '320k 最好',
+            }, (v) => st.mp3Kbps = v),
+            SwitchListTile(
+              title: const Text('多 P 视频全部下载'),
+              subtitle: const Text('关掉就只下 P1'),
+              value: st.dlAllParts,
+              onChanged: (v) => setState(() => st.dlAllParts = v),
+            ),
+            ListTile(
+              leading: const Icon(Icons.subtitles_outlined),
+              title: const Text('字幕格式'),
+              subtitle: Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  const SizedBox(
+                    width: double.infinity,
+                    child: Text('TXT 纯文字 · MD 带时间戳 · SRT 能挂到播放器'),
+                  ),
+                  for (final f in const ['txt', 'md', 'srt'])
+                    FilterChip(
+                      label: Text(f.toUpperCase()),
+                      selected: st.subFormats.contains(f),
+                      visualDensity: VisualDensity.compact,
+                      onSelected: (on) => setState(() {
+                        final s = st.subFormats;
+                        on ? s.add(f) : s.remove(f);
+                        if (s.isNotEmpty) st.subFormats = s;
+                      }),
+                    ),
+                ],
+              ),
+            ),
+            SwitchListTile(
+              title: const Text('没有人工字幕时用 AI 字幕'),
+              subtitle: const Text('B站 自动生成的字幕，偶尔有错字'),
+              value: st.subUseAi,
+              onChanged: (v) => setState(() => st.subUseAi = v),
+            ),
+            ListTile(
+              leading: const Icon(Icons.help_outline),
+              title: const Text('画质 / 格式怎么选？'),
+              onTap: _formatHelp,
+            ),
+          ]),
+          _section('下载 · 文件', [
+            _stepper(
+              '同时下载几个',
+              '太多会抢网速，手机也会烫（1～6）',
+              st.dlConcurrency,
+              1,
+              6,
+              (v) => st.dlConcurrency = v,
+            ),
+            ListTile(
+              title: const Text('下载目录'),
+              subtitle: Text(
+                st.dlDir.isEmpty
+                    ? '默认：视频 → Movies/${Batch.album}，MP3 → Music/${Batch.album}，图片 → Pictures/${Batch.album}（相册 / 音乐 App 都能看到）'
+                    : st.dlDir,
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (st.dlDir.isNotEmpty)
+                    IconButton(
+                      tooltip: '恢复默认',
+                      icon: const Icon(Icons.restart_alt),
+                      onPressed: () => setState(() => st.dlDir = ''),
+                    ),
+                  const Icon(Icons.folder_open),
+                ],
+              ),
+              onTap: _pickDir,
+            ),
+            SwitchListTile(
+              title: const Text('已存在就跳过'),
+              subtitle: const Text('目录里已有同名文件时不重复下载'),
+              value: st.dlSkipExist,
+              onChanged: (v) => setState(() => st.dlSkipExist = v),
+            ),
+            if (st.dlDir.isNotEmpty) ...[
+              SwitchListTile(
+                title: const Text('按类型分文件夹'),
+                subtitle: const Text('视频 / 音乐 / 封面 / 头像 各放一个子文件夹'),
+                value: st.dlSubDirs,
+                onChanged: (v) => setState(() => st.dlSubDirs = v),
+              ),
+            ],
+            _dropdown<int>('文件命名', '', st.dlNaming, const {
+              0: '标题',
+              1: 'UP主 - 标题',
+              2: '标题 [BV号]',
+            }, (v) => st.dlNaming = v),
+          ]),
+          _section('下载 · 加速', [
+            _stepper(
+              '每个文件几条连接',
+              '把一个文件切成几段同时下，CDN 限速时提速明显；1 = 不切（1～8）',
+              st.dlConns,
+              1,
+              8,
+              (v) => st.dlConns = v,
+            ),
+            SwitchListTile(
+              title: const Text('先测速再选线路'),
+              subtitle: const Text('B站 每个视频给好几条 CDN，先各下一小段比比快慢，挑最快的'),
+              value: st.dlSpeedTest,
+              onChanged: (v) => setState(() => st.dlSpeedTest = v),
+            ),
+            SwitchListTile(
+              title: const Text('按手机能力自动换编码'),
+              subtitle: const Text('选了 HEVC / AV1 但这台手机硬解不了时，自动换成能流畅放的编码'),
+              value: st.dlAutoCodec,
+              onChanged: (v) => setState(() => st.dlAutoCodec = v),
+            ),
+            const _CodecTile(),
+          ]),
+          _section('后台运行', [
+            SwitchListTile(
+              title: const Text('下载完发通知'),
+              subtitle: const Text('全部下完弹一条通知，只下了一个时点通知能直接打开'),
+              value: st.dlNotify,
+              onChanged: (v) => setState(() => st.dlNotify = v),
+            ),
+            const _BatteryTile(),
+          ]),
+          _section('本机 / 兼容性', [
+            const _DeviceTile(),
+            ListTile(
+              leading: Icon(
+                BiliApi.I.cookieEncrypted ? Icons.lock_outline : Icons.lock_open_outlined,
+              ),
+              title: const Text('登录信息存储'),
+              subtitle: Text(
+                BiliApi.I.cookieEncrypted
+                    ? '已用系统密钥库（Android Keystore）加密保存，换手机 / 拷文件也拿不走'
+                    : '这台手机的系统密钥库不可用，登录信息按普通文件保存（只有本 App 能读）',
+              ),
+            ),
+          ]),
+          _section('账号', [
+            ListTile(
+              leading: const Icon(Icons.logout, color: Colors.red),
+              title: const Text('退出登录并清空数据', style: TextStyle(color: Colors.red)),
+              onTap: () async {
+                final ok = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('确定退出？'),
+                    content: const Text('会清掉登录状态、选好的 UP 和日志，累计统计保留。'),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: const Text('取消'),
+                      ),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: const Text('退出'),
+                      ),
+                    ],
+                  ),
+                );
+                if (ok != true) return;
+                Batch.I.cancelAll();
+                await BiliApi.I.logout();
+                await st.clearAll();
+                if (context.mounted) Navigator.pop(context);
+              },
+            ),
+          ]),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(
+              '开源小工具（GPL-3.0）· 仅调用 B站 网页接口 · v0.7.0',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           ),
-          SwitchListTile(
-            title: const Text('按手机能力自动换编码'),
-            subtitle: const Text('选了 HEVC / AV1 但这台手机硬解不了时，自动换成能流畅放的编码'),
-            value: st.dlAutoCodec,
-            onChanged: (v) => setState(() => st.dlAutoCodec = v),
-          ),
-          const _CodecTile(),
-        ]),
-        _section('后台运行', [
-          SwitchListTile(
-            title: const Text('下载完发通知'),
-            subtitle: const Text('全部下完弹一条通知，只下了一个时点通知能直接打开'),
-            value: st.dlNotify,
-            onChanged: (v) => setState(() => st.dlNotify = v),
-          ),
-          const _BatteryTile(),
-        ]),
-        _section('本机 / 兼容性', [
-          const _DeviceTile(),
-          ListTile(
-            leading: Icon(BiliApi.I.cookieEncrypted ? Icons.lock_outline : Icons.lock_open_outlined),
-            title: const Text('登录信息存储'),
-            subtitle: Text(BiliApi.I.cookieEncrypted
-                ? '已用系统密钥库（Android Keystore）加密保存，换手机 / 拷文件也拿不走'
-                : '这台手机的系统密钥库不可用，登录信息按普通文件保存（只有本 App 能读）'),
-          ),
-        ]),
-        _section('账号', [
-          ListTile(
-            leading: const Icon(Icons.logout, color: Colors.red),
-            title: const Text('退出登录并清空数据', style: TextStyle(color: Colors.red)),
-            onTap: () async {
-              final ok = await showDialog<bool>(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                  title: const Text('确定退出？'),
-                  content: const Text('会清掉登录状态、选好的 UP 和日志，累计统计保留。'),
-                  actions: [
-                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-                    FilledButton(
-                        onPressed: () => Navigator.pop(ctx, true), child: const Text('退出')),
-                  ],
-                ),
-              );
-              if (ok != true) return;
-              Batch.I.cancelAll();
-              await BiliApi.I.logout();
-              await st.clearAll();
-              if (context.mounted) Navigator.pop(context);
-            },
-          ),
-        ]),
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Text('开源小工具（GPL-3.0）· 仅调用 B站 网页接口 · v0.6.0',
-              textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
-        ),
-      ]),
+        ],
+      ),
     );
   }
 }
@@ -381,47 +530,53 @@ class _BatteryTileState extends State<_BatteryTile> with WidgetsBindingObserver 
     if (mounted) setState(() => _ignored = v);
   }
 
-  void _snack(String s) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+  void _snack(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
 
   @override
   Widget build(BuildContext context) {
     final ok = _ignored;
-    return Column(children: [
-      ListTile(
-        leading: Icon(ok == true ? Icons.battery_charging_full : Icons.battery_alert,
-            color: ok == false ? Theme.of(context).colorScheme.error : null),
-        title: const Text('电池优化'),
-        subtitle: Text(ok == null
-            ? '读取中…'
-            : ok
+    return Column(
+      children: [
+        ListTile(
+          leading: Icon(
+            ok == true ? Icons.battery_charging_full : Icons.battery_alert,
+            color: ok == false ? Theme.of(context).colorScheme.error : null,
+          ),
+          title: const Text('电池优化'),
+          subtitle: Text(
+            ok == null
+                ? '读取中…'
+                : ok
                 ? '已关闭：锁屏 / 切后台时下载不容易被系统掐断'
-                : '开着：锁屏久了系统可能暂停下载。点右边去关掉（只影响本 App）'),
-        trailing: ok == false
-            ? FilledButton.tonal(
-                onPressed: () async {
-                  final r = await Native.requestBattery();
-                  if (!mounted) return;
-                  if (r == 'list') {
-                    _snack('在列表里找到「B站小助手」，改成「不优化 / 允许」');
-                  } else if (r != null) {
-                    _snack('打不开系统设置：$r');
-                  }
-                },
-                child: const Text('去关闭'))
-            : null,
-      ),
-      ListTile(
-        leading: const Icon(Icons.settings_applications_outlined),
-        title: const Text('应用详情 / 启动管理'),
-        subtitle: const Text('华为、小米、OPPO 等还要在这里允许「自启动 / 后台活动」'),
-        trailing: const Icon(Icons.open_in_new, size: 18),
-        onTap: () async {
-          final r = await Native.appSettings();
-          if (r != null && mounted) _snack('打不开系统设置：$r');
-        },
-      ),
-    ]);
+                : '开着：锁屏久了系统可能暂停下载。点右边去关掉（只影响本 App）',
+          ),
+          trailing: ok == false
+              ? FilledButton.tonal(
+                  onPressed: () async {
+                    final r = await Native.requestBattery();
+                    if (!mounted) return;
+                    if (r == 'list') {
+                      _snack('在列表里找到「B站小助手」，改成「不优化 / 允许」');
+                    } else if (r != null) {
+                      _snack('打不开系统设置：$r');
+                    }
+                  },
+                  child: const Text('去关闭'),
+                )
+              : null,
+        ),
+        ListTile(
+          leading: const Icon(Icons.settings_applications_outlined),
+          title: const Text('应用详情 / 启动管理'),
+          subtitle: const Text('华为、小米、OPPO 等还要在这里允许「自启动 / 后台活动」'),
+          trailing: const Icon(Icons.open_in_new, size: 18),
+          onTap: () async {
+            final r = await Native.appSettings();
+            if (r != null && mounted) _snack('打不开系统设置：$r');
+          },
+        ),
+      ],
+    );
   }
 }
 
@@ -449,8 +604,9 @@ class _CodecTile extends StatelessWidget {
           leading: const Icon(Icons.memory),
           title: const Text('本机解码能力'),
           subtitle: Text(
-              d == null ? '检测中…' : '1080P：${_fmt(d[0])}\n4K：${_fmt(d[1])}\n「仅软解」能放但费电发烫，大视频可能卡',
-              style: const TextStyle(height: 1.5)),
+            d == null ? '检测中…' : '1080P：${_fmt(d[0])}\n4K：${_fmt(d[1])}\n「仅软解」能放但费电发烫，大视频可能卡',
+            style: const TextStyle(height: 1.5),
+          ),
           isThreeLine: true,
         );
       },
@@ -482,11 +638,13 @@ class _DeviceTile extends StatelessWidget {
           lines.add('下载默认存到 Movies / Music / Pictures，不用额外权限；自定义目录才要「所有文件访问」');
         }
         if (d.isHuawei) {
-          lines.add(d.harmony.isNotEmpty
-              ? '鸿蒙 4 及以下可以直接用。下载完如果相册里没马上出现，过几秒或者重启相册就有'
-              : '华为 / 荣耀手机：可以正常用');
-          lines.add('下载时会挂一个常驻通知保持后台运行；华为手机管家仍可能杀后台，'
-              '建议在下面「后台运行」里关掉电池优化，并在「应用启动管理」里把本 App 改成手动管理、允许后台活动');
+          lines.add(
+            d.harmony.isNotEmpty ? '鸿蒙 4 及以下可以直接用。下载完如果相册里没马上出现，过几秒或者重启相册就有' : '华为 / 荣耀手机：可以正常用',
+          );
+          lines.add(
+            '下载时会挂一个常驻通知保持后台运行；华为手机管家仍可能杀后台，'
+            '建议在下面「后台运行」里关掉电池优化，并在「应用启动管理」里把本 App 改成手动管理、允许后台活动',
+          );
         }
         return ListTile(
           leading: Icon(d.isHuawei ? Icons.phone_android : Icons.android),

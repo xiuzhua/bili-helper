@@ -48,6 +48,7 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   NavInfo? _nav;
+  NavStat? _stat;
   DailyReward? _reward;
   bool _loading = true;
   String _status = '';
@@ -131,6 +132,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         } catch (_) {
           _reward = null;
         }
+        try {
+          _stat = await BiliApi.I.navStat();
+        } catch (_) {
+          // 拿不到粉丝 / 关注数不影响别的
+        }
       }
     } catch (e) {
       _status = '网络错误：$e';
@@ -194,19 +200,29 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         child: IndexedStack(
           index: _tab,
           children: [
-            HomeDashboard(
-              nav: _nav!,
-              reward: _reward,
-              status: _status,
-              onRefresh: _refreshNav,
-              onRun: _run,
-              onSettings: _openSettings,
-              onTab: (i) => setState(() => _tab = i),
-              onLogs: () => setState(() {}),
+            TabReveal(
+              active: _tab == 0,
+              child: HomeDashboard(
+                nav: _nav!,
+                stat: _stat,
+                reward: _reward,
+                status: _status,
+                onRefresh: _refreshNav,
+                onRun: _run,
+                onSettings: _openSettings,
+                onTab: (i) => setState(() => _tab = i),
+                onLogs: () => setState(() {}),
+              ),
             ),
-            UpsTab(myMid: _nav!.mid, onGoTasks: goTasks, onSettings: _openSettings),
-            DiscoverTab(myMid: _nav!.mid, onGoTasks: goTasks),
-            const TasksTab(),
+            TabReveal(
+              active: _tab == 1,
+              child: UpsTab(myMid: _nav!.mid, onGoTasks: goTasks, onSettings: _openSettings),
+            ),
+            TabReveal(
+              active: _tab == 2,
+              child: DiscoverTab(myMid: _nav!.mid, onGoTasks: goTasks),
+            ),
+            TabReveal(active: _tab == 3, child: const TasksTab()),
           ],
         ),
       ),

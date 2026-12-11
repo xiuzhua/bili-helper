@@ -72,54 +72,54 @@ class VideoItem {
 
   /// 挑好分P的副本
   VideoItem withCids(List<int> c) => VideoItem(
-        aid: aid,
-        bvid: bvid,
-        title: title,
-        upMid: upMid,
-        upName: upName,
-        pubTs: pubTs,
-        cover: cover,
-        duration: duration,
-        play: play,
-        cids: List.unmodifiable(c),
-      );
+    aid: aid,
+    bvid: bvid,
+    title: title,
+    upMid: upMid,
+    upName: upName,
+    pubTs: pubTs,
+    cover: cover,
+    duration: duration,
+    play: play,
+    cids: List.unmodifiable(c),
+  );
 
   Map<String, dynamic> toJson() => {
-        'aid': aid,
-        'bvid': bvid,
-        'title': title,
-        'mid': upMid,
-        'up': upName,
-        'ts': pubTs,
-        'cover': cover,
-        'dur': duration,
-        'play': play,
-        if (cids.isNotEmpty) 'cids': cids,
-      };
+    'aid': aid,
+    'bvid': bvid,
+    'title': title,
+    'mid': upMid,
+    'up': upName,
+    'ts': pubTs,
+    'cover': cover,
+    'dur': duration,
+    'play': play,
+    if (cids.isNotEmpty) 'cids': cids,
+  };
 
   factory VideoItem.fromJson(Map<String, dynamic> j) => VideoItem(
-        aid: toInt(j['aid']),
-        bvid: '${j['bvid'] ?? ''}',
-        title: '${j['title'] ?? ''}',
-        upMid: toInt(j['mid']),
-        upName: '${j['up'] ?? ''}',
-        pubTs: toInt(j['ts']),
-        cover: '${j['cover'] ?? ''}',
-        duration: '${j['dur'] ?? ''}',
-        play: '${j['play'] ?? ''}',
-        cids: [for (final c in (j['cids'] as List?) ?? const []) toInt(c)],
-      );
+    aid: toInt(j['aid']),
+    bvid: '${j['bvid'] ?? ''}',
+    title: '${j['title'] ?? ''}',
+    upMid: toInt(j['mid']),
+    upName: '${j['up'] ?? ''}',
+    pubTs: toInt(j['ts']),
+    cover: '${j['cover'] ?? ''}',
+    duration: '${j['dur'] ?? ''}',
+    play: '${j['play'] ?? ''}',
+    cids: [for (final c in (j['cids'] as List?) ?? const []) toInt(c)],
+  );
 
   /// 下载头像任务用：把 UP 包成一个"视频"（aid 用负的 mid，避免和真视频撞）
   factory VideoItem.faceOf(UpInfo u) => VideoItem(
-        aid: -u.mid,
-        bvid: '',
-        title: '${u.name} 的头像',
-        upMid: u.mid,
-        upName: u.name,
-        pubTs: 0,
-        cover: u.face,
-      );
+    aid: -u.mid,
+    bvid: '',
+    title: '${u.name} 的头像',
+    upMid: u.mid,
+    upName: u.name,
+    pubTs: 0,
+    cover: u.face,
+  );
 }
 
 /// 一个分P
@@ -152,22 +152,22 @@ class VideoDetail {
 
 /// 清晰度 qn → 文字
 String qnLabel(int qn) => switch (qn) {
-      129 => 'HDR Vivid',
-      127 => '8K',
-      126 => '杜比视界',
-      125 => 'HDR',
-      120 => '4K',
-      116 => '1080P60',
-      112 => '1080P+',
-      100 => '智能修复',
-      80 => '1080P',
-      74 => '720P60',
-      64 => '720P',
-      32 => '480P',
-      16 => '360P',
-      6 => '240P',
-      _ => 'qn$qn',
-    };
+  129 => 'HDR Vivid',
+  127 => '8K',
+  126 => '杜比视界',
+  125 => 'HDR',
+  120 => '4K',
+  116 => '1080P60',
+  112 => '1080P+',
+  100 => '智能修复',
+  80 => '1080P',
+  74 => '720P60',
+  64 => '720P',
+  32 => '480P',
+  16 => '360P',
+  6 => '240P',
+  _ => 'qn$qn',
+};
 
 /// 编码字符串 → 文字
 String codecLabel(String c) {
@@ -190,6 +190,10 @@ class PlayPick {
   final int width;
   final int height;
   final String fps;
+
+  /// 普通 AAC 音轨（码率最高的那条）。主音轨是无损 / 杜比时，用它做兼容音轨或兜底；
+  /// 主音轨本身就是 AAC 时为空
+  final List<String> aacUrls;
   PlayPick({
     required this.isDash,
     this.videoUrls = const [],
@@ -201,10 +205,20 @@ class PlayPick {
     this.width = 0,
     this.height = 0,
     this.fps = '',
+    this.aacUrls = const [],
   });
 
   bool get isHevc => codecs.startsWith('hev') || codecs.startsWith('hvc');
   bool get isFlac => audioCodecs.toLowerCase().contains('flac');
+
+  /// 主音轨是杜比（ec-3 / ac-3）
+  bool get isDolby {
+    final c = audioCodecs.toLowerCase();
+    return c.contains('ec-3') || c.contains('ac-3');
+  }
+
+  /// 主音轨是不是「高规格」（无损 / 杜比），这类音轨不少播放器放不出声
+  bool get hiResAudio => isFlac || isDolby;
 
   String get label {
     final c = codecLabel(codecs);
@@ -278,13 +292,18 @@ class NavInfo {
   final int nextExp;
   final int vipStatus; // 1 = 大会员有效
   final String vipLabel; // 「大会员」「年度大会员」
-  NavInfo(this.isLogin, this.mid, this.uname, this.money,
-      {this.face = '',
-      this.level = 0,
-      this.curExp = 0,
-      this.nextExp = 0,
-      this.vipStatus = 0,
-      this.vipLabel = ''});
+  NavInfo(
+    this.isLogin,
+    this.mid,
+    this.uname,
+    this.money, {
+    this.face = '',
+    this.level = 0,
+    this.curExp = 0,
+    this.nextExp = 0,
+    this.vipStatus = 0,
+    this.vipLabel = '',
+  });
 
   bool get isVip => vipStatus == 1;
 }
@@ -297,6 +316,68 @@ class DailyReward {
   final int coinsExp; // 投币获得的经验，满 50
   DailyReward(this.login, this.watch, this.share, this.coinsExp);
 }
+
+/// av 号 → BV 号（算法照 PiliPlus utils/id_utils.dart）
+String av2bv(int aid) {
+  const xorCode = 23442827791579;
+  const maxAid = 1 << 51;
+  const base = 58;
+  const table = 'FcwAPNKTMug3GV5Lj7EJnHpWsx4tb8haYeviqBz6rkCy12mUSDQX9RdoZf';
+  final b = 'BV1000000000'.split('');
+  var i = b.length - 1;
+  var tmp = (maxAid | aid) ^ xorCode;
+  while (tmp > 0) {
+    b[i--] = table[tmp % base];
+    tmp ~/= base;
+  }
+  void swap(int x, int y) {
+    final t = b[x];
+    b[x] = b[y];
+    b[y] = t;
+  }
+
+  swap(3, 9);
+  swap(4, 7);
+  return b.join();
+}
+
+/// 账号统计（/x/web-interface/nav/stat）
+class NavStat {
+  final int following;
+  final int follower;
+  final int dynamics;
+  const NavStat(this.following, this.follower, this.dynamics);
+}
+
+/// 收藏夹 / 订阅的合集
+class FavFolder {
+  final int id;
+  final String title;
+  final String cover;
+  final int count;
+  final bool isSeason; // true = 合集（season），false = 收藏夹
+  final String upName;
+  const FavFolder({
+    required this.id,
+    required this.title,
+    this.cover = '',
+    this.count = 0,
+    this.isSeason = false,
+    this.upName = '',
+  });
+}
+
+/// 一条字幕轨
+class SubtitleTrack {
+  final String lan; // zh-CN / ai-zh / en-US …
+  final String lanDoc; // 「中文（中国）」
+  final String url;
+  final bool ai; // AI 生成
+  const SubtitleTrack(this.lan, this.lanDoc, this.url, this.ai);
+}
+
+/// 一句字幕：起止秒 + 文字
+typedef SubLine = ({double from, double to, String text});
 
 class BiliApi {
   BiliApi._();
@@ -338,18 +419,20 @@ class BiliApi {
     } else {
       _jar = PersistCookieJar(storage: FileStorage(plain));
     }
-    _dio = Dio(BaseOptions(
-      connectTimeout: const Duration(seconds: 15),
-      receiveTimeout: const Duration(seconds: 15),
-      headers: {
-        'User-Agent': _ua,
-        'Referer': 'https://www.bilibili.com/',
-        'Origin': 'https://www.bilibili.com',
-        'Accept': 'application/json, text/plain, */*',
-        'Accept-Language': 'zh-CN,zh;q=0.9',
-      },
-      validateStatus: (s) => s != null && s < 500,
-    ));
+    _dio = Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 15),
+        receiveTimeout: const Duration(seconds: 15),
+        headers: {
+          'User-Agent': _ua,
+          'Referer': 'https://www.bilibili.com/',
+          'Origin': 'https://www.bilibili.com',
+          'Accept': 'application/json, text/plain, */*',
+          'Accept-Language': 'zh-CN,zh;q=0.9',
+        },
+        validateStatus: (s) => s != null && s < 500,
+      ),
+    );
     _dio.interceptors.add(CookieManager(_jar));
     _inited = true;
   }
@@ -357,8 +440,10 @@ class BiliApi {
   /// 访问一次主站，拿到 buvid3 等基础 cookie
   Future<void> warmUp() async {
     try {
-      await _dio.get('https://www.bilibili.com/',
-          options: Options(responseType: ResponseType.plain));
+      await _dio.get(
+        'https://www.bilibili.com/',
+        options: Options(responseType: ResponseType.plain),
+      );
     } catch (_) {}
   }
 
@@ -379,8 +464,11 @@ class BiliApi {
   }
 
   Future<Map<String, dynamic>> _postForm(String url, Map<String, dynamic> form) async {
-    final r = await _dio.post(url,
-        data: form, options: Options(contentType: Headers.formUrlEncodedContentType));
+    final r = await _dio.post(
+      url,
+      data: form,
+      options: Options(contentType: Headers.formUrlEncodedContentType),
+    );
     return _json(r.data);
   }
 
@@ -426,9 +514,11 @@ class BiliApi {
       final v = part.substring(eq + 1);
       if (!wanted.contains(k)) continue;
       try {
-        cookies.add(Cookie(k, v)
-          ..domain = '.bilibili.com'
-          ..path = '/');
+        cookies.add(
+          Cookie(k, v)
+            ..domain = '.bilibili.com'
+            ..path = '/',
+        );
       } catch (_) {}
     }
     if (cookies.isNotEmpty) {
@@ -462,16 +552,24 @@ class BiliApi {
   // ---------------- 每日任务 ----------------
 
   Future<DailyReward> dailyReward() async {
-    final r = await _dio.get('$_api/x/member/web/exp/reward',
-        options: Options(headers: {
+    final r = await _dio.get(
+      '$_api/x/member/web/exp/reward',
+      options: Options(
+        headers: {
           'Referer': 'https://account.bilibili.com/account/home',
           'Origin': 'https://account.bilibili.com',
-        }));
+        },
+      ),
+    );
     final d = _json(r.data);
     _check(d);
     final data = d['data'] as Map<String, dynamic>;
-    return DailyReward(data['login'] == true, data['watch'] == true,
-        data['share'] == true, toInt(data['coins']));
+    return DailyReward(
+      data['login'] == true,
+      data['watch'] == true,
+      data['share'] == true,
+      toInt(data['coins']),
+    );
   }
 
   /// 返回 (cid, 时长秒, 是否原创)。原创 copyright=1，转载=2
@@ -540,11 +638,9 @@ class BiliApi {
       _check(d);
       final list = (d['data']?['list'] as List?) ?? const [];
       for (final e in list) {
-        out.add(UpInfo(
-          mid: toInt(e['mid']),
-          name: '${e['uname'] ?? ''}',
-          face: '${e['face'] ?? ''}',
-        ));
+        out.add(
+          UpInfo(mid: toInt(e['mid']), name: '${e['uname'] ?? ''}', face: '${e['face'] ?? ''}'),
+        );
       }
       if (list.length < 50) break;
       await Future.delayed(const Duration(milliseconds: 800));
@@ -574,17 +670,19 @@ class BiliApi {
       if (toInt(author['mid']) != mid) continue;
       final aid = toInt(archive['aid']);
       if (aid <= 0) continue;
-      out.add(VideoItem(
-        aid: aid,
-        bvid: '${archive['bvid'] ?? ''}',
-        title: '${archive['title'] ?? ''}',
-        upMid: mid,
-        upName: '${author['name'] ?? ''}',
-        pubTs: toInt(author['pub_ts']),
-        cover: '${archive['cover'] ?? ''}',
-        duration: '${archive['duration_text'] ?? ''}',
-        play: '${archive['stat']?['play'] ?? ''}',
-      ));
+      out.add(
+        VideoItem(
+          aid: aid,
+          bvid: '${archive['bvid'] ?? ''}',
+          title: '${archive['title'] ?? ''}',
+          upMid: mid,
+          upName: '${author['name'] ?? ''}',
+          pubTs: toInt(author['pub_ts']),
+          cover: '${archive['cover'] ?? ''}',
+          duration: '${archive['duration_text'] ?? ''}',
+          play: '${archive['stat']?['play'] ?? ''}',
+        ),
+      );
     }
     return (out, '${data['offset'] ?? ''}', data['has_more'] == true);
   }
@@ -649,12 +747,16 @@ class BiliApi {
       'dm_cover_img_str': _randB64(32, 128),
       'dm_img_inter': '{"ds":[],"wh":[0,0,0],"of":[0,0,0]}',
     });
-    final r = await _dio.get('$_api/x/space/wbi/arc/search',
-        queryParameters: q,
-        options: Options(headers: {
+    final r = await _dio.get(
+      '$_api/x/space/wbi/arc/search',
+      queryParameters: q,
+      options: Options(
+        headers: {
           'Referer': 'https://space.bilibili.com/$mid',
           'Origin': 'https://space.bilibili.com',
-        }));
+        },
+      ),
+    );
     final d = _json(r.data);
     _check(d);
     final data = d['data'] as Map<String, dynamic>;
@@ -662,17 +764,19 @@ class BiliApi {
     for (final e in (data['list']?['vlist'] as List?) ?? const []) {
       final aid = toInt(e['aid']);
       if (aid <= 0) continue;
-      out.add(VideoItem(
-        aid: aid,
-        bvid: '${e['bvid'] ?? ''}',
-        title: '${e['title'] ?? ''}',
-        upMid: mid,
-        upName: '${e['author'] ?? ''}',
-        pubTs: toInt(e['created']),
-        cover: '${e['pic'] ?? ''}',
-        duration: '${e['length'] ?? ''}',
-        play: '${e['play'] ?? ''}',
-      ));
+      out.add(
+        VideoItem(
+          aid: aid,
+          bvid: '${e['bvid'] ?? ''}',
+          title: '${e['title'] ?? ''}',
+          upMid: mid,
+          upName: '${e['author'] ?? ''}',
+          pubTs: toInt(e['created']),
+          cover: '${e['pic'] ?? ''}',
+          duration: '${e['length'] ?? ''}',
+          play: '${e['play'] ?? ''}',
+        ),
+      );
     }
     return (out, toInt(data['page']?['count']));
   }
@@ -685,9 +789,7 @@ class BiliApi {
     _check(d);
     final data = d['data'] as Map<String, dynamic>;
     final pages = (data['pages'] as List?) ?? const [];
-    final out = <(int, String)>[
-      for (final p in pages) (toInt(p['cid']), '${p['part'] ?? ''}'),
-    ];
+    final out = <(int, String)>[for (final p in pages) (toInt(p['cid']), '${p['part'] ?? ''}')];
     if (out.isEmpty) out.add((toInt(data['cid']), ''));
     return out;
   }
@@ -724,17 +826,19 @@ class BiliApi {
           final epAid = toInt(e['aid']) > 0 ? toInt(e['aid']) : toInt(arc['aid']);
           if (epAid <= 0) continue;
           final author = arc['author'] as Map?;
-          eps.add(VideoItem(
-            aid: epAid,
-            bvid: '${e['bvid'] ?? ''}',
-            title: '${e['title'] ?? arc['title'] ?? ''}',
-            upMid: toInt(author?['mid'] ?? owner?['mid']),
-            upName: '${author?['name'] ?? owner?['name'] ?? ''}',
-            pubTs: toInt(arc['pubdate']),
-            cover: '${arc['pic'] ?? ''}',
-            duration: _durText(toInt(arc['duration'])),
-            play: '${arc['stat']?['view'] ?? ''}',
-          ));
+          eps.add(
+            VideoItem(
+              aid: epAid,
+              bvid: '${e['bvid'] ?? ''}',
+              title: '${e['title'] ?? arc['title'] ?? ''}',
+              upMid: toInt(author?['mid'] ?? owner?['mid']),
+              upName: '${author?['name'] ?? owner?['name'] ?? ''}',
+              pubTs: toInt(arc['pubdate']),
+              cover: '${arc['pic'] ?? ''}',
+              duration: _durText(toInt(arc['duration'])),
+              play: '${arc['stat']?['view'] ?? ''}',
+            ),
+          );
           secs.add('${sec['title'] ?? ''}');
         }
       }
@@ -760,12 +864,14 @@ class BiliApi {
   Future<String> resolveShort(String url) async {
     var cur = url;
     for (var i = 0; i < 5; i++) {
-      final r = await _dio.get(cur,
-          options: Options(
-            followRedirects: false,
-            responseType: ResponseType.plain,
-            validateStatus: (s) => s != null && s < 400,
-          ));
+      final r = await _dio.get(
+        cur,
+        options: Options(
+          followRedirects: false,
+          responseType: ResponseType.plain,
+          validateStatus: (s) => s != null && s < 400,
+        ),
+      );
       final loc = r.headers.value('location');
       if (loc == null || loc.isEmpty) return cur;
       cur = Uri.parse(cur).resolve(loc).toString();
@@ -777,8 +883,14 @@ class BiliApi {
   /// 登录后能拿 1080P；1080P60 / 1080P+ / 4K / HDR / 杜比 一般要大会员，不够格时 B站 只给低一档，这里自动取能拿到的最高档。
   /// codec：'avc' / 'hevc' / 'av1'，同一清晰度下优先这个编码，没有就退回别的。
   /// hiRes：有无损（FLAC）/ 杜比音轨时优先用（一般也要大会员）。
-  Future<PlayPick> playPick(String bvid, int cid, int qn,
-      {String codec = 'avc', bool hiRes = false, bool loggedIn = true}) async {
+  Future<PlayPick> playPick(
+    String bvid,
+    int cid,
+    int qn, {
+    String codec = 'avc',
+    bool hiRes = false,
+    bool loggedIn = true,
+  }) async {
     final q = await _wbiSign({
       'bvid': bvid,
       'cid': cid,
@@ -796,18 +908,20 @@ class BiliApi {
       'dm_cover_img_str': _randB64(32, 128),
       'dm_img_inter': '{"ds":[],"wh":[0,0,0],"of":[0,0,0]}',
     });
-    final r = await _dio.get('$_api/x/player/wbi/playurl',
-        queryParameters: q,
-        options: Options(headers: {'Referer': 'https://www.bilibili.com/video/$bvid/'}));
+    final r = await _dio.get(
+      '$_api/x/player/wbi/playurl',
+      queryParameters: q,
+      options: Options(headers: {'Referer': 'https://www.bilibili.com/video/$bvid/'}),
+    );
     final d = _json(r.data);
     if (toInt(d['code']) == 87008) throw ApiError(87008, '充电专属视频，没充电下不了');
     _check(d);
     final data = d['data'] as Map<String, dynamic>;
 
     List<String> urlsOf(Map m) => [
-          '${m['baseUrl'] ?? m['base_url'] ?? m['url'] ?? ''}',
-          for (final b in ((m['backupUrl'] ?? m['backup_url']) as List?) ?? const []) '$b',
-        ].where((s) => s.startsWith('http')).toList();
+      '${m['baseUrl'] ?? m['base_url'] ?? m['url'] ?? ''}',
+      for (final b in ((m['backupUrl'] ?? m['backup_url']) as List?) ?? const []) '$b',
+    ].where((s) => s.startsWith('http')).toList();
 
     final dash = data['dash'] as Map<String, dynamic>?;
     final videos = ((dash?['video'] as List?) ?? const []).whereType<Map>().toList();
@@ -823,7 +937,12 @@ class BiliApi {
           'av1' => ['av01'],
           _ => ['avc'],
         },
-        'avc', 'hev', 'hvc', 'av01', 'dvh', 'dva',
+        'avc',
+        'hev',
+        'hvc',
+        'av01',
+        'dvh',
+        'dva',
       ];
       Map pick = same.first;
       outer:
@@ -841,16 +960,14 @@ class BiliApi {
         ..sort((a, b) => toInt(b['bandwidth']).compareTo(toInt(a['bandwidth'])));
       final dolby = (((dash?['dolby'] as Map?)?['audio'] as List?) ?? const []).whereType<Map>();
       final flac = (dash?['flac'] as Map?)?['audio'];
-      final audios = <Map>[
-        if (hiRes && flac is Map) flac,
-        if (hiRes) ...dolby,
-        ...normal,
-      ];
+      final audios = <Map>[if (hiRes && flac is Map) flac, if (hiRes) ...dolby, ...normal];
       final audio = audios.isEmpty ? null : audios.first;
+      final aac = normal.isEmpty || identical(audio, normal.first) ? null : normal.first;
       return PlayPick(
         isDash: true,
         videoUrls: urlsOf(pick),
         audioUrls: audio == null ? const [] : urlsOf(audio),
+        aacUrls: aac == null ? const [] : urlsOf(aac),
         qn: target,
         codecs: '${pick['codecs'] ?? ''}',
         audioCodecs: '${audio?['codecs'] ?? ''}',
@@ -874,18 +991,25 @@ class BiliApi {
   Future<PlayPick> audioPick(String bvid, int cid) => playPick(bvid, cid, 32);
 
   /// 下载一个文件；主地址失败会自动换备用地址
-  Future<void> fetch(List<String> urls, String path,
-      {void Function(int, int)? onProgress, CancelToken? cancel}) async {
+  Future<void> fetch(
+    List<String> urls,
+    String path, {
+    void Function(int, int)? onProgress,
+    CancelToken? cancel,
+  }) async {
     Object? lastErr;
     for (final u in urls) {
       try {
-        final r = await _dio.download(u, path,
-            onReceiveProgress: onProgress,
-            cancelToken: cancel,
-            options: Options(
-              headers: {'Referer': 'https://www.bilibili.com/'},
-              receiveTimeout: const Duration(seconds: 60),
-            ));
+        final r = await _dio.download(
+          u,
+          path,
+          onReceiveProgress: onProgress,
+          cancelToken: cancel,
+          options: Options(
+            headers: {'Referer': 'https://www.bilibili.com/'},
+            receiveTimeout: const Duration(seconds: 60),
+          ),
+        );
         final code = r.statusCode ?? 0;
         if (code >= 400) throw ApiError(code, '下载失败（HTTP $code）');
         return;
@@ -920,16 +1044,16 @@ class BiliApi {
   }
 
   VideoItem _fromArchive(Map e, {int? aid}) => VideoItem(
-        aid: aid ?? toInt(e['aid']),
-        bvid: '${e['bvid'] ?? ''}',
-        title: '${e['title'] ?? ''}',
-        upMid: toInt(e['owner']?['mid']),
-        upName: '${e['owner']?['name'] ?? ''}',
-        pubTs: toInt(e['pubdate']),
-        cover: '${e['pic'] ?? ''}',
-        duration: _durText(toInt(e['duration'])),
-        play: '${e['stat']?['view'] ?? ''}',
-      );
+    aid: aid ?? toInt(e['aid']),
+    bvid: '${e['bvid'] ?? ''}',
+    title: '${e['title'] ?? ''}',
+    upMid: toInt(e['owner']?['mid']),
+    upName: '${e['owner']?['name'] ?? ''}',
+    pubTs: toInt(e['pubdate']),
+    cover: '${e['pic'] ?? ''}',
+    duration: _durText(toInt(e['duration'])),
+    play: '${e['stat']?['view'] ?? ''}',
+  );
 
   /// 热门（/x/web-interface/popular）
   Future<List<VideoItem>> popular(int pn, {int ps = 20}) async {
@@ -980,12 +1104,16 @@ class BiliApi {
       'platform': 'pc',
       'web_location': 1430654,
     });
-    final r = await _dio.get('$_api/x/web-interface/wbi/search/type',
-        queryParameters: q,
-        options: Options(headers: {
+    final r = await _dio.get(
+      '$_api/x/web-interface/wbi/search/type',
+      queryParameters: q,
+      options: Options(
+        headers: {
           'Origin': 'https://search.bilibili.com',
           'Referer': 'https://search.bilibili.com/video?keyword=${Uri.encodeFull(keyword)}',
-        }));
+        },
+      ),
+    );
     final d = _json(r.data);
     _check(d);
     final data = (d['data'] as Map<String, dynamic>?) ?? const {};
@@ -1012,18 +1140,20 @@ class BiliApi {
   /// 发一条视频评论（/x/v2/reply/add，type=1）。
   /// @ 人的写法照 PiliPlus：正文里写「@名字 」（名字后面一个空格），再用 at_name_to_mid 告诉 B站 名字对应的 mid
   Future<void> replyAdd(int aid, String bvid, String message, Map<String, int> at) async {
-    final r = await _dio.post('$_api/x/v2/reply/add',
-        data: {
-          'type': 1,
-          'oid': aid,
-          'message': message,
-          if (at.isNotEmpty) 'at_name_to_mid': jsonEncode(at),
-          'csrf': await _csrf(),
-        },
-        options: Options(
-          contentType: Headers.formUrlEncodedContentType,
-          headers: {'Referer': 'https://www.bilibili.com/video/$bvid/'},
-        ));
+    final r = await _dio.post(
+      '$_api/x/v2/reply/add',
+      data: {
+        'type': 1,
+        'oid': aid,
+        'message': message,
+        if (at.isNotEmpty) 'at_name_to_mid': jsonEncode(at),
+        'csrf': await _csrf(),
+      },
+      options: Options(
+        contentType: Headers.formUrlEncodedContentType,
+        headers: {'Referer': 'https://www.bilibili.com/video/$bvid/'},
+      ),
+    );
     _check(_json(r.data));
   }
 
@@ -1055,5 +1185,226 @@ class BiliApi {
       'csrf': await _csrf(),
     });
     _check(d);
+  }
+
+  // ---------------- 我的主页（接口、字段对照 PiliPlus http/user.dart / fav.dart / member.dart） ----------------
+
+  static const _app = 'https://app.bilibili.com';
+
+  /// 关注 / 粉丝 / 动态数（要登录）
+  Future<NavStat> navStat() async {
+    final d = await _get('$_api/x/web-interface/nav/stat');
+    _check(d);
+    final m = (d['data'] as Map?) ?? const {};
+    return NavStat(toInt(m['following']), toInt(m['follower']), toInt(m['dynamic_count']));
+  }
+
+  /// 观看历史（只取视频）。返回 (列表, 下一页 max, 下一页 view_at)，max 为 0 表示到底
+  Future<(List<VideoItem>, int, int)> historyPage(int max, int viewAt) async {
+    final d = await _get('$_api/x/web-interface/history/cursor', {
+      'type': 'archive',
+      'ps': 20,
+      'max': max,
+      'view_at': viewAt,
+    });
+    _check(d);
+    final data = (d['data'] as Map?) ?? const {};
+    final raw = ((data['list'] as List?) ?? const []).whereType<Map>().toList();
+    final out = <VideoItem>[];
+    for (final e in raw) {
+      final h = (e['history'] as Map?) ?? const {};
+      if ('${h['business'] ?? 'archive'}' != 'archive') continue;
+      final aid = toInt(h['oid']);
+      if (aid <= 0) continue;
+      final bvid = '${h['bvid'] ?? ''}';
+      out.add(
+        VideoItem(
+          aid: aid,
+          bvid: bvid.isEmpty ? av2bv(aid) : bvid,
+          title: '${e['title'] ?? ''}',
+          upMid: toInt(e['author_mid']),
+          upName: '${e['author_name'] ?? ''}',
+          pubTs: toInt(e['view_at']), // 历史里拿「看的时间」当时间
+          cover: '${e['cover'] ?? ''}',
+          duration: _durText(toInt(e['duration'])),
+        ),
+      );
+    }
+    if (raw.isEmpty) return (out, 0, 0);
+    final cur = (data['cursor'] as Map?) ?? const {};
+    final last = raw.last;
+    final nMax = toInt(cur['max']) > 0 ? toInt(cur['max']) : toInt(last['history']?['oid']);
+    final nAt = toInt(cur['view_at']) > 0 ? toInt(cur['view_at']) : toInt(last['view_at']);
+    return (out, nMax, nAt);
+  }
+
+  /// 投过币 / 点过赞的视频（App 端接口，返回 (列表, 总数)）
+  Future<(List<VideoItem>, int)> _arcList(String path, int mid, int pn, String upName) async {
+    final d = await _get('$_app$path', {'vmid': mid, 'pn': pn, 'ps': 20});
+    _check(d);
+    final data = (d['data'] as Map?) ?? const {};
+    final out = <VideoItem>[];
+    for (final e in ((data['item'] as List?) ?? const []).whereType<Map>()) {
+      if (e['is_pgc'] == true) continue;
+      final aid = toInt(e['param']);
+      if (aid <= 0) continue;
+      out.add(
+        VideoItem(
+          aid: aid,
+          bvid: av2bv(aid),
+          title: '${e['title'] ?? ''}',
+          upMid: 0,
+          upName: upName,
+          pubTs: toInt(e['ctime']),
+          cover: '${e['cover'] ?? ''}',
+          duration: _durText(toInt(e['duration'])),
+          play: '${e['play'] ?? ''}',
+        ),
+      );
+    }
+    return (out, toInt(data['count']));
+  }
+
+  Future<(List<VideoItem>, int)> coinArc(int mid, int pn) =>
+      _arcList('/x/v2/space/coinarc', mid, pn, '');
+  Future<(List<VideoItem>, int)> likeArc(int mid, int pn) =>
+      _arcList('/x/v2/space/likearc', mid, pn, '');
+
+  /// 自己建的收藏夹
+  Future<List<FavFolder>> favFolders(int mid) async {
+    final d = await _get('$_api/x/v3/fav/folder/created/list-all', {'up_mid': mid});
+    _check(d);
+    final list = ((d['data'] as Map?)?['list'] as List?) ?? const [];
+    return [
+      for (final e in list.whereType<Map>())
+        FavFolder(
+          id: toInt(e['id']),
+          title: '${e['title'] ?? ''}',
+          cover: '${e['cover'] ?? ''}',
+          count: toInt(e['media_count']),
+        ),
+    ];
+  }
+
+  /// 订阅（收藏）的合集 / 别人的收藏夹。返回 (列表, 还有没有)
+  Future<(List<FavFolder>, bool)> collectedFolders(int mid, int pn) async {
+    final d = await _get('$_api/x/v3/fav/folder/collected/list', {
+      'up_mid': mid,
+      'pn': pn,
+      'ps': 20,
+      'platform': 'web',
+    });
+    _check(d);
+    final data = (d['data'] as Map?) ?? const {};
+    final out = [
+      for (final e in ((data['list'] as List?) ?? const []).whereType<Map>())
+        FavFolder(
+          id: toInt(e['id']),
+          title: '${e['title'] ?? ''}',
+          cover: '${e['cover'] ?? ''}',
+          count: toInt(e['media_count']),
+          isSeason: toInt(e['type']) == 21,
+          upName: '${(e['upper'] as Map?)?['name'] ?? ''}',
+        ),
+    ];
+    return (out, data['has_more'] == true);
+  }
+
+  VideoItem? _fromMedia(Map e) {
+    if (e.containsKey('type') && toInt(e['type']) != 2) return null; // 只要视频
+    final aid = toInt(e['id']);
+    if (aid <= 0) return null;
+    final bv = '${e['bvid'] ?? e['bv_id'] ?? ''}';
+    final up = (e['upper'] as Map?) ?? const {};
+    return VideoItem(
+      aid: aid,
+      bvid: bv.isEmpty ? av2bv(aid) : bv,
+      title: '${e['title'] ?? ''}',
+      upMid: toInt(up['mid']),
+      upName: '${up['name'] ?? ''}',
+      pubTs: toInt(e['pubtime']),
+      cover: '${e['cover'] ?? ''}',
+      duration: _durText(toInt(e['duration'])),
+      play: '${(e['cnt_info'] as Map?)?['play'] ?? ''}',
+    );
+  }
+
+  /// 收藏夹里的视频。返回 (列表, 还有没有)
+  Future<(List<VideoItem>, bool)> favMedias(int mediaId, int pn) async {
+    final d = await _get('$_api/x/v3/fav/resource/list', {
+      'media_id': mediaId,
+      'pn': pn,
+      'ps': 20,
+      'keyword': '',
+      'order': 'mtime',
+      'type': 0,
+      'tid': 0,
+      'platform': 'web',
+    });
+    _check(d);
+    final data = (d['data'] as Map?) ?? const {};
+    final raw = ((data['medias'] as List?) ?? const []).whereType<Map>();
+    return ([for (final e in raw) ?_fromMedia(e)], data['has_more'] == true);
+  }
+
+  /// 合集里的视频。返回 (列表, 合集总数)
+  Future<(List<VideoItem>, int)> seasonMedias(int seasonId, int pn) async {
+    final d = await _get('$_api/x/space/fav/season/list', {
+      'season_id': seasonId,
+      'pn': pn,
+      'ps': 20,
+    });
+    _check(d);
+    final data = (d['data'] as Map?) ?? const {};
+    final raw = ((data['medias'] as List?) ?? const []).whereType<Map>();
+    return ([for (final e in raw) ?_fromMedia(e)], toInt((data['info'] as Map?)?['media_count']));
+  }
+
+  // ---------------- 字幕 ----------------
+
+  /// 某个分P 的字幕轨（一般要登录才有）。中文、人工字幕排前面
+  Future<List<SubtitleTrack>> subtitles(String bvid, int cid) async {
+    final q = await _wbiSign({'bvid': bvid, 'cid': cid});
+    final r = await _dio.get(
+      '$_api/x/player/wbi/v2',
+      queryParameters: q,
+      options: Options(headers: {'Referer': 'https://www.bilibili.com/video/$bvid/'}),
+    );
+    final d = _json(r.data);
+    _check(d);
+    final subs = ((d['data']?['subtitle'] as Map?)?['subtitles'] as List?) ?? const [];
+    final out = <SubtitleTrack>[];
+    for (final s in subs.whereType<Map>()) {
+      var url = '${s['subtitle_url'] ?? ''}';
+      if (url.isEmpty) continue;
+      if (url.startsWith('//')) url = 'https:$url';
+      url = url.replaceFirst('http://', 'https://');
+      final lan = '${s['lan'] ?? ''}';
+      out.add(
+        SubtitleTrack(
+          lan,
+          '${s['lan_doc'] ?? lan}',
+          url,
+          toInt(s['type']) == 1 || lan.startsWith('ai-'),
+        ),
+      );
+    }
+    int rank(SubtitleTrack t) => (t.lan.contains('zh') ? 0 : 2) + (t.ai ? 1 : 0);
+    out.sort((a, b) => rank(a).compareTo(rank(b)));
+    return out;
+  }
+
+  /// 下载一条字幕轨的内容
+  Future<List<SubLine>> subtitleBody(String url) async {
+    final r = await _dio.get(url, options: Options(responseType: ResponseType.plain));
+    final d = _json(r.data);
+    return [
+      for (final e in ((d['body'] as List?) ?? const []).whereType<Map>())
+        (
+          from: (e['from'] as num?)?.toDouble() ?? 0,
+          to: (e['to'] as num?)?.toDouble() ?? 0,
+          text: '${e['content'] ?? ''}',
+        ),
+    ];
   }
 }

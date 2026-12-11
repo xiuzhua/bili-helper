@@ -84,7 +84,14 @@ class _DownloadsPageState extends State<DownloadsPage> {
     final cs = Theme.of(context).colorScheme;
     final list = _list;
     final selecting = _sel.isNotEmpty;
-    const kinds = {'': '全部', 'video': '视频', 'mp3': 'MP3', 'cover': '封面', 'face': '头像'};
+    const kinds = {
+      '': '全部',
+      'video': '视频',
+      'mp3': 'MP3',
+      'subtitle': '字幕',
+      'cover': '封面',
+      'face': '头像',
+    };
     return Scaffold(
       appBar: AppBar(
         title: Text(selecting ? '已选 ${_sel.length} 个' : '已下载'),
@@ -101,58 +108,66 @@ class _DownloadsPageState extends State<DownloadsPage> {
             TextButton(onPressed: _cleanMissing, child: Text('清理失效 ${_missing.length}')),
         ],
       ),
-      body: Column(children: [
-        SizedBox(
-          height: 56,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            children: [
-              for (final e in kinds.entries)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text(e.value),
-                    selected: _kind == e.key,
-                    onSelected: (_) => setState(() {
-                      _kind = e.key;
-                      _sel.clear();
-                    }),
+      body: Column(
+        children: [
+          SizedBox(
+            height: 56,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              children: [
+                for (final e in kinds.entries)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(e.value),
+                      selected: _kind == e.key,
+                      onSelected: (_) => setState(() {
+                        _kind = e.key;
+                        _sel.clear();
+                      }),
+                    ),
                   ),
-                ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              selecting ? '点一下勾选 / 取消' : '点一下打开 · 长按多选后一起分享或删除',
-              style: Theme.of(context).textTheme.bodySmall,
+              ],
             ),
           ),
-        ),
-        const Divider(height: 1),
-        Expanded(
-          child: list.isEmpty
-              ? Center(
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.folder_off_outlined, size: 64, color: cs.outline),
-                    const SizedBox(height: 12),
-                    const Text('还没有下载记录\n（v0.4.0 之前下的文件不在这里，去相册 / 文件管理找）',
-                        textAlign: TextAlign.center, style: TextStyle(height: 1.6)),
-                  ]),
-                )
-              : ListView.separated(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  itemCount: list.length,
-                  separatorBuilder: (_, _) =>
-                      Divider(height: 1, indent: 16, endIndent: 16, color: cs.outlineVariant),
-                  itemBuilder: (_, i) => _tile(list[i], cs),
-                ),
-        ),
-      ]),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                selecting ? '点一下勾选 / 取消' : '点一下打开 · 长按多选后一起分享或删除',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: list.isEmpty
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.folder_off_outlined, size: 64, color: cs.outline),
+                        const SizedBox(height: 12),
+                        const Text(
+                          '还没有下载记录\n（v0.4.0 之前下的文件不在这里，去相册 / 文件管理找）',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(height: 1.6),
+                        ),
+                      ],
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    itemCount: list.length,
+                    separatorBuilder: (_, _) =>
+                        Divider(height: 1, indent: 16, endIndent: 16, color: cs.outlineVariant),
+                    itemBuilder: (_, i) => _tile(list[i], cs),
+                  ),
+          ),
+        ],
+      ),
       bottomNavigationBar: selecting
           ? Material(
               color: cs.surfaceContainer,
@@ -161,26 +176,30 @@ class _DownloadsPageState extends State<DownloadsPage> {
                 top: false,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                  child: Row(children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                        icon: const Icon(Icons.share_outlined),
-                        label: const Text('分享'),
-                        onPressed: _shareSel,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                          icon: const Icon(Icons.share_outlined),
+                          label: const Text('分享'),
+                          onPressed: _shareSel,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                            minimumSize: const Size.fromHeight(48), foregroundColor: cs.error),
-                        icon: const Icon(Icons.delete_outline),
-                        label: const Text('删除'),
-                        onPressed: _deleteSel,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48),
+                            foregroundColor: cs.error,
+                          ),
+                          icon: const Icon(Icons.delete_outline),
+                          label: const Text('删除'),
+                          onPressed: _deleteSel,
+                        ),
                       ),
-                    ),
-                  ]),
+                    ],
+                  ),
                 ),
               ),
             )
@@ -202,58 +221,72 @@ class _DownloadsPageState extends State<DownloadsPage> {
       child: Container(
         color: on ? cs.primaryContainer.withValues(alpha: 0.5) : null,
         padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
-        child: Row(children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(isFace ? 30 : 8),
-            child: SizedBox(
-              width: isFace ? 60 : 96,
-              height: 60,
-              child: thumb.isEmpty
-                  ? Container(color: cs.surfaceContainerHighest, child: const Icon(Icons.image))
-                  : Image.network(thumb,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => Container(
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(isFace ? 30 : 8),
+              child: SizedBox(
+                width: isFace ? 60 : 96,
+                height: 60,
+                child: thumb.isEmpty
+                    ? Container(color: cs.surfaceContainerHighest, child: const Icon(Icons.image))
+                    : Image.network(
+                        thumb,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => Container(
                           color: cs.surfaceContainerHighest,
-                          child: const Icon(Icons.broken_image_outlined))),
+                          child: const Icon(Icons.broken_image_outlined),
+                        ),
+                      ),
+              ),
             ),
-          ),
-          if (isFace) const SizedBox(width: 36),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(r.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
+            if (isFace) const SizedBox(width: 36),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    r.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
                       fontSize: 14,
                       height: 1.3,
-                      decoration: gone ? TextDecoration.lineThrough : null)),
-              const SizedBox(height: 6),
-              Text(
-                [
-                  r.kindLabel,
-                  if (r.label.isNotEmpty) r.label,
-                  if (r.paths.length > 1) '${r.paths.length} 个文件',
-                  when,
-                  if (gone) '文件已不在',
-                ].join(' · '),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context)
-                    .textTheme
-                    .bodySmall
-                    ?.copyWith(color: gone ? cs.error : null, height: 1.4),
+                      decoration: gone ? TextDecoration.lineThrough : null,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    [
+                      r.kindLabel,
+                      if (r.label.isNotEmpty) r.label,
+                      if (r.paths.length > 1) '${r.paths.length} 个文件',
+                      when,
+                      if (gone) '文件已不在',
+                    ].join(' · '),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: gone ? cs.error : null, height: 1.4),
+                  ),
+                ],
               ),
-            ]),
-          ),
-          if (_sel.isNotEmpty)
-            Checkbox(
+            ),
+            if (_sel.isNotEmpty)
+              Checkbox(
                 value: on,
-                onChanged: (_) => setState(() => on ? _sel.remove(r.id) : _sel.add(r.id)))
-          else
-            IconButton(
-                tooltip: '更多', icon: const Icon(Icons.more_vert), onPressed: () => _menu(r)),
-        ]),
+                onChanged: (_) => setState(() => on ? _sel.remove(r.id) : _sel.add(r.id)),
+              )
+            else
+              IconButton(
+                tooltip: '更多',
+                icon: const Icon(Icons.more_vert),
+                onPressed: () => _menu(r),
+              ),
+          ],
+        ),
       ),
     );
   }

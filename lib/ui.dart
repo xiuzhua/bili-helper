@@ -3,6 +3,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 class Pal {
   static const terracotta = Color(0xFFC8623F); // 主色：赭石
@@ -98,7 +99,378 @@ ThemeData appTheme(Brightness b) {
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
+    // 全局转场：所有 MaterialPageRoute 都走这一套，不用一页页改
+    pageTransitionsTheme: PageTransitionsTheme(
+      builders: {for (final p in TargetPlatform.values) p: const SmoothPageTransitionsBuilder()},
+    ),
   );
+}
+
+// ---------------- 动画 ----------------
+
+double _easeOf(Animation<double> a) {
+  final t = a.value;
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  // 进场用 easeOutCubic；返回时反过来用 easeInCubic，手一松页面就「嗖」地收回去
+  return a.status == AnimationStatus.reverse
+      ? Curves.easeInCubic.transform(t)
+      : Curves.easeOutCubic.transform(t);
+}
+
+/// 翻页转场（参考视频里那种「卡片展开成整页」）：
+/// 新页面从下方 + 略小 + 大圆角 展开成整页并淡入；
+/// 被盖住的旧页面往后缩一点、压暗。返回时整个过程倒放。
+class SmoothPageTransitionsBuilder extends PageTransitionsBuilder {
+  const SmoothPageTransitionsBuilder();
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 480);
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 360);
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    return AnimatedBuilder(
+      animation: Listenable.merge([animation, secondaryAnimation]),
+      child: child,
+      // 注意：每一帧的组件结构必须一样，不然页面状态会被重建
+      builder: (context, child) {
+        final e = _easeOf(animation);
+        final s = _easeOf(secondaryAnimation);
+        final scale = (0.88 + 0.12 * e) * (1 - 0.06 * s);
+        return Transform.scale(
+          scale: scale,
+          child: FractionalTranslation(
+            translation: Offset(0, 0.10 * (1 - e) - 0.015 * s),
+            child: Opacity(
+              opacity: (e * 1.8).clamp(0.0, 1.0),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(40 * (1 - e) + 24 * s),
+                clipBehavior: e < 1 || s > 0 ? Clip.antiAlias : Clip.none,
+                child: DecoratedBox(
+                  position: DecorationPosition.foreground,
+                  decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.32 * s)),
+                  child: child,
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// 列表 / 卡片错位入场：按 index 依次淡入 + 上浮
+class StaggerIn extends StatefulWidget {
+  final Widget child;
+  final int index;
+  final double dy;
+  const StaggerIn({super.key, required this.child, this.index = 0, this.dy = 0.18});
+
+  @override
+  State<StaggerIn> createState() => _StaggerInState();
+}
+
+class _StaggerInState extends State<StaggerIn> with SingleTickerProviderStateMixin {
+  static const _base = 420;
+  static const _step = 70;
+  late final int _i = widget.index.clamp(0, 10);
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: Duration(milliseconds: _base + _step * _i),
+  )..forward();
+  late final Animation<double> _a = _c.drive(
+    CurveTween(curve: Interval(_step * _i / (_base + _step * _i), 1, curve: Curves.easeOutCubic)),
+  );
+  late final Animation<Offset> _slide = _a.drive(
+    Tween(begin: Offset(0, widget.dy), end: Offset.zero),
+  );
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: _a,
+    child: SlideTransition(position: _slide, child: widget.child),
+  );
+}
+
+/// 会滚动的大号数字：第一次从 0 数上来，之后变化时从旧值滚到新值
+class RollingNum extends StatelessWidget {
+  final num value;
+  final int decimals;
+  final String? prefix;
+  final String? suffix;
+  final double size;
+  final Color? color;
+  final Duration duration;
+  const RollingNum(
+    this.value, {
+    super.key,
+    this.decimals = 0,
+    this.prefix,
+    this.suffix,
+    this.size = 34,
+    this.color,
+    this.duration = const Duration(milliseconds: 1100),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: value.toDouble()),
+      duration: duration,
+      curve: Curves.easeOutCubic,
+      builder: (context, v, _) =>
+          BigNum(v, decimals: decimals, prefix: prefix, suffix: suffix, size: size, color: color),
+    );
+  }
+}
+
+/// 底栏切页时，新页面轻轻放大淡入（IndexedStack 本身没有动画，页面状态照样保留）
+class TabReveal extends StatefulWidget {
+  final bool active;
+  final Widget child;
+  const TabReveal({super.key, required this.active, required this.child});
+
+  @override
+  State<TabReveal> createState() => _TabRevealState();
+}
+
+class _TabRevealState extends State<TabReveal> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 380),
+    value: 1,
+  );
+
+  @override
+  void didUpdateWidget(TabReveal old) {
+    super.didUpdateWidget(old);
+    if (widget.active && !old.active) _c.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _c,
+    child: widget.child,
+    builder: (context, child) {
+      final t = Curves.easeOutCubic.transform(_c.value);
+      return Opacity(
+        opacity: (0.2 + 0.8 * t).clamp(0.0, 1.0),
+        child: Transform.scale(scale: 0.965 + 0.035 * t, child: child),
+      );
+    },
+  );
+}
+
+/// 一排小圆点：当前页拉长成胶囊
+class PageDots extends StatelessWidget {
+  final int count;
+  final int index;
+  final Color? color;
+  const PageDots({super.key, required this.count, required this.index, this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? Theme.of(context).colorScheme.onSurface;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < count; i++)
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 320),
+            curve: Curves.easeOutBack,
+            margin: const EdgeInsets.symmetric(horizontal: 3),
+            width: i == index ? 20 : 6,
+            height: 6,
+            decoration: BoxDecoration(
+              color: c.withValues(alpha: i == index ? 0.9 : 0.28),
+              borderRadius: BorderRadius.circular(3),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// 可左右拖动的扇形票卡：当前卡正中，两边的卡绕底部一个支点转开、缩小、变淡；
+/// 背后还有一叠彩色卡，随手指轻轻摆动。首次出现时扇面「啪」地弹开。
+class FanCarousel extends StatefulWidget {
+  final List<Widget> cards;
+  final double cardWidth;
+  final double cardHeight;
+  final ValueChanged<int>? onPage;
+  const FanCarousel({
+    super.key,
+    required this.cards,
+    this.cardWidth = 220,
+    this.cardHeight = 236,
+    this.onPage,
+  });
+
+  @override
+  State<FanCarousel> createState() => _FanCarouselState();
+}
+
+class _FanCarouselState extends State<FanCarousel> with SingleTickerProviderStateMixin {
+  PageController? _pc;
+  double _vf = 0;
+  int _page = 0;
+  late final AnimationController _intro = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1200),
+  )..forward();
+
+  @override
+  void dispose() {
+    _intro.dispose();
+    _pc?.dispose();
+    super.dispose();
+  }
+
+  PageController _ctl(double vf) {
+    final old = _pc;
+    if (old != null && (vf - _vf).abs() < 0.005) return old;
+    _vf = vf;
+    _pc = PageController(viewportFraction: vf, initialPage: _page);
+    // 旧控制器这一帧还挂在 PageView 上，下一帧再释放
+    if (old != null) WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    return _pc!;
+  }
+
+  double _pos(PageController pc) {
+    if (pc.hasClients && pc.positions.length == 1 && pc.position.haveDimensions) {
+      return pc.page ?? _page.toDouble();
+    }
+    return _page.toDouble();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = isDark(context);
+    final w = widget.cardWidth, h = widget.cardHeight;
+    const back = [(-0.20, Pal.rose), (0.20, Pal.sky), (-0.10, Pal.mint), (0.10, Pal.lavender)];
+    return LayoutBuilder(
+      builder: (context, c) {
+        final pc = _ctl((w + 22) / c.maxWidth.clamp(w + 22, 4000.0));
+        return SizedBox(
+          width: double.infinity, // 撑满整行，PageView 才能左右拖得开
+          height: h + 40,
+          child: AnimatedBuilder(
+            animation: Listenable.merge([pc, _intro]),
+            builder: (context, _) {
+              final p = _pos(pc);
+              final sway = p - p.round(); // -0.5 ~ 0.5，拖到一半时摆得最开
+              final pop = Curves.elasticOut.transform(_intro.value);
+              final rise = Curves.easeOutCubic.transform(_intro.value);
+              return Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.topCenter,
+                children: [
+                  for (final (a, col) in back)
+                    Transform.translate(
+                      offset: Offset(0, 30 * (1 - rise)),
+                      child: Transform.rotate(
+                        angle: a * pop - sway * 0.35,
+                        alignment: const Alignment(0, 1.8),
+                        child: Container(
+                          width: w * 0.94,
+                          height: h * 0.96,
+                          decoration: BoxDecoration(
+                            color: dark ? Color.lerp(col, Colors.black, 0.62) : col,
+                            borderRadius: BorderRadius.circular(22),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: dark ? 0.08 : 0.85),
+                              width: 1.5,
+                            ),
+                            boxShadow: dark
+                                ? null
+                                : const [
+                                    BoxShadow(
+                                      color: Color(0x1A000000),
+                                      blurRadius: 10,
+                                      offset: Offset(0, 4),
+                                    ),
+                                  ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  Positioned.fill(
+                    child: PageView.builder(
+                      controller: pc,
+                      clipBehavior: Clip.none,
+                      physics: const BouncingScrollPhysics(),
+                      itemCount: widget.cards.length,
+                      onPageChanged: (i) {
+                        setState(() => _page = i);
+                        HapticFeedback.selectionClick();
+                        widget.onPage?.call(i);
+                      },
+                      itemBuilder: (context, i) {
+                        final d = p - i; // >0：这张在当前卡左边
+                        final ad = d.abs().clamp(0.0, 1.6);
+                        final cur = i == _page;
+                        Widget card = SizedBox(width: w, height: h, child: widget.cards[i]);
+                        if (!cur) {
+                          card = GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => pc.animateToPage(
+                              i,
+                              duration: const Duration(milliseconds: 520),
+                              curve: Curves.easeOutCubic,
+                            ),
+                            child: AbsorbPointer(child: card),
+                          );
+                        }
+                        return Align(
+                          alignment: Alignment.topCenter,
+                          child: Transform.translate(
+                            offset: Offset(0, ad * 26 + 40 * (1 - rise)),
+                            child: Transform.rotate(
+                              angle: -d * 0.22,
+                              alignment: const Alignment(0, 2.4),
+                              child: Transform.scale(
+                                scale: (1 - 0.13 * ad) * (0.86 + 0.14 * rise),
+                                child: Opacity(
+                                  opacity: ((1 - 0.5 * ad) * rise).clamp(0.0, 1.0),
+                                  child: card,
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
 }
 
 bool isDark(BuildContext c) => Theme.of(c).brightness == Brightness.dark;
@@ -136,7 +508,7 @@ class Backdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bg = Theme.of(context).scaffoldBackgroundColor;
-    final c = isDark(context) ? Color.lerp(color, Colors.black, 0.45)! : color;
+    final target = isDark(context) ? Color.lerp(color, Colors.black, 0.45)! : color;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -145,15 +517,24 @@ class Backdrop extends StatelessWidget {
           left: 0,
           right: 0,
           height: height + MediaQuery.paddingOf(context).top,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Color.lerp(c, Colors.black, 0.22)!, c, Color.lerp(c, bg, 0.55)!, bg],
-                stops: const [0, 0.38, 0.74, 1],
-              ),
-            ),
+          // 换颜色时慢慢晕过去（概览页左右划卡片，头部跟着变色）
+          child: TweenAnimationBuilder<Color?>(
+            tween: ColorTween(end: target),
+            duration: const Duration(milliseconds: 600),
+            curve: Curves.easeOutCubic,
+            builder: (context, v, _) {
+              final c = v ?? target;
+              return DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color.lerp(c, Colors.black, 0.22)!, c, Color.lerp(c, bg, 0.55)!, bg],
+                    stops: const [0, 0.38, 0.74, 1],
+                  ),
+                ),
+              );
+            },
           ),
         ),
         child,
@@ -613,15 +994,21 @@ class ExpRuler extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final on = Theme.of(context).colorScheme.onSurface;
-    return SizedBox(
-      height: 40,
-      width: double.infinity,
-      child: CustomPaint(
-        painter: _RulerPainter(
-          value.clamp(0, max.toDouble()).toDouble(),
-          max,
-          on.withValues(alpha: 0.30),
-          on.withValues(alpha: 0.55),
+    // 指针从 LV0 一路扫到当前进度，带一点过冲
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: value.clamp(0, max.toDouble()).toDouble()),
+      duration: const Duration(milliseconds: 1400),
+      curve: Curves.easeOutBack,
+      builder: (context, v, _) => SizedBox(
+        height: 40,
+        width: double.infinity,
+        child: CustomPaint(
+          painter: _RulerPainter(
+            v.clamp(0, max.toDouble()).toDouble(),
+            max,
+            on.withValues(alpha: 0.30),
+            on.withValues(alpha: 0.55),
+          ),
         ),
       ),
     );
@@ -853,10 +1240,35 @@ class FloatingNav extends StatelessWidget {
                   height: 64,
                   child: Padding(
                     padding: const EdgeInsets.all(5),
-                    child: Row(
+                    child: Stack(
                       children: [
-                        for (var i = 0; i < items.length; i++)
-                          Expanded(child: _item(context, cs, items[i], i == index, () => onTap(i))),
+                        // 滑动的胶囊：切页时带一点回弹滑过去
+                        AnimatedAlign(
+                          duration: const Duration(milliseconds: 420),
+                          curve: Curves.easeOutBack,
+                          alignment: Alignment(
+                            items.length <= 1 ? 0 : -1 + 2 * index / (items.length - 1),
+                            0,
+                          ),
+                          child: FractionallySizedBox(
+                            widthFactor: 1 / items.length,
+                            heightFactor: 1,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: cs.primary.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Row(
+                          children: [
+                            for (var i = 0; i < items.length; i++)
+                              Expanded(
+                                child: _item(context, cs, items[i], i == index, () => onTap(i)),
+                              ),
+                          ],
+                        ),
                       ],
                     ),
                   ),
@@ -887,32 +1299,34 @@ class FloatingNav extends StatelessWidget {
 
   Widget _item(BuildContext context, ColorScheme cs, NavItem it, bool on, VoidCallback f) {
     final c = on ? cs.primary : cs.onSurfaceVariant;
-    final icon = Icon(on ? it.activeIcon : it.icon, size: 23, color: c);
+    final icon = AnimatedScale(
+      scale: on ? 1.12 : 1,
+      duration: const Duration(milliseconds: 380),
+      curve: Curves.easeOutBack,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 220),
+        transitionBuilder: (w, a) => ScaleTransition(scale: a, child: w),
+        child: Icon(on ? it.activeIcon : it.icon, key: ValueKey(on), size: 23, color: c),
+      ),
+    );
     return InkWell(
       customBorder: const StadiumBorder(),
       onTap: f,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOut,
-        decoration: BoxDecoration(
-          color: on ? cs.onSurface.withValues(alpha: 0.07) : Colors.transparent,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            it.badge > 0 ? Badge(label: Text('${it.badge}'), child: icon) : icon,
-            const SizedBox(height: 2),
-            Text(
-              it.label,
-              style: TextStyle(
-                fontSize: 11,
-                color: c,
-                fontWeight: on ? FontWeight.w700 : FontWeight.w500,
-              ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          it.badge > 0 ? Badge(label: Text('${it.badge}'), child: icon) : icon,
+          const SizedBox(height: 2),
+          AnimatedDefaultTextStyle(
+            duration: const Duration(milliseconds: 220),
+            style: TextStyle(
+              fontSize: 11,
+              color: c,
+              fontWeight: on ? FontWeight.w700 : FontWeight.w500,
             ),
-          ],
-        ),
+            child: Text(it.label),
+          ),
+        ],
       ),
     );
   }

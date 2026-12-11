@@ -3,6 +3,7 @@
 import 'package:bili_helper/api.dart';
 import 'package:bili_helper/batch.dart';
 import 'package:bili_helper/pages/home_tab.dart';
+import 'package:bili_helper/pages/me_page.dart';
 import 'package:bili_helper/pages/tasks_tab.dart';
 import 'package:bili_helper/pages/ups_tab.dart';
 import 'package:bili_helper/store.dart';
@@ -82,12 +83,46 @@ void main() {
       await t.pump(const Duration(milliseconds: 300));
       expect(find.text('累计投币'), findsOneWidget);
       expect(find.text('自动巡检'), findsOneWidget);
+      expect(find.text('我的主页'), findsOneWidget);
+      // 扇形票卡左右拖：每一张都要画得下
+      for (var i = 0; i < 4; i++) {
+        await t.drag(find.byType(PageView).first, const Offset(-260, 0));
+        await t.pump(const Duration(milliseconds: 700));
+      }
+      await t.pump(const Duration(seconds: 2));
       // 滚到底，下面的卡片也要画出来
       await t.drag(find.byType(Scrollable).first, const Offset(0, -2000));
       await t.pump(const Duration(milliseconds: 300));
       expect(find.text('日志'), findsOneWidget);
     });
   }
+
+  testWidgets('我的主页（不联网，各栏应显示错误 / 空状态而不是崩）', (t) async {
+    await _phone(t);
+    final nav = NavInfo(true, 123456789, '一头秀猪的小号名字有点长', 1234.5, level: 5);
+    await t.pumpWidget(_app(MePage(nav: nav, stat: const NavStat(12, 123456, 7))));
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.text('历史'), findsOneWidget);
+    expect(find.text('12.3万'), findsOneWidget);
+    for (final tab in ['投币', '点赞', '收藏夹', '订阅合集', '我的投稿']) {
+      // 底部操作栏里也有「点赞」「投币」，只点顶上 TabBar 里的
+      await t.tap(find.descendant(of: find.byType(TabBar), matching: find.text(tab)));
+      await t.pump(const Duration(milliseconds: 600));
+      await t.pump(const Duration(milliseconds: 600));
+    }
+  });
+
+  testWidgets('我的主页 · 视频列表多选', (t) async {
+    await _phone(t);
+    final feed = PageFeed((pn) async => ([for (var i = 0; i < 6; i++) _v(pn * 10 + i)], false, 6));
+    await t.pumpWidget(_app(Scaffold(body: FeedView(feed: feed, myMid: 1, showUp: true))));
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.byType(VideoCard), findsWidgets);
+    await t.tap(find.byType(VideoCard).first);
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.byType(SelectionBar), findsOneWidget);
+    expect(find.textContaining('已选 1'), findsOneWidget);
+  });
 
   testWidgets('UP 页', (t) async {
     await _phone(t);
@@ -107,6 +142,7 @@ void main() {
       JobKind.coin,
       JobKind.cover,
       JobKind.face,
+      JobKind.subtitle,
     ];
     for (var i = 0; i < states.length; i++) {
       final j = Job(_v(i), kinds[i % kinds.length]);

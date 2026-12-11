@@ -18,22 +18,27 @@ import 'store.dart';
 // 下载走 B站 DASH 高清流（音视频分开），下完用 FFmpeg 无损合并成 MP4（-c copy，不重新编码，不掉画质）。
 // MP3 = 只下音轨，再用 LAME 转成 CBR / 44.1kHz / 立体声 / ID3v2.3，几十块的 MP3、学习机、车载都认。
 
-enum JobKind { like, coin, video, mp3, cover, face, comment }
+enum JobKind { like, coin, video, mp3, cover, face, comment, subtitle }
 
 extension JobKindName on JobKind {
   String get label => switch (this) {
-        JobKind.like => '点赞',
-        JobKind.coin => '投币',
-        JobKind.video => '下载视频',
-        JobKind.mp3 => '下载 MP3',
-        JobKind.cover => '下载封面',
-        JobKind.face => '下载头像',
-        JobKind.comment => '评论 @',
-      };
+    JobKind.like => '点赞',
+    JobKind.coin => '投币',
+    JobKind.video => '下载视频',
+    JobKind.mp3 => '下载 MP3',
+    JobKind.cover => '下载封面',
+    JobKind.face => '下载头像',
+    JobKind.comment => '评论 @',
+    JobKind.subtitle => '下载字幕',
+  };
 
   /// 走下载队列（可并发）还是操作队列（一个一个慢慢来）
   bool get isDownload =>
-      this == JobKind.video || this == JobKind.mp3 || this == JobKind.cover || this == JobKind.face;
+      this == JobKind.video ||
+      this == JobKind.mp3 ||
+      this == JobKind.cover ||
+      this == JobKind.face ||
+      this == JobKind.subtitle;
 }
 
 /// paused：下载暂停了 / 上次 App 被杀没下完，半成品还在，点「继续」接着下
@@ -66,8 +71,7 @@ class Job {
 
   /// 半成品文件名前缀（在 dl_parts 目录里），同一个视频同一种下载每次都一样，才能断点续传
   /// 挑过分P的另起一个前缀，免得和「整个视频」的任务互删半成品
-  String get partPrefix =>
-      '${kind.name}_${v.aid}${v.cids.isEmpty ? '' : 'p${_fnv(v.partKey)}'}_';
+  String get partPrefix => '${kind.name}_${v.aid}${v.cids.isEmpty ? '' : 'p${_fnv(v.partKey)}'}_';
 
   /// 和 VideoItem.partKey 一起用来判断「同一个任务」
   String get key => '${kind.name}|${v.aid}|${v.partKey}';
@@ -119,7 +123,10 @@ class Batch extends ChangeNotifier {
 
   /// 下载任务的集合或状态变了才写一次（进度变化不写，免得狂写磁盘）
   void _persist() {
-    final live = [for (final j in jobs) if (j.kind.isDownload && !j.finished) j];
+    final live = [
+      for (final j in jobs)
+        if (j.kind.isDownload && !j.finished) j,
+    ];
     final sig = live.map((j) => '${j.id}:${j.state.index}').join(',');
     if (sig == _savedSig) return;
     _savedSig = sig;
@@ -135,9 +142,11 @@ class Batch extends ChangeNotifier {
         final v = VideoItem.fromJson(m['v'] as Map<String, dynamic>);
         final nj = Job(v, k);
         if (jobs.any((j) => j.key == nj.key && !j.finished)) continue;
-        jobs.add(nj
-          ..state = JobState.paused
-          ..msg = '上次没下完，点「继续」接着下');
+        jobs.add(
+          nj
+            ..state = JobState.paused
+            ..msg = '上次没下完，点「继续」接着下',
+        );
       } catch (_) {}
     }
     notifyListeners();
@@ -272,12 +281,16 @@ class Batch extends ChangeNotifier {
   int add(Iterable<VideoItem> vs, JobKind kind) {
     final exist = <String, Job>{
       for (final j in jobs)
-        if (j.kind == kind && !j.finished) j.key: j
+        if (j.kind == kind && !j.finished) j.key: j,
     };
     var n = 0;
     for (final v in vs) {
       // 点赞 / 投币 / 封面跟分P无关，挑过分P也按整个视频算
-      final vv = (kind == JobKind.video || kind == JobKind.mp3 || v.cids.isEmpty)
+      final vv =
+          (kind == JobKind.video ||
+              kind == JobKind.mp3 ||
+              kind == JobKind.subtitle ||
+              v.cids.isEmpty)
           ? v
           : v.withCids(const []);
       final j = Job(vv, kind);
@@ -628,12 +641,13 @@ class Batch extends ChangeNotifier {
   }
 
   static String _sub(JobKind k) => switch (k) {
-        JobKind.video => '视频',
-        JobKind.mp3 => '音乐',
-        JobKind.cover => '封面',
-        JobKind.face => '头像',
-        _ => '',
-      };
+    JobKind.video => '视频',
+    JobKind.mp3 => '音乐',
+    JobKind.cover => '封面',
+    JobKind.face => '头像',
+    JobKind.subtitle => '字幕',
+    _ => '',
+  };
 
   /// 内部存储根目录（/storage/emulated/0）
   static Future<String> _sdRoot() async {
@@ -655,6 +669,7 @@ class Batch extends ChangeNotifier {
       JobKind.video => '$root/Movies/$album',
       JobKind.mp3 => '$root/Music/$album',
       JobKind.face => '$root/Pictures/$album/头像',
+      JobKind.subtitle => '$root/Documents/$album/字幕',
       _ => '$root/Pictures/$album/封面',
     };
   }
@@ -665,6 +680,7 @@ class Batch extends ChangeNotifier {
   /// 往某个文件夹写东西前确认有权限：先试写；不行就要「存储」权限，再不行要「所有文件访问」。
   /// 同时下好几个时只弹一次权限框
   static final Map<String, Future<bool>> _writable = {};
+
   /// [ext]：安卓 11+ 的 Music / Movies / Pictures 只收对应类型的文件，试写时要用同类扩展名
   static Future<bool> ensureWritable(String dir, {String ext = 'mp4', bool ask = true}) async {
     final f = _writable[dir] ??= _checkWritable(dir, ext, ask);
@@ -717,6 +733,8 @@ class Batch extends ChangeNotifier {
             case JobKind.cover:
             case JobKind.face:
               await _image(j);
+            case JobKind.subtitle:
+              await _subtitle(j);
             default:
               break;
           }
@@ -800,8 +818,15 @@ class Batch extends ChangeNotifier {
 
   /// 下载一个文件并刷新进度；[from, to] 是这一步在整个任务里占的进度区间。
   /// [fast]：视频 / 音轨走「测速选线路 + 多连接分段 + 断点续传」；图片很小，直接普通下载
-  Future<void> _fetch(Job j, List<String> urls, String path, double from, double to,
-      String prefix, {bool fast = true}) async {
+  Future<void> _fetch(
+    Job j,
+    List<String> urls,
+    String path,
+    double from,
+    double to,
+    String prefix, {
+    bool fast = true,
+  }) async {
     j.cancel = CancelToken();
     void prog(int got, int all) {
       final sp = _speedText(j.dl?.speed ?? 0);
@@ -927,7 +952,12 @@ class Batch extends ChangeNotifier {
 
   Future<String> _prepare(JobKind k) async {
     final dir = await destDir(k);
-    final ext = switch (k) { JobKind.mp3 => 'mp3', JobKind.video => 'mp4', _ => 'jpg' };
+    final ext = switch (k) {
+      JobKind.mp3 => 'mp3',
+      JobKind.video => 'mp4',
+      JobKind.subtitle => 'txt',
+      _ => 'jpg',
+    };
     if (!await ensureWritable(dir, ext: ext)) {
       throw ApiError(-1, '写不进 ${dir.split('/').last}：去系统设置给本 App「存储 / 所有文件访问」权限，或在设置里换个目录');
     }
@@ -937,16 +967,18 @@ class Batch extends ChangeNotifier {
   /// 下载完成后存一条记录（App 重开也能在「已下载」里找到）
   Future<void> _record(Job j, String label) async {
     if (j.files.isEmpty) return;
-    await Store.I.addDlRecord(DlRecord(
-      id: '${DateTime.now().microsecondsSinceEpoch}_${j.id}',
-      kind: j.kind.name,
-      title: j.v.title,
-      upName: j.v.upName,
-      cover: j.v.cover,
-      label: label,
-      paths: List.of(j.files),
-      ts: DateTime.now().millisecondsSinceEpoch,
-    ));
+    await Store.I.addDlRecord(
+      DlRecord(
+        id: '${DateTime.now().microsecondsSinceEpoch}_${j.id}',
+        kind: j.kind.name,
+        title: j.v.title,
+        upName: j.v.upName,
+        cover: j.v.cover,
+        label: label,
+        paths: List.of(j.files),
+        ts: DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
   }
 
   Future<void> _video(Job j) async {
@@ -959,6 +991,7 @@ class Batch extends ChangeNotifier {
     var label = '';
     var saved = 0;
     var where = '';
+    var audioNote = '';
     final codec = await _codecFor(st.dlQn);
     for (var i = 0; i < parts.length; i++) {
       final (cid, suffix) = parts[i];
@@ -980,25 +1013,105 @@ class Batch extends ChangeNotifier {
         if (pick.isDash) {
           final vPath = '$tmp${cid}_v.m4s';
           final aPath = '$tmp${cid}_a.m4s';
-          tmps.addAll([vPath, aPath]);
-          await _fetch(j, pick.videoUrls, vPath, p0, p0 + span * 0.82, '$pre画面 ');
+          final cPath = '$tmp${cid}_aac.m4s';
+          tmps.addAll([vPath, aPath, cPath]);
+          await _fetch(j, pick.videoUrls, vPath, p0, p0 + span * 0.8, '$pre画面 ');
           final hasAudio = pick.audioUrls.isNotEmpty;
+          // 无损 / 杜比：不少播放器（尤其相册、车机）放不出声，顺带塞一条 AAC 当默认音轨
+          final withAac = hasAudio && pick.hiResAudio && pick.aacUrls.isNotEmpty && st.dlAacCompat;
           if (hasAudio) {
-            await _fetch(j, pick.audioUrls, aPath, p0 + span * 0.82, p0 + span * 0.95, '$pre声音 ');
+            await _fetch(
+              j,
+              pick.audioUrls,
+              aPath,
+              p0 + span * 0.8,
+              p0 + span * (withAac ? 0.88 : 0.95),
+              '$pre声音 ',
+            );
+          }
+          if (withAac) {
+            await _fetch(j, pick.aacUrls, cPath, p0 + span * 0.88, p0 + span * 0.95, '$pre兼容音轨 ');
           }
           j.msg = '$pre合并中…';
           _tick(force: true);
-          await _ffmpeg(j, [
-            '-y',
-            '-i', vPath,
-            if (hasAudio) ...['-i', aPath],
-            '-map', '0:v:0',
-            if (hasAudio) ...['-map', '1:a:0'],
-            '-c', 'copy',
-            if (pick.isFlac) ...['-strict', '-2'],
-            '-movflags', '+faststart',
-            out,
-          ]);
+          final hiName = pick.isFlac ? '无损 FLAC' : '杜比';
+          if (withAac) {
+            try {
+              await _ffmpeg(j, [
+                '-y',
+                '-i',
+                vPath,
+                '-i',
+                cPath,
+                '-i',
+                aPath,
+                '-map',
+                '0:v:0',
+                '-map',
+                '1:a:0',
+                '-map',
+                '2:a:0',
+                '-c',
+                'copy',
+                '-strict',
+                '-2',
+                '-disposition:a:0',
+                'default',
+                '-disposition:a:1',
+                '0',
+                '-metadata:s:a:0',
+                'title=AAC',
+                '-metadata:s:a:1',
+                'title=$hiName',
+                '-movflags',
+                '+faststart',
+                out,
+              ]);
+              audioNote = ' · 双音轨（AAC + $hiName）';
+            } on ApiError {
+              // 有的封装器不收这种组合：退回只用 AAC，保证有声音
+              await _ffmpeg(j, [
+                '-y',
+                '-i',
+                vPath,
+                '-i',
+                cPath,
+                '-map',
+                '0:v:0',
+                '-map',
+                '1:a:0',
+                '-c',
+                'copy',
+                '-movflags',
+                '+faststart',
+                out,
+              ]);
+              audioNote = ' · $hiName 封装失败，已改用 AAC';
+              await st.addLog('「${j.v.title}」$hiName 音轨封装失败，已改用 AAC 音轨');
+            }
+          } else {
+            await _ffmpeg(j, [
+              '-y',
+              '-i',
+              vPath,
+              if (hasAudio) ...['-i', aPath],
+              '-map',
+              '0:v:0',
+              if (hasAudio) ...['-map', '1:a:0'],
+              '-c',
+              'copy',
+              if (pick.isFlac) ...['-strict', '-2'],
+              '-movflags',
+              '+faststart',
+              out,
+            ]);
+            if (!hasAudio) {
+              audioNote = ' · ⚠ 没有音轨，只存了画面';
+              await st.addLog('⚠「${j.v.title}」B站没给音轨，只存了画面（可能是无声视频或被限制）');
+            } else if (pick.hiResAudio) {
+              audioNote = ' · $hiName 音轨（部分播放器可能没声音）';
+            }
+          }
         } else {
           // 老式分段：逐段下完再拼起来
           final segs = <String>[];
@@ -1008,14 +1121,34 @@ class Batch extends ChangeNotifier {
             tmps.add(sp);
             final a = p0 + span * 0.9 * s / pick.segments.length;
             final b = p0 + span * 0.9 * (s + 1) / pick.segments.length;
-            await _fetch(j, pick.segments[s], sp, a, b, '$pre第 ${s + 1}/${pick.segments.length} 段 ');
+            await _fetch(
+              j,
+              pick.segments[s],
+              sp,
+              a,
+              b,
+              '$pre第 ${s + 1}/${pick.segments.length} 段 ',
+            );
           }
           final list = '$tmp${cid}_list.txt';
           tmps.add(list);
           await File(list).writeAsString(segs.map((p) => "file '$p'").join('\n'));
           j.msg = '$pre拼接中…';
           _tick(force: true);
-          await _ffmpeg(j, ['-y', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', '-movflags', '+faststart', out]);
+          await _ffmpeg(j, [
+            '-y',
+            '-f',
+            'concat',
+            '-safe',
+            '0',
+            '-i',
+            list,
+            '-c',
+            'copy',
+            '-movflags',
+            '+faststart',
+            out,
+          ]);
         }
         where = await _deliver(j, File(out), name, dir);
         saved++;
@@ -1032,7 +1165,126 @@ class Batch extends ChangeNotifier {
     await st.addLog('下载视频「${j.v.upName}」${j.v.title}（$label）');
     j.state = JobState.done;
     j.progress = 1;
-    j.msg = '$label · 已存到$where${parts.length > 1 ? ' · $saved 个分P' : ''}';
+    j.msg = '$label · 已存到$where${parts.length > 1 ? ' · $saved 个分P' : ''}$audioNote';
+  }
+
+  // ---------------- 字幕 ----------------
+
+  static String _srtTime(double s) {
+    final ms = (s * 1000).round();
+    String two(int x) => x.toString().padLeft(2, '0');
+    final h = ms ~/ 3600000, m = ms % 3600000 ~/ 60000, sec = ms % 60000 ~/ 1000;
+    return '${two(h)}:${two(m)}:${two(sec)},${(ms % 1000).toString().padLeft(3, '0')}';
+  }
+
+  static String _mmss(double s) {
+    final t = s.floor();
+    String two(int x) => x.toString().padLeft(2, '0');
+    return t >= 3600
+        ? '${t ~/ 3600}:${two(t % 3600 ~/ 60)}:${two(t % 60)}'
+        : '${two(t ~/ 60)}:${two(t % 60)}';
+  }
+
+  /// 字幕 → 各种格式的文本
+  static String subText(
+    String fmt,
+    List<SubLine> lines, {
+    String title = '',
+    String up = '',
+    String bvid = '',
+    String lang = '',
+  }) {
+    final b = StringBuffer();
+    switch (fmt) {
+      case 'srt':
+        for (var i = 0; i < lines.length; i++) {
+          final l = lines[i];
+          b
+            ..writeln(i + 1)
+            ..writeln('${_srtTime(l.from)} --> ${_srtTime(l.to)}')
+            ..writeln(l.text)
+            ..writeln();
+        }
+      case 'md':
+        b
+          ..writeln('# $title')
+          ..writeln();
+        if (up.isNotEmpty) b.writeln('- UP 主：$up');
+        if (bvid.isNotEmpty) b.writeln('- 链接：https://www.bilibili.com/video/$bvid');
+        if (lang.isNotEmpty) b.writeln('- 字幕：$lang');
+        b.writeln();
+        for (final l in lines) {
+          b.writeln('**[${_mmss(l.from)}]** ${l.text.replaceAll('\n', ' ')}  ');
+        }
+      default: // txt：纯文字，一句一行，方便复制、喂给 AI 做总结
+        for (final l in lines) {
+          b.writeln(l.text.replaceAll('\n', ' '));
+        }
+    }
+    return b.toString();
+  }
+
+  Future<void> _subtitle(Job j) async {
+    final api = BiliApi.I;
+    final st = Store.I;
+    final fmts = st.subFormats.isEmpty ? {'txt'} : st.subFormats;
+    final dir = await _prepare(JobKind.subtitle);
+    final parts = await _parts(j);
+    final base = _baseName(j.v);
+    var saved = 0;
+    var noSub = 0;
+    var where = '';
+    var lang = '';
+    for (var i = 0; i < parts.length; i++) {
+      if (j.stop) _cancelled();
+      final (cid, suffix) = parts[i];
+      final pre = parts.length > 1 ? 'P${i + 1}/${parts.length} ' : '';
+      j.msg = '$pre找字幕…';
+      j.progress = i / parts.length;
+      _tick(force: true);
+      var tracks = await api.subtitles(j.v.bvid, cid);
+      if (!st.subUseAi && tracks.any((t) => !t.ai)) tracks = tracks.where((t) => !t.ai).toList();
+      if (!st.subUseAi && tracks.every((t) => t.ai)) tracks = const [];
+      if (tracks.isEmpty) {
+        noSub++;
+        continue;
+      }
+      final t = tracks.first;
+      lang = '${t.lanDoc}${t.ai && !t.lanDoc.contains('AI') ? '（AI）' : ''}';
+      final lines = await api.subtitleBody(t.url);
+      if (lines.isEmpty) {
+        noSub++;
+        continue;
+      }
+      final title = suffix.isEmpty ? j.v.title : '${j.v.title}$suffix';
+      for (final f in fmts) {
+        final name = '$base$suffix.$f';
+        final file = File('$dir/$name');
+        if (st.dlSkipExist && await file.exists()) {
+          j.files.add(file.path);
+          continue;
+        }
+        await file.writeAsString(
+          subText(f, lines, title: title, up: j.v.upName, bvid: j.v.bvid, lang: lang),
+        );
+        j.files.add(file.path);
+        saved++;
+      }
+      where = await prettyDir(dir);
+      if (i < parts.length - 1)
+        await Future.delayed(Duration(milliseconds: 400 + _rand.nextInt(600)));
+    }
+    if (j.files.isEmpty) {
+      throw _Skip(st.subUseAi ? '这个视频没有字幕（UP 没传，B站 也没生成 AI 字幕）' : '这个视频没有人工字幕（设置里可开「用 AI 字幕」）');
+    }
+    if (saved == 0) throw _Skip('文件已存在，跳过（点一下可打开）');
+    await Native.scan(j.files);
+    final fl = fmts.map((e) => e.toUpperCase()).join('/');
+    await _record(j, '字幕 $fl · $lang');
+    await st.addLog('下载字幕「${j.v.upName}」${j.v.title}（$lang）');
+    j.state = JobState.done;
+    j.progress = 1;
+    j.msg = '$lang · $fl · 已存到$where${noSub > 0 ? ' · $noSub 个分P没字幕' : ''}';
   }
 
   Future<void> _mp3(Job j) async {
@@ -1111,9 +1363,7 @@ class Batch extends ChangeNotifier {
     final dir = await _prepare(j.kind);
     var ext = url.split('?').first.split('.').last.toLowerCase();
     if (!['jpg', 'jpeg', 'png', 'gif', 'webp'].contains(ext)) ext = 'jpg';
-    final base = j.kind == JobKind.face
-        ? safeName('${j.v.upName}_${j.v.upMid}')
-        : _baseName(j.v);
+    final base = j.kind == JobKind.face ? safeName('${j.v.upName}_${j.v.upMid}') : _baseName(j.v);
     final name = '$base.$ext';
     if (st.dlSkipExist && await File('$dir/$name').exists()) {
       j.files.add('$dir/$name');
