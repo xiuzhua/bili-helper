@@ -109,19 +109,21 @@ class _UpsTabState extends State<UpsTab> {
       builder: (context, _) {
         final collecting = Batch.I.collecting;
         return ListView(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
           children: [
             Row(children: [
               Expanded(
                 child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
                   icon: const Icon(Icons.person_add_alt),
                   label: const Text('选择 UP'),
                   onPressed: _pickUps,
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 12),
               Expanded(
                 child: FilledButton.icon(
+                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
                   icon: const Icon(Icons.bolt),
                   label: const Text('一键处理全部'),
                   onPressed: ups.isEmpty || collecting.isNotEmpty
@@ -141,7 +143,7 @@ class _UpsTabState extends State<UpsTab> {
                   trailing: TextButton(onPressed: Batch.I.stopCollect, child: const Text('停止')),
                 ),
               ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
             if (ups.isEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 80),
@@ -153,14 +155,15 @@ class _UpsTabState extends State<UpsTab> {
               )
             else
               Padding(
-                padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+                padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
                 child: Text('共 ${ups.length} 位 · 点进去多选视频，右边「…」一键处理这位 UP',
                     style: Theme.of(context).textTheme.bodySmall),
               ),
             ...ups.map((u) => Card(
-                  margin: const EdgeInsets.symmetric(vertical: 4),
+                  margin: const EdgeInsets.symmetric(vertical: 5),
                   child: ListTile(
-                    leading: Avatar(u.face),
+                    contentPadding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+                    leading: Avatar(u.face, r: 24),
                     title: Text(u.name),
                     subtitle: Text(noCoin.contains(u.mid) ? '只点赞，不自动投币' : '自动点赞 + 投币'),
                     trailing: IconButton(

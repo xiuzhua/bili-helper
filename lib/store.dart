@@ -125,6 +125,62 @@ class Store {
   int get atGapSec => _p.getInt('atGapSec') ?? 30;
   set atGapSec(int v) => _p.setInt('atGapSec', v);
 
+  /// 用名单 @ 时不再弹确认框（20 条以内）
+  bool get atSkipConfirm => _p.getBool('atSkipConfirm') ?? false;
+  set atSkipConfirm(bool v) => _p.setBool('atSkipConfirm', v);
+
+  /// 保存的 @ 名单
+  List<AtList> get atLists {
+    final out = <AtList>[];
+    for (final s in _p.getStringList('atLists') ?? const <String>[]) {
+      try {
+        out.add(AtList.fromJson(jsonDecode(s) as Map<String, dynamic>));
+      } catch (_) {}
+    }
+    return out;
+  }
+
+  Future<void> setAtLists(List<AtList> l) =>
+      _p.setStringList('atLists', l.map((e) => jsonEncode(e.toJson())).toList());
+
+  // ---------- 下载记录（App 重开也能找到下好的文件） ----------
+  List<DlRecord>? _hist;
+
+  List<DlRecord> get dlHistory {
+    final h = _hist;
+    if (h != null) return h;
+    final out = <DlRecord>[];
+    for (final s in _p.getStringList('dlHist') ?? const <String>[]) {
+      try {
+        out.add(DlRecord.fromJson(jsonDecode(s) as Map<String, dynamic>));
+      } catch (_) {}
+    }
+    return _hist = out;
+  }
+
+  Future<void> _saveHist() =>
+      _p.setStringList('dlHist', dlHistory.map((r) => jsonEncode(r.toJson())).toList());
+
+  Future<void> addDlRecord(DlRecord r) async {
+    final h = dlHistory;
+    h.insert(0, r);
+    if (h.length > 500) h.removeRange(500, h.length);
+    await _saveHist();
+  }
+
+  Future<void> removeDlRecords(Set<String> ids) async {
+    dlHistory.removeWhere((r) => ids.contains(r.id));
+    await _saveHist();
+  }
+
+  /// 文件被删了：把只剩这些文件的记录也去掉
+  Future<void> removeDlByPaths(Iterable<String> paths) async {
+    final gone = paths.toSet();
+    final before = dlHistory.length;
+    dlHistory.removeWhere((r) => r.paths.every(gone.contains));
+    if (dlHistory.length != before) await _saveHist();
+  }
+
   // ---------- 前台定时巡检 ----------
   /// App 开着时，每隔多少分钟自动巡检一次；0 = 关（只在打开 / 切回 App 时检查）
   int get pollMin => _p.getInt('pollMin') ?? 0;
@@ -188,4 +244,88 @@ class Store {
       await _p.remove(k);
     }
   }
+}
+
+/// @ 名单：一组人 + 怎么发 + 默认评论内容
+class AtList {
+  String name;
+  List<UpInfo> ups;
+
+  /// 每条评论 @ 几个人：0 = 全部合并成一条，1 = 每人单独一条，n = 每 n 人一条
+  int group;
+
+  /// 评论内容，可多行（每条随机挑一行）；空 = 只发 @
+  String text;
+
+  AtList({required this.name, required this.ups, this.group = 0, this.text = ''});
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'ups': ups.map((u) => u.toJson()).toList(),
+        'group': group,
+        'text': text,
+      };
+
+  factory AtList.fromJson(Map<String, dynamic> j) => AtList(
+        name: '${j['name'] ?? ''}',
+        ups: [
+          for (final e in (j['ups'] as List? ?? const []))
+            UpInfo.fromJson(e as Map<String, dynamic>),
+        ],
+        group: toInt(j['group']),
+        text: '${j['text'] ?? ''}',
+      );
+}
+
+/// 一条下载记录（一个任务可能有好几个文件，比如多 P）
+class DlRecord {
+  final String id;
+  final String kind; // video / mp3 / cover / face（JobKind.name）
+  final String title;
+  final String upName;
+  final String cover;
+  final String label; // 清晰度 / 码率等
+  final List<String> paths;
+  final int ts;
+
+  DlRecord({
+    required this.id,
+    required this.kind,
+    required this.title,
+    required this.upName,
+    required this.cover,
+    required this.label,
+    required this.paths,
+    required this.ts,
+  });
+
+  String get kindLabel => switch (kind) {
+        'video' => '视频',
+        'mp3' => 'MP3',
+        'cover' => '封面',
+        'face' => '头像',
+        _ => kind,
+      };
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'kind': kind,
+        'title': title,
+        'up': upName,
+        'cover': cover,
+        'label': label,
+        'paths': paths,
+        'ts': ts,
+      };
+
+  factory DlRecord.fromJson(Map<String, dynamic> j) => DlRecord(
+        id: '${j['id'] ?? ''}',
+        kind: '${j['kind'] ?? ''}',
+        title: '${j['title'] ?? ''}',
+        upName: '${j['up'] ?? ''}',
+        cover: '${j['cover'] ?? ''}',
+        label: '${j['label'] ?? ''}',
+        paths: [for (final p in (j['paths'] as List? ?? const [])) '$p'],
+        ts: toInt(j['ts']),
+      );
 }

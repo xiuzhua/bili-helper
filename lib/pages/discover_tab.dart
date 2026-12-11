@@ -108,8 +108,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
 
   Future<void> _at() async {
     final vs = _picked;
-    final n = await Navigator.push<int>(
-        context, MaterialPageRoute(builder: (_) => AtPage(videos: vs, myMid: widget.myMid)));
+    final n = await atFlow(context, vs, widget.myMid);
     if (n == null || !mounted) return;
     setState(_sel.clear);
     toast(context, '已排队 $n 条评论，会慢慢发', goTasks: widget.onGoTasks);
@@ -122,7 +121,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
     return Scaffold(
       body: Column(children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
           child: SegmentedButton<_Src>(
             segments: const [
               ButtonSegment(value: _Src.rcmd, icon: Icon(Icons.auto_awesome), label: Text('推荐')),
@@ -136,7 +135,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
         ),
         if (_src == _Src.search)
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: TextField(
               controller: _kw,
               textInputAction: TextInputAction.search,
@@ -161,7 +160,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
         Container(
           width: double.infinity,
           color: cs.surfaceContainerLow,
-          padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+          padding: const EdgeInsets.fromLTRB(20, 6, 8, 6),
           child: Row(children: [
             Expanded(
               child: Text(
@@ -228,7 +227,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
         ),
       ]),
       bottomNavigationBar: selecting
-          ? SelectionBar(onAct: _act, onDownload: _download, onAt: _at)
+          ? SelectionBar(onAct: _act, onDownload: _download, onAt: _at, count: _sel.length)
           : null,
     );
   }

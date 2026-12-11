@@ -6,11 +6,11 @@ import 'package:dio/dio.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/return_code.dart';
 import 'package:flutter/foundation.dart';
-import 'package:gal/gal.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'api.dart';
+import 'native.dart';
 import 'runner.dart';
 import 'store.dart';
 
@@ -48,6 +48,8 @@ class Job {
   // 评论用
   final String text;
   final Map<String, int> at;
+  // 下载完的文件（可打开 / 分享）
+  final List<String> files = [];
   // 取消用
   CancelToken? cancel;
   int? ffSession;
@@ -78,7 +80,6 @@ class Batch extends ChangeNotifier {
   String collecting = ''; // 正在收集视频列表时的提示
   double? _money;
   DateTime _lastTick = DateTime.fromMillisecondsSinceEpoch(0);
-  Future<bool>? _galOk;
 
   bool get busy => _actRunning || _dlWorkers > 0 || collecting.isNotEmpty;
   int get pending => jobs.where((j) => !j.finished).length;
@@ -132,6 +133,31 @@ class Batch extends ChangeNotifier {
     _kick();
     return n;
   }
+
+  /// 用名单 @：[group] 0 = 全部人合并成一条，n = 每 n 人一条；[texts] 每条随机挑一句。
+  /// 先按「人」再按「视频」交错排，同一个视频下不会连着刷好几条
+  int addAt(Iterable<VideoItem> vs, List<UpInfo> ups, int group, List<String> texts) {
+    if (ups.isEmpty) return 0;
+    final g = group <= 0 ? ups.length : group;
+    final chunks = <List<UpInfo>>[
+      for (var i = 0; i < ups.length; i += g) ups.sublist(i, min(i + g, ups.length)),
+    ];
+    var n = 0;
+    for (final c in chunks) {
+      for (final v in vs) {
+        final t = texts.isEmpty ? '' : texts[_rand.nextInt(texts.length)];
+        jobs.add(Job(v, JobKind.comment, text: t, at: {for (final u in c) u.name: u.mid}));
+        n++;
+      }
+    }
+    notifyListeners();
+    _kick();
+    return n;
+  }
+
+  /// 一共会发几条评论
+  static int atCount(int videos, int people, int group) =>
+      videos * (group <= 0 || people == 0 ? 1 : (people + group - 1) ~/ group);
 
   bool _stopCollect = false;
   void stopCollect() => _stopCollect = true;
@@ -202,6 +228,13 @@ class Batch extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 任务里的文件被用户删掉了
+  void filesDeleted(Job j) {
+    j.files.clear();
+    j.msg = '文件已删除';
+    notifyListeners();
+  }
+
   void clearFinished() {
     jobs.removeWhere((j) => j.finished);
     notifyListeners();
@@ -214,6 +247,7 @@ class Batch extends ChangeNotifier {
         j.msg = '';
         j.progress = 0;
         j.stop = false;
+        j.files.clear();
       }
     }
     actPaused = false;
@@ -345,7 +379,7 @@ class Batch extends ChangeNotifier {
   Future<void> _comment(Job j) async {
     // 「@名字 」后面必须跟一个空格，B站 才认得出是 @
     final ats = j.at.keys.map((n) => '@$n ').join();
-    final msg = '$ats${j.text}'.trim();
+    final msg = j.text.trim().isEmpty ? ats : '$ats${j.text.trim()}';
     await Future.delayed(Duration(milliseconds: 1000 + _rand.nextInt(1500)));
     await BiliApi.I.replyAdd(j.v.aid, j.v.bvid, msg, j.at);
     await Store.I.addLog('评论「${j.v.upName}」${j.v.title}：$msg');
@@ -389,15 +423,24 @@ class Batch extends ChangeNotifier {
     return i > 0 ? p.substring(0, i) : '/storage/emulated/0';
   }
 
-  /// 这个任务的成品要放哪个文件夹；null = 存进相册
-  static Future<String?> _destDir(JobKind k) async {
+  /// 这个任务的成品放哪个文件夹。
+  /// 默认放系统的「影片 / 音乐 / 图片」文件夹，相册和音乐 App 都能看到，也能在本 App 里直接打开 / 分享
+  static Future<String> destDir(JobKind k) async {
     final st = Store.I;
     if (st.dlDir.isNotEmpty) {
       return st.dlSubDirs ? '${st.dlDir}/${_sub(k)}' : st.dlDir;
     }
-    if (k == JobKind.mp3) return '${await _sdRoot()}/Music/$album';
-    return null;
+    final root = await _sdRoot();
+    return switch (k) {
+      JobKind.video => '$root/Movies/$album',
+      JobKind.mp3 => '$root/Music/$album',
+      JobKind.face => '$root/Pictures/$album/头像',
+      _ => '$root/Pictures/$album/封面',
+    };
   }
+
+  /// 给人看的位置
+  static Future<String> prettyDir(String dir) async => dir.replaceFirst(await _sdRoot(), '手机存储');
 
   /// 往某个文件夹写东西前确认有权限：先试写；不行就要「存储」权限，再不行要「所有文件访问」。
   /// 同时下好几个时只弹一次权限框
@@ -433,17 +476,6 @@ class Batch extends ChangeNotifier {
       }
     } catch (_) {}
     return probe();
-  }
-
-  Future<bool> _galPermission() async {
-    final f = _galOk ??= () async {
-      var ok = await Gal.hasPermission(toAlbum: true);
-      if (!ok) ok = await Gal.requestPermission(toAlbum: true);
-      return ok;
-    }();
-    final ok = await f;
-    if (!ok) _galOk = null;
-    return ok;
   }
 
   Future<void> _dlWorker() async {
@@ -550,55 +582,49 @@ class Batch extends ChangeNotifier {
     throw ApiError(rc?.getValue() ?? -1, 'FFmpeg 处理失败：${tail.isEmpty ? '' : tail.last}');
   }
 
-  /// 成品交付：放进自定义 / 音乐文件夹，或者存进相册。返回给用户看的位置说明
-  Future<String> _deliver(File tmp, String name, JobKind k, String? dir) async {
-    if (dir != null) {
-      final target = File('$dir/$name');
-      if (await target.exists()) await target.delete();
-      try {
-        await tmp.rename(target.path);
-      } catch (_) {
-        await tmp.copy(target.path); // 跨分区不能 rename
-        await tmp.delete();
-      }
-      return dir.replaceFirst(await _sdRoot(), '内部存储');
-    }
-    // 相册用文件名当标题：每个任务一个临时子文件夹，同时下载也不会撞名
-    final sub = Directory('${tmp.parent.path}/g${DateTime.now().microsecondsSinceEpoch}');
-    await sub.create(recursive: true);
-    final f = await tmp.rename('${sub.path}/$name');
+  /// 成品交付：移到目标文件夹，记下路径，通知相册 / 音乐扫描。返回给用户看的位置说明
+  Future<String> _deliver(Job j, File tmp, String name, String dir) async {
+    final target = File('$dir/$name');
+    if (await target.exists()) await target.delete();
     try {
-      if (k == JobKind.video) {
-        await Gal.putVideo(f.path, album: album);
-      } else {
-        await Gal.putImage(f.path, album: album);
-      }
-    } finally {
-      try {
-        await sub.delete(recursive: true);
-      } catch (_) {}
+      await tmp.rename(target.path);
+    } catch (_) {
+      await tmp.copy(target.path); // 跨分区不能 rename
+      await tmp.delete();
     }
-    return '相册「$album」';
+    j.files.add(target.path);
+    await Native.scan([target.path]);
+    return prettyDir(dir);
   }
 
   Future<String> _prepare(JobKind k) async {
-    final dir = await _destDir(k);
-    if (dir == null) {
-      if (!await _galPermission()) throw ApiError(-1, '没有相册权限，去系统设置里给一下');
-      return '';
-    }
+    final dir = await destDir(k);
     final ext = switch (k) { JobKind.mp3 => 'mp3', JobKind.video => 'mp4', _ => 'jpg' };
     if (!await ensureWritable(dir, ext: ext)) {
-      throw ApiError(-1, '写不进 ${dir.split('/').last}：去系统设置给「所有文件访问」权限，或在设置里换个目录');
+      throw ApiError(-1, '写不进 ${dir.split('/').last}：去系统设置给本 App「存储 / 所有文件访问」权限，或在设置里换个目录');
     }
     return dir;
+  }
+
+  /// 下载完成后存一条记录（App 重开也能在「已下载」里找到）
+  Future<void> _record(Job j, String label) async {
+    if (j.files.isEmpty) return;
+    await Store.I.addDlRecord(DlRecord(
+      id: '${DateTime.now().microsecondsSinceEpoch}_${j.id}',
+      kind: j.kind.name,
+      title: j.v.title,
+      upName: j.v.upName,
+      cover: j.v.cover,
+      label: label,
+      paths: List.of(j.files),
+      ts: DateTime.now().millisecondsSinceEpoch,
+    ));
   }
 
   Future<void> _video(Job j) async {
     final api = BiliApi.I;
     final st = Store.I;
-    final dirS = await _prepare(JobKind.video);
-    final dir = dirS.isEmpty ? null : dirS;
+    final dir = await _prepare(JobKind.video);
     final tmp = (await getTemporaryDirectory()).path;
     final parts = await _parts(j);
     final base = _baseName(j.v);
@@ -608,7 +634,10 @@ class Batch extends ChangeNotifier {
     for (var i = 0; i < parts.length; i++) {
       final (cid, suffix) = parts[i];
       final name = '$base$suffix.mp4';
-      if (dir != null && st.dlSkipExist && await File('$dir/$name').exists()) continue;
+      if (st.dlSkipExist && await File('$dir/$name').exists()) {
+        j.files.add('$dir/$name');
+        continue;
+      }
       final p0 = i / parts.length, span = 1 / parts.length;
       final pre = parts.length > 1 ? 'P${i + 1}/${parts.length} ' : '';
       j.msg = '$pre获取地址…';
@@ -658,7 +687,7 @@ class Batch extends ChangeNotifier {
           _tick(force: true);
           await _ffmpeg(j, ['-y', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', '-movflags', '+faststart', out]);
         }
-        where = await _deliver(File(out), name, JobKind.video, dir);
+        where = await _deliver(j, File(out), name, dir);
         saved++;
       } finally {
         for (final t in [...tmps, out]) {
@@ -669,8 +698,9 @@ class Batch extends ChangeNotifier {
         }
       }
     }
-    if (saved == 0) throw _Skip('文件已存在，跳过');
+    if (saved == 0) throw _Skip('文件已存在，跳过（点一下可打开）');
     await st.addDownload();
+    await _record(j, label);
     await st.addLog('下载视频「${j.v.upName}」${j.v.title}（$label）');
     j.state = JobState.done;
     j.progress = 1;
@@ -690,7 +720,10 @@ class Batch extends ChangeNotifier {
     for (var i = 0; i < parts.length; i++) {
       final (cid, suffix) = parts[i];
       final name = '$base$suffix.mp3';
-      if (st.dlSkipExist && await File('$dir/$name').exists()) continue;
+      if (st.dlSkipExist && await File('$dir/$name').exists()) {
+        j.files.add('$dir/$name');
+        continue;
+      }
       final p0 = i / parts.length, span = 1 / parts.length;
       final pre = parts.length > 1 ? 'P${i + 1}/${parts.length} ' : '';
       j.msg = '$pre获取地址…';
@@ -725,7 +758,7 @@ class Batch extends ChangeNotifier {
           '-metadata', 'album=$album',
           out,
         ]);
-        where = await _deliver(File(out), name, JobKind.mp3, dir);
+        where = await _deliver(j, File(out), name, dir);
         saved++;
       } finally {
         for (final t in [src, out]) {
@@ -736,8 +769,9 @@ class Batch extends ChangeNotifier {
         }
       }
     }
-    if (saved == 0) throw _Skip('文件已存在，跳过');
+    if (saved == 0) throw _Skip('文件已存在，跳过（点一下可打开）');
     await st.addDownload();
+    await _record(j, 'MP3 ${kbps}kbps');
     await st.addLog('下载 MP3「${j.v.upName}」${j.v.title}（${kbps}kbps）');
     j.state = JobState.done;
     j.progress = 1;
@@ -748,21 +782,22 @@ class Batch extends ChangeNotifier {
     final st = Store.I;
     final url = BiliApi.rawImg(j.v.cover);
     if (url.isEmpty) throw ApiError(-1, '没有图片地址');
-    final dirS = await _prepare(j.kind);
-    final dir = dirS.isEmpty ? null : dirS;
+    final dir = await _prepare(j.kind);
     var ext = url.split('?').first.split('.').last.toLowerCase();
     if (!['jpg', 'jpeg', 'png', 'gif', 'webp'].contains(ext)) ext = 'jpg';
     final base = j.kind == JobKind.face
         ? safeName('${j.v.upName}_${j.v.upMid}')
         : _baseName(j.v);
     final name = '$base.$ext';
-    if (dir != null && st.dlSkipExist && await File('$dir/$name').exists()) {
-      throw _Skip('文件已存在，跳过');
+    if (st.dlSkipExist && await File('$dir/$name').exists()) {
+      j.files.add('$dir/$name');
+      throw _Skip('文件已存在，跳过（点一下可打开）');
     }
     final tmp = '${(await getTemporaryDirectory()).path}/img${j.id}.$ext';
     try {
       await _fetch(j, [url], tmp, 0, 0.95, '');
-      final where = await _deliver(File(tmp), name, j.kind, dir);
+      final where = await _deliver(j, File(tmp), name, dir);
+      await _record(j, '原图');
       j.state = JobState.done;
       j.progress = 1;
       j.msg = '原图已存到$where';

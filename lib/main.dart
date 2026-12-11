@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'batch.dart';
+import 'pages/at_lists_page.dart';
 import 'pages/discover_tab.dart';
+import 'pages/downloads_page.dart';
 import 'pages/login_page.dart';
 import 'pages/settings_page.dart';
 import 'pages/tasks_tab.dart';
@@ -33,6 +35,7 @@ class BiliHelperApp extends StatelessWidget {
       cardTheme: base.cardTheme.copyWith(
         elevation: 0,
         color: base.colorScheme.surfaceContainerLow,
+        margin: const EdgeInsets.only(bottom: 12),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
       appBarTheme: base.appBarTheme.copyWith(centerTitle: false, scrolledUnderElevation: 1),
@@ -177,7 +180,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         RefreshIndicator(
           onRefresh: _refreshNav,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: _home(context),
           ),
         ),
@@ -284,7 +287,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final r = _reward;
     const white = TextStyle(color: Colors.white);
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
         gradient: const LinearGradient(
@@ -414,15 +417,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             borderRadius: BorderRadius.circular(12),
             onTap: f,
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
+              padding: const EdgeInsets.symmetric(vertical: 12),
               child: Column(children: [
                 CircleAvatar(
-                  radius: 20,
+                  radius: 24,
                   backgroundColor: cs.primaryContainer,
-                  child: Icon(i, color: cs.onPrimaryContainer, size: 20),
+                  child: Icon(i, color: cs.onPrimaryContainer, size: 24),
                 ),
-                const SizedBox(height: 6),
-                Text(t, style: Theme.of(context).textTheme.bodySmall),
+                const SizedBox(height: 8),
+                Text(t, style: const TextStyle(fontSize: 13)),
               ]),
             ),
           ),
@@ -432,12 +435,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _statsCard(context),
       Card(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-          child: Row(children: [
-            quick(Icons.people_alt_outlined, 'UP 视频', () => setState(() => _tab = 1)),
-            quick(Icons.auto_awesome, '推荐 / @人', () => setState(() => _tab = 2)),
-            quick(Icons.download_for_offline_outlined, '下载任务', () => setState(() => _tab = _tasksTab)),
-            quick(Icons.tune, '下载设置', _openSettings),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+          child: Column(children: [
+            Row(children: [
+              quick(Icons.people_alt_outlined, 'UP 视频', () => setState(() => _tab = 1)),
+              quick(Icons.auto_awesome, '推荐 / 搜索', () => setState(() => _tab = 2)),
+              quick(Icons.alternate_email, '@ 名单', () => Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => AtListsPage(myMid: _nav!.mid)))),
+            ]),
+            Row(children: [
+              quick(Icons.folder_special_outlined, '已下载', () => Navigator.push(
+                  context, MaterialPageRoute(builder: (_) => const DownloadsPage()))),
+              quick(Icons.task_alt, '任务进度', () => setState(() => _tab = _tasksTab)),
+              quick(Icons.tune, '设置', _openSettings),
+            ]),
           ]),
         ),
       ),

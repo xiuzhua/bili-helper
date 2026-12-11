@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'batch.dart';
+import 'native.dart';
 import 'store.dart';
 
 const biliPink = Color(0xFFFB7299);
@@ -83,15 +85,17 @@ class VideoTile extends StatelessWidget {
       onTap: onTap,
       child: Container(
         color: selected ? cs.primaryContainer.withValues(alpha: 0.5) : null,
-        padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+        padding: const EdgeInsets.fromLTRB(16, 10, 6, 10),
         child: Row(children: [
-          Cover(v, w: 120),
-          const SizedBox(width: 10),
+          Cover(v, w: 128),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(v.title,
-                  maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14)),
-              const SizedBox(height: 6),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 15, height: 1.3)),
+              const SizedBox(height: 8),
               Text(
                 [
                   if (showUp && v.upName.isNotEmpty) v.upName,
@@ -112,40 +116,61 @@ class VideoTile extends StatelessWidget {
   }
 }
 
-/// 多选时底部的操作栏：点赞 / 投币 / 下载 / @
+/// 多选时底部的操作栏：点赞 / 投币 / @名单 / 下载（图标在上、字在下，按钮大一点不挤）
 class SelectionBar extends StatelessWidget {
   final void Function(JobKind) onAct;
   final VoidCallback onDownload;
   final VoidCallback? onAt;
-  const SelectionBar({super.key, required this.onAct, required this.onDownload, this.onAt});
+  final int count;
+  const SelectionBar(
+      {super.key, required this.onAct, required this.onDownload, this.onAt, this.count = 0});
 
   @override
   Widget build(BuildContext context) {
-    Widget btn(IconData i, String t, VoidCallback f, {bool main = false}) => Expanded(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 3),
-            child: main
-                ? FilledButton.icon(
-                    style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 6)),
-                    icon: Icon(i, size: 18),
-                    label: Text(t),
-                    onPressed: f)
-                : FilledButton.tonalIcon(
-                    style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 6)),
-                    icon: Icon(i, size: 18),
-                    label: Text(t),
-                    onPressed: f),
+    final cs = Theme.of(context).colorScheme;
+    Widget item(IconData i, String t, VoidCallback f, {bool main = false}) => Expanded(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: f,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: main ? cs.primary : cs.secondaryContainer,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(i, size: 22, color: main ? cs.onPrimary : cs.onSecondaryContainer),
+                ),
+                const SizedBox(height: 6),
+                Text(t, maxLines: 1, style: const TextStyle(fontSize: 13)),
+              ]),
+            ),
           ),
         );
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(9, 6, 9, 8),
-        child: Row(children: [
-          btn(Icons.thumb_up_alt_outlined, '点赞', () => onAct(JobKind.like)),
-          btn(Icons.monetization_on_outlined, '投币', () => onAct(JobKind.coin)),
-          if (onAt != null) btn(Icons.alternate_email, '@TA们', onAt!),
-          btn(Icons.download, '下载', onDownload, main: true),
-        ]),
+    return Material(
+      color: cs.surfaceContainer,
+      elevation: 6,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (count > 0)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 2),
+                child: Text('已选 $count 个视频', style: Theme.of(context).textTheme.labelMedium),
+              ),
+            Row(children: [
+              item(Icons.thumb_up_alt_outlined, '点赞', () => onAct(JobKind.like)),
+              item(Icons.monetization_on_outlined, '投币', () => onAct(JobKind.coin)),
+              if (onAt != null) item(Icons.alternate_email, '@ 名单', onAt!),
+              item(Icons.download, '下载', onDownload, main: true),
+            ]),
+          ]),
+        ),
       ),
     );
   }
@@ -171,14 +196,15 @@ String playText(String p) {
 /// 下载内容的描述（设置里怎么配的）
 String dlDesc(JobKind k) {
   final st = Store.I;
-  final where = st.dlDir.isNotEmpty ? '自定义目录' : '相册「${Batch.album}」';
+  final custom = st.dlDir.isNotEmpty;
+  String where(String def) => custom ? '自定义目录' : def;
   return switch (k) {
     JobKind.video =>
-      '${qnLabel(st.dlQn)} ${st.dlCodec.toUpperCase()} MP4，存到$where',
+      '${qnLabel(st.dlQn)} ${st.dlCodec.toUpperCase()} MP4，存到${where('Movies/${Batch.album}（相册能看到）')}',
     JobKind.mp3 =>
-      '${st.mp3Kbps}kbps 44.1kHz 立体声，老 MP3 机也能放，存到${st.dlDir.isNotEmpty ? '自定义目录' : 'Music/${Batch.album}'}',
-    JobKind.cover => '原图，存到$where',
-    JobKind.face => 'UP 头像原图，存到$where',
+      '${st.mp3Kbps}kbps 44.1kHz 立体声，老 MP3 机也能放，存到${where('Music/${Batch.album}')}',
+    JobKind.cover => '原图，存到${where('Pictures/${Batch.album}')}',
+    JobKind.face => 'UP 头像原图，存到${where('Pictures/${Batch.album}')}',
     _ => '',
   };
 }
@@ -298,4 +324,130 @@ void toast(BuildContext context, String s, {VoidCallback? goTasks}) {
     duration: const Duration(seconds: 2),
     action: goTasks == null ? null : SnackBarAction(label: '看进度', onPressed: goTasks),
   ));
+}
+
+// ---------------- 下载好的文件：打开 / 分享 / 删除 ----------------
+
+String fileName(String path) => path.split('/').last;
+
+String prettyPath(String path) => path.replaceFirst('/storage/emulated/0', '手机存储');
+
+Future<void> openFile(BuildContext context, String path) async {
+  final err = await Native.open(path);
+  if (err != null && context.mounted) toast(context, err);
+}
+
+Future<void> shareFiles(BuildContext context, List<String> paths) async {
+  if (paths.isEmpty) return;
+  final err = await Native.share(paths);
+  if (err != null && context.mounted) toast(context, err);
+}
+
+/// 确认后删除文件，返回是否删了
+Future<bool> deleteFiles(BuildContext context, List<String> paths) async {
+  if (paths.isEmpty) return false;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('删除文件？'),
+      content: Text(paths.length == 1
+          ? '「${fileName(paths.first)}」会从手机里删掉，不能恢复。'
+          : '这 ${paths.length} 个文件会从手机里删掉，不能恢复。'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('算了')),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('删除'),
+        ),
+      ],
+    ),
+  );
+  if (ok != true) return false;
+  final n = await Native.delete(paths);
+  if (n > 0) await Store.I.removeDlByPaths(paths);
+  if (context.mounted) {
+    toast(context, n == paths.length ? '已删除' : '删掉 $n 个，${paths.length - n} 个删不掉（可能需要「所有文件访问」权限）');
+  }
+  return n > 0;
+}
+
+/// 长按 / 点「更多」弹出的文件菜单
+Future<void> fileSheet(BuildContext context,
+    {required String title, required List<String> paths, VoidCallback? onDeleted}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (ctx) {
+      final cs = Theme.of(ctx).colorScheme;
+      return SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.8),
+          child: ListView(shrinkWrap: true, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+              child: Text(title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(ctx).textTheme.titleMedium),
+            ),
+            if (paths.length == 1)
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                leading: const Icon(Icons.open_in_new),
+                title: const Text('打开'),
+                subtitle: const Text('用手机里的播放器 / 相册 / 音乐打开'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  openFile(context, paths.first);
+                },
+              )
+            else
+              for (final p in paths)
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                  leading: const Icon(Icons.play_circle_outline),
+                  title: Text('打开 ${fileName(p)}', maxLines: 2, overflow: TextOverflow.ellipsis),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    openFile(context, p);
+                  },
+                ),
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+              leading: const Icon(Icons.share_outlined),
+              title: Text(paths.length > 1 ? '分享全部 ${paths.length} 个文件' : '分享'),
+              subtitle: const Text('发给微信 / QQ 好友、蓝牙、存到网盘等'),
+              onTap: () {
+                Navigator.pop(ctx);
+                shareFiles(context, paths);
+              },
+            ),
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+              leading: const Icon(Icons.copy_outlined),
+              title: const Text('复制文件位置'),
+              subtitle: Text(prettyPath(paths.first), maxLines: 2, overflow: TextOverflow.ellipsis),
+              onTap: () {
+                Navigator.pop(ctx);
+                Clipboard.setData(ClipboardData(text: paths.join('\n')));
+                toast(context, '已复制，可以在「文件管理」里按这个位置找');
+              },
+            ),
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+              leading: Icon(Icons.delete_outline, color: cs.error),
+              title: Text('删除文件', style: TextStyle(color: cs.error)),
+              onTap: () async {
+                Navigator.pop(ctx);
+                if (await deleteFiles(context, paths)) onDeleted?.call();
+              },
+            ),
+            const SizedBox(height: 8),
+          ]),
+        ),
+      );
+    },
+  );
 }

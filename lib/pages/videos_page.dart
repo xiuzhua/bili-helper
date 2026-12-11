@@ -95,10 +95,9 @@ class _VideosPageState extends State<VideosPage> {
   Future<void> _at() async {
     final vs = _picked;
     if (vs.isEmpty) return;
-    final n = await Navigator.push<int>(
-        context, MaterialPageRoute(builder: (_) => AtPage(videos: vs, myMid: widget.myMid)));
+    final n = await atFlow(context, vs, widget.myMid);
     if (n == null || !mounted) return;
-    _done('已排队 $n 条评论，会慢慢发');
+    _done('已排队 $n 条评论，会慢慢发，去「任务」页看进度');
   }
 
   void _face() {
@@ -145,7 +144,7 @@ class _VideosPageState extends State<VideosPage> {
         Container(
           width: double.infinity,
           color: cs.surfaceContainerLow,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
           child: Text(
             [
               total != null ? '共 $total 个投稿' : '已加载 ${_items.length} 个',
@@ -193,7 +192,9 @@ class _VideosPageState extends State<VideosPage> {
         ),
       ]),
       bottomNavigationBar:
-          selecting ? SelectionBar(onAct: _act, onDownload: _download, onAt: _at) : null,
+          selecting
+          ? SelectionBar(onAct: _act, onDownload: _download, onAt: _at, count: _sel.length)
+          : null,
     );
   }
 }

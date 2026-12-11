@@ -3,179 +3,141 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../batch.dart';
 import '../store.dart';
-import '../widgets.dart';
+import 'at_lists_page.dart';
 
-/// 在选中的视频下面发评论，并 @ 几个关注的人。
-/// 每个视频发一条，按「评论间隔」慢慢发；被风控自动暂停。
-class AtPage extends StatefulWidget {
-  final List<VideoItem> videos;
-  final int myMid;
-  const AtPage({super.key, required this.videos, required this.myMid});
-  @override
-  State<AtPage> createState() => _AtPageState();
+/// 多选视频后点「@ 名单」：弹出保存的名单，点一个就发（「点两下」）。
+/// 也可以临时选人，或者去管理名单。返回排队的评论条数，null = 取消
+Future<int?> atFlow(BuildContext context, List<VideoItem> videos, int myMid) async {
+  if (videos.isEmpty) return null;
+  while (true) {
+    if (!context.mounted) return null;
+    final pick = await showModalBottomSheet<Object>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => _ListSheet(videoCount: videos.length),
+    );
+    if (pick == null || !context.mounted) return null;
+    AtList? list;
+    if (pick == 'temp') {
+      list = await Navigator.push<AtList>(
+        context,
+        MaterialPageRoute(
+          builder: (_) =>
+              AtListEditPage(myMid: myMid, forSend: true, videoCount: videos.length),
+        ),
+      );
+      if (list == null) continue; // 返回上一步
+    } else if (pick == 'manage') {
+      await Navigator.push(
+          context, MaterialPageRoute(builder: (_) => AtListsPage(myMid: myMid)));
+      continue;
+    } else if (pick is AtList) {
+      list = pick;
+    }
+    if (list == null || !context.mounted) return null;
+    final ok = await _confirm(context, videos.length, list);
+    if (!ok) continue;
+    final texts = list.text
+        .split('\n')
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    if (texts.isNotEmpty) Store.I.atTemplate = list.text;
+    return Batch.I.addAt(videos, list.ups, list.group, texts);
+  }
 }
 
-class _AtPageState extends State<AtPage> {
-  static const maxAt = 5; // 一条评论里 @ 太多人容易被判骚扰
-  List<UpInfo> _all = [];
-  final Map<int, UpInfo> _picked = {};
-  late final _text = TextEditingController(text: Store.I.atTemplate);
-  bool _loading = true;
-  String _err = '';
-  String _filter = '';
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _err = '';
-    });
-    try {
-      _all = await BiliApi.I.followings(widget.myMid);
-    } catch (e) {
-      _err = '拉关注列表失败：$e（先用已选的 UP）';
-      _all = Store.I.selectedUps;
-    }
-    if (mounted) setState(() => _loading = false);
-  }
-
-  Future<void> _send() async {
-    final st = Store.I;
-    final text = _text.text.trim();
-    if (_picked.isEmpty) return;
-    final at = {for (final u in _picked.values) u.name: u.mid};
-    final n = widget.videos.length;
-    final ats = _picked.values.map((u) => '@${u.name}').join(' ');
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('确认发送？'),
-        content: SingleChildScrollView(
-          child: Text([
-            '会在 $n 个视频下面各发一条评论：',
-            '「$ats $text」',
-            '',
-            '每条之间至少隔 ${st.atGapSec} 秒，一共大约 ${(n * st.atGapSec / 60).ceil()} 分钟。',
-            '【风险】短时间在很多视频下发一样的评论、@ 同一批人，B站 很容易判成刷屏 / 骚扰，'
-                '轻则评论被吞（只有自己看得到），重则禁言甚至封号。建议一次别超过 5 个视频，并且用小号。',
-            '被 @ 的人会收到通知，请确认对方乐意。',
-          ].join('\n')),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('算了')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('发送')),
-        ],
+Future<bool> _confirm(BuildContext context, int videoCount, AtList l) async {
+  final st = Store.I;
+  final total = Batch.atCount(videoCount, l.ups.length, l.group);
+  if (st.atSkipConfirm && total <= 20) return true;
+  final texts = l.text.split('\n').where((s) => s.trim().isNotEmpty).toList();
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text('发 $total 条评论？'),
+      content: SingleChildScrollView(
+        child: Text([
+          '名单「${l.name}」${l.ups.length} 人 · $videoCount 个视频',
+          '发法：${atGroupLabel(l.group, l.ups.length)}',
+          '内容：${texts.isEmpty ? '只发 @' : texts.length == 1 ? texts.first : '${texts.length} 句随机'}',
+          '',
+          '每条至少隔 ${st.atGapSec} 秒，大约要 ${(total * st.atGapSec / 60).ceil()} 分钟，期间别把 App 划掉。',
+          '',
+          '【风险】短时间大量 @ 同一批人，B站 容易判成刷屏 / 骚扰：轻则评论被吞（只有自己看得到），'
+              '重则禁言甚至封号。建议用小号，一次别发太多。被 @ 的人会收到通知，请确认对方乐意。',
+          if (total <= 20) '\n（在「@ 名单」管理页可以打开免确认）',
+        ].join('\n')),
       ),
-    );
-    if (ok != true || !mounted) return;
-    st.atTemplate = text;
-    final added = Batch.I.addComments(widget.videos, text, at);
-    if (mounted) Navigator.pop(context, added);
-  }
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('返回')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('发送')),
+      ],
+    ),
+  );
+  return ok == true;
+}
+
+class _ListSheet extends StatelessWidget {
+  final int videoCount;
+  const _ListSheet({required this.videoCount});
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final shown = _filter.isEmpty
-        ? _all
-        : _all.where((u) => u.name.toLowerCase().contains(_filter.toLowerCase())).toList();
-    final n = widget.videos.length;
-    return Scaffold(
-      appBar: AppBar(title: Text('@ 关注的人（$n 个视频）')),
-      body: Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-          child: TextField(
-            controller: _text,
-            maxLines: 3,
-            minLines: 1,
-            maxLength: 200,
-            decoration: const InputDecoration(
-              labelText: '评论内容（@ 会自动加在最前面）',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
+    final lists = Store.I.atLists;
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.85),
+        child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), children: [
+          Text('@ 谁？（$videoCount 个视频）', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 4),
+          Text(
+            lists.isEmpty
+                ? '还没有名单。先「临时选人」，勾上「顺便存成名单」，下次就能一点即发'
+                : Store.I.atSkipConfirm
+                    ? '点名单直接发（已开免确认）'
+                    : '点一个名单就发',
+            style: Theme.of(context).textTheme.bodySmall,
           ),
-        ),
-        if (_picked.isNotEmpty)
-          SizedBox(
-            height: 44,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              children: [
-                for (final u in _picked.values)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: InputChip(
-                      avatar: Avatar(u.face, r: 10),
-                      label: Text('@${u.name}'),
-                      onDeleted: () => setState(() => _picked.remove(u.mid)),
-                    ),
+          const SizedBox(height: 16),
+          for (final l in lists)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: AtListCard(
+                list: l,
+                extra: '共 ${Batch.atCount(videoCount, l.ups.length, l.group)} 条',
+                onTap: () => Navigator.pop(context, l),
+                trailing: Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: CircleAvatar(
+                    backgroundColor: cs.primary,
+                    child: Icon(Icons.send, color: cs.onPrimary, size: 20),
                   ),
-              ],
-            ),
-          ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-          child: TextField(
-            decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search), hintText: '搜索关注的人', isDense: true),
-            onChanged: (v) => setState(() => _filter = v.trim()),
-          ),
-        ),
-        if (_err.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Text(_err, style: TextStyle(color: cs.error, fontSize: 12)),
-          ),
-        Expanded(
-          child: _loading
-              ? const Center(child: CircularProgressIndicator())
-              : ListView.builder(
-                  itemCount: shown.length,
-                  itemBuilder: (_, i) {
-                    final u = shown[i];
-                    final on = _picked.containsKey(u.mid);
-                    void toggle() {
-                      if (!on && _picked.length >= maxAt) {
-                        toast(context, '一条评论最多 @ $maxAt 个人，太多容易被判骚扰');
-                        return;
-                      }
-                      setState(() => on ? _picked.remove(u.mid) : _picked[u.mid] = u);
-                    }
-
-                    return CheckboxListTile(
-                      value: on,
-                      onChanged: (_) => toggle(),
-                      secondary: Avatar(u.face),
-                      title: Text(u.name),
-                      subtitle: Text('UID ${u.mid}'),
-                    );
-                  },
                 ),
-        ),
-      ]),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-          child: FilledButton.icon(
-            icon: const Icon(Icons.send),
-            label: Text(_picked.isEmpty ? '先选要 @ 的人' : '发到 $n 个视频（@ ${_picked.length} 人）'),
-            onPressed: _picked.isEmpty ? null : _send,
-          ),
-        ),
+              ),
+            ),
+          Row(children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                icon: const Icon(Icons.person_add_alt),
+                label: const Text('临时选人'),
+                onPressed: () => Navigator.pop(context, 'temp'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                icon: const Icon(Icons.edit_note),
+                label: const Text('管理名单'),
+                onPressed: () => Navigator.pop(context, 'manage'),
+              ),
+            ),
+          ]),
+        ]),
       ),
     );
   }

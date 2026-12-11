@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../api.dart';
 import '../batch.dart';
+import '../native.dart';
 import '../store.dart';
 
 // 下载相关选项参考了 PiliPlus / BBDown / yt-dlp 的常用设置：清晰度、编码、音质、并发、目录、命名、跳过已存在、分 P
@@ -99,10 +100,10 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _section(String title, List<Widget> children) => Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
+            padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
             child: Text(title,
                 style: TextStyle(
                     color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.bold)),
@@ -246,7 +247,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ListTile(
             title: const Text('下载目录'),
             subtitle: Text(st.dlDir.isEmpty
-                ? '默认：视频 / 图片进相册「${Batch.album}」，MP3 进 Music/${Batch.album}'
+                ? '默认：视频 → Movies/${Batch.album}，MP3 → Music/${Batch.album}，图片 → Pictures/${Batch.album}（相册 / 音乐 App 都能看到）'
                 : st.dlDir),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
               if (st.dlDir.isNotEmpty)
@@ -259,6 +260,12 @@ class _SettingsPageState extends State<SettingsPage> {
             ]),
             onTap: _pickDir,
           ),
+          SwitchListTile(
+            title: const Text('已存在就跳过'),
+            subtitle: const Text('目录里已有同名文件时不重复下载'),
+            value: st.dlSkipExist,
+            onChanged: (v) => setState(() => st.dlSkipExist = v),
+          ),
           if (st.dlDir.isNotEmpty) ...[
             SwitchListTile(
               title: const Text('按类型分文件夹'),
@@ -266,16 +273,11 @@ class _SettingsPageState extends State<SettingsPage> {
               value: st.dlSubDirs,
               onChanged: (v) => setState(() => st.dlSubDirs = v),
             ),
-            SwitchListTile(
-              title: const Text('已存在就跳过'),
-              subtitle: const Text('目录里已有同名文件时不重复下载'),
-              value: st.dlSkipExist,
-              onChanged: (v) => setState(() => st.dlSkipExist = v),
-            ),
           ],
           _dropdown<int>('文件命名', '', st.dlNaming,
               const {0: '标题', 1: 'UP主 - 标题', 2: '标题 [BV号]'}, (v) => st.dlNaming = v),
         ]),
+        _section('本机 / 兼容性', [const _DeviceTile()]),
         _section('账号', [
           ListTile(
             leading: const Icon(Icons.logout, color: Colors.red),
@@ -303,10 +305,51 @@ class _SettingsPageState extends State<SettingsPage> {
         ]),
         Padding(
           padding: const EdgeInsets.all(16),
-          child: Text('自用小工具 · 仅调用 B站 网页接口 · v0.3.0',
+          child: Text('自用小工具 · 仅调用 B站 网页接口 · v0.4.0',
               textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall),
         ),
       ]),
+    );
+  }
+}
+
+/// 显示手机系统信息，并说明能不能正常用
+class _DeviceTile extends StatelessWidget {
+  const _DeviceTile();
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<DeviceInfo>(
+      future: Native.device(),
+      builder: (context, snap) {
+        final d = snap.data;
+        if (d == null) {
+          return const ListTile(title: Text('读取中…'));
+        }
+        final lines = <String>[];
+        final sys = d.harmony.isNotEmpty ? '${d.harmony}（兼容安卓 ${d.release}）' : '安卓 ${d.release}';
+        lines.add('${d.brand} ${d.model} · $sys · API ${d.sdk}');
+        if (d.sdk > 0 && d.sdk < 24) {
+          lines.add('系统太老（低于安卓 7.0），下载合并功能用不了');
+        } else if (d.sdk <= 28) {
+          lines.add('安卓 9 及以下：第一次下载会要「存储」权限，给了就行');
+        } else if (d.sdk >= 30) {
+          lines.add('下载默认存到 Movies / Music / Pictures，不用额外权限；自定义目录才要「所有文件访问」');
+        }
+        if (d.isHuawei) {
+          lines.add(d.harmony.isNotEmpty
+              ? '鸿蒙 4 及以下可以直接用。下载完如果相册里没马上出现，过几秒或者重启相册就有'
+              : '华为 / 荣耀手机：可以正常用');
+          lines.add('华为手机管家可能会在后台杀掉本 App：下载 / 批量操作时请把 App 留在前台，'
+              '或在「设置 → 应用启动管理」里把本 App 改成手动管理并允许后台活动');
+        }
+        return ListTile(
+          leading: Icon(d.isHuawei ? Icons.phone_android : Icons.android),
+          title: const Text('本机信息'),
+          subtitle: Text(lines.join('\n'), style: const TextStyle(height: 1.5)),
+          isThreeLine: true,
+        );
+      },
     );
   }
 }
