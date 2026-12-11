@@ -4,6 +4,7 @@ import '../api.dart';
 import '../batch.dart';
 import '../widgets.dart';
 import 'at_page.dart';
+import 'episodes_page.dart';
 
 /// 「发现」页：推荐 / 热门 / 搜索，都能多选后点赞、投币、下载、@ 关注的人
 class DiscoverTab extends StatefulWidget {
@@ -164,7 +165,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
           child: Row(children: [
             Expanded(
               child: Text(
-                selecting ? '已选 ${_sel.length} 个（可跨标签页选）' : '已加载 ${_items.length} 个，点一下选中',
+                selecting ? '已选 ${_sel.length} 个（可跨标签页选）' : '已加载 ${_items.length} 个，点一下选中，长按挑合集 / 分P',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
@@ -220,6 +221,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
                         showUp: true,
                         selected: on,
                         onTap: () => setState(() => on ? _sel.remove(v.aid) : _sel[v.aid] = v),
+                        onLongPress: () => openEpisodes(context, v, widget.myMid),
                       );
                     },
                   ),

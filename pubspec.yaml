@@ -1,7 +1,7 @@
 name: bili_helper
 description: B站小号自动点赞投币 / 批量下载小工具（GPL-3.0）
 publish_to: 'none'
-version: 0.5.0+1
+version: 0.5.1+1
 
 environment:
   sdk: ^3.11.0

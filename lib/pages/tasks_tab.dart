@@ -217,6 +217,7 @@ class _JobTile extends StatelessWidget {
                   child: Text(
                     [
                       j.kind.label,
+                      if (j.v.cids.isNotEmpty) '挑了 ${j.v.cids.length} 个分P',
                       if (!isFace && j.v.upName.isNotEmpty) j.v.upName,
                       if (j.msg.isNotEmpty) j.msg,
                     ].join(' · '),

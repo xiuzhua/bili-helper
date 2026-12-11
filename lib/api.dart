@@ -52,6 +52,8 @@ class VideoItem {
   final String cover;
   final String duration; // 形如 "12:34"
   final String play; // 播放量文字
+  /// 只下这几个分P（cid）；空 = 按设置里「多 P 视频全部下载」来
+  final List<int> cids;
   VideoItem({
     required this.aid,
     required this.bvid,
@@ -62,7 +64,25 @@ class VideoItem {
     this.cover = '',
     this.duration = '',
     this.play = '',
+    this.cids = const [],
   });
+
+  /// 同一个视频挑了不同分P，算不同的任务
+  String get partKey => cids.join(',');
+
+  /// 挑好分P的副本
+  VideoItem withCids(List<int> c) => VideoItem(
+        aid: aid,
+        bvid: bvid,
+        title: title,
+        upMid: upMid,
+        upName: upName,
+        pubTs: pubTs,
+        cover: cover,
+        duration: duration,
+        play: play,
+        cids: List.unmodifiable(c),
+      );
 
   Map<String, dynamic> toJson() => {
         'aid': aid,
@@ -74,6 +94,7 @@ class VideoItem {
         'cover': cover,
         'dur': duration,
         'play': play,
+        if (cids.isNotEmpty) 'cids': cids,
       };
 
   factory VideoItem.fromJson(Map<String, dynamic> j) => VideoItem(
@@ -86,6 +107,7 @@ class VideoItem {
         cover: '${j['cover'] ?? ''}',
         duration: '${j['dur'] ?? ''}',
         play: '${j['play'] ?? ''}',
+        cids: [for (final c in (j['cids'] as List?) ?? const []) toInt(c)],
       );
 
   /// 下载头像任务用：把 UP 包成一个"视频"（aid 用负的 mid，避免和真视频撞）
@@ -98,6 +120,34 @@ class VideoItem {
         pubTs: 0,
         cover: u.face,
       );
+}
+
+/// 一个分P
+class VideoPart {
+  final int cid;
+  final int page; // 第几 P，从 1 开始
+  final String title;
+  final String duration;
+  const VideoPart({required this.cid, required this.page, required this.title, this.duration = ''});
+}
+
+/// 视频详情：分P + 所属合集（ugc_season）
+class VideoDetail {
+  final VideoItem video;
+  final List<VideoPart> pages;
+  final String seasonTitle; // 空 = 不在合集里
+  final List<VideoItem> episodes; // 合集里的全部视频（按合集顺序）
+  final List<String> episodeSections; // 和 episodes 一一对应：所在小节名
+  const VideoDetail({
+    required this.video,
+    required this.pages,
+    this.seasonTitle = '',
+    this.episodes = const [],
+    this.episodeSections = const [],
+  });
+
+  bool get inSeason => episodes.length > 1;
+  bool get multiPart => pages.length > 1;
 }
 
 /// 清晰度 qn → 文字
@@ -643,12 +693,59 @@ class BiliApi {
   }
 
   /// 单个视频的信息（分享进来的 BV / av 号用）
-  Future<VideoItem> videoInfo({String bvid = '', int aid = 0}) async {
+  Future<VideoItem> videoInfo({String bvid = '', int aid = 0}) async =>
+      (await videoDetail(bvid: bvid, aid: aid)).video;
+
+  /// 视频详情：本身 + 分P 列表 + 所属合集（字段对照 PiliPlus models_new/video/video_detail）
+  Future<VideoDetail> videoDetail({String bvid = '', int aid = 0}) async {
     final d = await _get('$_api/x/web-interface/view', {
       if (bvid.isNotEmpty) 'bvid': bvid else 'aid': aid,
     });
     _check(d);
-    return _fromArchive(d['data'] as Map);
+    final data = d['data'] as Map;
+    final video = _fromArchive(data);
+    final pages = <VideoPart>[
+      for (final p in ((data['pages'] as List?) ?? const []).whereType<Map>())
+        VideoPart(
+          cid: toInt(p['cid']),
+          page: toInt(p['page']),
+          title: '${p['part'] ?? ''}',
+          duration: _durText(toInt(p['duration'])),
+        ),
+    ];
+    final season = data['ugc_season'] as Map?;
+    final eps = <VideoItem>[];
+    final secs = <String>[];
+    if (season != null) {
+      final owner = data['owner'] as Map?;
+      for (final sec in ((season['sections'] as List?) ?? const []).whereType<Map>()) {
+        for (final e in ((sec['episodes'] as List?) ?? const []).whereType<Map>()) {
+          final arc = (e['arc'] as Map?) ?? const {};
+          final epAid = toInt(e['aid']) > 0 ? toInt(e['aid']) : toInt(arc['aid']);
+          if (epAid <= 0) continue;
+          final author = arc['author'] as Map?;
+          eps.add(VideoItem(
+            aid: epAid,
+            bvid: '${e['bvid'] ?? ''}',
+            title: '${e['title'] ?? arc['title'] ?? ''}',
+            upMid: toInt(author?['mid'] ?? owner?['mid']),
+            upName: '${author?['name'] ?? owner?['name'] ?? ''}',
+            pubTs: toInt(arc['pubdate']),
+            cover: '${arc['pic'] ?? ''}',
+            duration: _durText(toInt(arc['duration'])),
+            play: '${arc['stat']?['view'] ?? ''}',
+          ));
+          secs.add('${sec['title'] ?? ''}');
+        }
+      }
+    }
+    return VideoDetail(
+      video: video,
+      pages: pages,
+      seasonTitle: season == null ? '' : '${season['title'] ?? ''}',
+      episodes: eps,
+      episodeSections: secs,
+    );
   }
 
   /// UP 主名片（分享进来的空间链接用）

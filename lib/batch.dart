@@ -65,7 +65,21 @@ class Job {
       state == JobState.done || state == JobState.skipped || state == JobState.failed;
 
   /// 半成品文件名前缀（在 dl_parts 目录里），同一个视频同一种下载每次都一样，才能断点续传
-  String get partPrefix => '${kind.name}_${v.aid}_';
+  /// 挑过分P的另起一个前缀，免得和「整个视频」的任务互删半成品
+  String get partPrefix =>
+      '${kind.name}_${v.aid}${v.cids.isEmpty ? '' : 'p${_fnv(v.partKey)}'}_';
+
+  /// 和 VideoItem.partKey 一起用来判断「同一个任务」
+  String get key => '${kind.name}|${v.aid}|${v.partKey}';
+
+  /// 稳定的短哈希（String.hashCode 不保证跨版本一致，续传要靠它找回半成品）
+  static String _fnv(String s) {
+    var h = 0x811c9dc5;
+    for (final c in s.codeUnits) {
+      h = ((h ^ c) * 0x01000193) & 0xffffffff;
+    }
+    return h.toRadixString(36);
+  }
 
   Map<String, dynamic> toJson() => {'k': kind.name, 'v': v.toJson()};
 }
@@ -119,8 +133,9 @@ class Batch extends ChangeNotifier {
         final k = JobKind.values.byName('${m['k']}');
         if (!k.isDownload) continue;
         final v = VideoItem.fromJson(m['v'] as Map<String, dynamic>);
-        if (jobs.any((j) => j.kind == k && j.v.aid == v.aid && !j.finished)) continue;
-        jobs.add(Job(v, k)
+        final nj = Job(v, k);
+        if (jobs.any((j) => j.key == nj.key && !j.finished)) continue;
+        jobs.add(nj
           ..state = JobState.paused
           ..msg = '上次没下完，点「继续」接着下');
       } catch (_) {}
@@ -253,18 +268,22 @@ class Batch extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 加入任务，同一个视频同一种操作不会重复排队
+  /// 加入任务，同一个视频（同样的分P）同一种操作不会重复排队
   int add(Iterable<VideoItem> vs, JobKind kind) {
-    final exist = <int, Job>{
+    final exist = <String, Job>{
       for (final j in jobs)
-        if (j.kind == kind && !j.finished) j.v.aid: j
+        if (j.kind == kind && !j.finished) j.key: j
     };
     var n = 0;
     for (final v in vs) {
-      final old = exist[v.aid];
+      // 点赞 / 投币 / 封面跟分P无关，挑过分P也按整个视频算
+      final vv = (kind == JobKind.video || kind == JobKind.mp3 || v.cids.isEmpty)
+          ? v
+          : v.withCids(const []);
+      final j = Job(vv, kind);
+      final old = exist[j.key];
       if (old == null) {
-        final j = Job(v, kind);
-        exist[v.aid] = j;
+        exist[j.key] = j;
         jobs.add(j);
         n++;
       } else if (old.state == JobState.paused) {
@@ -748,18 +767,26 @@ class Batch extends ChangeNotifier {
     }
   }
 
-  /// 每个分 P：[(cid, 文件名后缀)]
+  /// 每个分 P：[(cid, 文件名后缀)]。
+  /// 选集时挑过分P（j.v.cids 非空）就只下挑中的；否则按设置「多 P 视频全部下载」
   Future<List<(int, String)>> _parts(Job j) async {
     final pages = await BiliApi.I.videoPages(j.v.aid);
-    final use = Store.I.dlAllParts ? pages : pages.take(1).toList();
+    final List<(int, String, int)> use; // (cid, 分P标题, 第几P)
+    if (j.v.cids.isNotEmpty) {
+      final want = j.v.cids.toSet();
+      use = [
+        for (var i = 0; i < pages.length; i++)
+          if (want.contains(pages[i].$1)) (pages[i].$1, pages[i].$2, i + 1),
+      ];
+      if (use.isEmpty) throw ApiError(-1, '挑的分P已经不在了（UP 可能改过稿件），重新选一下');
+    } else {
+      final all = Store.I.dlAllParts ? pages : pages.take(1).toList();
+      use = [for (var i = 0; i < all.length; i++) (all[i].$1, all[i].$2, i + 1)];
+    }
+    final named = pages.length > 1 && (j.v.cids.isNotEmpty || Store.I.dlAllParts);
     return [
-      for (var i = 0; i < use.length; i++)
-        (
-          use[i].$1,
-          pages.length > 1 && Store.I.dlAllParts
-              ? ' P${i + 1}${use[i].$2.isEmpty ? '' : ' ${safeName(use[i].$2, maxLen: 40)}'}'
-              : '',
-        ),
+      for (final (cid, part, no) in use)
+        (cid, named ? ' P$no${part.isEmpty ? '' : ' ${safeName(part, maxLen: 40)}'}' : ''),
     ];
   }
 

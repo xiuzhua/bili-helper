@@ -73,16 +73,23 @@ class VideoTile extends StatelessWidget {
   final VideoItem v;
   final bool selected;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress; // 长按：打开选集（合集 / 分P）
   final bool showUp;
   final String? extra;
   const VideoTile(this.v,
-      {super.key, required this.selected, required this.onTap, this.showUp = false, this.extra});
+      {super.key,
+      required this.selected,
+      required this.onTap,
+      this.onLongPress,
+      this.showUp = false,
+      this.extra});
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return InkWell(
       onTap: onTap,
+      onLongPress: onLongPress,
       child: Container(
         color: selected ? cs.primaryContainer.withValues(alpha: 0.5) : null,
         padding: const EdgeInsets.fromLTRB(16, 10, 6, 10),

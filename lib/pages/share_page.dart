@@ -5,6 +5,7 @@ import '../batch.dart';
 import '../share_parse.dart';
 import '../widgets.dart';
 import 'at_page.dart';
+import 'episodes_page.dart';
 import 'videos_page.dart';
 
 /// 从 B站 App / 浏览器「分享 → B站小助手」进来：认出里面的视频 / UP 主，直接下载、点赞、投币、@。
@@ -56,9 +57,9 @@ class _SharePageState extends State<SharePage> {
       try {
         switch (t.kind) {
           case ShareKind.bv:
-            _add(await api.videoInfo(bvid: t.value));
+            _add(await api.videoDetail(bvid: t.value));
           case ShareKind.av:
-            _add(await api.videoInfo(aid: int.parse(t.value)));
+            _add(await api.videoDetail(aid: int.parse(t.value)));
           case ShareKind.space:
             final mid = int.parse(t.value);
             if (!_ups.any((u) => u.mid == mid)) _ups.add(await api.upCard(mid));
@@ -75,10 +76,49 @@ class _SharePageState extends State<SharePage> {
     if (mounted) setState(() => _loading = false);
   }
 
-  void _add(VideoItem v) {
+  void _add(VideoDetail d) {
+    final v = d.video;
     if (_videos.any((x) => x.aid == v.aid)) return;
     _videos.add(v);
+    _details[v.aid] = d;
     _sel.add(v.aid); // 分享进来的默认都选上
+  }
+
+  final Map<int, VideoDetail> _details = {};
+
+  void _openEp(VideoDetail d) => Navigator.push(
+      context, MaterialPageRoute(builder: (_) => EpisodesPage(detail: d, myMid: widget.myMid)));
+
+  /// 视频下面那条「在合集里 / 有好几 P → 选集」
+  Widget _epBar(VideoDetail d) {
+    final cs = Theme.of(context).colorScheme;
+    final t = [
+      if (d.inSeason) '合集「${d.seasonTitle.isEmpty ? '未命名' : d.seasonTitle}」共 ${d.episodes.length} 个',
+      if (d.multiPart) '本视频共 ${d.pages.length} P',
+    ].join(' · ');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Material(
+        color: cs.secondaryContainer,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => _openEp(d),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+            child: Row(children: [
+              Icon(Icons.playlist_add_check, color: cs.onSecondaryContainer),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text('$t\n点这里挑其中几个下载',
+                    style: TextStyle(color: cs.onSecondaryContainer, fontSize: 13, height: 1.4)),
+              ),
+              Icon(Icons.chevron_right, color: cs.onSecondaryContainer),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 
   void _done(String s) {
@@ -141,13 +181,15 @@ class _SharePageState extends State<SharePage> {
             onTap: () => Navigator.pushReplacement(context,
                 MaterialPageRoute(builder: (_) => VideosPage(up: u, myMid: widget.myMid))),
           ),
-        for (final v in _videos)
+        for (final v in _videos) ...[
           VideoTile(
             v,
             showUp: true,
             selected: _sel.contains(v.aid),
             onTap: () => setState(() => _sel.contains(v.aid) ? _sel.remove(v.aid) : _sel.add(v.aid)),
           ),
+          if (_details[v.aid] case final d? when d.inSeason || d.multiPart) _epBar(d),
+        ],
         for (final e in _errs)
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
