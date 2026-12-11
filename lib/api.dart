@@ -1189,8 +1189,6 @@ class BiliApi {
 
   // ---------------- 我的主页（接口、字段对照 PiliPlus http/user.dart / fav.dart / member.dart） ----------------
 
-  static const _app = 'https://app.bilibili.com';
-
   /// 关注 / 粉丝 / 动态数（要登录）
   Future<NavStat> navStat() async {
     final d = await _get('$_api/x/web-interface/nav/stat');
@@ -1238,37 +1236,39 @@ class BiliApi {
     return (out, nMax, nAt);
   }
 
-  /// 投过币 / 点过赞的视频（App 端接口，返回 (列表, 总数)）
-  Future<(List<VideoItem>, int)> _arcList(String path, int mid, int pn, String upName) async {
-    final d = await _get('$_app$path', {'vmid': mid, 'pn': pn, 'ps': 20});
+  /// 最近投币 / 点赞（网页端接口，cookie 即可；App 端 likearc 不带 access_key 永远 0 条）
+  /// 接口不分页：投币 data 直接是数组，点赞是 data.list
+  Future<List<VideoItem>> _arcList(String path, int mid) async {
+    final d = await _get('$_api$path', {'vmid': mid});
     _check(d);
-    final data = (d['data'] as Map?) ?? const {};
+    final raw = d['data'];
+    final list = raw is List ? raw : ((raw as Map?)?['list'] as List?) ?? const [];
     final out = <VideoItem>[];
-    for (final e in ((data['item'] as List?) ?? const []).whereType<Map>()) {
-      if (e['is_pgc'] == true) continue;
-      final aid = toInt(e['param']);
-      if (aid <= 0) continue;
+    for (final e in list.whereType<Map>()) {
+      final bvid = '${e['bvid'] ?? ''}';
+      final aid = toInt(e['aid']);
+      if (bvid.isEmpty && aid <= 0) continue;
+      final owner = (e['owner'] as Map?) ?? const {};
+      final stat = (e['stat'] as Map?) ?? const {};
       out.add(
         VideoItem(
           aid: aid,
-          bvid: av2bv(aid),
+          bvid: bvid.isNotEmpty ? bvid : av2bv(aid),
           title: '${e['title'] ?? ''}',
-          upMid: 0,
-          upName: upName,
-          pubTs: toInt(e['ctime']),
-          cover: '${e['cover'] ?? ''}',
+          upMid: toInt(owner['mid']),
+          upName: '${owner['name'] ?? ''}',
+          pubTs: toInt(e['pubdate']),
+          cover: '${e['pic'] ?? ''}'.replaceFirst('http://', 'https://'),
           duration: _durText(toInt(e['duration'])),
-          play: '${e['play'] ?? ''}',
+          play: stat['view'] == null ? '' : '${stat['view']}',
         ),
       );
     }
-    return (out, toInt(data['count']));
+    return out;
   }
 
-  Future<(List<VideoItem>, int)> coinArc(int mid, int pn) =>
-      _arcList('/x/v2/space/coinarc', mid, pn, '');
-  Future<(List<VideoItem>, int)> likeArc(int mid, int pn) =>
-      _arcList('/x/v2/space/likearc', mid, pn, '');
+  Future<List<VideoItem>> coinArc(int mid) => _arcList('/x/space/coin/video', mid);
+  Future<List<VideoItem>> likeArc(int mid) => _arcList('/x/space/like/video', mid);
 
   /// 自己建的收藏夹
   Future<List<FavFolder>> favFolders(int mid) async {

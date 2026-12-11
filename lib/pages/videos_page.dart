@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../batch.dart';
+import '../ui.dart' show afterRouteIn;
 import '../widgets.dart';
 import 'at_page.dart';
 import 'episodes_page.dart';
@@ -32,7 +33,8 @@ class _VideosPageState extends State<VideosPage> {
     _scroll.addListener(() {
       if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 400) _more();
     });
-    _more();
+    // 等进场动画走完再发请求填列表，老机器转场不掉帧
+    afterRouteIn(context, _more);
   }
 
   @override

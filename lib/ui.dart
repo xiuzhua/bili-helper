@@ -1,5 +1,6 @@
 // 视觉组件库：风格参考秀猪给的两张「订阅记账」海报
 // —— 暖赭石 / 石墨灰渐变头部、扇形叠放的票根卡片、大号数字、刻度尺、磨砂胶囊底栏
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -99,6 +100,8 @@ ThemeData appTheme(Brightness b) {
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
+    // 全局点击水波：一圈圈往外荡开的水纹
+    splashFactory: WaterRipple.splashFactory,
     // 全局转场：所有 MaterialPageRoute 都走这一套，不用一页页改
     pageTransitionsTheme: PageTransitionsTheme(
       builders: {for (final p in TargetPlatform.values) p: const SmoothPageTransitionsBuilder()},
@@ -124,11 +127,13 @@ double _easeOf(Animation<double> a) {
 class SmoothPageTransitionsBuilder extends PageTransitionsBuilder {
   const SmoothPageTransitionsBuilder();
 
+  // 老机器（小米6）优化：时长缩短；去掉整页 Opacity 的大部分时间（只在前 25% 淡入，
+  // 之后 opacity=1 不再开离屏层）；页面内容包 RepaintBoundary，动画期间只改变换矩阵不重绘内容
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 480);
+  Duration get transitionDuration => const Duration(milliseconds: 380);
 
   @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 360);
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 300);
 
   @override
   Widget buildTransitions<T>(
@@ -138,26 +143,27 @@ class SmoothPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
+    final page = RepaintBoundary(child: child);
     return AnimatedBuilder(
       animation: Listenable.merge([animation, secondaryAnimation]),
-      child: child,
+      child: page,
       // 注意：每一帧的组件结构必须一样，不然页面状态会被重建
       builder: (context, child) {
         final e = _easeOf(animation);
         final s = _easeOf(secondaryAnimation);
-        final scale = (0.88 + 0.12 * e) * (1 - 0.06 * s);
+        final moving = e < 1 || s > 0;
         return Transform.scale(
-          scale: scale,
+          scale: (0.92 + 0.08 * e) * (1 - 0.05 * s),
           child: FractionalTranslation(
-            translation: Offset(0, 0.10 * (1 - e) - 0.015 * s),
+            translation: Offset(0, 0.07 * (1 - e)),
             child: Opacity(
-              opacity: (e * 1.8).clamp(0.0, 1.0),
+              opacity: (e * 4).clamp(0.0, 1.0),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(40 * (1 - e) + 24 * s),
-                clipBehavior: e < 1 || s > 0 ? Clip.antiAlias : Clip.none,
+                borderRadius: BorderRadius.circular(moving ? 28 * (1 - e) + 18 * s : 0),
+                clipBehavior: moving ? Clip.antiAlias : Clip.none,
                 child: DecoratedBox(
                   position: DecorationPosition.foreground,
-                  decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.32 * s)),
+                  decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.28 * s)),
                   child: child,
                 ),
               ),
@@ -167,6 +173,277 @@ class SmoothPageTransitionsBuilder extends PageTransitionsBuilder {
       },
     );
   }
+}
+
+/// 等当前页面的进场动画播完再执行（转场期间不发请求、不塞列表，老机器不掉帧）
+void afterRouteIn(BuildContext context, VoidCallback fn) {
+  // initState 里不能查 ModalRoute，挪到第一帧之后
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!context.mounted) return;
+    final a = ModalRoute.of(context)?.animation;
+    if (a == null || a.isCompleted) {
+      fn();
+      return;
+    }
+    void l(AnimationStatus s) {
+      if (s.isCompleted || s.isDismissed) {
+        a.removeStatusListener(l);
+        if (s.isCompleted && context.mounted) fn();
+      }
+    }
+
+    a.addStatusListener(l);
+  });
+}
+
+// ---------------- 水波纹（全局点击反馈） ----------------
+
+/// 点击时像水面：先鼓起一团浅色水光，松手后荡开 3 圈带轻微抖动的波纹。
+/// 只画几个圆，不开离屏层，老机器也不卡。
+class WaterRipple extends InteractiveInkFeature {
+  static const InteractiveInkFeatureFactory splashFactory = _WaterRippleFactory();
+
+  WaterRipple({
+    required MaterialInkController controller,
+    required super.referenceBox,
+    required Offset position,
+    required Color color,
+    required TextDirection textDirection,
+    bool containedInkWell = false,
+    RectCallback? rectCallback,
+    BorderRadius? borderRadius,
+    super.customBorder,
+    double? radius,
+    super.onRemoved,
+  }) : _pos = position,
+       _br = borderRadius ?? BorderRadius.zero,
+       _td = textDirection,
+       _clip = rectCallback ?? (containedInkWell ? (() => Offset.zero & referenceBox.size) : null),
+       _target = radius ?? _maxR(rectCallback?.call().size ?? referenceBox.size),
+       super(controller: controller, color: color) {
+    _hold =
+        AnimationController(duration: const Duration(milliseconds: 260), vsync: controller.vsync)
+          ..addListener(controller.markNeedsPaint)
+          ..forward();
+    _wave =
+        AnimationController(duration: const Duration(milliseconds: 820), vsync: controller.vsync)
+          ..addListener(controller.markNeedsPaint)
+          ..addStatusListener((s) {
+            if (s.isCompleted) dispose();
+          });
+    controller.addInkFeature(this);
+  }
+
+  static double _maxR(Size s) => s.longestSide.clamp(24.0, 420.0) * 0.75;
+
+  final Offset _pos;
+  final BorderRadius _br;
+  final TextDirection _td;
+  final RectCallback? _clip;
+  final double _target;
+  late final AnimationController _hold;
+  late final AnimationController _wave;
+  bool _gone = false;
+
+  @override
+  void confirm() {
+    _hold.forward();
+    _wave.forward();
+  }
+
+  @override
+  void cancel() {
+    _wave.duration = const Duration(milliseconds: 380);
+    _wave.forward();
+  }
+
+  @override
+  void dispose() {
+    if (_gone) return;
+    _gone = true;
+    _hold.dispose();
+    _wave.dispose();
+    super.dispose();
+  }
+
+  @override
+  void paintFeature(Canvas canvas, Matrix4 transform) {
+    final h = _hold.value, t = _wave.value;
+    final a = color.a;
+    final rect = _clip?.call();
+    final center = Offset.lerp(
+      _pos,
+      rect?.center ?? referenceBox.size.center(Offset.zero),
+      Curves.easeOut.transform(t) * 0.35,
+    )!;
+    void circle(double r, Paint p) => paintInkCircle(
+      canvas: canvas,
+      transform: transform,
+      paint: p,
+      center: center,
+      radius: r,
+      textDirection: _td,
+      customBorder: customBorder,
+      borderRadius: _br,
+      clipCallback: _clip,
+    );
+    // 一团水光：按住时鼓起，松手后慢慢化开
+    final fillA = a * 0.55 * h * (1 - t);
+    if (fillA > 0.004) {
+      final r = _target * (0.30 + 0.45 * Curves.easeOut.transform(h) + 0.4 * t);
+      circle(r, Paint()..color = color.withValues(alpha: fillA));
+    }
+    // 三圈波纹，依次荡开，半径带一点正弦抖动
+    for (var i = 0; i < 3; i++) {
+      final ti = ((t - i * 0.16) / 0.68).clamp(0.0, 1.0);
+      if (ti <= 0 || ti >= 1) continue;
+      final r =
+          _target * (0.18 + 1.0 * Curves.easeOutCubic.transform(ti)) +
+          math.sin(ti * math.pi * 4 + i) * 1.6 * (1 - ti);
+      circle(
+        r,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.4 * (1 - ti) + 0.6
+          ..color = color.withValues(alpha: (a * 1.6 * (1 - ti)).clamp(0.0, 1.0)),
+      );
+    }
+  }
+}
+
+class _WaterRippleFactory extends InteractiveInkFeatureFactory {
+  const _WaterRippleFactory();
+
+  @override
+  InteractiveInkFeature create({
+    required MaterialInkController controller,
+    required RenderBox referenceBox,
+    required Offset position,
+    required Color color,
+    required TextDirection textDirection,
+    bool containedInkWell = false,
+    RectCallback? rectCallback,
+    BorderRadius? borderRadius,
+    ShapeBorder? customBorder,
+    double? radius,
+    VoidCallback? onRemoved,
+  }) => WaterRipple(
+    controller: controller,
+    referenceBox: referenceBox,
+    position: position,
+    color: color,
+    textDirection: textDirection,
+    containedInkWell: containedInkWell,
+    rectCallback: rectCallback,
+    borderRadius: borderRadius,
+    customBorder: customBorder,
+    radius: radius,
+    onRemoved: onRemoved,
+  );
+}
+
+/// 按下时像果冻一样压扁一点，松手弹回（只改变换矩阵，很便宜）
+class Jelly extends StatefulWidget {
+  final Widget child;
+  final double depth;
+  const Jelly({super.key, required this.child, this.depth = 0.08});
+
+  @override
+  State<Jelly> createState() => _JellyState();
+}
+
+class _JellyState extends State<Jelly> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 120),
+    reverseDuration: const Duration(milliseconds: 520),
+  );
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (_) => _c.forward(),
+    onPointerUp: (_) => _c.reverse(),
+    onPointerCancel: (_) => _c.reverse(),
+    child: AnimatedBuilder(
+      animation: _c,
+      child: widget.child,
+      builder: (context, child) {
+        final v = _c.status == AnimationStatus.reverse
+            ? Curves.elasticIn.transform(_c.value)
+            : Curves.easeOut.transform(_c.value);
+        final d = widget.depth * v;
+        // 横向略宽、纵向略扁 = 水滴被按住的样子
+        return Transform(
+          alignment: Alignment.center,
+          transform: Matrix4.diagonal3Values(1 - d * 0.6, 1 - d, 1),
+          child: child,
+        );
+      },
+    ),
+  );
+}
+
+/// 水感玻璃底：斜向高光渐变 + 上亮下暗的描边 + 顶部一道弧形反光（不用 BackdropFilter）
+BoxDecoration waterGlass({
+  required bool onDark,
+  required Color tint,
+  BorderRadius? radius,
+  BoxShape shape = BoxShape.rectangle,
+}) {
+  final base = onDark ? Colors.white : tint;
+  return BoxDecoration(
+    shape: shape,
+    borderRadius: shape == BoxShape.circle ? null : radius,
+    gradient: LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [
+        base.withValues(alpha: onDark ? 0.34 : 0.20),
+        base.withValues(alpha: onDark ? 0.10 : 0.06),
+        base.withValues(alpha: onDark ? 0.20 : 0.12),
+      ],
+      stops: const [0, 0.55, 1],
+    ),
+    border: Border.all(
+      color: (onDark ? Colors.white : tint).withValues(alpha: onDark ? 0.45 : 0.28),
+    ),
+  );
+}
+
+/// 顶部那道水面反光
+class WaterSheen extends StatelessWidget {
+  final double radius;
+  const WaterSheen({super.key, this.radius = 999});
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: Align(
+      alignment: Alignment.topCenter,
+      child: FractionallySizedBox(
+        widthFactor: 0.72,
+        heightFactor: 0.42,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(radius),
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Colors.white.withValues(alpha: 0.42), Colors.white.withValues(alpha: 0)],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// 列表 / 卡片错位入场：按 index 依次淡入 + 上浮
@@ -613,37 +890,24 @@ class GlassButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fg = onDark ? Colors.white : Theme.of(context).colorScheme.onSurface;
-    final bg = onDark ? Colors.white.withValues(alpha: 0.18) : glassFill(context);
-    final edge = onDark ? Colors.white.withValues(alpha: 0.35) : glassEdge(context);
+    final tint = Theme.of(context).colorScheme.primary;
     final ic = leading ?? Icon(icon, size: label == null ? 22 : 18, color: fg);
-    Widget w = ClipRRect(
-      borderRadius: BorderRadius.circular(999),
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+    // 不再用 BackdropFilter（老机器 GPU 每帧都要重算模糊），改成水感渐变 + 反光
+    Widget w = Jelly(
+      child: DecoratedBox(
+        decoration: waterGlass(onDark: onDark, tint: tint, radius: BorderRadius.circular(999)),
         child: Material(
-          color: bg,
-          shape: StadiumBorder(side: BorderSide(color: edge)),
+          type: MaterialType.transparency,
+          shape: const StadiumBorder(),
+          clipBehavior: Clip.antiAlias,
           child: InkWell(
             customBorder: const StadiumBorder(),
             onTap: onTap,
-            child: SizedBox(
-              height: 44,
-              child: label == null
-                  ? SizedBox(width: 44, child: Center(child: ic))
-                  : Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          ic,
-                          const SizedBox(width: 6),
-                          Text(
-                            label!,
-                            style: TextStyle(color: fg, fontSize: 14, fontWeight: FontWeight.w600),
-                          ),
-                        ],
-                      ),
-                    ),
+            child: Stack(
+              children: [
+                const Positioned.fill(child: WaterSheen()),
+                _body(ic, fg),
+              ],
             ),
           ),
         ),
@@ -653,6 +917,26 @@ class GlassButton extends StatelessWidget {
     if (tooltip != null) w = Tooltip(message: tooltip!, child: w);
     return w;
   }
+
+  Widget _body(Widget ic, Color fg) => SizedBox(
+    height: 44,
+    child: label == null
+        ? SizedBox(width: 44, child: Center(child: ic))
+        : Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ic,
+                const SizedBox(width: 6),
+                Text(
+                  label!,
+                  style: TextStyle(color: fg, fontSize: 14, fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ),
+  );
 }
 
 /// 白色圆角大卡（可点）
@@ -1115,16 +1399,27 @@ class IconTile extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: ticketFill(context),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: glassEdge(context)),
-                boxShadow: softShadow(context),
+            Jelly(
+              depth: 0.12,
+              child: Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: ticketFill(context),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: glassEdge(context)),
+                  boxShadow: softShadow(context),
+                ),
+                child: Container(
+                  decoration: waterGlass(onDark: false, tint: c, radius: BorderRadius.circular(16)),
+                  child: Stack(
+                    children: [
+                      const Positioned.fill(child: WaterSheen(radius: 12)),
+                      Center(child: Icon(icon, color: c, size: 26)),
+                    ],
+                  ),
+                ),
               ),
-              child: Icon(icon, color: c, size: 26),
             ),
             const SizedBox(height: 6),
             Text(label, maxLines: 1, style: const TextStyle(fontSize: 12)),
@@ -1182,17 +1477,31 @@ Widget glassPanel(BuildContext c, {required Widget child, double radius = 32}) {
         ),
       ],
     ),
-    child: ClipRRect(
-      borderRadius: r,
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-        child: Material(
-          color: dark ? const Color(0xCC2A2A2E) : const Color(0xD9FFFFFF),
-          shape: RoundedRectangleBorder(
-            borderRadius: r,
-            side: BorderSide(color: glassEdge(c)),
-          ),
-          child: child,
+    // 去掉 BackdropFilter：没有模糊时底色要更实一点，再叠水感渐变 + 顶部反光
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: r,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: dark
+              ? const [Color(0xEE34343A), Color(0xE6222226), Color(0xEE2C2C32)]
+              : const [Color(0xF7FFFFFF), Color(0xE8F2F6FF), Color(0xF2FFFFFF)],
+          stops: const [0, 0.55, 1],
+        ),
+        border: Border.all(
+          color: dark ? Colors.white.withValues(alpha: 0.16) : Colors.white.withValues(alpha: 0.9),
+        ),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        shape: RoundedRectangleBorder(borderRadius: r),
+        clipBehavior: Clip.antiAlias,
+        child: Stack(
+          children: [
+            Positioned.fill(child: WaterSheen(radius: radius)),
+            child,
+          ],
         ),
       ),
     ),
@@ -1254,10 +1563,12 @@ class FloatingNav extends StatelessWidget {
                             widthFactor: 1 / items.length,
                             heightFactor: 1,
                             child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: cs.primary.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(999),
+                              decoration: waterGlass(
+                                onDark: false,
+                                tint: cs.primary,
+                                radius: BorderRadius.circular(999),
                               ),
+                              child: const WaterSheen(),
                             ),
                           ),
                         ),
@@ -1278,15 +1589,17 @@ class FloatingNav extends StatelessWidget {
             const SizedBox(width: 10),
             Tooltip(
               message: actionTip,
-              child: glassPanel(
-                context,
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: onAction,
-                  child: SizedBox(
-                    width: 64,
-                    height: 64,
-                    child: Icon(actionIcon, size: 26, color: cs.onSurface),
+              child: Jelly(
+                child: glassPanel(
+                  context,
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: onAction,
+                    child: SizedBox(
+                      width: 64,
+                      height: 64,
+                      child: Icon(actionIcon, size: 26, color: cs.onSurface),
+                    ),
                   ),
                 ),
               ),
@@ -1309,24 +1622,27 @@ class FloatingNav extends StatelessWidget {
         child: Icon(on ? it.activeIcon : it.icon, key: ValueKey(on), size: 23, color: c),
       ),
     );
-    return InkWell(
-      customBorder: const StadiumBorder(),
-      onTap: f,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          it.badge > 0 ? Badge(label: Text('${it.badge}'), child: icon) : icon,
-          const SizedBox(height: 2),
-          AnimatedDefaultTextStyle(
-            duration: const Duration(milliseconds: 220),
-            style: TextStyle(
-              fontSize: 11,
-              color: c,
-              fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+    return Jelly(
+      depth: 0.1,
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: f,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            it.badge > 0 ? Badge(label: Text('${it.badge}'), child: icon) : icon,
+            const SizedBox(height: 2),
+            AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 220),
+              style: TextStyle(
+                fontSize: 11,
+                color: c,
+                fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+              ),
+              child: Text(it.label),
             ),
-            child: Text(it.label),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

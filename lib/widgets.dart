@@ -48,6 +48,7 @@ class Cover extends StatelessWidget {
             : Image.network(
                 url,
                 fit: BoxFit.cover,
+                cacheWidth: 360, // 限制解码尺寸，老机器省内存
                 errorBuilder: (_, _, _) =>
                     Container(color: bg, child: const Icon(Icons.broken_image_outlined)),
               ),

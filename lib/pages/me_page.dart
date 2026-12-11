@@ -119,14 +119,15 @@ class PosterFeed extends Feed {
   }
 }
 
+// 最近投币 / 点赞：B站只给最近一批（不分页），一次拿完
 Feed coinFeed(int mid) => PageFeed((pn) async {
-  final (l, c) = await BiliApi.I.coinArc(mid, pn);
-  return (l, pn * 20 < c, c);
+  final l = await BiliApi.I.coinArc(mid);
+  return (l, false, l.length);
 });
 
 Feed likeFeed(int mid) => PageFeed((pn) async {
-  final (l, c) = await BiliApi.I.likeArc(mid, pn);
-  return (l, pn * 20 < c, c);
+  final l = await BiliApi.I.likeArc(mid);
+  return (l, false, l.length);
 });
 
 Feed folderFeed(FavFolder f) => f.isSeason
@@ -367,7 +368,7 @@ class _FeedViewState extends State<FeedView> with AutomaticKeepAliveClientMixin 
     _scroll.addListener(() {
       if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 400) _more();
     });
-    if (_items.isEmpty) _more();
+    if (_items.isEmpty) afterRouteIn(context, _more);
   }
 
   @override
