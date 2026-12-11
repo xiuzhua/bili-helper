@@ -56,6 +56,8 @@ jobs:
                   continue
               t = g.read_text(encoding='utf-8')
               t2 = re.sub(r'minSdk(Version)?\s*=?\s*flutter\.minSdkVersion', 'minSdk = 24', t)
+              # permission_handler_android 要求 compileSdk >= 37（只影响编译，不影响能装的系统版本）
+              t2 = re.sub(r'compileSdk(Version)?\s*=?\s*flutter\.compileSdkVersion', 'compileSdk = 37', t2)
               g.write_text(t2, encoding='utf-8')
               print(name, 'minSdk patched' if t2 != t else 'minSdk NOT patched')
               for line in t2.splitlines():
