@@ -454,8 +454,12 @@ class CacheMerger {
     return t;
   }
 
+  /// 上一次 merge 关于弹幕的提示（v1.5.2）：改存别处 / 没存上时不为空，页面上要显示出来
+  String lastNote = '';
+
   Future<String> merge(CachePlan p, {bool danmaku = true, void Function(String)? onMsg}) async {
     _stop = false;
+    lastNote = '';
     final st = Store.I;
     var dir = await Batch.destDir(JobKind.video);
     final sub = groupSubdir(group: p.group, on: st.dlGroupDirs);
@@ -506,14 +510,21 @@ class CacheMerger {
       }
       final scan = [target];
       if (danmaku && p.danmaku != null) {
+        List<Dm>? dms;
         try {
-          final dms = parseDmXml(await p.danmaku!.readText());
-          if (dms.isNotEmpty) {
-            final ass = target.replaceFirst(RegExp(r'\.mp4$'), '.ass');
-            await File(ass).writeAsString(dmToAss(dms, o: Batch.assOpts(), title: p.title));
-            scan.add(ass);
-          }
-        } catch (_) {}
+          dms = parseDmXml(await p.danmaku!.readText());
+        } catch (_) {
+          lastNote = '弹幕没存上：缓存里的弹幕文件读不了';
+        }
+        if (dms != null && dms.isNotEmpty) {
+          final (saved, note) = await Batch.writeBesideOr(
+            target.replaceFirst(RegExp(r'\.mp4$'), '.ass'),
+            dmToAss(dms, o: Batch.assOpts(), title: p.title),
+            () => Batch.destDir(JobKind.danmaku, beside: false),
+          );
+          if (saved != null) scan.add(saved);
+          lastNote = note;
+        }
       }
       await Native.scan(scan);
       return target;

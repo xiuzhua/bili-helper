@@ -108,7 +108,8 @@ class _CachePageState extends State<CachePage> {
         );
         ok++;
         final where = await Batch.prettyDir(path);
-        if (mounted) setState(() => _msg[i] = '✓ $where');
+        final note = _merger.lastNote;
+        if (mounted) setState(() => _msg[i] = '✓ $where${note.isEmpty ? '' : '\n$note'}');
       } on StateError catch (e) {
         if (mounted) setState(() => _msg[i] = '✗ ${e.message}');
         if (e.message == '已取消') break;

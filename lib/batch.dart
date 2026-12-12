@@ -72,6 +72,7 @@ class Job {
   bool pause = false; // 停下来是因为「暂停」：保留半成品
   FastDownloader? dl; // 正在用的分段下载器（显示网速用）
   int tries = 0; // 已经自动重试了几次
+  bool mergeRedl = false; // v1.5.2：因为合并失败已经整个重下过一次了
   DateTime? retryAt; // 等到这个时间再自动重试
 
   /// 在等自动重试（还没到点）
@@ -524,6 +525,7 @@ class Batch extends ChangeNotifier {
         j.state = JobState.waiting;
         j.msg = '';
         j.tries = 0;
+        j.mergeRedl = false;
         j.retryAt = null;
         j.progress = 0;
         j.stop = false;
@@ -543,6 +545,7 @@ class Batch extends ChangeNotifier {
     j.state = JobState.waiting;
     j.msg = '';
     j.tries = 0;
+    j.mergeRedl = false;
     j.retryAt = null;
     j.progress = 0;
     j.stop = false;
@@ -609,6 +612,17 @@ class Batch extends ChangeNotifier {
       return e.code == -1 && (e.message.startsWith('下载出错') || e.message.startsWith('连不上'));
     }
     return e is SocketException || e is HttpException || e is TimeoutException;
+  }
+
+  /// 合并怎么都失败时，要不要删掉下好的文件整个重下（v1.5.2）：
+  /// 每个任务最多一次，而且要开着自动重试、次数没用完；不然文件留着，交给用户决定
+  static bool mergeRedownload({
+    required bool redownloadedBefore,
+    required int retrySetting,
+    required int tries,
+  }) {
+    final max = retrySetting.clamp(0, 10);
+    return !redownloadedBefore && max > 0 && tries < max;
   }
 
   /// 排一个计时器：最早要重试的任务到点时再踢一下队列
@@ -813,10 +827,11 @@ class Batch extends ChangeNotifier {
 
   /// 这个任务的成品放哪个文件夹。
   /// 默认放系统的「影片 / 音乐 / 图片」文件夹，相册和音乐 App 都能看到，也能在本 App 里直接打开 / 分享
-  static Future<String> destDir(JobKind k) async {
+  /// [beside] 为 false：弹幕不管「放视频旁边」开没开，都给自己的弹幕文件夹（v1.5.2 退路用）
+  static Future<String> destDir(JobKind k, {bool beside = true}) async {
     final st = Store.I;
     // 弹幕放视频旁边：本地播放器按同名自动加载
-    if (k == JobKind.danmaku && st.dmBesideVideo) return destDir(JobKind.video);
+    if (k == JobKind.danmaku && st.dmBesideVideo && beside) return destDir(JobKind.video);
     if (st.dlDir.isNotEmpty) {
       return st.dlSubDirs ? '${st.dlDir}/${_sub(k)}' : st.dlDir;
     }
@@ -830,6 +845,33 @@ class Batch extends ChangeNotifier {
       JobKind.dynImg => '$root/Pictures/$album/动态',
       _ => '$root/Pictures/$album/封面',
     };
+  }
+
+  /// v1.5.2：安卓 11 起「影片」文件夹只收视频，.ass / .xml 写不进去。
+  /// 先写 [besidePath]（视频旁边），不行就写到 [fallbackDir] 里同名文件。
+  /// 返回 (实际存到的路径, 给人看的提示)；两处都不行时路径是 null，提示说明没存上
+  static Future<(String?, String)> writeBesideOr(
+    String besidePath,
+    String text,
+    Future<String> Function() fallbackDir,
+  ) async {
+    try {
+      await File(besidePath).writeAsString(text);
+      return (besidePath, '');
+    } catch (_) {}
+    try {
+      final dir = await fallbackDir();
+      await Directory(dir).create(recursive: true);
+      final path = '$dir/${besidePath.split('/').last}';
+      await File(path).writeAsString(text);
+      var where = dir;
+      try {
+        where = await prettyDir(dir);
+      } catch (_) {}
+      return (path, '弹幕放不进视频文件夹（安卓 11 起那里只收视频），改存到 $where');
+    } catch (e) {
+      return (null, '弹幕没存上：视频文件夹和弹幕文件夹都写不进，去系统设置给本 App 存储权限');
+    }
   }
 
   /// 给人看的位置
@@ -1465,6 +1507,7 @@ class Batch extends ChangeNotifier {
           ApiError? last;
           var used = -1;
           for (var k = 0; k < plans.length; k++) {
+            if (j.stop) _cancelled();
             try {
               await _ffmpeg(j, muxArgs(plans[k]));
               used = k;
@@ -1473,12 +1516,40 @@ class Batch extends ChangeNotifier {
               last = e;
             }
           }
+          if (used < 0 && !j.stop) {
+            // v1.5.2：先用已经下好的文件再合一次（最简单的封法），偶尔是一时出错
+            j.msg = '$pre合并失败，用下好的文件再试一次…';
+            _tick(force: true);
+            await Future.delayed(const Duration(seconds: 1));
+            try {
+              await _ffmpeg(j, muxArgs(plans.last));
+              used = plans.length - 1;
+            } on ApiError catch (e) {
+              last = e;
+            }
+          }
           if (used < 0) {
-            // v1.4.0：怎么封都不行，多半是下好的分段坏了（断网、CDN 出错时会这样）。
-            // 删掉重下，别再拿坏文件反复合并
-            await _rmAll(tmps);
-            await st.addLog('「${j.v.title}」合并失败，已删掉下好的文件准备重下：${last?.message ?? ''}');
-            throw ApiError(-2, '合并失败：下好的文件可能坏了，已删掉重下（${last?.message ?? 'FFmpeg 出错'}）');
+            if (j.stop) _cancelled();
+            final why = last?.message ?? 'FFmpeg 出错';
+            if (mergeRedownload(
+              redownloadedBefore: j.mergeRedl,
+              retrySetting: st.dlRetry,
+              tries: j.tries,
+            )) {
+              // 多半是下好的分段坏了（断网、CDN 出错时会这样）：删掉，整个重下一次，只这一次
+              j.mergeRedl = true;
+              await _rmAll(tmps);
+              await st.addLog('「${j.v.title}」合并失败，已删掉下好的文件，整个重下一次：$why');
+              throw ApiError(-2, '合并失败：下好的文件可能坏了，已删掉，整个重下一次（$why）');
+            }
+            // 已经重下过 / 没开自动重试：文件留着，不再自动重下，免得一直费流量
+            await st.addLog('「${j.v.title}」合并还是失败，不再自动重下：$why');
+            throw ApiError(
+              -3,
+              j.mergeRedl
+                  ? '合并还是失败（已经重下过一次，不再自动重下）：$why。可以点「删掉重下」再试'
+                  : '合并失败：$why。下好的文件留着，点上面「重试失败」再合，或点这条的「删掉重下」',
+            );
           }
           final plan = plans[used];
           if (used == 0) {
@@ -1575,7 +1646,8 @@ class Batch extends ChangeNotifier {
     final st = Store.I;
     final fmts = st.dmFormats.isEmpty ? {'ass'} : st.dmFormats;
     final parts = await _parts(j);
-    final dir = await _dirFor(j, JobKind.danmaku, multi: parts.length > 1);
+    final (dir, dirNote) = await _danmakuDir(j, fmts, multi: parts.length > 1);
+    if (dirNote.isNotEmpty) await st.addLog('「${j.v.title}」$dirNote');
     final base = _baseName(j.v);
     VideoMeta? meta;
     try {
@@ -1643,7 +1715,38 @@ class Batch extends ChangeNotifier {
     j.progress = 1;
     j.msg =
         '$total 条弹幕 · $fl · 已存到${await prettyDir(dir)}'
-        '${empty > 0 ? ' · $empty 个分P没弹幕' : ''}';
+        '${empty > 0 ? ' · $empty 个分P没弹幕' : ''}'
+        '${dirNote.isEmpty ? '' : ' · $dirNote'}';
+  }
+
+  /// 弹幕存哪（v1.5.2）：开了「放视频旁边」先试视频文件夹（不弹权限框），
+  /// 安卓 11 起那里多半只收视频，写不进就改放 Documents 的弹幕文件夹，并给一句提示
+  Future<(String, String)> _danmakuDir(Job j, Set<String> fmts, {bool multi = false}) async {
+    final st = Store.I;
+    if (!st.dmBesideVideo) return (await _dirFor(j, JobKind.danmaku, multi: multi), '');
+    var beside = await destDir(JobKind.video);
+    final sub = groupSubdir(
+      group: j.v.group,
+      multiPartTitle: multi ? j.v.title : '',
+      on: st.dlGroupDirs,
+    );
+    if (sub.isNotEmpty) beside = '$beside/$sub';
+    var ok = true;
+    for (final f in fmts) {
+      if (!await ensureWritable(beside, ext: f, ask: false)) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok) return (beside, '');
+    final fb = await destDir(JobKind.danmaku, beside: false);
+    if (!await ensureWritable(fb, ext: 'ass')) {
+      throw ApiError(
+        -1,
+        '弹幕放不进视频文件夹，也写不进 ${fb.split('/').last}：去系统设置给本 App「存储 / 所有文件访问」权限，或在设置里换个目录',
+      );
+    }
+    return (fb, '视频文件夹放不了弹幕文件（安卓 11 起那里只收视频），改存到这里');
   }
 
   // ---------------- 字幕 ----------------

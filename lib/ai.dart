@@ -13,6 +13,7 @@ import 'mcp.dart';
 import 'native.dart';
 import 'runner.dart';
 import 'store.dart';
+import 'subs.dart';
 
 // =====================================================================
 // AI 助手：全在手机上跑，App 直接请求用户自己填的模型接口，不经过任何中转服务器。
@@ -566,6 +567,23 @@ final aiTools = <AiTool>[
     },
   }),
   const AiTool(
+    'subs',
+    '订阅 UP 自动下新视频（只下载，不点赞不投币）：list 看订阅 / add 订阅 / remove 取消订阅。'
+        '增删 App 会弹确认；检查间隔、下视频还是 MP3、总开关用 set_setting 的 subsGapH / subsKind / subsOn',
+    {
+      'action': {
+        'type': 'string',
+        'enum': ['list', 'add', 'remove'],
+      },
+      'mids': {
+        'type': 'array',
+        'items': {'type': 'integer'},
+        'description': 'add / remove 用：UP 的 mid（UID），一次最多 20 个',
+      },
+    },
+    ['action'],
+  ),
+  const AiTool(
     'queue',
     '任务队列：status 看详情 / pause 暂停下载 / resume 继续（含风控暂停）/ retry 重试失败 / clear 清掉已完成',
     {
@@ -857,6 +875,28 @@ final aiSettings = <AiSetting>[
     (v) => Store.I.dmFontPct = v,
     opts: const [80, 100, 120, 150],
   ),
+  AiSetting(
+    'dlGroupDirs',
+    '按收藏夹 / 合集 / 订阅 UP 分文件夹',
+    () => Store.I.dlGroupDirs,
+    (v) => Store.I.dlGroupDirs = v,
+  ),
+  AiSetting('dlNumber', '合集 / 收藏夹里的视频文件名前加序号', () => Store.I.dlNumber, (v) => Store.I.dlNumber = v),
+  AiSetting('subsOn', '订阅 UP 自动下新视频（总开关）', () => Store.I.subsOn, (v) => Store.I.subsOn = v),
+  AiSetting(
+    'subsGapH',
+    '订阅多久检查一次（小时）',
+    () => Store.I.subsGapH,
+    (v) => Store.I.subsGapH = v,
+    opts: const [3, 6, 12, 24],
+  ),
+  AiSetting(
+    'subsKind',
+    '订阅的新视频下成什么',
+    () => Store.I.subsKind,
+    (v) => Store.I.subsKind = v,
+    opts: const ['video', 'mp3'],
+  ),
   AiSetting('clipDetect', '识别剪贴板里的 B站 链接', () => Store.I.clipDetect, (v) => Store.I.clipDetect = v),
   AiSetting(
     'aiCompress',
@@ -901,6 +941,11 @@ String toolLabel(AiCall c) {
     'manage_ups' => '调整关注的 UP',
     'queue' => '任务队列：${a['action'] ?? ''}',
     'dsh_plugins' => '搜 Dsh 插件：${a['keyword'] ?? '全部'}',
+    'subs' => switch ('${a['action']}') {
+      'add' => '订阅 UP（${(a['mids'] as List?)?.length ?? 0} 位）',
+      'remove' => '取消订阅（${(a['mids'] as List?)?.length ?? 0} 位）',
+      _ => '看订阅',
+    },
     _ when c.name.startsWith('mcp_') => '插件：${Mcp.find(c.name)?.$2 ?? c.name}',
     _ => c.name,
   };
@@ -1594,6 +1639,52 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
         await Store.I.setSelectedUps([...cur.where((u) => !rm.contains(u.mid)), ...adds]);
         onSettingsChanged?.call();
         return '已更新，现在共 ${Store.I.selectedUps.length} 位 UP';
+
+      case 'subs':
+        final w = SubWatch.I;
+        final act = '${a['action']}';
+        if (act == 'list') {
+          final l = w.subs;
+          final st = Store.I;
+          return '${st.subsOn ? '自动下载开着' : '自动下载关着'}，每 ${st.subsGapH} 小时查一次，'
+              '下成${st.subsKind == 'mp3' ? ' MP3' : '视频'}\n'
+              '${l.isEmpty ? '还没订阅任何 UP' : l.map((s) => 'mid=${s.mid} | ${s.name}${s.on ? '' : '（暂停中）'}').join('\n')}';
+        }
+        final mids = [
+          for (final m in (a['mids'] as List?) ?? const []) toInt(m),
+        ].where((e) => e > 0).toSet().take(20).toList();
+        if (mids.isEmpty) return 'mids 为空：要给 UP 的 mid';
+        if (act == 'add') {
+          final adds = <UpInfo>[];
+          for (final m in mids) {
+            if (!w.has(m)) adds.add(await api.upCard(m));
+          }
+          if (adds.isEmpty) return '这些 UP 都已经订阅了';
+          if (!await _confirm(
+            '订阅 ${adds.length} 位 UP',
+            '${adds.map((u) => u.name).join('、')}\n\n从现在起，他们发的新视频会自动下载（只下载，不点赞不投币），老视频不下',
+          )) {
+            return '用户取消了';
+          }
+          for (final u in adds) {
+            w.add(u);
+          }
+          onSettingsChanged?.call();
+          return '已订阅 ${adds.map((u) => u.name).join('、')}，现在共 ${w.subs.length} 位';
+        }
+        if (act == 'remove') {
+          final rms = w.subs.where((s) => mids.contains(s.mid)).toList();
+          if (rms.isEmpty) return '这些 UP 本来就没订阅';
+          if (!await _confirm('取消订阅 ${rms.length} 位 UP', rms.map((s) => s.name).join('、'))) {
+            return '用户取消了';
+          }
+          for (final s in rms) {
+            w.remove(s.mid);
+          }
+          onSettingsChanged?.call();
+          return '已取消订阅 ${rms.map((s) => s.name).join('、')}，还剩 ${w.subs.length} 位';
+        }
+        return 'action 不对';
 
       case 'queue':
         final b = Batch.I;
