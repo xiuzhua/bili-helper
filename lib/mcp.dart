@@ -6,6 +6,7 @@ import 'ai.dart';
 import 'api.dart';
 import 'dsh.dart';
 import 'store.dart';
+import 'version.dart';
 
 // =====================================================================
 // AI 插件：MCP（Model Context Protocol）远程服务器，Streamable HTTP 传输。
@@ -225,7 +226,7 @@ class Mcp {
     final res = await _rpc(s, 'initialize', {
       'protocolVersion': '2025-03-26',
       'capabilities': {},
-      'clientInfo': {'name': 'bili-helper', 'version': '1.5.2'},
+      'clientInfo': {'name': 'bili-helper', 'version': appVersion},
     });
     final info = res is Map ? res['serverInfo'] : null;
     _srvName[s.id] = info is Map ? '${info['name'] ?? ''}' : '';
