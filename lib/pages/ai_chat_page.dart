@@ -5,6 +5,7 @@ import '../ai.dart';
 import '../mcp.dart';
 import '../store.dart';
 import '../ui.dart';
+import 'dsh_page.dart';
 
 /// AI 模式的主页：Claude 手机端那样的对话页（消息流 + 底部输入框）
 class AiChatView extends StatefulWidget {
@@ -855,7 +856,8 @@ class _McpPageState extends State<McpPage> {
                             ? '连接失败：${_err[s.id]}'
                             : s.tools.isEmpty
                             ? '还没拿到工具，点刷新重连'
-                            : '${s.tools.length} 个工具：${s.tools.map((t) => t.name).join('、')}',
+                            : '${s.tools.length} 个工具：${s.tools.map((t) => t.name).join('、')}'
+                                  '${s.blocked.isEmpty ? '' : '\n按约定没接 ${s.blocked.length} 个（点赞 / 投币 / 评论 / @ / 私信类）'}',
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                         style: _err[s.id] != null ? sub.copyWith(color: cs.error) : sub,
@@ -866,6 +868,22 @@ class _McpPageState extends State<McpPage> {
               ),
             const SizedBox(height: 10),
           ],
+          Card(
+            margin: const EdgeInsets.only(bottom: 14),
+            child: ListTile(
+              leading: const Icon(Icons.hub_outlined),
+              title: const Text('Dsh 插件库'),
+              subtitle: Text('DeepSeek Harness 社区插件：搜插件、连电脑上的 DSH', style: sub),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const DshHubPage()),
+                );
+                if (mounted) setState(() {});
+              },
+            ),
+          ),
           Text('插件市场 · 国内直连', style: serifStyle(17, color: cs.onSurface)),
           const SizedBox(height: 6),
           for (final p in mcpMarket)

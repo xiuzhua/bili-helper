@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 
 import 'api.dart';
 import 'batch.dart';
+import 'dsh.dart';
 import 'mcp.dart';
 import 'native.dart';
 import 'runner.dart';
@@ -574,6 +575,19 @@ final aiTools = <AiTool>[
     },
     ['action'],
   ),
+  const AiTool(
+    'dsh_plugins',
+    '在 Dsh 插件库（DeepSeek Harness 社区插件市场 dsh-plugin.org）里搜插件：返回名字、简介、Star、仓库、电脑上的安装命令。'
+        'DSH 插件跑在电脑上，手机装不了；标了「MCP 桥接」的装到电脑后，可以在 App 里连过来给你用',
+    {
+      'keyword': {'type': 'string', 'description': '关键词，空格分隔多个；不填 = 全部'},
+      'filter': {
+        'type': 'string',
+        'enum': ['all', 'bili', 'bridge'],
+        'description': 'bili = 只看 B站 相关；bridge = 只看能让手机连电脑 DSH 的 MCP 桥接插件',
+      },
+    },
+  ),
 ];
 
 // ----------------------------- 可被 AI 读写的设置 -----------------------------
@@ -812,6 +826,7 @@ String toolLabel(AiCall c) {
     'my_data' => '读我的数据：${a['kind'] ?? ''}',
     'manage_ups' => '调整关注的 UP',
     'queue' => '任务队列：${a['action'] ?? ''}',
+    'dsh_plugins' => '搜 Dsh 插件：${a['keyword'] ?? '全部'}',
     _ when c.name.startsWith('mcp_') => '插件：${Mcp.find(c.name)?.$2 ?? c.name}',
     _ => c.name,
   };
@@ -1525,6 +1540,16 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
         if (js.isEmpty) return '队列是空的';
         return '${b.actPaused ? '（点赞 / 评论类因风控暂停中）\n' : ''}'
             '${js.reversed.take(30).map((j) => '${j.kind.label} | ${j.state.name}${j.msg.isEmpty ? '' : '（${j.msg}）'} | ${j.v.title}').join('\n')}';
+    }
+    // ---------------- Dsh 插件库 ----------------
+    if (k.name == 'dsh_plugins') {
+      _status('查 Dsh 插件库…');
+      final all = await Dsh.catalog();
+      final f = DshFilter.values.firstWhere(
+        (e) => e.name == '${a['filter'] ?? 'all'}',
+        orElse: () => DshFilter.all,
+      );
+      return Dsh.describe(Dsh.search(all, '${a['keyword'] ?? ''}', f));
     }
     // ---------------- 插件 ----------------
     if (Mcp.find(k.name) case (final s, final t)?) {
