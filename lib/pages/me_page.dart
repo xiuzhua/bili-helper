@@ -125,6 +125,12 @@ Feed coinFeed(int mid) => PageFeed((pn) async {
   return (l, false, l.length);
 });
 
+/// 稍后再看：B站 一次给全部，不分页
+Feed toViewFeed() => PageFeed((pn) async {
+  final (l, n) = await BiliApi.I.toView();
+  return (l, false, n);
+});
+
 Feed likeFeed(int mid) => PageFeed((pn) async {
   final l = await BiliApi.I.likeArc(mid);
   return (l, false, l.length);
@@ -163,11 +169,12 @@ class _MePageState extends State<MePage> {
   late NavStat? _stat = widget.stat;
   late final int mid = widget.nav.mid;
   late final Feed _history = HistoryFeed();
+  late final Feed _toView = toViewFeed();
   late final Feed _coins = coinFeed(mid);
   late final Feed _likes = likeFeed(mid);
   late final Feed _posts = PosterFeed(mid);
 
-  static const _tabs = ['历史', '投币', '点赞', '收藏夹', '订阅合集', '我的投稿'];
+  static const _tabs = ['历史', '稍后再看', '投币', '点赞', '收藏夹', '订阅合集', '我的投稿'];
 
   @override
   void initState() {
@@ -312,6 +319,7 @@ class _MePageState extends State<MePage> {
                         showUp: true,
                         empty: '还没有观看记录（或者历史记录被关掉了）',
                       ),
+                      FeedView(feed: _toView, myMid: mid, showUp: true, empty: '稍后再看是空的'),
                       FeedView(feed: _coins, myMid: mid, showUp: true, empty: '最近没有投过币'),
                       FeedView(feed: _likes, myMid: mid, showUp: true, empty: '最近没有点过赞'),
                       FolderTab(mid: mid, collected: false),

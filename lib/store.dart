@@ -155,6 +155,67 @@ class Store {
   bool get dlNotify => _p.getBool('dlNotify') ?? true;
   set dlNotify(bool v) => _p.setBool('dlNotify', v);
 
+  // ---------- v1.2.0：弹幕 / 封装 / 章节 / 媒体库 / 自动重试 / 剪贴板 ----------
+  /// 弹幕保存格式：ass（播放器能挂）/ xml（B站 原始格式，其他弹幕工具能用）
+  Set<String> get dmFormats => (_p.getStringList('dmFormats') ?? const ['ass']).toSet();
+  set dmFormats(Set<String> v) => _p.setStringList('dmFormats', v.toList());
+
+  /// 单独下的弹幕放到视频旁边（同名，本地播放器自动加载）；关掉放 Documents/B站小助手/弹幕
+  bool get dmBesideVideo => _p.getBool('dmBesideVideo') ?? false;
+  set dmBesideVideo(bool v) => _p.setBool('dmBesideVideo', v);
+
+  /// 弹幕 ASS：滚动弹幕占屏幕上方百分之几（25 / 50 / 75 / 100）
+  int get dmArea => _p.getInt('dmArea') ?? 75;
+  set dmArea(int v) => _p.setInt('dmArea', v);
+
+  /// 弹幕 ASS：不透明度百分比
+  int get dmOpacity => _p.getInt('dmOpacity') ?? 80;
+  set dmOpacity(int v) => _p.setInt('dmOpacity', v);
+
+  /// 弹幕 ASS：滚动一条要几秒（越小越快）
+  int get dmSpeed => _p.getInt('dmSpeed') ?? 10;
+  set dmSpeed(int v) => _p.setInt('dmSpeed', v);
+
+  /// 弹幕 ASS：字号百分比
+  int get dmFontPct => _p.getInt('dmFontPct') ?? 100;
+  set dmFontPct(int v) => _p.setInt('dmFontPct', v);
+
+  /// 视频封装格式：mp4（兼容最好）/ mkv（能把字幕、弹幕一起封进去）
+  String get dlContainer => _p.getString('dlContainer') ?? 'mp4';
+  set dlContainer(String v) => _p.setString('dlContainer', v);
+
+  /// MKV 里顺带封 CC 字幕
+  bool get mkvSubs => _p.getBool('mkvSubs') ?? true;
+  set mkvSubs(bool v) => _p.setBool('mkvSubs', v);
+
+  /// MKV 里顺带封一条弹幕字幕轨（默认不显示，播放器里切出来）
+  bool get mkvDanmaku => _p.getBool('mkvDanmaku') ?? true;
+  set mkvDanmaku(bool v) => _p.setBool('mkvDanmaku', v);
+
+  /// 把封面封进视频（相册 / 文件管理器缩略图就是封面）
+  bool get dlCoverEmbed => _p.getBool('dlCoverEmbed') ?? true;
+  set dlCoverEmbed(bool v) => _p.setBool('dlCoverEmbed', v);
+
+  /// 把 UP 分的章节写进视频（播放器里能按段落跳）
+  bool get dlChapters => _p.getBool('dlChapters') ?? true;
+  set dlChapters(bool v) => _p.setBool('dlChapters', v);
+
+  /// 视频旁边写 NFO + 海报，Jellyfin / Emby / Kodi 直接刮削
+  bool get dlNfo => _p.getBool('dlNfo') ?? false;
+  set dlNfo(bool v) => _p.setBool('dlNfo', v);
+
+  /// 下载失败自动重试几次（0 = 不重试），间隔越来越长
+  int get dlRetry => _p.getInt('dlRetry') ?? 3;
+  set dlRetry(int v) => _p.setInt('dlRetry', v);
+
+  /// 打开 / 切回 App 时看看剪贴板里有没有 B站 链接，有就问要不要解析
+  bool get clipDetect => _p.getBool('clipDetect') ?? true;
+  set clipDetect(bool v) => _p.setBool('clipDetect', v);
+
+  /// 上次问过的剪贴板内容（同一段只问一次）
+  String get clipSeen => _p.getString('clipSeen') ?? '';
+  set clipSeen(String v) => _p.setString('clipSeen', v);
+
   /// 没下完的下载任务（App 被杀 / 重启后可以继续）
   List<Map<String, dynamic>> get pendingJobs {
     final out = <Map<String, dynamic>>[];
@@ -332,7 +393,7 @@ class AtList {
 /// 一条下载记录（一个任务可能有好几个文件，比如多 P）
 class DlRecord {
   final String id;
-  final String kind; // video / mp3 / cover / face（JobKind.name）
+  final String kind; // video / mp3 / cover / face / subtitle / danmaku …（JobKind.name）
   final String title;
   final String upName;
   final String cover;
@@ -357,6 +418,8 @@ class DlRecord {
     'cover' => '封面',
     'face' => '头像',
     'subtitle' => '字幕',
+    'danmaku' => '弹幕',
+    'dynImg' => '动态图',
     _ => kind,
   };
 

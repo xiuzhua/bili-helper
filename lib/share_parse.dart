@@ -58,3 +58,18 @@ List<ShareTarget> parseShare(String text) {
       if (seen.add(h.$2)) h.$2,
   ];
 }
+
+/// 剪贴板识别用：把文字里认出来的链接变成一个短 key（同样的链接只问一次）；认不出返回空
+String clipKey(String text) {
+  final t = text.trim();
+  if (t.isEmpty || t.length > 5000) return '';
+  final hits = parseShare(t);
+  if (hits.isEmpty) return '';
+  return hits.take(5).map((h) => h.toString()).join('|');
+}
+
+/// 给弹窗看的预览：一行，太长截断
+String clipPreview(String text, {int max = 60}) {
+  final t = text.trim().replaceAll(RegExp(r'\s+'), ' ');
+  return t.length > max ? '${t.substring(0, max)}…' : t;
+}

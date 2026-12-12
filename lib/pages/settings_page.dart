@@ -390,6 +390,101 @@ class _SettingsPageState extends State<SettingsPage> {
               onTap: _formatHelp,
             ),
           ]),
+          _section('下载 · 封装 / 媒体库', [
+            _dropdown<String>('视频格式', 'MKV 能把字幕、弹幕一起封进去；相册 / 车机放不了就选 MP4', st.dlContainer, const {
+              'mp4': 'MP4 兼容',
+              'mkv': 'MKV 全能',
+            }, (v) => st.dlContainer = v),
+            if (st.dlContainer == 'mkv') ...[
+              SwitchListTile(
+                title: const Text('MKV 里封字幕'),
+                subtitle: const Text('有 CC 字幕就一起封进去，播放器里能开关、切语言'),
+                value: st.mkvSubs,
+                onChanged: (v) => setState(() => st.mkvSubs = v),
+              ),
+              SwitchListTile(
+                title: const Text('MKV 里封弹幕'),
+                subtitle: const Text('弹幕转成一条字幕轨，默认不显示，想看时在播放器里选「弹幕」'),
+                value: st.mkvDanmaku,
+                onChanged: (v) => setState(() => st.mkvDanmaku = v),
+              ),
+            ],
+            SwitchListTile(
+              title: const Text('封面嵌进视频'),
+              subtitle: const Text('相册、文件管理器、播放器里的缩略图就是视频封面'),
+              value: st.dlCoverEmbed,
+              onChanged: (v) => setState(() => st.dlCoverEmbed = v),
+            ),
+            SwitchListTile(
+              title: const Text('写入章节'),
+              subtitle: const Text('UP 分了段落的视频，播放器里能按章节跳（MX、VLC、mpv、Kodi 都支持）'),
+              value: st.dlChapters,
+              onChanged: (v) => setState(() => st.dlChapters = v),
+            ),
+            SwitchListTile(
+              title: const Text('写 NFO（Jellyfin / Emby / Kodi）'),
+              subtitle: const Text('视频旁边放同名 .nfo 和海报，媒体库直接认出标题、简介、UP、标签。安卓 11+ 要给「所有文件访问」'),
+              value: st.dlNfo,
+              onChanged: (v) => setState(() => st.dlNfo = v),
+            ),
+          ]),
+          _section('下载 · 弹幕', [
+            ListTile(
+              leading: const Icon(Icons.chat_bubble_outline),
+              title: const Text('弹幕格式'),
+              subtitle: Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  const SizedBox(
+                    width: double.infinity,
+                    child: Text('ASS 能挂到本地播放器 · XML 是 B站 原始格式，弹幕工具能用'),
+                  ),
+                  for (final f in const ['ass', 'xml'])
+                    FilterChip(
+                      label: Text(f.toUpperCase()),
+                      selected: st.dmFormats.contains(f),
+                      visualDensity: VisualDensity.compact,
+                      onSelected: (on) => setState(() {
+                        final s = st.dmFormats;
+                        on ? s.add(f) : s.remove(f);
+                        if (s.isNotEmpty) st.dmFormats = s;
+                      }),
+                    ),
+                ],
+              ),
+            ),
+            SwitchListTile(
+              title: const Text('弹幕存到视频旁边'),
+              subtitle: const Text('和视频同名，MX / VLC 等播放器自动加载；安卓 11+ 要给「所有文件访问」'),
+              value: st.dmBesideVideo,
+              onChanged: (v) => setState(() => st.dmBesideVideo = v),
+            ),
+            _dropdown<int>('显示区域', '滚动弹幕最多铺到屏幕哪里', st.dmArea, const {
+              25: '上 1/4',
+              50: '上半屏',
+              75: '上 3/4',
+              100: '全屏',
+            }, (v) => st.dmArea = v),
+            _dropdown<int>('不透明度', '', st.dmOpacity, const {
+              100: '100%',
+              80: '80%',
+              60: '60%',
+              40: '40%',
+            }, (v) => st.dmOpacity = v),
+            _dropdown<int>('滚动速度', '一条弹幕从右飘到左要几秒', st.dmSpeed, const {
+              6: '快 6 秒',
+              8: '8 秒',
+              10: '标准 10 秒',
+              12: '慢 12 秒',
+            }, (v) => st.dmSpeed = v),
+            _dropdown<int>('字号', '', st.dmFontPct, const {
+              80: '小',
+              100: '标准',
+              120: '大',
+              150: '特大',
+            }, (v) => st.dmFontPct = v),
+          ]),
           _section('下载 · 文件', [
             _stepper(
               '同时下载几个',
@@ -439,6 +534,12 @@ class _SettingsPageState extends State<SettingsPage> {
               1: 'UP主 - 标题',
               2: '标题 [BV号]',
             }, (v) => st.dlNaming = v),
+            SwitchListTile(
+              title: const Text('识别剪贴板里的 B站 链接'),
+              subtitle: const Text('打开 / 切回 App 时，剪贴板里有没问过的链接就问一句要不要解析'),
+              value: st.clipDetect,
+              onChanged: (v) => setState(() => st.clipDetect = v),
+            ),
           ]),
           _section('下载 · 加速', [
             _stepper(
@@ -449,6 +550,12 @@ class _SettingsPageState extends State<SettingsPage> {
               8,
               (v) => st.dlConns = v,
             ),
+            _dropdown<int>('失败自动重试', '断网、CDN 抽风时自动再下，间隔 10 秒、30 秒、90 秒…越来越长', st.dlRetry, const {
+              0: '不重试',
+              1: '1 次',
+              3: '3 次',
+              5: '5 次',
+            }, (v) => st.dlRetry = v),
             SwitchListTile(
               title: const Text('先测速再选线路'),
               subtitle: const Text('B站 每个视频给好几条 CDN，先各下一小段比比快慢，挑最快的'),
@@ -519,7 +626,7 @@ class _SettingsPageState extends State<SettingsPage> {
           Padding(
             padding: const EdgeInsets.all(16),
             child: Text(
-              '开源小工具（GPL-3.0）· 仅调用 B站 网页接口 · v1.1.0',
+              '开源小工具（GPL-3.0）· 仅调用 B站 网页接口 · v1.2.0',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodySmall,
             ),

@@ -10,6 +10,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'api.dart';
+import 'danmaku.dart';
+import 'dl_meta.dart';
 import 'fastdl.dart';
 import 'native.dart';
 import 'runner.dart';
@@ -18,7 +20,7 @@ import 'store.dart';
 // 下载走 B站 DASH 高清流（音视频分开），下完用 FFmpeg 无损合并成 MP4（-c copy，不重新编码，不掉画质）。
 // MP3 = 只下音轨，再用 LAME 转成 CBR / 44.1kHz / 立体声 / ID3v2.3，几十块的 MP3、学习机、车载都认。
 
-enum JobKind { like, coin, video, mp3, cover, face, comment, subtitle, dynImg }
+enum JobKind { like, coin, video, mp3, cover, face, comment, subtitle, dynImg, danmaku }
 
 extension JobKindName on JobKind {
   String get label => switch (this) {
@@ -31,6 +33,7 @@ extension JobKindName on JobKind {
     JobKind.comment => '评论 @',
     JobKind.subtitle => '下载字幕',
     JobKind.dynImg => '动态原图',
+    JobKind.danmaku => '下载弹幕',
   };
 
   /// 走下载队列（可并发）还是操作队列（一个一个慢慢来）
@@ -40,6 +43,7 @@ extension JobKindName on JobKind {
       this == JobKind.cover ||
       this == JobKind.face ||
       this == JobKind.subtitle ||
+      this == JobKind.danmaku ||
       this == JobKind.dynImg;
 }
 
@@ -65,6 +69,11 @@ class Job {
   bool stop = false;
   bool pause = false; // 停下来是因为「暂停」：保留半成品
   FastDownloader? dl; // 正在用的分段下载器（显示网速用）
+  int tries = 0; // 已经自动重试了几次
+  DateTime? retryAt; // 等到这个时间再自动重试
+
+  /// 在等自动重试（还没到点）
+  bool get backingOff => state == JobState.waiting && (retryAt?.isAfter(DateTime.now()) ?? false);
 
   Job(this.v, this.kind, {this.text = '', this.at = const {}});
 
@@ -178,6 +187,7 @@ class Batch extends ChangeNotifier {
         j.msg = '';
         j.stop = false;
         j.pause = false;
+        j.retryAt = null;
       }
     }
     notifyListeners();
@@ -208,7 +218,7 @@ class Batch extends ChangeNotifier {
   }
 
   void _svcPing() {
-    if (!_actRunning && _dlWorkers == 0) {
+    if (!_actRunning && _dlWorkers == 0 && !_retryPending) {
       _svcEnd();
       return;
     }
@@ -219,6 +229,10 @@ class Batch extends ChangeNotifier {
         ? '正在下载 ${dls.length} 个${wait > 0 ? ' · 还有 $wait 个排队' : ''}'
         : '批量操作中${wait > 0 ? ' · 还剩 $wait 个' : ''}';
     final first = dls.isNotEmpty ? dls.first : (run.isEmpty ? null : run.first);
+    if (run.isEmpty && _retryPending) {
+      Native.svcUpdate('等待自动重试', '网络不好，过一会儿自动接着下', -1);
+      return;
+    }
     final text = first == null ? '' : '${first.v.title}  ${first.msg}';
     final pct = dls.isEmpty
         ? -1
@@ -292,6 +306,7 @@ class Batch extends ChangeNotifier {
           (kind == JobKind.video ||
               kind == JobKind.mp3 ||
               kind == JobKind.subtitle ||
+              kind == JobKind.danmaku ||
               v.cids.isEmpty)
           ? v
           : v.withCids(const []);
@@ -307,6 +322,7 @@ class Batch extends ChangeNotifier {
         old.msg = '';
         old.stop = false;
         old.pause = false;
+        old.retryAt = null;
         n++;
       }
     }
@@ -455,10 +471,12 @@ class Batch extends ChangeNotifier {
       j.msg = '';
       j.stop = false;
       j.pause = false;
+      j.retryAt = null;
       notifyListeners();
       _kick();
     } else if (j.state == JobState.waiting) {
       j.state = JobState.paused;
+      j.retryAt = null;
       j.msg = '已暂停';
       notifyListeners();
     } else if (j.state == JobState.running) {
@@ -503,6 +521,8 @@ class Batch extends ChangeNotifier {
       if (j.state == JobState.failed) {
         j.state = JobState.waiting;
         j.msg = '';
+        j.tries = 0;
+        j.retryAt = null;
         j.progress = 0;
         j.stop = false;
         j.pause = false;
@@ -517,8 +537,11 @@ class Batch extends ChangeNotifier {
   void _kick() {
     final hasAct = !actPaused && _nextOf(false) != null;
     final want = Store.I.dlConcurrency.clamp(1, 6);
-    var waiting = jobs.where((j) => j.state == JobState.waiting && j.kind.isDownload).length;
+    var waiting = jobs
+        .where((j) => j.state == JobState.waiting && j.kind.isDownload && !j.backingOff)
+        .length;
     if (hasAct || waiting > 0) _svcBegin();
+    _armRetry();
     if (!_actRunning && !actPaused) _runAct();
     while (_dlWorkers < want && waiting > 0) {
       _dlWorkers++;
@@ -529,9 +552,60 @@ class Batch extends ChangeNotifier {
 
   Job? _nextOf(bool download) {
     for (final j in jobs) {
-      if (j.state == JobState.waiting && j.kind.isDownload == download) return j;
+      if (j.state == JobState.waiting && j.kind.isDownload == download && !j.backingOff) return j;
     }
     return null;
+  }
+
+  // ---------------- 失败自动重试（v1.2.0） ----------------
+  Timer? _retryTimer;
+
+  bool get _retryPending => jobs.any((j) => j.kind.isDownload && j.backingOff);
+
+  /// 第 n 次重试前等多久：10 秒、30 秒、90 秒…（×3 往上涨，最多 15 分钟）；被风控时再翻倍
+  static Duration retryDelay(int attempt, {bool risk = false}) {
+    final n = attempt.clamp(1, 10);
+    var sec = 10 * pow(3, n - 1).toInt();
+    if (risk) sec *= 2;
+    return Duration(seconds: min(sec, 900));
+  }
+
+  /// 这种错误值不值得自动重试：网络断了、CDN 抽风、被风控、服务器 5xx 才重试；
+  /// 视频没了、没权限、充电专属、FFmpeg 处理失败这种重试也没用
+  static bool retryable(Object e) {
+    if (e is _Skip) return false;
+    if (e is DioException) {
+      return e.type != DioExceptionType.cancel && e.type != DioExceptionType.badCertificate;
+    }
+    if (e is DlError) return e.message != '已停止' && (e.code < 0 || e.code == 429 || e.code >= 500);
+    if (e is ApiError) {
+      if (e.isRiskControl) return true;
+      if (e.message.startsWith('FFmpeg')) return false;
+      if (e.code == 429 || e.code >= 500 || e.code == -500 || e.code == -503 || e.code == -504) {
+        return true;
+      }
+      return e.code == -1 && (e.message.startsWith('下载出错') || e.message.startsWith('连不上'));
+    }
+    return e is SocketException || e is HttpException || e is TimeoutException;
+  }
+
+  /// 排一个计时器：最早要重试的任务到点时再踢一下队列
+  void _armRetry() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    DateTime? first;
+    for (final j in jobs) {
+      final at = j.retryAt;
+      if (!j.kind.isDownload || !j.backingOff || at == null) continue;
+      if (first == null || at.isBefore(first)) first = at;
+    }
+    if (first == null) return;
+    final wait = first.difference(DateTime.now()) + const Duration(milliseconds: 200);
+    _retryTimer = Timer(wait.isNegative ? Duration.zero : wait, () {
+      _retryTimer = null;
+      notifyListeners();
+      _kick();
+    });
   }
 
   Future<void> _gap(Job next) {
@@ -674,6 +748,7 @@ class Batch extends ChangeNotifier {
     JobKind.cover => '封面',
     JobKind.face => '头像',
     JobKind.subtitle => '字幕',
+    JobKind.danmaku => '弹幕',
     JobKind.dynImg => '动态图片',
     _ => '',
   };
@@ -690,6 +765,8 @@ class Batch extends ChangeNotifier {
   /// 默认放系统的「影片 / 音乐 / 图片」文件夹，相册和音乐 App 都能看到，也能在本 App 里直接打开 / 分享
   static Future<String> destDir(JobKind k) async {
     final st = Store.I;
+    // 弹幕放视频旁边：本地播放器按同名自动加载
+    if (k == JobKind.danmaku && st.dmBesideVideo) return destDir(JobKind.video);
     if (st.dlDir.isNotEmpty) {
       return st.dlSubDirs ? '${st.dlDir}/${_sub(k)}' : st.dlDir;
     }
@@ -699,6 +776,7 @@ class Batch extends ChangeNotifier {
       JobKind.mp3 => '$root/Music/$album',
       JobKind.face => '$root/Pictures/$album/头像',
       JobKind.subtitle => '$root/Documents/$album/字幕',
+      JobKind.danmaku => '$root/Documents/$album/弹幕',
       JobKind.dynImg => '$root/Pictures/$album/动态',
       _ => '$root/Pictures/$album/封面',
     };
@@ -713,9 +791,10 @@ class Batch extends ChangeNotifier {
 
   /// [ext]：安卓 11+ 的 Music / Movies / Pictures 只收对应类型的文件，试写时要用同类扩展名
   static Future<bool> ensureWritable(String dir, {String ext = 'mp4', bool ask = true}) async {
-    final f = _writable[dir] ??= _checkWritable(dir, ext, ask);
+    final key = '$dir|$ext';
+    final f = _writable[key] ??= _checkWritable(dir, ext, ask);
     final ok = await f;
-    if (!ok) _writable.remove(dir); // 下次再问
+    if (!ok) _writable.remove(key); // 下次再问
     return ok;
   }
 
@@ -750,10 +829,12 @@ class Batch extends ChangeNotifier {
         final j = _nextOf(true);
         if (j == null) break;
         j.state = JobState.running;
-        j.msg = '准备中…';
+        j.msg = j.tries > 0 ? '第 ${j.tries} 次重试…' : '准备中…';
         j.stop = false;
         j.pause = false;
+        j.retryAt = null;
         notifyListeners();
+        Object? err;
         try {
           switch (j.kind) {
             case JobKind.video:
@@ -767,6 +848,8 @@ class Batch extends ChangeNotifier {
               await _subtitle(j);
             case JobKind.dynImg:
               await _dynImg(j);
+            case JobKind.danmaku:
+              await _danmaku(j);
             default:
               break;
           }
@@ -774,16 +857,20 @@ class Batch extends ChangeNotifier {
           j.state = JobState.skipped;
           j.msg = e.why;
         } on DioException catch (e) {
+          err = e;
           final c = e.type == DioExceptionType.cancel || j.stop;
           j.state = c ? JobState.skipped : JobState.failed;
           j.msg = c ? '已取消' : '下载出错：${e.message ?? e.type.name}';
         } on ApiError catch (e) {
+          err = e;
           j.state = j.stop ? JobState.skipped : JobState.failed;
           j.msg = j.stop ? '已取消' : '${e.message}（${e.code}）';
         } on DlError catch (e) {
+          err = e;
           j.state = j.stop ? JobState.skipped : JobState.failed;
           j.msg = j.stop ? '已取消' : e.message;
         } catch (e) {
+          err = e;
           j.state = j.stop ? JobState.skipped : JobState.failed;
           j.msg = j.stop ? '已取消' : '出错：$e';
         } finally {
@@ -791,7 +878,24 @@ class Batch extends ChangeNotifier {
           j.ffSession = null;
           j.dl = null;
         }
-        if (j.stop && j.pause) {
+        final maxTries = Store.I.dlRetry.clamp(0, 10);
+        if (j.state == JobState.failed &&
+            !j.stop &&
+            err != null &&
+            j.tries < maxTries &&
+            retryable(err)) {
+          // 自动重试：半成品留着，等一会儿接着下（断点续传）
+          j.tries++;
+          final risk = err is ApiError && err.isRiskControl;
+          final wait = retryDelay(j.tries, risk: risk);
+          j.retryAt = DateTime.now().add(wait);
+          j.state = JobState.waiting;
+          j.msg = '${j.msg} · ${_waitText(wait)}后自动重试（${j.tries}/$maxTries）';
+          await Store.I.addLog(
+            '「${j.v.title}」${j.kind.label}失败，${_waitText(wait)}后第 ${j.tries} 次重试',
+          );
+          _armRetry();
+        } else if (j.stop && j.pause) {
           // 暂停：半成品留着，下次接着下
           j.state = JobState.paused;
           j.msg = '已暂停 · ${(j.progress * 100).round()}%';
@@ -841,6 +945,9 @@ class Batch extends ChangeNotifier {
   }
 
   static String _mb(num b) => (b / 1048576).toStringAsFixed(1);
+
+  static String _waitText(Duration d) =>
+      d.inSeconds >= 60 ? '${(d.inSeconds / 60).round()} 分钟' : '${d.inSeconds} 秒';
 
   static String _speedText(double bps) {
     if (bps <= 0) return '';
@@ -986,8 +1093,9 @@ class Batch extends ChangeNotifier {
     final dir = await destDir(k);
     final ext = switch (k) {
       JobKind.mp3 => 'mp3',
-      JobKind.video => 'mp4',
+      JobKind.video => Store.I.dlContainer == 'mkv' ? 'mkv' : 'mp4',
       JobKind.subtitle => 'txt',
+      JobKind.danmaku => 'ass',
       _ => 'jpg',
     };
     if (!await ensureWritable(dir, ext: ext)) {
@@ -1013,9 +1121,172 @@ class Batch extends ChangeNotifier {
     );
   }
 
+  /// 封进视频的附加内容：章节 / 元数据、封面、MKV 里的字幕和弹幕。
+  /// 每一样都是「尽量」：取不到就跳过，不影响视频本身
+  Future<({String? meta, String? cover, List<MuxSub> subs, List<String> tmps, List<String> notes})>
+  _extras(Job j, int cid, String tmp, String suffix, VideoMeta? meta, String? cover) async {
+    final st = Store.I;
+    final api = BiliApi.I;
+    final mkv = st.dlContainer == 'mkv';
+    final tmps = <String>[];
+    final notes = <String>[];
+    final subs = <MuxSub>[];
+    final dur = (meta?.partSec[cid] ?? 0).toDouble();
+    String? metaPath;
+    var chapters = const <Chapter>[];
+    if (st.dlChapters) {
+      try {
+        chapters = await api.viewPoints(j.v.bvid, cid, duration: dur);
+        if (chapters.isNotEmpty) notes.add('${chapters.length} 个章节');
+      } on ApiError catch (e) {
+        if (e.isRiskControl) rethrow;
+      } catch (_) {}
+    }
+    final title = suffix.isEmpty ? j.v.title : '${j.v.title}$suffix';
+    final pub = j.v.pubTs > 0 ? DateTime.fromMillisecondsSinceEpoch(j.v.pubTs * 1000) : null;
+    metaPath = '$tmp${cid}_meta.txt';
+    tmps.add(metaPath);
+    await File(metaPath).writeAsString(
+      ffMetadata(
+        title: title,
+        artist: j.v.upName,
+        comment: 'https://www.bilibili.com/video/${j.v.bvid}',
+        date: pub == null ? '' : '${pub.year}',
+        chapters: chapters,
+      ),
+    );
+    if (mkv && st.mkvSubs) {
+      try {
+        var tracks = await api.subtitles(j.v.bvid, cid);
+        if (!st.subUseAi) tracks = tracks.where((t) => !t.ai).toList();
+        // 同一种语言只留一条（人工优先，subtitles() 已经排好序）
+        final seen = <String>{};
+        tracks = [
+          for (final t in tracks)
+            if (seen.add(t.lan.replaceFirst('ai-', ''))) t,
+        ];
+        for (final t in tracks.take(4)) {
+          final lines = await api.subtitleBody(t.url);
+          if (lines.isEmpty) continue;
+          final path = '$tmp${cid}_sub${subs.length}.srt';
+          tmps.add(path);
+          await File(path).writeAsString(subText('srt', lines));
+          subs.add(
+            MuxSub(
+              path,
+              title: t.ai && !t.lanDoc.contains('AI') ? '${t.lanDoc}（AI）' : t.lanDoc,
+              lang: isoLang(t.lan),
+              isDefault: subs.isEmpty,
+            ),
+          );
+        }
+        if (subs.isNotEmpty) notes.add('${subs.length} 条字幕');
+      } on ApiError catch (e) {
+        if (e.isRiskControl) rethrow;
+      } catch (_) {}
+    }
+    if (mkv && st.mkvDanmaku) {
+      try {
+        final dms = await api.danmaku(
+          j.v.aid,
+          cid,
+          durationSec: dur.round(),
+          cancelled: () => j.stop,
+        );
+        if (dms.isNotEmpty) {
+          final path = '$tmp${cid}_dm.ass';
+          tmps.add(path);
+          await File(path).writeAsString(dmToAss(dms, o: assOpts(), title: title));
+          subs.add(MuxSub(path, title: '弹幕', lang: 'chi'));
+          notes.add('弹幕 ${dms.length} 条');
+        }
+      } on ApiError catch (e) {
+        if (e.isRiskControl) rethrow;
+      } catch (_) {}
+    }
+    return (meta: metaPath, cover: cover, subs: subs, tmps: tmps, notes: notes);
+  }
+
+  /// 设置里的弹幕样式
+  static AssOpts assOpts() {
+    final st = Store.I;
+    return AssOpts(
+      area: st.dmArea.clamp(10, 100) / 100,
+      opacity: st.dmOpacity.clamp(10, 100) / 100,
+      scrollSec: st.dmSpeed.clamp(3, 30).toDouble(),
+      fontScale: st.dmFontPct.clamp(50, 300) / 100,
+    );
+  }
+
+  /// 封面原图下到临时目录（封进视频 / 当 NFO 海报用）；拿不到返回 null
+  Future<String?> _coverFile(Job j, String tmp) async {
+    final url = BiliApi.rawImg(j.v.cover);
+    if (url.isEmpty) return null;
+    var ext = url.split('?').first.split('.').last.toLowerCase();
+    if (ext == 'jpeg') ext = 'jpg';
+    if (ext != 'jpg' && ext != 'png') return null; // 只有 jpg / png 能封进 MP4 / MKV
+    final path = '${tmp}cover.$ext';
+    try {
+      if (!await File(path).exists()) {
+        j.cancel = CancelToken();
+        await BiliApi.I.fetch([url], path, cancel: j.cancel);
+      }
+      return path;
+    } on DioException catch (e) {
+      if (e.type == DioExceptionType.cancel) rethrow;
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 视频旁边写 NFO + 海报（Jellyfin / Emby / Kodi 刮削用）。成功返回 true
+  Future<bool> _writeNfo(
+    Job j,
+    String dir,
+    String stem,
+    VideoMeta? meta,
+    String? cover,
+    int cid,
+    int page,
+    String suffix,
+  ) async {
+    if (!await ensureWritable(dir, ext: 'nfo')) return false;
+    try {
+      final m = meta;
+      final info = NfoInfo(
+        title: suffix.isEmpty ? j.v.title : '${j.v.title}$suffix',
+        bvid: j.v.bvid,
+        page: page,
+        plot: m?.desc ?? '',
+        upName: m?.upName.isNotEmpty == true ? m!.upName : j.v.upName,
+        upMid: m?.upMid ?? j.v.upMid,
+        upFace: m?.upFace ?? '',
+        cover: m?.cover ?? BiliApi.rawImg(j.v.cover),
+        genre: m?.tname ?? '',
+        tags: m?.tags ?? const [],
+        season: m?.season ?? '',
+        pub: (m?.pubTs ?? j.v.pubTs) > 0
+            ? DateTime.fromMillisecondsSinceEpoch((m?.pubTs ?? j.v.pubTs) * 1000)
+            : null,
+        durationSec: m?.partSec[cid] ?? 0,
+      );
+      await File('$dir/$stem.nfo').writeAsString(buildNfo(info, added: DateTime.now()));
+      if (cover != null) {
+        final ext = cover.endsWith('.png') ? 'png' : 'jpg';
+        await File(cover).copy('$dir/$stem-poster.$ext');
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> _video(Job j) async {
     final api = BiliApi.I;
     final st = Store.I;
+    final mkv = st.dlContainer == 'mkv';
+    final ext = mkv ? 'mkv' : 'mp4';
     final dir = await _prepare(JobKind.video);
     final tmp = '${await _partsDir()}/${j.partPrefix}';
     final parts = await _parts(j);
@@ -1024,10 +1295,31 @@ class Batch extends ChangeNotifier {
     var saved = 0;
     var where = '';
     var audioNote = '';
+    var extraNote = '';
+    var nfoFail = false;
     final codec = await _codecFor(st.dlQn);
+    // 详细信息只在要用时取一次（NFO 要简介 / 标签；章节、弹幕要各分P 时长）
+    VideoMeta? meta;
+    if (st.dlNfo || st.dlChapters || (mkv && st.mkvDanmaku)) {
+      try {
+        meta = await api.videoMeta(bvid: j.v.bvid, aid: j.v.aid, withTags: st.dlNfo);
+      } on ApiError catch (e) {
+        if (e.isRiskControl) rethrow;
+      } catch (_) {}
+    }
+    String? cover;
+    if (st.dlCoverEmbed || st.dlNfo) cover = await _coverFile(j, tmp);
+    final pageNo = <int, int>{};
+    try {
+      final all = await api.videoPages(j.v.aid);
+      for (var i = 0; i < all.length; i++) {
+        pageNo[all[i].$1] = i + 1;
+      }
+    } catch (_) {}
     for (var i = 0; i < parts.length; i++) {
       final (cid, suffix) = parts[i];
-      final name = '$base$suffix.mp4';
+      final stem = '$base$suffix';
+      final name = '$stem.$ext';
       if (st.dlSkipExist && await File('$dir/$name').exists()) {
         j.files.add('$dir/$name');
         continue;
@@ -1038,7 +1330,7 @@ class Batch extends ChangeNotifier {
       _tick(force: true);
       final pick = await api.playPick(j.v.bvid, cid, st.dlQn, codec: codec, hiRes: st.dlHiRes);
       label = pick.label;
-      final out = '$tmp${cid}_out.mp4';
+      final out = '$tmp${cid}_out.$ext';
       final tmps = <String>[];
       var ok = false;
       try {
@@ -1064,85 +1356,68 @@ class Batch extends ChangeNotifier {
           if (withAac) {
             await _fetch(j, pick.aacUrls, cPath, p0 + span * 0.88, p0 + span * 0.95, '$pre兼容音轨 ');
           }
+          j.msg = '$pre整理章节 / 字幕…';
+          _tick(force: true);
+          final ex = await _extras(j, cid, tmp, suffix, meta, st.dlCoverEmbed ? cover : null);
+          tmps.addAll(ex.tmps);
           j.msg = '$pre合并中…';
           _tick(force: true);
           final hiName = pick.isFlac ? '无损 FLAC' : '杜比';
-          if (withAac) {
+          final audios = <MuxAudio>[
+            if (withAac) ...[
+              MuxAudio(cPath, title: 'AAC'),
+              MuxAudio(aPath, title: hiName, isDefault: false),
+            ] else if (hasAudio)
+              MuxAudio(aPath),
+          ];
+          final full = MuxPlan(
+            video: vPath,
+            out: out,
+            audios: audios,
+            mkv: mkv,
+            flac: pick.isFlac,
+            meta: ex.meta,
+            cover: ex.cover,
+            subs: ex.subs,
+          );
+          // 一步步退：全部 → 去掉封面 / 字幕 / 章节 → （双音轨时）只留 AAC
+          final plans = <MuxPlan>[
+            full,
+            if (full.hasExtras) full.plain(),
+            if (withAac) full.plain(audios: [MuxAudio(cPath)]),
+          ];
+          ApiError? last;
+          var used = -1;
+          for (var k = 0; k < plans.length; k++) {
             try {
-              await _ffmpeg(j, [
-                '-y',
-                '-i',
-                vPath,
-                '-i',
-                cPath,
-                '-i',
-                aPath,
-                '-map',
-                '0:v:0',
-                '-map',
-                '1:a:0',
-                '-map',
-                '2:a:0',
-                '-c',
-                'copy',
-                '-strict',
-                '-2',
-                '-disposition:a:0',
-                'default',
-                '-disposition:a:1',
-                '0',
-                '-metadata:s:a:0',
-                'title=AAC',
-                '-metadata:s:a:1',
-                'title=$hiName',
-                '-movflags',
-                '+faststart',
-                out,
-              ]);
+              await _ffmpeg(j, muxArgs(plans[k]));
+              used = k;
+              break;
+            } on ApiError catch (e) {
+              last = e;
+            }
+          }
+          if (used < 0) throw last ?? ApiError(-1, 'FFmpeg 处理失败');
+          final plan = plans[used];
+          if (used == 0) {
+            if (ex.notes.isNotEmpty) extraNote = ' · ${ex.notes.join('、')}';
+            if (ex.cover != null) extraNote += ' · 已嵌封面';
+          } else if (full.hasExtras) {
+            extraNote = ' · 封面 / 章节没封进去';
+            await st.addLog('「${j.v.title}」封面 / 章节 / 字幕封装失败，已改成普通封装');
+          }
+          if (withAac) {
+            if (plan.audios.length == 2) {
               audioNote = ' · 双音轨（AAC + $hiName）';
-            } on ApiError {
-              // 有的封装器不收这种组合：退回只用 AAC，保证有声音
-              await _ffmpeg(j, [
-                '-y',
-                '-i',
-                vPath,
-                '-i',
-                cPath,
-                '-map',
-                '0:v:0',
-                '-map',
-                '1:a:0',
-                '-c',
-                'copy',
-                '-movflags',
-                '+faststart',
-                out,
-              ]);
+            } else {
               audioNote = ' · $hiName 封装失败，已改用 AAC';
               await st.addLog('「${j.v.title}」$hiName 音轨封装失败，已改用 AAC 音轨');
             }
-          } else {
-            await _ffmpeg(j, [
-              '-y',
-              '-i',
-              vPath,
-              if (hasAudio) ...['-i', aPath],
-              '-map',
-              '0:v:0',
-              if (hasAudio) ...['-map', '1:a:0'],
-              '-c',
-              'copy',
-              if (pick.isFlac) ...['-strict', '-2'],
-              '-movflags',
-              '+faststart',
-              out,
-            ]);
-            if (!hasAudio) {
-              audioNote = ' · ⚠ 没有音轨，只存了画面';
-              await st.addLog('⚠「${j.v.title}」B站没给音轨，只存了画面（可能是无声视频或被限制）');
-            } else if (pick.hiResAudio) {
-              audioNote = ' · $hiName 音轨（部分播放器可能没声音）';
-            }
+          } else if (!hasAudio) {
+            audioNote = ' · ⚠ 没有音轨，只存了画面';
+            await st.addLog('⚠「${j.v.title}」B站没给音轨，只存了画面（可能是无声视频或被限制）');
+          } else if (pick.hiResAudio) {
+            audioNote = ' · $hiName 音轨（部分播放器可能没声音）';
           }
         } else {
           // 老式分段：逐段下完再拼起来
@@ -1177,27 +1452,116 @@ class Batch extends ChangeNotifier {
             list,
             '-c',
             'copy',
-            '-movflags',
-            '+faststart',
+            if (!mkv) ...['-movflags', '+faststart'],
             out,
           ]);
         }
         where = await _deliver(j, File(out), name, dir);
         saved++;
         ok = true;
+        if (st.dlNfo) {
+          final page = parts.length > 1 || j.v.cids.isNotEmpty ? (pageNo[cid] ?? 0) : 0;
+          if (!await _writeNfo(j, dir, stem, meta, cover, cid, page, suffix)) nfoFail = true;
+        }
       } finally {
         // 成功：临时文件全删；没成功：下好的分段留着下次续传，只删合并到一半的成品
         await _rmAll(ok ? [...tmps, out] : [out]);
       }
     }
+    if (cover != null) await _rmAll([cover]);
     if (saved == 0) throw _Skip('文件已存在，跳过（点一下可打开）');
     await _dropParts(j);
     await st.addDownload();
-    await _record(j, label);
+    await _record(j, '$label${mkv ? ' MKV' : ''}');
     await st.addLog('下载视频「${j.v.upName}」${j.v.title}（$label）');
     j.state = JobState.done;
     j.progress = 1;
-    j.msg = '$label · 已存到$where${parts.length > 1 ? ' · $saved 个分P' : ''}$audioNote';
+    final nfo = !st.dlNfo
+        ? ''
+        : nfoFail
+        ? ' · NFO 没写进去（要给「所有文件访问」权限）'
+        : ' · 已写 NFO';
+    j.msg =
+        '$label${mkv ? ' MKV' : ''} · 已存到$where${parts.length > 1 ? ' · $saved 个分P' : ''}'
+        '$audioNote$extraNote$nfo';
+  }
+
+  // ---------------- 弹幕 ----------------
+
+  Future<void> _danmaku(Job j) async {
+    final api = BiliApi.I;
+    final st = Store.I;
+    final fmts = st.dmFormats.isEmpty ? {'ass'} : st.dmFormats;
+    final dir = await _prepare(JobKind.danmaku);
+    final parts = await _parts(j);
+    final base = _baseName(j.v);
+    VideoMeta? meta;
+    try {
+      meta = await api.videoMeta(bvid: j.v.bvid, aid: j.v.aid);
+    } on ApiError catch (e) {
+      if (e.isRiskControl) rethrow;
+    } catch (_) {}
+    var saved = 0;
+    var total = 0;
+    var empty = 0;
+    for (var i = 0; i < parts.length; i++) {
+      if (j.stop) _cancelled();
+      final (cid, suffix) = parts[i];
+      final pre = parts.length > 1 ? 'P${i + 1}/${parts.length} ' : '';
+      j.msg = '$pre取弹幕…';
+      j.progress = i / parts.length;
+      _tick(force: true);
+      final names = {for (final f in fmts) f: '$base$suffix.$f'};
+      if (st.dlSkipExist &&
+          await Future.wait(
+            names.values.map((n) => File('$dir/$n').exists()),
+          ).then((l) => l.every((e) => e))) {
+        j.files.addAll(names.values.map((n) => '$dir/$n'));
+        continue;
+      }
+      final dms = await api.danmaku(
+        j.v.aid,
+        cid,
+        durationSec: meta?.partSec[cid] ?? 0,
+        cancelled: () => j.stop,
+        onProgress: (a, b) {
+          if (b > 1) {
+            j.msg = '$pre取弹幕 $a/$b 段…';
+            j.progress = (i + a / b * 0.9) / parts.length;
+            _tick();
+          }
+        },
+      );
+      if (j.stop) _cancelled();
+      if (dms.isEmpty) {
+        empty++;
+        continue;
+      }
+      total += dms.length;
+      final title = suffix.isEmpty ? j.v.title : '${j.v.title}$suffix';
+      for (final f in fmts) {
+        final file = File('$dir/${names[f]}');
+        await file.writeAsString(
+          f == 'xml' ? dmToXml(dms, cid: cid) : dmToAss(dms, o: assOpts(), title: title),
+        );
+        j.files.add(file.path);
+        saved++;
+      }
+      if (i < parts.length - 1) {
+        await Future.delayed(Duration(milliseconds: 400 + _rand.nextInt(600)));
+      }
+    }
+    if (j.files.isEmpty) throw _Skip('这个视频没有弹幕');
+    if (saved == 0) throw _Skip('文件已存在，跳过（点一下可打开）');
+    await Native.scan(j.files);
+    final fl = fmts.map((e) => e.toUpperCase()).join('/');
+    await _record(j, '弹幕 $fl · $total 条');
+    await st.addLog('下载弹幕「${j.v.upName}」${j.v.title}（$total 条）');
+    j.state = JobState.done;
+    j.progress = 1;
+    j.msg =
+        '$total 条弹幕 · $fl · 已存到${await prettyDir(dir)}'
+        '${empty > 0 ? ' · $empty 个分P没弹幕' : ''}';
   }
 
   // ---------------- 字幕 ----------------

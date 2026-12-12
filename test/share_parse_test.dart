@@ -41,4 +41,14 @@ void main() {
     expect(isShortHost('bili22.cn/abc'), isTrue);
     expect(isShortHost('https://www.bilibili.com/video/BV1xx411c7mD'), isFalse);
   });
+
+  test('剪贴板 key 和预览', () {
+    final k = clipKey('快看 https://www.bilibili.com/video/BV1xx411c7mD?p=2 好玩');
+    expect(k, isNotEmpty);
+    expect(clipKey('  快看 https://www.bilibili.com/video/BV1xx411c7mD?p=2 好玩 '), k);
+    expect(clipKey('今天吃什么'), '');
+    expect(clipKey(''), '');
+    expect(clipPreview('a\n\n b', max: 10), 'a b');
+    expect(clipPreview('一二三四五六七八九十十一', max: 10), '一二三四五六七八九十…');
+  });
 }

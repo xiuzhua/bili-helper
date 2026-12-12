@@ -90,7 +90,53 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
-    if (_foreground) _autoRunIfDue();
+    if (_foreground) {
+      _autoRunIfDue();
+      _checkClipboard();
+    }
+  }
+
+  // ---------------- 剪贴板识别（v1.2.0） ----------------
+  bool _clipBusy = false;
+
+  /// 打开 / 切回 App 时看一眼剪贴板：有没问过的 B站 链接就问要不要解析
+  Future<void> _checkClipboard() async {
+    if (!Store.I.clipDetect || _clipBusy || !mounted || _nav?.isLogin != true) return;
+    _clipBusy = true;
+    try {
+      // 安卓 10+ 要等窗口拿到焦点才读得到剪贴板
+      await Future.delayed(const Duration(milliseconds: 500));
+      if (!mounted || !_foreground) return;
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      final text = data?.text?.trim() ?? '';
+      final key = clipKey(text);
+      if (key.isEmpty || key == Store.I.clipSeen) return;
+      Store.I.clipSeen = key;
+      if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('剪贴板里有 B站 链接'),
+          content: Text('「${clipPreview(text)}」\n\n要打开看看、下载吗？'),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Store.I.clipDetect = false;
+                Navigator.pop(ctx, false);
+              },
+              child: const Text('别再问'),
+            ),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('不用')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('解析')),
+          ],
+        ),
+      );
+      if (ok == true && mounted) _openShare(text);
+    } catch (_) {
+      // 读不到剪贴板就算了
+    } finally {
+      _clipBusy = false;
+    }
   }
 
   Future<void> _boot() async {
@@ -104,7 +150,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // 分享进来的链接：冷启动时取一次；App 开着时原生会直接推过来
     Native.listenShared(_openShare);
     final s = await Native.sharedText();
-    if (s != null) _openShare(s);
+    if (s != null) {
+      _openShare(s);
+    } else {
+      _checkClipboard();
+    }
     await _autoRunIfDue();
   }
 
@@ -112,6 +162,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   void _openShare(String text) {
     if (!mounted) return;
+    final key = clipKey(text);
+    if (key.isNotEmpty) Store.I.clipSeen = key; // 已经打开过了，剪贴板里同样的链接就不再问
+
     if (_nav?.isLogin != true) {
       _pendingShare = text; // 先登录，登录完再打开
       setState(() => _status = '先扫码登录，登录后会自动打开分享的链接');

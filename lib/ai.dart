@@ -416,14 +416,14 @@ final aiTools = <AiTool>[
   ),
   const AiTool(
     'download',
-    '批量下载。kinds 可多选：video 视频 / mp3 音频 / cover 封面原图 / subtitle 字幕文本。App 会弹确认',
+    '批量下载。kinds 可多选：video 视频 / mp3 音频 / cover 封面原图 / subtitle 字幕文本 / danmaku 弹幕（ASS / XML）。App 会弹确认',
     {
       ..._vidTargets,
       'kinds': {
         'type': 'array',
         'items': {
           'type': 'string',
-          'enum': ['video', 'mp3', 'cover', 'subtitle'],
+          'enum': ['video', 'mp3', 'cover', 'subtitle', 'danmaku'],
         },
       },
     },
@@ -534,12 +534,13 @@ final aiTools = <AiTool>[
   ),
   const AiTool(
     'my_data',
-    '读我的数据：history 播放历史 / coin 投币过的 / like 点赞过的 / fav 收藏夹列表 / fav_items 某收藏夹内容 / ups App 里选中的 UP / downloads 已下载记录 / logs 运行日志 / stats 累计统计',
+    '读我的数据：history 播放历史 / toview 稍后再看 / coin 投币过的 / like 点赞过的 / fav 收藏夹列表 / fav_items 某收藏夹内容 / ups App 里选中的 UP / downloads 已下载记录 / logs 运行日志 / stats 累计统计',
     {
       'kind': {
         'type': 'string',
         'enum': [
           'history',
+          'toview',
           'coin',
           'like',
           'fav',
@@ -784,6 +785,79 @@ final aiSettings = <AiSetting>[
     (v) => Store.I.dlAutoCodec = v,
   ),
   AiSetting('dlNotify', '后台下载通知', () => Store.I.dlNotify, (v) => Store.I.dlNotify = v),
+  AiSetting(
+    'dlContainer',
+    '视频格式（mp4 兼容 / mkv 能内封字幕弹幕）',
+    () => Store.I.dlContainer,
+    (v) => Store.I.dlContainer = v,
+    opts: const ['mp4', 'mkv'],
+  ),
+  AiSetting('mkvSubs', 'MKV 里封字幕', () => Store.I.mkvSubs, (v) => Store.I.mkvSubs = v),
+  AiSetting('mkvDanmaku', 'MKV 里封弹幕轨', () => Store.I.mkvDanmaku, (v) => Store.I.mkvDanmaku = v),
+  AiSetting('dlCoverEmbed', '封面嵌进视频', () => Store.I.dlCoverEmbed, (v) => Store.I.dlCoverEmbed = v),
+  AiSetting('dlChapters', '把 UP 分的章节写进视频', () => Store.I.dlChapters, (v) => Store.I.dlChapters = v),
+  AiSetting(
+    'dlNfo',
+    '视频旁写 NFO + 海报（Jellyfin/Emby/Kodi）',
+    () => Store.I.dlNfo,
+    (v) => Store.I.dlNfo = v,
+  ),
+  AiSetting(
+    'dlRetry',
+    '下载失败自动重试次数（0=不重试）',
+    () => Store.I.dlRetry,
+    (v) => Store.I.dlRetry = v,
+    lo: 0,
+    hi: 10,
+  ),
+  AiSetting(
+    'dmFormats',
+    '弹幕格式（逗号分隔 ass,xml）',
+    () => (Store.I.dmFormats.toList()..sort()).join(','),
+    (v) {
+      final s = '$v'
+          .split(RegExp(r'[,，\s]+'))
+          .map((e) => e.toLowerCase())
+          .where(const {'ass', 'xml'}.contains)
+          .toSet();
+      if (s.isNotEmpty) Store.I.dmFormats = s;
+    },
+  ),
+  AiSetting(
+    'dmBesideVideo',
+    '弹幕存到视频旁边',
+    () => Store.I.dmBesideVideo,
+    (v) => Store.I.dmBesideVideo = v,
+  ),
+  AiSetting(
+    'dmArea',
+    '弹幕显示区域（百分比）',
+    () => Store.I.dmArea,
+    (v) => Store.I.dmArea = v,
+    opts: const [25, 50, 75, 100],
+  ),
+  AiSetting(
+    'dmOpacity',
+    '弹幕不透明度（百分比）',
+    () => Store.I.dmOpacity,
+    (v) => Store.I.dmOpacity = v,
+    opts: const [40, 60, 80, 100],
+  ),
+  AiSetting(
+    'dmSpeed',
+    '弹幕滚动一条要几秒',
+    () => Store.I.dmSpeed,
+    (v) => Store.I.dmSpeed = v,
+    opts: const [6, 8, 10, 12],
+  ),
+  AiSetting(
+    'dmFontPct',
+    '弹幕字号（百分比）',
+    () => Store.I.dmFontPct,
+    (v) => Store.I.dmFontPct = v,
+    opts: const [80, 100, 120, 150],
+  ),
+  AiSetting('clipDetect', '识别剪贴板里的 B站 链接', () => Store.I.clipDetect, (v) => Store.I.clipDetect = v),
   AiSetting(
     'aiCompress',
     'AI 对话自动压缩上下文',
@@ -1456,6 +1530,8 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
         switch ('${a['kind']}') {
           case 'history':
             return vids((await api.historyPage(0, 0)).$1);
+          case 'toview':
+            return vids((await api.toView()).$1);
           case 'coin':
             return vids(await api.coinArc(my));
           case 'like':
