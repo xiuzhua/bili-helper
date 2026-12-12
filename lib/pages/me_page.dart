@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../api.dart';
 import '../batch.dart';
+import '../dl_rules.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'at_page.dart';
@@ -344,12 +345,18 @@ class FeedView extends StatefulWidget {
   final int myMid;
   final bool showUp;
   final String empty;
+
+  /// v1.4.0：从收藏夹 / 合集下载时放进同名子文件夹；[numbered] = 按列表顺序编号（合集用）
+  final String group;
+  final bool numbered;
   const FeedView({
     super.key,
     required this.feed,
     required this.myMid,
     this.showUp = false,
     this.empty = '这里空空的',
+    this.group = '',
+    this.numbered = false,
   });
 
   @override
@@ -365,7 +372,11 @@ class _FeedViewState extends State<FeedView> with AutomaticKeepAliveClientMixin 
 
   Feed get _feed => widget.feed;
   List<VideoItem> get _items => _feed.items;
-  List<VideoItem> get _picked => _items.where((v) => _sel.contains(v.aid)).toList();
+  List<VideoItem> get _picked => tagGroup(
+    _items.where((v) => _sel.contains(v.aid)).toList(),
+    widget.group,
+    order: widget.numbered ? _items : null,
+  );
 
   @override
   bool get wantKeepAlive => true;
@@ -666,7 +677,11 @@ class _FolderTabState extends State<FolderTab> with AutomaticKeepAliveClientMixi
       if (vs != null && vs.isEmpty && mounted) toast(context, '这里面没有可下载的视频');
       return;
     }
-    final n = await downloadFlow(context, vs, extra: '来源：${f.isSeason ? '合集' : '收藏夹'}「${f.title}」');
+    final n = await downloadFlow(
+      context,
+      tagGroup(vs, f.title, order: f.isSeason ? vs : null),
+      extra: '来源：${f.isSeason ? '合集' : '收藏夹'}「${f.title}」',
+    );
     if (n != null && mounted) toast(context, '已加入 $n 个下载任务，去「任务」页看进度');
   }
 
@@ -834,7 +849,14 @@ class _FolderPageState extends State<FolderPage> {
           ],
         ),
       ),
-      body: FeedView(feed: _feed, myMid: widget.myMid, showUp: true, empty: '这里面没有视频'),
+      body: FeedView(
+        feed: _feed,
+        myMid: widget.myMid,
+        showUp: true,
+        empty: '这里面没有视频',
+        group: f.title,
+        numbered: f.isSeason,
+      ),
     );
   }
 }

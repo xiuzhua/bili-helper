@@ -57,6 +57,15 @@ class VideoItem {
   final String play; // 播放量文字
   /// 只下这几个分P（cid）；空 = 按设置里「多 P 视频全部下载」来
   final List<int> cids;
+
+  /// 从哪个收藏夹 / 合集 / 订阅来的（v1.4.0，下载时按它分文件夹）；空 = 不分
+  final String group;
+
+  /// 在合集里是第几个（从 1 开始，下载时文件名前面加编号）；0 = 不编号
+  final int no;
+
+  /// 合集一共几个（决定编号补几位零：99 个以内 01，100 个起 001）
+  final int of;
   VideoItem({
     required this.aid,
     required this.bvid,
@@ -68,6 +77,9 @@ class VideoItem {
     this.duration = '',
     this.play = '',
     this.cids = const [],
+    this.group = '',
+    this.no = 0,
+    this.of = 0,
   });
 
   /// 同一个视频挑了不同分P，算不同的任务
@@ -85,6 +97,26 @@ class VideoItem {
     duration: duration,
     play: play,
     cids: List.unmodifiable(c),
+    group: group,
+    no: no,
+    of: of,
+  );
+
+  /// 记上来源（收藏夹 / 合集名）和编号的副本
+  VideoItem withGroup(String g, {int no = 0, int of = 0}) => VideoItem(
+    aid: aid,
+    bvid: bvid,
+    title: title,
+    upMid: upMid,
+    upName: upName,
+    pubTs: pubTs,
+    cover: cover,
+    duration: duration,
+    play: play,
+    cids: cids,
+    group: g,
+    no: no,
+    of: of,
   );
 
   Map<String, dynamic> toJson() => {
@@ -98,6 +130,9 @@ class VideoItem {
     'dur': duration,
     'play': play,
     if (cids.isNotEmpty) 'cids': cids,
+    if (group.isNotEmpty) 'grp': group,
+    if (no > 0) 'no': no,
+    if (of > 0) 'of': of,
   };
 
   factory VideoItem.fromJson(Map<String, dynamic> j) => VideoItem(
@@ -111,6 +146,9 @@ class VideoItem {
     duration: '${j['dur'] ?? ''}',
     play: '${j['play'] ?? ''}',
     cids: [for (final c in (j['cids'] as List?) ?? const []) toInt(c)],
+    group: '${j['grp'] ?? ''}',
+    no: toInt(j['no']),
+    of: toInt(j['of']),
   );
 
   /// 动态原图任务用：一条动态包成一个"视频"，图片地址用换行拼在 cover 里，bvid 放动态 id
@@ -208,6 +246,9 @@ class PlayPick {
   /// 普通 AAC 音轨（码率最高的那条）。主音轨是无损 / 杜比时，用它做兼容音轨或兜底；
   /// 主音轨本身就是 AAC 时为空
   final List<String> aacUrls;
+
+  /// 这个视频一共有哪些清晰度（含要登录 / 大会员的档）；判断「是不是被降画质了」用
+  final List<int> acceptQn;
   PlayPick({
     required this.isDash,
     this.videoUrls = const [],
@@ -220,6 +261,7 @@ class PlayPick {
     this.height = 0,
     this.fps = '',
     this.aacUrls = const [],
+    this.acceptQn = const [],
   });
 
   bool get isHevc => codecs.startsWith('hev') || codecs.startsWith('hvc');
@@ -293,6 +335,20 @@ class VideoPager {
     }
     return items;
   }
+}
+
+/// 登录体检结果（v1.4.0）
+class LoginHealth {
+  final bool loggedIn;
+  final bool needRefresh; // B站 说该刷新登录了（再不管过几天就掉）
+  final DateTime? expires; // 登录 Cookie 的过期时间（拿不到为 null）
+  final bool vip;
+  const LoginHealth({
+    required this.loggedIn,
+    this.needRefresh = false,
+    this.expires,
+    this.vip = false,
+  });
 }
 
 class NavInfo {
@@ -614,6 +670,42 @@ class BiliApi {
   }
 
   Future<void> logout() async => _jar.deleteAll();
+
+  /// 登录状态体检（v1.4.0）：有没有登录、B站 是不是提示该刷新登录了、登录 Cookie 哪天过期。
+  /// 只读两个接口，不改任何东西；网络不好时拿到多少算多少
+  Future<LoginHealth> loginHealth() async {
+    final cookies = await _jar.loadForRequest(Uri.parse(_api));
+    DateTime? expires;
+    String csrf = '';
+    var hasSess = false;
+    for (final c in cookies) {
+      if (c.name == 'SESSDATA') {
+        hasSess = true;
+        expires = c.expires;
+      }
+      if (c.name == 'bili_jct') csrf = c.value;
+    }
+    if (!hasSess) return const LoginHealth(loggedIn: false);
+    var loggedIn = true;
+    var vip = false;
+    try {
+      final n = await nav();
+      loggedIn = n.isLogin;
+      vip = n.isVip;
+    } catch (_) {}
+    var refresh = false;
+    if (loggedIn && csrf.isNotEmpty) {
+      try {
+        final d = await _get('$_passport/x/passport-login/web/cookie/info', {'csrf': csrf});
+        if (toInt(d['code']) == -101) {
+          loggedIn = false;
+        } else {
+          refresh = (d['data'] as Map?)?['refresh'] == true;
+        }
+      } catch (_) {}
+    }
+    return LoginHealth(loggedIn: loggedIn, needRefresh: refresh, expires: expires, vip: vip);
+  }
 
   Future<NavInfo> nav() async {
     final d = await _get('$_api/x/web-interface/nav');
@@ -1248,6 +1340,9 @@ class BiliApi {
       for (final b in ((m['backupUrl'] ?? m['backup_url']) as List?) ?? const []) '$b',
     ].where((s) => s.startsWith('http')).toList();
 
+    final accept = [
+      for (final x in (data['accept_quality'] as List?) ?? const []) toInt(x),
+    ].where((x) => x > 0).toList();
     final dash = data['dash'] as Map<String, dynamic>?;
     final videos = ((dash?['video'] as List?) ?? const []).whereType<Map>().toList();
     if (videos.isNotEmpty) {
@@ -1299,6 +1394,7 @@ class BiliApi {
         width: toInt(pick['width']),
         height: toInt(pick['height']),
         fps: '${pick['frameRate'] ?? pick['frame_rate'] ?? ''}',
+        acceptQn: accept,
       );
     }
 
@@ -1309,6 +1405,7 @@ class BiliApi {
       isDash: false,
       segments: [for (final s in durl) urlsOf(s)],
       qn: toInt(data['quality']),
+      acceptQn: accept,
     );
   }
 

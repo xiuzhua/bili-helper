@@ -12,7 +12,9 @@ import 'package:permission_handler/permission_handler.dart';
 import 'api.dart';
 import 'danmaku.dart';
 import 'dl_meta.dart';
+import 'dl_rules.dart';
 import 'fastdl.dart';
+import 'login_watch.dart';
 import 'native.dart';
 import 'runner.dart';
 import 'store.dart';
@@ -534,6 +536,22 @@ class Batch extends ChangeNotifier {
     _kick();
   }
 
+  /// 删掉半成品，从头重下这一个（v1.4.0：坏文件导致合并失败时用）
+  Future<void> redownload(Job j) async {
+    if (!j.kind.isDownload || !j.finished) return;
+    await _dropParts(j);
+    j.state = JobState.waiting;
+    j.msg = '';
+    j.tries = 0;
+    j.retryAt = null;
+    j.progress = 0;
+    j.stop = false;
+    j.pause = false;
+    j.files.clear();
+    notifyListeners();
+    _kick();
+  }
+
   void _kick() {
     final hasAct = !actPaused && _nextOf(false) != null;
     final want = Store.I.dlConcurrency.clamp(1, 6);
@@ -580,6 +598,7 @@ class Batch extends ChangeNotifier {
     if (e is DlError) return e.message != '已停止' && (e.code < 0 || e.code == 429 || e.code >= 500);
     if (e is ApiError) {
       if (e.isRiskControl) return true;
+      if (e.code == -2) return true; // 合并失败、坏文件已删：重下一遍多半就好
       if (e.message.startsWith('FFmpeg')) return false;
       if (e.code == 429 || e.code >= 500 || e.code == -500 || e.code == -503 || e.code == -504) {
         return true;
@@ -735,11 +754,39 @@ class Batch extends ChangeNotifier {
 
   static String _baseName(VideoItem v) {
     final st = Store.I;
-    return switch (st.dlNaming) {
+    final name = switch (st.dlNaming) {
       0 => safeName(v.title),
       2 => safeName('${v.title} [${v.bvid}]'),
       _ => safeName(v.upName.isEmpty ? v.title : '${v.upName} - ${v.title}'),
     };
+    // v1.4.0：合集按顺序编号（01 - 标题），文件管理器里按名字排就是合集顺序
+    return st.dlNumber && v.no > 0 ? '${numberPrefix(v.no, v.of)}$name' : name;
+  }
+
+  /// 这个任务的成品放哪（v1.4.0）：下载目录下再按收藏夹 / 合集 / 订阅 UP 分一层，
+  /// 多 P 视频一起下时用视频标题再分一层。只管视频、MP3 和放在视频旁边的弹幕
+  Future<String> _dirFor(Job j, JobKind k, {bool multi = false}) async {
+    final base = await _prepare(k);
+    final st = Store.I;
+    final grouped =
+        k == JobKind.video || k == JobKind.mp3 || (k == JobKind.danmaku && st.dmBesideVideo);
+    if (!grouped) return base;
+    final sub = groupSubdir(
+      group: j.v.group,
+      multiPartTitle: multi ? j.v.title : '',
+      on: st.dlGroupDirs,
+    );
+    if (sub.isEmpty) return base;
+    final dir = '$base/$sub';
+    final ext = switch (k) {
+      JobKind.mp3 => 'mp3',
+      JobKind.danmaku => 'ass',
+      _ => st.dlContainer == 'mkv' ? 'mkv' : 'mp4',
+    };
+    if (!await ensureWritable(dir, ext: ext)) {
+      throw ApiError(-1, '建不了文件夹「${sub.split('/').last}」：在设置里关掉「按收藏夹 / 合集分文件夹」再试');
+    }
+    return dir;
   }
 
   static String _sub(JobKind k) => switch (k) {
@@ -1222,15 +1269,24 @@ class Batch extends ChangeNotifier {
   Future<String?> _coverFile(Job j, String tmp) async {
     final url = BiliApi.rawImg(j.v.cover);
     if (url.isEmpty) return null;
-    var ext = url.split('?').first.split('.').last.toLowerCase();
-    if (ext == 'jpeg') ext = 'jpg';
-    if (ext != 'jpg' && ext != 'png') return null; // 只有 jpg / png 能封进 MP4 / MKV
-    final path = '${tmp}cover.$ext';
+    // v1.4.0：上次已经下好、认过格式的直接用
+    for (final e in const ['jpg', 'png']) {
+      if (await File('${tmp}cover.$e').exists()) return '${tmp}cover.$e';
+    }
+    final raw = '${tmp}cover.img';
     try {
-      if (!await File(path).exists()) {
-        j.cancel = CancelToken();
-        await BiliApi.I.fetch([url], path, cancel: j.cancel);
+      j.cancel = CancelToken();
+      await BiliApi.I.fetch([url], raw, cancel: j.cancel);
+      // 按文件头认格式，不信网址后缀：.jpg 网址给的可能是 PNG，封装时会出错
+      final f = File(raw);
+      final head = await f.openRead(0, 16).fold<List<int>>([], (a, b) => a..addAll(b));
+      final kind = imageKind(head);
+      if (kind != 'jpg' && kind != 'png') {
+        await _rmAll([raw]); // webp / gif / 认不出：封不进 MP4 / MKV，不封了
+        return null;
       }
+      final path = '${tmp}cover.$kind';
+      await f.rename(path);
       return path;
     } on DioException catch (e) {
       if (e.type == DioExceptionType.cancel) rethrow;
@@ -1287,10 +1343,11 @@ class Batch extends ChangeNotifier {
     final st = Store.I;
     final mkv = st.dlContainer == 'mkv';
     final ext = mkv ? 'mkv' : 'mp4';
-    final dir = await _prepare(JobKind.video);
     final tmp = '${await _partsDir()}/${j.partPrefix}';
     final parts = await _parts(j);
+    final dir = await _dirFor(j, JobKind.video, multi: parts.length > 1);
     final base = _baseName(j.v);
+    var qNote = '';
     var label = '';
     var saved = 0;
     var where = '';
@@ -1330,6 +1387,22 @@ class Batch extends ChangeNotifier {
       _tick(force: true);
       final pick = await api.playPick(j.v.bvid, cid, st.dlQn, codec: codec, hiRes: st.dlHiRes);
       label = pick.label;
+      // v1.4.0：画质比想要的低时说清楚为什么；像是登录掉了就提醒重新扫码
+      final h = LoginWatch.I.health;
+      final note = qualityNote(
+        want: st.dlQn,
+        got: pick.qn,
+        accept: pick.acceptQn,
+        loggedIn: h?.loggedIn,
+        vip: h?.vip ?? false,
+      );
+      if (note != null && qNote.isEmpty) {
+        qNote = ' · $note';
+        if (looksLoggedOut(want: st.dlQn, got: pick.qn, accept: pick.acceptQn)) {
+          await st.addLog('⚠「${j.v.title}」只拿到 ${qnLabel(pick.qn)}，登录可能过期了');
+          LoginWatch.I.lowQualitySeen();
+        }
+      }
       final out = '$tmp${cid}_out.$ext';
       final tmps = <String>[];
       var ok = false;
@@ -1397,7 +1470,13 @@ class Batch extends ChangeNotifier {
               last = e;
             }
           }
-          if (used < 0) throw last ?? ApiError(-1, 'FFmpeg 处理失败');
+          if (used < 0) {
+            // v1.4.0：怎么封都不行，多半是下好的分段坏了（断网、CDN 出错时会这样）。
+            // 删掉重下，别再拿坏文件反复合并
+            await _rmAll(tmps);
+            await st.addLog('「${j.v.title}」合并失败，已删掉下好的文件准备重下：${last?.message ?? ''}');
+            throw ApiError(-2, '合并失败：下好的文件可能坏了，已删掉重下（${last?.message ?? 'FFmpeg 出错'}）');
+          }
           final plan = plans[used];
           if (used == 0) {
             if (ex.notes.isNotEmpty) extraNote = ' · ${ex.notes.join('、')}';
@@ -1483,7 +1562,7 @@ class Batch extends ChangeNotifier {
         : ' · 已写 NFO';
     j.msg =
         '$label${mkv ? ' MKV' : ''} · 已存到$where${parts.length > 1 ? ' · $saved 个分P' : ''}'
-        '$audioNote$extraNote$nfo';
+        '$qNote$audioNote$extraNote$nfo';
   }
 
   // ---------------- 弹幕 ----------------
@@ -1492,8 +1571,8 @@ class Batch extends ChangeNotifier {
     final api = BiliApi.I;
     final st = Store.I;
     final fmts = st.dmFormats.isEmpty ? {'ass'} : st.dmFormats;
-    final dir = await _prepare(JobKind.danmaku);
     final parts = await _parts(j);
+    final dir = await _dirFor(j, JobKind.danmaku, multi: parts.length > 1);
     final base = _baseName(j.v);
     VideoMeta? meta;
     try {
@@ -1686,9 +1765,9 @@ class Batch extends ChangeNotifier {
   Future<void> _mp3(Job j) async {
     final api = BiliApi.I;
     final st = Store.I;
-    final dir = await _prepare(JobKind.mp3); // MP3 一定有文件夹
     final tmp = '${await _partsDir()}/${j.partPrefix}';
     final parts = await _parts(j);
+    final dir = await _dirFor(j, JobKind.mp3, multi: parts.length > 1); // MP3 一定有文件夹
     final base = _baseName(j.v);
     final kbps = st.mp3Kbps;
     var saved = 0;

@@ -10,6 +10,8 @@ import '../store.dart';
 import '../theme.dart';
 import '../theme_ctl.dart';
 import 'ai_chat_page.dart';
+import 'cache_page.dart';
+import 'subs_page.dart';
 import 'theme_page.dart';
 
 // 下载相关选项参考了 PiliPlus / BBDown / yt-dlp 的常用设置：清晰度、编码、音质、并发、目录、命名、跳过已存在、分 P
@@ -554,10 +556,42 @@ class _SettingsPageState extends State<SettingsPage> {
               2: '标题 [BV号]',
             }, (v) => st.dlNaming = v),
             SwitchListTile(
+              title: const Text('按收藏夹 / 合集分文件夹'),
+              subtitle: const Text('从收藏夹、合集、订阅下的视频放进以它名字命名的子文件夹；多 P 视频也单独一个'),
+              value: st.dlGroupDirs,
+              onChanged: (v) => setState(() => st.dlGroupDirs = v),
+            ),
+            SwitchListTile(
+              title: const Text('合集按顺序编号'),
+              subtitle: const Text('文件名前面加 01、02…，按合集里的顺序排'),
+              value: st.dlNumber,
+              onChanged: (v) => setState(() => st.dlNumber = v),
+            ),
+            SwitchListTile(
               title: const Text('识别剪贴板里的 B站 链接'),
               subtitle: const Text('打开 / 切回 App 时，剪贴板里有没问过的链接就问一句要不要解析'),
               value: st.clipDetect,
               onChanged: (v) => setState(() => st.clipDetect = v),
+            ),
+          ]),
+          _section('下载 · 订阅 / 缓存', [
+            ListTile(
+              leading: const Icon(Icons.subscriptions_outlined),
+              title: const Text('订阅 UP 主'),
+              subtitle: const Text('有新投稿自动下载'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SubsPage()),
+              ).then((_) => setState(() {})),
+            ),
+            ListTile(
+              leading: const Icon(Icons.merge_type),
+              title: const Text('合并 B站 缓存'),
+              subtitle: const Text('把从 B站 App 缓存目录拷出来的文件夹合成 mp4'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () =>
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const CachePage())),
             ),
           ]),
           _section('下载 · 加速', [
@@ -645,7 +679,7 @@ class _SettingsPageState extends State<SettingsPage> {
           Padding(
             padding: const EdgeInsets.all(16),
             child: Text(
-              '开源小工具（GPL-3.0）· 仅调用 B站 网页接口 · v1.3.0',
+              '开源小工具（GPL-3.0）· 仅调用 B站 网页接口 · v1.4.0',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodySmall,
             ),

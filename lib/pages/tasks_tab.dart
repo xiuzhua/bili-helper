@@ -5,6 +5,7 @@ import '../store.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'downloads_page.dart';
+import 'login_warn.dart';
 
 /// 「任务」页：批量点赞 / 投币 / 评论 / 下载的进度。
 /// 下载好的任务：点一下打开，长按或点「⋮」可以分享 / 删除 / 复制位置
@@ -86,6 +87,7 @@ class TasksTab extends StatelessWidget {
                 ],
               ),
             ),
+          const LoginWarnBanner(),
           const SizedBox(height: 8),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -350,6 +352,9 @@ class _JobTile extends StatelessWidget {
                   ),
                   if (hasFiles)
                     _mini(Icons.more_horiz, '更多', cs.onSurfaceVariant, () => _menu(context)),
+                  // v1.4.0：失败的下载可以删掉半成品从头重下（坏文件导致合并失败时有用）
+                  if (j.kind.isDownload && j.state == JobState.failed)
+                    _mini(Icons.restart_alt, '删掉重下', cs.primary, () => Batch.I.redownload(j)),
                 ],
               ],
             ),

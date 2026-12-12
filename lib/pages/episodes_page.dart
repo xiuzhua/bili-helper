@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../batch.dart';
+import '../dl_rules.dart';
 import '../widgets.dart';
 import 'at_page.dart';
 
@@ -69,7 +70,12 @@ class _EpisodesPageState extends State<EpisodesPage> {
   /// 当前标签页的「选中的视频」：合集 = 每集一个；分P = 同一个视频带上挑中的 cid
   List<VideoItem> get _picked {
     if (_tab == _Tab.season) {
-      return d.episodes.where((e) => _selEp.contains(e.aid)).toList();
+      // v1.4.0：放进合集名的子文件夹，按合集顺序编号
+      return tagGroup(
+        d.episodes.where((e) => _selEp.contains(e.aid)).toList(),
+        d.seasonTitle,
+        order: d.episodes,
+      );
     }
     if (_selPart.isEmpty) return const [];
     final cids = [for (final p in d.pages) if (_selPart.contains(p.cid)) p.cid];

@@ -20,7 +20,9 @@ import 'pages/tasks_tab.dart';
 import 'pages/ups_tab.dart';
 import 'pages/videos_page.dart';
 import 'runner.dart';
+import 'login_watch.dart';
 import 'store.dart';
+import 'subs.dart';
 import 'theme_ctl.dart';
 import 'share_parse.dart';
 import 'ui.dart';
@@ -73,6 +75,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   String _status = '';
   int _tab = 0;
   Timer? _poll;
+  Timer? _subsTimer; // v1.4.0：App 开着时每半小时看看订阅到点没
   int _pollMin = 0;
   bool _foreground = true;
 
@@ -91,6 +94,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void dispose() {
     _poll?.cancel();
+    _subsTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -101,6 +105,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (_foreground) {
       _autoRunIfDue();
       _checkClipboard();
+      if (_nav?.isLogin == true) {
+        LoginWatch.I.check(); // v1.4.0：隔 6 小时以上才真查
+        SubWatch.I.checkIfDue();
+      }
     }
   }
 
@@ -164,6 +172,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _checkClipboard();
     }
     await _autoRunIfDue();
+    if (_nav?.isLogin == true) {
+      LoginWatch.I.check();
+      SubWatch.I.checkIfDue();
+    }
+    _subsTimer ??= Timer.periodic(const Duration(minutes: 30), (_) {
+      if (_foreground && _nav?.isLogin == true) SubWatch.I.checkIfDue();
+    });
   }
 
   String? _pendingShare;

@@ -10,6 +10,7 @@ import '../ui.dart';
 import '../widgets.dart';
 import 'at_lists_page.dart';
 import 'downloads_page.dart';
+import 'login_warn.dart';
 import 'me_page.dart';
 
 extension _OrElse on String {
@@ -103,6 +104,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 GlassButton(icon: Icons.tune_rounded, tooltip: '设置', onTap: widget.onSettings),
               ],
             ),
+            const LoginWarnBanner(margin: EdgeInsets.fromLTRB(14, 6, 14, 0)),
             const SizedBox(height: 10),
             // 往上推白板时，票卡区往后退：变小、变淡、慢半拍（视差）
             AnimatedBuilder(

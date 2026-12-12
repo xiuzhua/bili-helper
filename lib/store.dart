@@ -212,6 +212,41 @@ class Store {
   bool get clipDetect => _p.getBool('clipDetect') ?? true;
   set clipDetect(bool v) => _p.setBool('clipDetect', v);
 
+  // ---------- v1.4.0：分文件夹 / 编号 / 订阅自动下载 ----------
+  /// 从收藏夹 / 合集 / 订阅下的视频，按来源分一个子文件夹；多 P 视频再按标题分一层
+  bool get dlGroupDirs => _p.getBool('dlGroupDirs') ?? true;
+  set dlGroupDirs(bool v) => _p.setBool('dlGroupDirs', v);
+
+  /// 合集里的视频按合集顺序编号（01 - 标题）
+  bool get dlNumber => _p.getBool('dlNumber') ?? true;
+  set dlNumber(bool v) => _p.setBool('dlNumber', v);
+
+  /// 订阅的 UP（JSON 一条一个，格式见 subs.dart）
+  List<String> get subsRaw => _p.getStringList('subs') ?? const [];
+  set subsRaw(List<String> v) => _p.setStringList('subs', v);
+
+  /// 订阅自动下载总开关
+  bool get subsOn => _p.getBool('subsOn') ?? true;
+  set subsOn(bool v) => _p.setBool('subsOn', v);
+
+  /// 多久查一次新投稿（小时，1～24）；查得太勤容易被风控
+  int get subsGapH => _p.getInt('subsGapH') ?? 6;
+  set subsGapH(int v) => _p.setInt('subsGapH', v);
+
+  /// 新投稿下成什么：video / mp3
+  String get subsKind => _p.getString('subsKind') ?? 'video';
+  set subsKind(String v) => _p.setString('subsKind', v);
+
+  /// 上次查完的时间（毫秒）
+  int get subsLastMs => _p.getInt('subsLast') ?? 0;
+  set subsLastMs(int v) => _p.setInt('subsLast', v);
+
+  /// 被风控后歇到什么时候（毫秒）；连着被拦几次
+  int get subsBlockUntilMs => _p.getInt('subsBlock') ?? 0;
+  set subsBlockUntilMs(int v) => _p.setInt('subsBlock', v);
+  int get subsStrikes => _p.getInt('subsStrikes') ?? 0;
+  set subsStrikes(int v) => _p.setInt('subsStrikes', v);
+
   /// 上次问过的剪贴板内容（同一段只问一次）
   String get clipSeen => _p.getString('clipSeen') ?? '';
   set clipSeen(String v) => _p.setString('clipSeen', v);
