@@ -6,6 +6,7 @@ import '../ui.dart';
 import '../widgets.dart';
 import 'at_page.dart';
 import 'episodes_page.dart';
+import 'toy_page.dart';
 
 /// 「发现」页：推荐 / 热门 / 搜索，都能多选后点赞、投币、下载、@ 关注的人
 class DiscoverTab extends StatefulWidget {
@@ -223,6 +224,16 @@ class _DiscoverTabState extends State<DiscoverTab> {
                   tab(_Src.rcmd, '推荐', Icons.auto_awesome),
                   tab(_Src.hot, '热门', Icons.local_fire_department),
                   tab(_Src.search, _keyword.isEmpty ? '搜索' : '搜「$_keyword」', Icons.search),
+                  // v1.5.0：B站 Toy 小游戏 / 测试，单独一页
+                  ActionChip(
+                    avatar: Icon(Icons.videogame_asset_outlined, size: 16, color: cs.primary),
+                    label: const Text('Toy 小游戏'),
+                    shape: StadiumBorder(side: BorderSide(color: glassEdge(context))),
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const ToyHubPage()),
+                    ),
+                  ),
                 ],
               ),
             ),

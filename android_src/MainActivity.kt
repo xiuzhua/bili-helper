@@ -154,6 +154,7 @@ class MainActivity : FlutterActivity() {
                     "batteryIgnored" -> result.success(batteryIgnored())
                     "requestBattery" -> result.success(requestBattery())
                     "appSettings" -> result.success(appSettings())
+                    "openLink" -> result.success(openLink(call.argument<String>("url") ?: ""))
 
                     // ---- 登录信息加密 ----
                     "secureOk" -> bg(result) { SecureStore.selfTest() }
@@ -256,6 +257,23 @@ class MainActivity : FlutterActivity() {
             ""
         } catch (e: ActivityNotFoundException) {
             "手机上没有能打开这种文件的应用"
+        }
+    }
+
+    /** v1.5.0：交给系统打开 B站 链接（装了 B站 App 一般由它接手，没装就是浏览器）。空串 = 成功 */
+    private fun openLink(url: String): String {
+        val u = Uri.parse(url)
+        val scheme = u.scheme ?: ""
+        val host = u.host ?: ""
+        val ok = scheme == "bilibili" ||
+            (scheme == "https" && (host == "bilibili.com" || host.endsWith(".bilibili.com") || host == "b23.tv"))
+        if (!ok) return "只能打开 B站 的链接"
+        val intent = Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE)
+        return try {
+            startActivity(intent)
+            ""
+        } catch (e: ActivityNotFoundException) {
+            if (scheme == "bilibili") "没装 B站 App" else "手机上没有能打开链接的应用"
         }
     }
 

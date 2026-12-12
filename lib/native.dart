@@ -62,7 +62,15 @@ class Native {
         abis: '${m['abis'] ?? ''}',
       );
     } catch (_) {
-      return DeviceInfo(sdk: 0, release: '', brand: '', manufacturer: '', model: '', harmony: '', abis: '');
+      return DeviceInfo(
+        sdk: 0,
+        release: '',
+        brand: '',
+        manufacturer: '',
+        model: '',
+        harmony: '',
+        abis: '',
+      );
     }
   }
 
@@ -165,6 +173,16 @@ class Native {
     }
   }
 
+  /// v1.5.0：交给系统打开 B站 链接（装了 B站 App 一般由它接手）。null = 成功，否则是错误说明
+  static Future<String?> openLink(String url) async {
+    try {
+      final r = await _c.invokeMethod<String>('openLink', {'url': url});
+      return (r == null || r.isEmpty) ? null : r;
+    } catch (e) {
+      return '$e';
+    }
+  }
+
   // ---------- 登录信息加密（Android Keystore） ----------
   static bool? _secureOk;
 
@@ -195,11 +213,20 @@ class Native {
     final c = _caps[k];
     if (c != null) return c;
     try {
-      final m = await _c.invokeMapMethod<String, dynamic>('codecs', {'w': w, 'h': h, 'fps': fps}) ?? const {};
+      final m =
+          await _c.invokeMapMethod<String, dynamic>('codecs', {'w': w, 'h': h, 'fps': fps}) ??
+          const {};
       return _caps[k] = {for (final e in m.entries) e.key: e.value == true};
     } catch (_) {
       // 查不到就当只有 avc 能放，保守
-      return {'avc': true, 'hevc': false, 'av1': false, 'avcHw': true, 'hevcHw': false, 'av1Hw': false};
+      return {
+        'avc': true,
+        'hevc': false,
+        'av1': false,
+        'avcHw': true,
+        'hevcHw': false,
+        'av1Hw': false,
+      };
     }
   }
 }

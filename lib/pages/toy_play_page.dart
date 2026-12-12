@@ -1,0 +1,235 @@
+// 整个项目都还用 material.dart（Flutter 3.47 起标了弃用），等统一迁到 material_ui 再一起换
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+
+import '../native.dart';
+import '../toy.dart';
+
+/// v1.5.0：在 App 里玩一个 Toy 作品（系统 WebView 打开 www.bilibili.com/toy/<slug>/）。
+/// 用系统 WebView 自己的身份访问，不冒充 B站 App：作者设了「仅 App 内打开」的作品
+/// 会显示 B站 的引导页，这时点右上角「去 B站 App 玩」。
+class ToyPlayPage extends StatefulWidget {
+  final ToyWork work;
+  const ToyPlayPage({super.key, required this.work});
+  @override
+  State<ToyPlayPage> createState() => _ToyPlayPageState();
+}
+
+class _ToyPlayPageState extends State<ToyPlayPage> {
+  late final WebViewController _c;
+  int _progress = 0;
+  String _err = '';
+  bool _full = false;
+  bool _landscape = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _c = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onProgress: (p) {
+            if (mounted) setState(() => _progress = p);
+          },
+          onPageStarted: (_) {
+            if (mounted) setState(() => _err = '');
+          },
+          onWebResourceError: (e) {
+            // 只管整页打不开；图片、统计脚本之类加载失败不打扰
+            if (e.isForMainFrame != true || !mounted) return;
+            setState(() => _err = '打不开（${e.errorCode}）：${e.description}');
+          },
+          onNavigationRequest: _onNav,
+        ),
+      )
+      ..loadRequest(Uri.parse(widget.work.url));
+  }
+
+  @override
+  void dispose() {
+    // 退出时恢复：系统栏显示、方向跟随手机
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setPreferredOrientations(const []);
+    super.dispose();
+  }
+
+  NavigationDecision _onNav(NavigationRequest r) {
+    if (!r.isMainFrame) return NavigationDecision.navigate;
+    switch (toyNavFor(r.url)) {
+      case ToyNav.allow:
+        return NavigationDecision.navigate;
+      case ToyNav.external:
+        _askExternal(r.url);
+        return NavigationDecision.prevent;
+      case ToyNav.block:
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('这个作品想打开 B站 以外的链接，已拦下')));
+        }
+        return NavigationDecision.prevent;
+    }
+  }
+
+  /// 作品想跳到视频 / 空间 / 动态等 B站 页面：问一句再交给 B站 App
+  Future<void> _askExternal(String url) async {
+    if (!mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('去 B站 打开？'),
+        content: Text('作品想打开：\n$url', maxLines: 6, overflow: TextOverflow.ellipsis),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('不了')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('打开')),
+        ],
+      ),
+    );
+    if (ok == true) await _openOutside(url);
+  }
+
+  Future<void> _openOutside(String url) async {
+    final err = await Native.openLink(url);
+    if (err != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+    }
+  }
+
+  Future<void> _toggleFull() async {
+    setState(() => _full = !_full);
+    await SystemChrome.setEnabledSystemUIMode(
+      _full ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+    );
+  }
+
+  Future<void> _toggleLandscape() async {
+    setState(() => _landscape = !_landscape);
+    await SystemChrome.setPreferredOrientations(
+      _landscape
+          ? const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]
+          : const [],
+    );
+  }
+
+  void _menu(String v) {
+    final w = widget.work;
+    switch (v) {
+      case 'app':
+        _openOutside(w.url);
+      case 'dyn':
+        _openOutside(w.dynamicUrl);
+      case 'copy':
+        Clipboard.setData(ClipboardData(text: w.url));
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已复制链接')));
+      case 'reload':
+        _c.reload();
+      case 'land':
+        _toggleLandscape();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final w = widget.work;
+    final cs = Theme.of(context).colorScheme;
+    final web = Stack(
+      children: [
+        WebViewWidget(controller: _c),
+        if (_progress < 100)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            child: LinearProgressIndicator(value: _progress / 100, minHeight: 2),
+          ),
+        if (_err.isNotEmpty)
+          Positioned.fill(
+            child: ColoredBox(
+              color: cs.surface,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(_err, textAlign: TextAlign.center),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          FilledButton(onPressed: _c.reload, child: const Text('重试')),
+                          OutlinedButton(
+                            onPressed: () => _openOutside(w.url),
+                            child: const Text('去 B站 App 玩'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (_full)
+          Positioned(
+            right: 8,
+            top: MediaQuery.paddingOf(context).top + 8,
+            child: Material(
+              color: Colors.black45,
+              shape: const CircleBorder(),
+              child: IconButton(
+                tooltip: '退出全屏',
+                color: Colors.white,
+                icon: const Icon(Icons.fullscreen_exit),
+                onPressed: _toggleFull,
+              ),
+            ),
+          ),
+      ],
+    );
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (_full) {
+          await _toggleFull();
+          return;
+        }
+        if (await _c.canGoBack()) {
+          await _c.goBack();
+          return;
+        }
+        if (context.mounted) Navigator.of(context).pop();
+      },
+      child: Scaffold(
+        appBar: _full
+            ? null
+            : AppBar(
+                title: Text(w.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                actions: [
+                  IconButton(
+                    tooltip: '全屏',
+                    icon: const Icon(Icons.fullscreen),
+                    onPressed: _toggleFull,
+                  ),
+                  PopupMenuButton<String>(
+                    onSelected: _menu,
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(value: 'app', child: Text('去 B站 App 玩')),
+                      if (w.dynamicUrl.isNotEmpty)
+                        const PopupMenuItem(value: 'dyn', child: Text('看作者的介绍和评论')),
+                      PopupMenuItem(value: 'land', child: Text(_landscape ? '恢复竖屏' : '横屏玩')),
+                      const PopupMenuItem(value: 'reload', child: Text('重新加载')),
+                      const PopupMenuItem(value: 'copy', child: Text('复制链接')),
+                    ],
+                  ),
+                ],
+              ),
+        body: _full ? web : SafeArea(top: false, child: web),
+      ),
+    );
+  }
+}
