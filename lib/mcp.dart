@@ -225,7 +225,7 @@ class Mcp {
     final res = await _rpc(s, 'initialize', {
       'protocolVersion': '2025-03-26',
       'capabilities': {},
-      'clientInfo': {'name': 'bili-helper', 'version': '1.1.0'},
+      'clientInfo': {'name': 'bili-helper', 'version': '1.5.1'},
     });
     final info = res is Map ? res['serverInfo'] : null;
     _srvName[s.id] = info is Map ? '${info['name'] ?? ''}' : '';

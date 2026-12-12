@@ -31,7 +31,10 @@ class _CachePageState extends State<CachePage> {
     super.dispose();
   }
 
-  void _toast(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+  void _toast(String s) {
+    if (!mounted) return; // v1.5.1：选文件夹时退出了这页
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+  }
 
   Future<void> _use(List<CacheSrc> files, String from) async {
     final metas = await readMetas(files);

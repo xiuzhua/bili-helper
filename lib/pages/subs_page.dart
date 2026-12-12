@@ -35,7 +35,10 @@ class _SubsPageState extends State<SubsPage> {
     if (mounted) setState(() {});
   }
 
-  void _toast(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+  void _toast(String s) {
+    if (!mounted) return; // v1.5.1：查 UP 时退出了这页
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+  }
 
   Future<void> _addByLink() async {
     final c = TextEditingController();
@@ -58,7 +61,7 @@ class _SubsPageState extends State<SubsPage> {
     var mid = int.tryParse(text) ?? 0;
     if (mid <= 0) {
       final hit = parseShare(text).where((t) => t.kind == ShareKind.space);
-      if (hit.isNotEmpty) mid = int.parse(hit.first.value);
+      if (hit.isNotEmpty) mid = int.tryParse(hit.first.value) ?? 0;
     }
     if (mid <= 0) {
       _toast('没认出 UID，可以填数字或空间链接');

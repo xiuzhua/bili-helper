@@ -92,7 +92,9 @@ class _ToyPlayPageState extends State<ToyPlayPage> {
   }
 
   Future<void> _openOutside(String url) async {
-    final err = await Native.openLink(url);
+    // v1.5.1：原生那边只放行 https 的 B站 链接，http 的先升成 https
+    final u = url.startsWith('http://') ? url.replaceFirst('http://', 'https://') : url;
+    final err = await Native.openLink(u);
     if (err != null && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
     }

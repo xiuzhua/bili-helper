@@ -595,12 +595,15 @@ class Batch extends ChangeNotifier {
     if (e is DioException) {
       return e.type != DioExceptionType.cancel && e.type != DioExceptionType.badCertificate;
     }
-    if (e is DlError) return e.message != '已停止' && (e.code < 0 || e.code == 429 || e.code >= 500);
+    // v1.5.1：只把 HTTP 5xx 当服务器出错；B站 自己的业务码（87008 充电专属、62002 稿件不可见…）
+    // 也是正数、而且大于 500，以前会被当成 5xx 白白重试
+    bool http5xx(int c) => c >= 500 && c <= 599;
+    if (e is DlError) return e.message != '已停止' && (e.code < 0 || e.code == 429 || http5xx(e.code));
     if (e is ApiError) {
       if (e.isRiskControl) return true;
       if (e.code == -2) return true; // 合并失败、坏文件已删：重下一遍多半就好
       if (e.message.startsWith('FFmpeg')) return false;
-      if (e.code == 429 || e.code >= 500 || e.code == -500 || e.code == -503 || e.code == -504) {
+      if (e.code == 429 || http5xx(e.code) || e.code == -500 || e.code == -503 || e.code == -504) {
         return true;
       }
       return e.code == -1 && (e.message.startsWith('下载出错') || e.message.startsWith('连不上'));

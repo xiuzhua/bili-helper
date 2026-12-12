@@ -78,15 +78,19 @@ class _ToyHubPageState extends State<ToyHubPage> {
       _loading = true;
       _err = '';
     });
+    final kw = _keyword;
     try {
       final pn = (_page[t] ?? 0) + 1;
       final api = ToyApi.I;
       final got = switch (t) {
         'weekly' => await api.weekly(),
         'recommend' => await api.recommend(),
-        'search' => await api.search(_keyword, pn),
+        'search' => await api.search(kw, pn),
         _ => await api.category(t, pn),
       };
+      // v1.5.1：等结果时换了搜索词 / 点了刷新：这批是旧的，扔掉
+      if (t == 'search' && kw != _keyword) throw const _Stale();
+      if (pn != (_page[t] ?? 0) + 1) throw const _Stale();
       _page[t] = pn;
       final list = _lists.putIfAbsent(t, () => []);
       final seen = list.map((w) => w.slug).toSet();
@@ -99,17 +103,25 @@ class _ToyHubPageState extends State<ToyHubPage> {
           (got.total >= 0 && list.length >= got.total) ||
           pn >= 25;
       if (done) _end[t] = true;
+    } on _Stale {
+      // 旧结果，不显示
     } on ApiError catch (e) {
       _err = e.isRiskControl ? '被 B站风控了（${e.code}），过一会儿再试' : '加载失败：$e';
     } catch (e) {
       _err = '网络错误：$e';
     }
-    if (mounted) setState(() => _loading = false);
+    if (!mounted) return;
+    setState(() => _loading = false);
+    // v1.5.1：加载途中换了标签 / 搜了新词 / 点了刷新，那次请求被挡掉了，这里补上
+    if (_items.isEmpty && !(_end[_tab] ?? false) && _err.isEmpty) _more();
   }
 
   void _switch(String t) {
     if (t == _tab) return;
-    setState(() => _tab = t);
+    setState(() {
+      _tab = t;
+      _err = '';
+    });
     if (_items.isEmpty) _more();
   }
 
@@ -319,4 +331,9 @@ class ToyCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 等结果期间条件变了，这次结果作废
+class _Stale implements Exception {
+  const _Stale();
 }

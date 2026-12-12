@@ -1824,11 +1824,13 @@ class BiliApi {
   }
 
   /// 播放器信息（字幕轨、章节都在这里）。同一个分P 短时间内只请求一次
-  final Map<String, Map<String, dynamic>> _pv2 = {};
+  /// v1.5.1：缓存只留 5 分钟（字幕地址会过期；刚登录后要重新拿 AI 字幕）
+  final Map<String, (DateTime, Map<String, dynamic>)> _pv2 = {};
+  static const _pv2Ttl = Duration(minutes: 5);
   Future<Map<String, dynamic>> _playerV2(String bvid, int cid) async {
     final key = '$bvid|$cid';
     final hit = _pv2[key];
-    if (hit != null) return hit;
+    if (hit != null && DateTime.now().difference(hit.$1) < _pv2Ttl) return hit.$2;
     final q = await _wbiSign({'bvid': bvid, 'cid': cid});
     final r = await _dio.get(
       '$_api/x/player/wbi/v2',
@@ -1839,7 +1841,7 @@ class BiliApi {
     _check(d);
     final data = (d['data'] as Map?)?.cast<String, dynamic>() ?? <String, dynamic>{};
     if (_pv2.length > 30) _pv2.clear();
-    _pv2[key] = data;
+    _pv2[key] = (DateTime.now(), data);
     return data;
   }
 
@@ -1902,7 +1904,9 @@ class BiliApi {
     void Function(int done, int total)? onProgress,
   }) async {
     const ref = {'Referer': 'https://www.bilibili.com/'};
-    final segs = durationSec > 0 ? max(1, (durationSec / 360).ceil()) : 1;
+    // v1.5.1：不知道时长时一段段往后试，遇到空段就停（以前只取第一段 = 只有前 6 分钟）
+    final known = durationSec > 0;
+    final segs = known ? max(1, (durationSec / 360).ceil()) : 80;
     try {
       final out = <Dm>[];
       for (var i = 1; i <= min(segs, 80); i++) {
@@ -1916,12 +1920,16 @@ class BiliApi {
         // 出错时返回的是 JSON
         if (bytes.isNotEmpty && bytes.first == 0x7b) {
           final j = jsonDecode(utf8.decode(bytes, allowMalformed: true));
-          if (j is Map && toInt(j['code']) != 0)
+          if (j is Map && toInt(j['code']) != 0) {
             throw ApiError(toInt(j['code']), '${j['message']}');
+          }
+          if (!known) break;
         } else {
-          out.addAll(parseDmSeg(bytes));
+          final got = parseDmSeg(bytes);
+          out.addAll(got);
+          if (!known && got.isEmpty) break;
         }
-        onProgress?.call(i, segs);
+        onProgress?.call(i, known ? segs : 0);
         if (i < segs) await Future.delayed(Duration(milliseconds: 150 + _rnd.nextInt(200)));
       }
       if (out.isNotEmpty) return out..sort((a, b) => a.t.compareTo(b.t));
