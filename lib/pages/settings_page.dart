@@ -7,7 +7,10 @@ import '../api.dart';
 import '../batch.dart';
 import '../native.dart';
 import '../store.dart';
+import '../theme.dart';
+import '../theme_ctl.dart';
 import 'ai_chat_page.dart';
+import 'theme_page.dart';
 
 // 下载相关选项参考了 PiliPlus / BBDown / yt-dlp 的常用设置：清晰度、编码、音质、并发、目录、命名、跳过已存在、分 P
 class SettingsPage extends StatefulWidget {
@@ -213,6 +216,22 @@ class _SettingsPageState extends State<SettingsPage> {
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
+          _section('外观', [
+            ListTile(
+              key: const ValueKey('themeEntry'),
+              leading: const Icon(Icons.palette_outlined),
+              title: const Text('主题风格'),
+              subtitle: Text(
+                '${ThemeCtl.I.prefs.style.label} · ${themeModeLabel(ThemeCtl.I.prefs.mode)}'
+                '${ThemeCtl.I.prefs.pureBlack ? ' · 纯黑' : ''}',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => const ThemePage()));
+                if (mounted) setState(() {});
+              },
+            ),
+          ]),
           _section('AI 助手', [
             ListTile(
               leading: const Icon(Icons.auto_awesome_outlined),
@@ -626,7 +645,7 @@ class _SettingsPageState extends State<SettingsPage> {
           Padding(
             padding: const EdgeInsets.all(16),
             child: Text(
-              '开源小工具（GPL-3.0）· 仅调用 B站 网页接口 · v1.2.0',
+              '开源小工具（GPL-3.0）· 仅调用 B站 网页接口 · v1.3.0',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodySmall,
             ),

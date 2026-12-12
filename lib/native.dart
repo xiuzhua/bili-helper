@@ -66,6 +66,21 @@ class Native {
     }
   }
 
+  // ---------- 主题：壁纸主色 ----------
+
+  /// 系统壁纸的主色（ARGB）。安卓 7 ~ 8.0、拿不到、或者不是安卓时返回 null。
+  /// source：system = 安卓 12+ 系统取色；wallpaper = 安卓 8.1 ~ 11 从壁纸算的
+  static Future<({int color, String source})?> wallpaperColor() async {
+    try {
+      final m = await _c.invokeMapMethod<String, dynamic>('wallpaperColor');
+      final v = m?['color'];
+      if (v is! int) return null;
+      return (color: v & 0xFFFFFFFF, source: '${m?['source'] ?? ''}');
+    } catch (_) {
+      return null;
+    }
+  }
+
   // ---------- 从别的 App 分享进来的链接 ----------
   static void Function(String text)? _onShared;
 

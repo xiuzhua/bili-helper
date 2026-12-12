@@ -191,7 +191,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
       backgroundColor: Colors.transparent,
       extendBody: true,
       body: Backdrop(
-        color: Pal.graphite,
+        color: context.tint.graphite,
         height: 260,
         child: Column(
           children: [

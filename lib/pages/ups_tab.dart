@@ -118,7 +118,7 @@ class _UpsTabState extends State<UpsTab> {
         final collecting = Batch.I.collecting;
         final busy = collecting.isNotEmpty;
         return Backdrop(
-          color: Pal.slate,
+          color: context.tint.slate,
           height: 300,
           child: ListView(
             padding: EdgeInsets.fromLTRB(14, pad.top + 4, 14, pad.bottom + 16),
@@ -138,7 +138,9 @@ class _UpsTabState extends State<UpsTab> {
               // 一键处理全部：白色大票
               Ticket(
                 cut: -96,
-                stubGradient: const LinearGradient(colors: [Pal.indigoLight, Pal.indigo]),
+                stubGradient: LinearGradient(
+                  colors: [context.tint.indigoLight, context.tint.indigo],
+                ),
                 onTap: ups.isEmpty || busy ? null : () => _askKind(ups, '${ups.length} 位 UP 的全部视频'),
                 // 字号调大时跟着长高，不写死高度
                 child: ConstrainedBox(
@@ -286,7 +288,7 @@ class _UpsTabState extends State<UpsTab> {
                                           )
                                         : Pill(
                                             '点赞 + 投币',
-                                            color: Pal.terracotta,
+                                            color: context.tint.terracotta,
                                             icon: Icons.monetization_on_outlined,
                                           ),
                                   ],

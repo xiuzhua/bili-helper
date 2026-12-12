@@ -214,7 +214,7 @@ class _MePageState extends State<MePage> {
         body: AnnotatedRegion<SystemUiOverlayStyle>(
           value: overlayOf(context),
           child: Backdrop(
-            color: Pal.plum,
+            color: context.tint.plum,
             height: 260,
             child: Column(
               children: [

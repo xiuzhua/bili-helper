@@ -6,9 +6,14 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'theme.dart';
+
+export 'theme.dart';
+
 /// Claude 风配色：羊皮纸底、暖中性灰、陶土橘是唯一的强调色。
 /// 色值取自公开整理的 Claude 设计规范（羊皮纸 #F5F4ED、陶土 #C96442、珊瑚 #D97757 等）。
 /// 字段名保留原来的，页面代码不用跟着改；彩色的几个全部收成暖色系。
+/// 暖纸风格的原始色值（只作参考；页面里请用 context.tint / colorScheme，换风格才会跟着变）
 class Pal {
   static const terracotta = Color(0xFFC96442); // 陶土橘：唯一强调色
   static const coral = Color(0xFFD97757); // 珊瑚橘：深色模式强调 / 次级强调
@@ -52,36 +57,17 @@ TextStyle serifStyle(double size, {Color? color, double height = 1.25}) => TextS
   color: color,
 );
 
-/// 全局主题：Claude 手机端那套——平、暖、留白多、几乎没有阴影
-ThemeData appTheme(Brightness b) {
-  final dark = b == Brightness.dark;
-  final bg = dark ? Pal.bgDark : Pal.bgLight;
-  final card = dark ? Pal.surfDark : Pal.cream;
-  final line = dark ? Pal.borderDark : Pal.borderLight;
-  final text = dark ? const Color(0xFFF0EEE6) : Pal.ink;
-  final sub = dark ? Pal.silver : Pal.olive;
-  final accent = dark ? Pal.coral : Pal.terracotta;
-  final scheme = ColorScheme.fromSeed(seedColor: Pal.terracotta, brightness: b).copyWith(
-    primary: accent,
-    onPrimary: Colors.white,
-    primaryContainer: dark ? const Color(0xFF4A3028) : Pal.peach,
-    onPrimaryContainer: dark ? Pal.peach : Pal.clay,
-    secondary: sub,
-    secondaryContainer: dark ? const Color(0xFF3A3936) : Pal.lavender,
-    onSecondaryContainer: text,
-    surface: bg,
-    onSurface: text,
-    onSurfaceVariant: sub,
-    surfaceContainerLowest: card,
-    surfaceContainerLow: card,
-    surfaceContainer: dark ? const Color(0xFF2B2B29) : const Color(0xFFF0EEE6),
-    surfaceContainerHigh: dark ? const Color(0xFF353533) : Pal.lavender,
-    surfaceContainerHighest: dark ? const Color(0xFF3A3A37) : const Color(0xFFE3E0D5),
-    outline: dark ? const Color(0xFF6B6A65) : Pal.stone,
-    outlineVariant: line,
-    error: const Color(0xFFB53333),
-    surfaceTint: Colors.transparent,
-  );
+/// 全局主题。默认是 Claude 手机端那套暖纸风格——平、暖、留白多、几乎没有阴影；
+/// 其他风格（壁纸取色 / 自选色 / Catppuccin / 纯黑）只换颜色，形状、字体、转场都一样。
+ThemeData appTheme(Brightness b, {ThemePrefs prefs = const ThemePrefs(), Color? wallpaper}) {
+  final l = lookOf(prefs, b, wallpaper: wallpaper);
+  final bg = l.bg;
+  final card = l.card;
+  final line = l.line;
+  final text = l.text;
+  final sub = l.sub;
+  final accent = l.accent;
+  final scheme = l.scheme;
   final base = ThemeData(
     colorScheme: scheme,
     useMaterial3: true,
@@ -90,6 +76,7 @@ ThemeData appTheme(Brightness b) {
     splashColor: text.withValues(alpha: 0.06),
     highlightColor: text.withValues(alpha: 0.04),
     dividerColor: line,
+    extensions: [l.tints],
   );
   TextStyle? sf(TextStyle? s) => s?.copyWith(
     fontFamily: serif,
@@ -127,7 +114,7 @@ ThemeData appTheme(Brightness b) {
       titleTextStyle: serifStyle(19, color: text),
     ),
     drawerTheme: DrawerThemeData(
-      backgroundColor: dark ? Pal.sideDark : Pal.sideLight,
+      backgroundColor: l.side,
       surfaceTintColor: Colors.transparent,
       width: 304,
       shape: const RoundedRectangleBorder(),
@@ -138,7 +125,7 @@ ThemeData appTheme(Brightness b) {
     inputDecorationTheme: InputDecorationThemeData(
       filled: true,
       fillColor: card,
-      hintStyle: TextStyle(color: dark ? const Color(0xFF8A8983) : Pal.stone),
+      hintStyle: TextStyle(color: l.hint),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(20),
         borderSide: BorderSide(color: line),
@@ -149,14 +136,14 @@ ThemeData appTheme(Brightness b) {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(20),
-        borderSide: BorderSide(color: dark ? const Color(0xFF6B6A65) : const Color(0xFFC2C0B6)),
+        borderSide: BorderSide(color: l.focus),
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: accent,
-        foregroundColor: Colors.white,
+        foregroundColor: l.onAccent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     ),
@@ -193,8 +180,8 @@ ThemeData appTheme(Brightness b) {
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: dark ? const Color(0xFFF0EEE6) : const Color(0xFF30302E),
-      contentTextStyle: TextStyle(color: dark ? Pal.ink : const Color(0xFFF0EEE6)),
+      backgroundColor: l.snackBg,
+      contentTextStyle: TextStyle(color: l.snackFg),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(color: accent),
@@ -748,7 +735,8 @@ class _FanCarouselState extends State<FanCarousel> with SingleTickerProviderStat
   Widget build(BuildContext context) {
     final dark = isDark(context);
     final w = widget.cardWidth, h = widget.cardHeight;
-    const back = [(-0.20, Pal.rose), (0.20, Pal.sky), (-0.10, Pal.mint), (0.10, Pal.lavender)];
+    final t = context.tint;
+    final back = [(-0.20, t.rose), (0.20, t.sky), (-0.10, t.mint), (0.10, t.lavender)];
     return LayoutBuilder(
       builder: (context, c) {
         final pc = _ctl((w + 22) / c.maxWidth.clamp(w + 22, 4000.0));
@@ -854,11 +842,11 @@ class _FanCarouselState extends State<FanCarousel> with SingleTickerProviderStat
 
 bool isDark(BuildContext c) => Theme.of(c).brightness == Brightness.dark;
 
-Color glassFill(BuildContext c, [double a = 0.78]) => isDark(c) ? Pal.surfDark : Pal.cream;
+Color glassFill(BuildContext c, [double a = 0.78]) => isDark(c) ? c.tint.surfDark : c.tint.cream;
 
-Color glassEdge(BuildContext c) => isDark(c) ? Pal.borderDark : Pal.borderLight;
+Color glassEdge(BuildContext c) => Theme.of(c).colorScheme.outlineVariant;
 
-Color ticketFill(BuildContext c) => isDark(c) ? Pal.surfDark : Pal.cream;
+Color ticketFill(BuildContext c) => isDark(c) ? c.tint.surfDark : c.tint.cream;
 
 List<BoxShadow> softShadow(BuildContext c) => isDark(c)
     ? const []
@@ -1282,13 +1270,14 @@ class FanStack extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = isDark(context);
-    const fan = [
-      (-0.27, Pal.rose),
-      (0.27, Pal.sky),
-      (-0.18, Pal.mint),
-      (0.18, Pal.lavender),
-      (-0.09, Pal.lemon),
-      (0.09, Pal.peach),
+    final t = context.tint;
+    final fan = [
+      (-0.27, t.rose),
+      (0.27, t.sky),
+      (-0.18, t.mint),
+      (0.18, t.lavender),
+      (-0.09, t.lemon),
+      (0.09, t.peach),
     ];
     return SizedBox(
       height: height + 24,
@@ -1334,6 +1323,7 @@ class ExpRuler extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final on = Theme.of(context).colorScheme.onSurface;
+    final needle = context.tint.needle;
     // 指针从 LV0 一路扫到当前进度，带一点过冲
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: value.clamp(0, max.toDouble()).toDouble()),
@@ -1348,6 +1338,7 @@ class ExpRuler extends StatelessWidget {
             max,
             on.withValues(alpha: 0.30),
             on.withValues(alpha: 0.55),
+            needle,
           ),
         ),
       ),
@@ -1358,8 +1349,8 @@ class ExpRuler extends StatelessWidget {
 class _RulerPainter extends CustomPainter {
   final double value;
   final int max;
-  final Color tick, label;
-  _RulerPainter(this.value, this.max, this.tick, this.label);
+  final Color tick, label, needle;
+  _RulerPainter(this.value, this.max, this.tick, this.label, this.needle);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1386,14 +1377,14 @@ class _RulerPainter extends CustomPainter {
     }
     final nx = pad + span * value / max;
     final np = Paint()
-      ..color = Pal.needle
+      ..color = needle
       ..strokeWidth = 2.2
       ..strokeCap = StrokeCap.round;
     canvas.drawLine(Offset(nx, -22), Offset(nx, 15), np);
   }
 
   @override
-  bool shouldRepaint(_RulerPainter o) => o.value != value || o.tick != tick;
+  bool shouldRepaint(_RulerPainter o) => o.value != value || o.tick != tick || o.needle != needle;
 }
 
 /// 斜纹底（海报里「待扣」那块）

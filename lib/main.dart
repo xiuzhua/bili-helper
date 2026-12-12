@@ -21,6 +21,7 @@ import 'pages/ups_tab.dart';
 import 'pages/videos_page.dart';
 import 'runner.dart';
 import 'store.dart';
+import 'theme_ctl.dart';
 import 'share_parse.dart';
 import 'ui.dart';
 import 'widgets.dart';
@@ -28,6 +29,7 @@ import 'widgets.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Store.I.init();
+  await ThemeCtl.I.load();
   await BiliApi.I.init();
   await AiConfig.load();
   await AiAgent.I.load();
@@ -41,12 +43,18 @@ class BiliHelperApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'B站小助手',
-      debugShowCheckedModeBanner: false,
-      theme: appTheme(Brightness.light),
-      darkTheme: appTheme(Brightness.dark),
-      home: const HomePage(),
+    final t = ThemeCtl.I;
+    return ListenableBuilder(
+      listenable: t,
+      builder: (context, home) => MaterialApp(
+        title: 'B站小助手',
+        debugShowCheckedModeBanner: false,
+        theme: t.theme(Brightness.light),
+        darkTheme: t.theme(Brightness.dark),
+        themeMode: t.prefs.mode,
+        home: home,
+      ),
+      child: const HomePage(),
     );
   }
 }
@@ -833,7 +841,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Widget _notLogged(BuildContext context) {
     return Backdrop(
-      color: Pal.terracotta,
+      color: context.tint.terracotta,
       height: 520,
       child: SafeArea(
         child: Center(
@@ -856,7 +864,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           width: 64,
                           height: 64,
                           decoration: BoxDecoration(
-                            color: Pal.terracotta,
+                            color: context.tint.terracotta,
                             borderRadius: BorderRadius.circular(18),
                           ),
                           child: const Icon(
