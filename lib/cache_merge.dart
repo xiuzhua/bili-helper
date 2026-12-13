@@ -9,15 +9,14 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:ffmpeg_kit_flutter_new_audio/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/ffmpeg_kit_config.dart';
-import 'package:ffmpeg_kit_flutter_new_audio/return_code.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'api.dart' show toInt;
 import 'batch.dart';
 import 'danmaku.dart';
 import 'dl_rules.dart';
+import 'ff.dart';
 import 'native.dart';
 import 'store.dart';
 
@@ -384,13 +383,20 @@ Future<List<CacheSrc>> scanCacheDir(String root, {int maxDepth = 5}) async {
       return;
     }
     for (final e in ls) {
-      final n = e.path.split('/').last;
+      final n = e.path.replaceAll('\\', '/').split('/').last; // v1.4：Windows 列出来带反斜杠
       final r = rel.isEmpty ? n : '$rel/$n';
       if (e is Directory) {
         await walk(e, r, depth + 1);
       } else if (e is File && _wanted(n)) {
         try {
-          out.add(CacheSrc(rel: r, size: await e.length(), path: e.path, open: e.openRead));
+          out.add(
+            CacheSrc(
+              rel: r,
+              size: await e.length(),
+              path: e.path.replaceAll('\\', '/'),
+              open: e.openRead,
+            ),
+          );
         } catch (_) {}
       }
     }
@@ -423,12 +429,11 @@ Future<Map<String, CacheMeta>> readMetas(List<CacheSrc> files) async {
 /// 真正合成。返回成品路径；出错抛 [StateError]（消息给人看）
 class CacheMerger {
   bool _stop = false;
-  int? _session;
+  FfTask? _session;
 
   void cancel() {
     _stop = true;
-    final s = _session;
-    if (s != null) FFmpegKit.cancel(s).catchError((_) {});
+    _session?.cancel();
   }
 
   /// 弄成 ffmpeg 能读的：本地且没有 9 字节头就直接用；否则拷到临时目录（顺便去头）
@@ -539,22 +544,13 @@ class CacheMerger {
   }
 
   Future<void> _run(List<String> args) async {
-    final done = Completer<void>();
-    final s = await FFmpegKit.executeWithArgumentsAsync(
-      ['-hide_banner', '-loglevel', 'error', ...args],
-      (_) {
-        if (!done.isCompleted) done.complete();
-      },
-    );
-    _session = s.getSessionId();
-    if (_stop) await FFmpegKit.cancel(_session);
-    await done.future;
+    final t = await Ff.start(args); // v1.4：手机 ffmpeg_kit / 电脑 ffmpeg.exe
+    _session = t;
+    if (_stop) await t.cancel();
+    final r = await t.done;
     _session = null;
-    final rc = await s.getReturnCode();
-    if (ReturnCode.isSuccess(rc)) return;
-    if (ReturnCode.isCancel(rc) || _stop) throw StateError('已取消');
-    final log = (await s.getAllLogsAsString()) ?? '';
-    final tail = log.trim().split('\n').where((l) => l.trim().isNotEmpty).toList();
-    throw StateError('合成失败：${tail.isEmpty ? '文件可能不完整' : tail.last}');
+    if (r.ok) return;
+    if (r.cancelled || _stop) throw StateError('已取消');
+    throw StateError('合成失败：${r.tail.isEmpty ? '文件可能不完整' : r.tail}');
   }
 }

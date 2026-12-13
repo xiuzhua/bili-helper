@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show kBackMouseButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -23,6 +24,8 @@ import 'pages/share_page.dart';
 import 'pages/tasks_tab.dart';
 import 'pages/ups_tab.dart';
 import 'pages/videos_page.dart';
+import 'plat.dart';
+import 'win.dart';
 import 'runner.dart';
 import 'login_watch.dart';
 import 'store.dart';
@@ -34,6 +37,7 @@ import 'widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (Plat.desktop) await Win.initWindow(); // v1.4：电脑版窗口标题、大小
   CrashLog.install(); // v1.2.0：没接住的错误记下来（开发者选项里看）
   await Store.I.init();
   await ThemeCtl.I.load();
@@ -47,6 +51,11 @@ Future<void> main() async {
   runApp(const BiliHelperApp());
 }
 
+/// v1.4.0：鼠标侧键「后退」= 返回上一页
+final appNav = GlobalKey<NavigatorState>();
+
+bool isBackButton(int buttons) => buttons & kBackMouseButton != 0;
+
 class BiliHelperApp extends StatelessWidget {
   const BiliHelperApp({super.key});
 
@@ -57,6 +66,13 @@ class BiliHelperApp extends StatelessWidget {
       listenable: t,
       builder: (context, home) => MaterialApp(
         title: 'B站小助手',
+        navigatorKey: appNav,
+        builder: (context, child) => Listener(
+          onPointerDown: (e) {
+            if (isBackButton(e.buttons)) appNav.currentState?.maybePop();
+          },
+          child: child,
+        ),
         debugShowCheckedModeBanner: false,
         theme: t.theme(Brightness.light),
         darkTheme: t.theme(Brightness.dark),
@@ -87,6 +103,31 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool _foreground = true;
 
   static const _tasksTab = 3;
+
+  /// v1.4：没登录也能进（游客模式）。登录才能用的功能会自己提示要登录
+  bool get _inside => _nav?.isLogin == true || Store.I.flag('guestOk');
+  bool get _guest => _nav?.isLogin != true;
+
+  /// v1.4 电脑版：窗口够宽时侧栏常驻（像 Claude 电脑端），可以收起
+  bool _wide = false;
+  bool _sideOpen = true;
+
+  void _closeDrawer() {
+    if (!_wide) Navigator.pop(context);
+  }
+
+  Future<void> _login() async {
+    final ok = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const LoginPage()),
+    );
+    if (ok == true) {
+      await _boot();
+      final s = _pendingShare;
+      _pendingShare = null;
+      if (s != null) _openShare(s);
+    }
+  }
 
   /// 主页是不是 AI 对话模式（没配好模型就当普通模式）
   bool get _ai => Store.I.aiMode && AiConfig.current.ready;
@@ -124,7 +165,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   /// 打开 / 切回 App 时看一眼剪贴板：有没问过的 B站 链接就问要不要解析
   Future<void> _checkClipboard() async {
-    if (!Store.I.clipDetect || _clipBusy || !mounted || _nav?.isLogin != true) return;
+    if (!Store.I.clipDetect || _clipBusy || !mounted || !_inside) return;
     _clipBusy = true;
     try {
       // 安卓 10+ 要等窗口拿到焦点才读得到剪贴板
@@ -195,9 +236,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final key = clipKey(text);
     if (key.isNotEmpty) Store.I.clipSeen = key; // 已经打开过了，剪贴板里同样的链接就不再问
 
-    if (_nav?.isLogin != true) {
+    if (!_inside) {
       _pendingShare = text; // 先登录，登录完再打开
-      setState(() => _status = '先扫码登录，登录后会自动打开分享的链接');
+      setState(() => _status = '先扫码登录（或点「先不登录」），之后会自动打开分享的链接');
       return;
     }
     Navigator.of(context).popUntil((r) => r.isFirst);
@@ -278,6 +319,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (_nav?.isLogin != true && mounted) setState(() => _tab = 0);
   }
 
+  /// 不登录先进去看看；以后打开也直接进
+  Future<void> _enterGuest() async {
+    await Store.I.setFlag('guestOk', true);
+    if (_nav == null) await _refreshNav(); // 刚才没连上网就再试一次
+    if (!mounted) return;
+    setState(() {});
+    final s = _pendingShare;
+    _pendingShare = null;
+    if (s != null) _openShare(s);
+  }
+
   // ======================= 界面 =======================
 
   @override
@@ -286,7 +338,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (_loading && _nav == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    if (!logged) {
+    if (_nav == null || (!logged && !_inside)) {
       return Scaffold(
         body: AnnotatedRegion<SystemUiOverlayStyle>(
           value: overlayOf(context),
@@ -296,22 +348,62 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
 
     void goTasks() => setState(() => _tab = _tasksTab);
+    // v1.4 电脑版：窗口宽于 900 时按 Claude 电脑端排：左边常驻侧栏（对话 + 功能），右边内容
+    _wide = Plat.desktop && MediaQuery.sizeOf(context).width >= 900;
+    final page = _mainScaffold(context, goTasks);
+    if (!_wide) return page;
+    return Scaffold(
+      body: Row(
+        children: [
+          AnimatedSize(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOut,
+            child: SizedBox(
+              width: _sideOpen ? 288 : 0,
+              child: _sideOpen
+                  ? ListenableBuilder(listenable: AiAgent.I, builder: (c, _) => _drawer(c))
+                  : null,
+            ),
+          ),
+          if (_sideOpen) VerticalDivider(width: 1, color: glassEdge(context)),
+          Expanded(child: page),
+        ],
+      ),
+    );
+  }
+
+  Widget _mainScaffold(BuildContext context, VoidCallback goTasks) {
     // Claude 手机端排布：顶栏（汉堡菜单 + 居中衬线标题）+ 左侧抽屉 + 底部圆角输入框
     return Scaffold(
       extendBody: true,
-      drawer: ListenableBuilder(listenable: AiAgent.I, builder: (c, _) => _drawer(c)),
+      drawer: _wide
+          ? null
+          : ListenableBuilder(listenable: AiAgent.I, builder: (c, _) => _drawer(c)),
       appBar: AppBar(
         systemOverlayStyle: overlayOf(context),
-        leading: Builder(
-          builder: (c) => IconButton(
-            tooltip: '菜单',
-            icon: const Icon(Icons.menu_rounded),
-            onPressed: () => Scaffold.of(c).openDrawer(),
-          ),
-        ),
+        automaticallyImplyLeading: false,
+        leading: _wide
+            ? IconButton(
+                tooltip: _sideOpen ? '收起侧栏' : '展开侧栏',
+                icon: const Icon(Icons.view_sidebar_outlined),
+                onPressed: () => setState(() => _sideOpen = !_sideOpen),
+              )
+            : Builder(
+                builder: (c) => IconButton(
+                  tooltip: '菜单',
+                  icon: const Icon(Icons.menu_rounded),
+                  onPressed: () => Scaffold.of(c).openDrawer(),
+                ),
+              ),
         // 主页标题点一下切换 普通 / AI 模式（其它页自己有大标题）
         title: _tab == 0 ? _modeTitle(context) : null,
         actions: [
+          if (_guest)
+            TextButton.icon(
+              onPressed: _login,
+              icon: const Icon(Icons.qr_code_scanner, size: 18),
+              label: const Text('登录'),
+            ),
           if (_tab == 0 && _ai)
             IconButton(
               tooltip: '新对话',
@@ -589,12 +681,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   );
 
   void _go(int tab) {
-    Navigator.pop(context); // 先收起抽屉
+    _closeDrawer(); // 先收起抽屉
     setState(() => _tab = tab);
   }
 
   void _push(Widget page) {
-    Navigator.pop(context);
+    _closeDrawer();
     Navigator.push(context, MaterialPageRoute(builder: (_) => page));
   }
 
@@ -663,202 +755,206 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final ai = AiConfig.current.ready;
     final chats = AiAgent.I.chats;
 
-    return Drawer(
-      child: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 18, 24, 14),
-              child: Text('B站小助手', style: serifStyle(24, color: cs.onSurface)),
-            ),
-            // 「新对话」那颗按钮：AI 模式开新对话，普通模式去搜视频
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(44),
-                  alignment: Alignment.centerLeft,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                ),
-                icon: Icon(Icons.add_circle_outline_rounded, color: cs.primary),
-                label: Text(_ai ? '新对话' : '搜视频'),
-                onPressed: () {
-                  if (_ai) {
-                    AiAgent.I.newChat();
-                    _go(0);
-                  } else {
-                    _go(2);
-                    DiscoverTab.wantSearch.value++;
-                  }
-                },
+    final body = SafeArea(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 18, 24, 14),
+            child: Text('B站小助手', style: serifStyle(24, color: cs.onSurface)),
+          ),
+          // 「新对话」那颗按钮：AI 模式开新对话，普通模式去搜视频
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(44),
+                alignment: Alignment.centerLeft,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
               ),
+              icon: Icon(Icons.add_circle_outline_rounded, color: cs.primary),
+              label: Text(_ai ? '新对话' : '搜视频'),
+              onPressed: () {
+                if (_ai) {
+                  AiAgent.I.newChat();
+                  _go(0);
+                } else {
+                  _go(2);
+                  DiscoverTab.wantSearch.value++;
+                }
+              },
             ),
-            const SizedBox(height: 10),
-            Expanded(
-              child: ListView(
-                padding: EdgeInsets.zero,
-                children: [
-                  // ---- AI 对话（像 Claude 左边那串对话） ----
-                  group(
-                    'chats',
-                    ai ? '对话' : 'AI 对话（未配置）',
-                    trailing: InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () {
-                        Navigator.pop(context);
-                        _openAiSettings();
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.all(2),
-                        child: Icon(Icons.tune_rounded, size: 16, color: cs.onSurfaceVariant),
-                      ),
+          ),
+          const SizedBox(height: 10),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.zero,
+              children: [
+                // ---- AI 对话（像 Claude 左边那串对话） ----
+                group(
+                  'chats',
+                  ai ? '对话' : 'AI 对话（未配置）',
+                  trailing: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () {
+                      _closeDrawer();
+                      _openAiSettings();
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(2),
+                      child: Icon(Icons.tune_rounded, size: 16, color: cs.onSurfaceVariant),
                     ),
                   ),
-                  if (opened('chats')) ...[
-                    if (!ai)
-                      item(Icons.auto_awesome_outlined, '接入 AI 模型…', () {
-                        Navigator.pop(context);
-                        _openAiSettings();
-                      }),
-                    if (ai && chats.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(44, 4, 24, 4),
-                        child: Text(
-                          '还没有对话',
-                          style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
-                        ),
+                ),
+                if (opened('chats')) ...[
+                  if (!ai)
+                    item(Icons.auto_awesome_outlined, '接入 AI 模型…', () {
+                      _closeDrawer();
+                      _openAiSettings();
+                    }),
+                  if (ai && chats.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(44, 4, 24, 4),
+                      child: Text(
+                        '还没有对话',
+                        style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
                       ),
-                    if (ai)
-                      for (final c in chats.take(30))
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1),
-                          child: Material(
-                            color: _ai && _tab == 0 && AiAgent.I.cur == c
-                                ? cs.secondaryContainer
-                                : Colors.transparent,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              onTap: () {
-                                Store.I.aiMode = true;
-                                AiAgent.I.open(c);
-                                _go(0);
-                              },
-                              onLongPress: () => _delChat(c),
-                              child: Padding(
-                                padding: const EdgeInsets.fromLTRB(36, 10, 14, 10),
-                                child: Text(
-                                  c.title.isEmpty ? '新对话' : c.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(fontSize: 14, color: cs.onSurface),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                  ],
-                  // ---- 原来的功能 ----
-                  group('tools', '功能'),
-                  if (opened('tools')) ...[
-                    if (_ai)
-                      item(Icons.auto_awesome_outlined, 'AI 助手', () => _go(0), on: _tab == 0),
-                    item(
-                      Icons.space_dashboard_outlined,
-                      '概览',
-                      _ai ? () => _push(_overviewPage()) : () => _go(0),
-                      on: !_ai && _tab == 0,
                     ),
-                    item(Icons.people_outline, 'UP 主', () => _go(1), on: _tab == 1),
-                    item(Icons.explore_outlined, '发现', () => _go(2), on: _tab == 2),
-                    item(
-                      Icons.receipt_long_outlined,
-                      '任务',
-                      () => _go(3),
-                      on: _tab == 3,
-                      badge: Batch.I.pending,
-                    ),
-                    item(
-                      Icons.person_outline_rounded,
-                      '我的主页',
-                      () => _push(MePage(nav: nav, stat: _stat)),
-                    ),
-                    item(Icons.folder_special_outlined, '已下载', () => _push(const DownloadsPage())),
-                  ],
-                  if (ups.isNotEmpty) group('ups', '关注的 UP'),
-                  if (opened('ups'))
-                    for (final u in ups)
+                  if (ai)
+                    for (final c in chats.take(30))
                       Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () => _push(VideosPage(up: u, myMid: nav.mid)),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                            child: Row(
-                              children: [
-                                Avatar(u.face, r: 12),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    u.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(fontSize: 14, color: cs.onSurface),
-                                  ),
-                                ),
-                              ],
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1),
+                        child: Material(
+                          color: _ai && _tab == 0 && AiAgent.I.cur == c
+                              ? cs.secondaryContainer
+                              : Colors.transparent,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: () {
+                              Store.I.aiMode = true;
+                              AiAgent.I.open(c);
+                              _go(0);
+                            },
+                            onLongPress: () => _delChat(c),
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(36, 10, 14, 10),
+                              child: Text(
+                                c.title.isEmpty ? '新对话' : c.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 14, color: cs.onSurface),
+                              ),
                             ),
                           ),
                         ),
                       ),
                 ],
-              ),
-            ),
-            Divider(height: 1, color: glassEdge(context)),
-            // 底部账号行（Claude 抽屉最下面那条）
-            InkWell(
-              onTap: () => _push(MePage(nav: nav, stat: _stat)),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 8, 12),
-                child: Row(
-                  children: [
-                    Avatar(nav.face, r: 17),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            nav.uname,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 14, color: cs.onSurface),
+                // ---- 原来的功能 ----
+                group('tools', '功能'),
+                if (opened('tools')) ...[
+                  if (_ai) item(Icons.auto_awesome_outlined, 'AI 助手', () => _go(0), on: _tab == 0),
+                  item(
+                    Icons.space_dashboard_outlined,
+                    '概览',
+                    _ai ? () => _push(_overviewPage()) : () => _go(0),
+                    on: !_ai && _tab == 0,
+                  ),
+                  item(Icons.people_outline, 'UP 主', () => _go(1), on: _tab == 1),
+                  item(Icons.explore_outlined, '发现', () => _go(2), on: _tab == 2),
+                  item(
+                    Icons.receipt_long_outlined,
+                    '任务',
+                    () => _go(3),
+                    on: _tab == 3,
+                    badge: Batch.I.pending,
+                  ),
+                  item(
+                    Icons.person_outline_rounded,
+                    '我的主页',
+                    () => _push(MePage(nav: nav, stat: _stat)),
+                  ),
+                  item(Icons.folder_special_outlined, '已下载', () => _push(const DownloadsPage())),
+                ],
+                if (ups.isNotEmpty) group('ups', '关注的 UP'),
+                if (opened('ups'))
+                  for (final u in ups)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => _push(VideosPage(up: u, myMid: nav.mid)),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          child: Row(
+                            children: [
+                              Avatar(u.face, r: 12),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  u.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 14, color: cs.onSurface),
+                                ),
+                              ),
+                            ],
                           ),
-                          Text(
-                            'LV${nav.level}',
-                            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
-                    IconButton(
-                      tooltip: '设置',
-                      icon: const Icon(Icons.settings_outlined),
-                      onPressed: () {
-                        Navigator.pop(context);
-                        _openSettings();
-                      },
+              ],
+            ),
+          ),
+          Divider(height: 1, color: glassEdge(context)),
+          // 底部账号行（Claude 抽屉最下面那条）
+          InkWell(
+            onTap: _guest
+                ? () {
+                    _closeDrawer();
+                    _login();
+                  }
+                : () => _push(MePage(nav: nav, stat: _stat)),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 8, 12),
+              child: Row(
+                children: [
+                  Avatar(nav.face, r: 17),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _guest ? '未登录' : nav.uname,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 14, color: cs.onSurface),
+                        ),
+                        Text(
+                          _guest ? '点这里扫码登录' : 'LV${nav.level}',
+                          style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                  IconButton(
+                    tooltip: '设置',
+                    icon: const Icon(Icons.settings_outlined),
+                    onPressed: () {
+                      _closeDrawer();
+                      _openSettings();
+                    },
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
+    // 电脑版常驻侧栏：不要抽屉的阴影和圆角，用浅一档的底色和内容分开
+    return _wide ? Material(color: cs.surfaceContainerLow, child: body) : Drawer(child: body);
   }
 
   Widget _notLogged(BuildContext context) {
@@ -902,7 +998,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         ),
                         const SizedBox(height: 26),
                         Text(
-                          '点赞 · 投币 · 下载',
+                          Plat.desktop ? '搜索 · 下载 · 播放' : '点赞 · 投币 · 下载',
                           style: TextStyle(
                             fontSize: 13,
                             color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -914,7 +1010,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 ),
                 const SizedBox(height: 28),
                 Text(
-                  '自动点赞投币 · 批量处理 · 视频下载\n建议用小号扫码登录',
+                  Plat.desktop
+                      ? '视频下载 · 搜索 · AI 助手\n不登录也能先逛逛，登录用手机 B站 扫码'
+                      : '自动点赞投币 · 批量处理 · 视频下载\n建议用小号扫码登录',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     height: 1.6,
@@ -929,19 +1027,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   ),
                   icon: const Icon(Icons.qr_code_scanner),
                   label: const Text('扫码登录', style: TextStyle(fontSize: 16)),
-                  onPressed: () async {
-                    final ok = await Navigator.push<bool>(
-                      context,
-                      MaterialPageRoute(builder: (_) => const LoginPage()),
-                    );
-                    if (ok == true) {
-                      await _boot();
-                      final s = _pendingShare;
-                      _pendingShare = null;
-                      if (s != null) _openShare(s);
-                    }
-                  },
+                  onPressed: _login,
                 ),
+                const SizedBox(height: 8),
+                TextButton(onPressed: _enterGuest, child: const Text('先不登录，随便看看')),
                 if (_status.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 16),

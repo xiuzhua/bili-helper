@@ -1,12 +1,14 @@
 // v1.2.0：App 内播放
 //  - 视频：video_player（安卓上是 ExoPlayer，比 media_kit 小得多，老手机友好）
 //  - 音频：just_audio + just_audio_background，切到后台、锁屏也接着放，通知栏能控制
+//  - v1.4 电脑版：video_player_win / just_audio_windows（都用 Windows 自带的 Media Foundation 解码）
 import 'dart:async';
 
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 
 import 'api.dart';
+import 'plat.dart';
 import 'sleep_timer.dart';
 import 'store.dart';
 
@@ -14,7 +16,7 @@ const _videoExt = {'mp4', 'mkv', 'flv', 'webm', 'mov', '3gp', 'm4v'};
 const _audioExt = {'mp3', 'm4a', 'aac', 'flac', 'ogg', 'opus', 'wav', 'm4s'};
 
 String extOf(String path) {
-  final name = path.split('/').last;
+  final name = path.split(RegExp(r'[/\\]')).last;
   final i = name.lastIndexOf('.');
   return i < 0 ? '' : name.substring(i + 1).toLowerCase();
 }
@@ -48,7 +50,7 @@ class AudioEntry {
     String cover = '',
   }) => AudioEntry(
     id: path,
-    title: title.isEmpty ? path.split('/').last : title,
+    title: title.isEmpty ? path.split(RegExp(r'[/\\]')).last : title,
     artist: artist,
     cover: cover,
     path: path,
@@ -64,6 +66,8 @@ class AudioHub {
 
   /// main() 里调一次。失败（比如原生部分没接好）也不影响 App 其它功能，只是不能后台放
   static Future<void> initBackground() async {
+    // 电脑版窗口开着就能放，不用后台服务；Windows 也没有 audio_service 的实现
+    if (Plat.desktop) return;
     try {
       await JustAudioBackground.init(
         androidNotificationChannelId: 'com.xiuzhu.bili_helper.audio',

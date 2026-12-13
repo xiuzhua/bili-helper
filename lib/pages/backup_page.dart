@@ -1,9 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../backup.dart';
+import '../plat.dart';
 import '../widgets.dart';
 
 /// v1.3.0：设置备份与恢复（文件 / WebDAV）
@@ -61,7 +63,13 @@ class _BackupPageState extends State<BackupPage> {
       bytes: Backup.exportBytes(),
       mimeType: 'application/json',
     );
-    return uri == null ? '' : '已导出';
+    if (uri == null) return '';
+    // v1.4 电脑版：有的版本只给路径不写文件，没写就自己写
+    if (Plat.desktop) {
+      final f = File(uri.scheme == 'file' ? uri.toFilePath() : uri.toString());
+      if (!await f.exists() || await f.length() == 0) await f.writeAsBytes(Backup.exportBytes());
+    }
+    return '已导出';
   }
 
   Future<String> _fromFile() async {

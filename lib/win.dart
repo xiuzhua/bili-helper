@@ -1,0 +1,249 @@
+// v1.4：电脑版（Windows 10 / 11）替代手机原生功能的部分。
+//  - 打开文件 / 打开链接 / 在文件夹里选中：交给资源管理器
+//  - 登录信息加密：Windows 自带的 DPAPI（按当前 Windows 账号加密，拷到别的电脑解不开）
+//  - 画中画：把窗口缩成置顶小窗（window_manager）
+import 'dart:convert';
+import 'dart:ffi' hide Size;
+import 'dart:io';
+import 'dart:ui' show Offset, Size;
+
+import 'package:ffi/ffi.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart' show Alignment;
+import 'package:window_manager/window_manager.dart';
+
+import 'plat.dart';
+
+class Win {
+  Win._();
+
+  // ---------------- 窗口 ----------------
+  static const minSize = Size(420, 560);
+
+  /// main() 里调一次：标题、最小尺寸、默认大小
+  static Future<void> initWindow() async {
+    await windowManager.ensureInitialized();
+    await windowManager.waitUntilReadyToShow(
+      const WindowOptions(
+        title: 'B站小助手',
+        size: Size(1180, 760),
+        minimumSize: minSize,
+        center: true,
+      ),
+      () async {
+        await windowManager.show();
+        await windowManager.focus();
+      },
+    );
+  }
+
+  static _WinRect? _before;
+  static bool _beforeMax = false;
+
+  /// 「小窗播放」：记下原来的位置大小，缩到右下角置顶
+  static Future<bool> miniEnter(int w, int h) async {
+    try {
+      _beforeMax = await windowManager.isMaximized();
+      if (_beforeMax) await windowManager.unmaximize();
+      final b = await windowManager.getBounds();
+      _before = _WinRect(b.left, b.top, b.width, b.height);
+      final ratio = (w > 0 && h > 0) ? w / h : 16 / 9;
+      const mw = 400.0;
+      final mh = (mw / ratio).clamp(160.0, 420.0);
+      await windowManager.setMinimumSize(const Size(200, 120));
+      await windowManager.setAlwaysOnTop(true);
+      await windowManager.setSize(Size(mw, mh));
+      await windowManager.setAlignment(Alignment.bottomRight);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> miniExit() async {
+    try {
+      await windowManager.setAlwaysOnTop(false);
+      await windowManager.setMinimumSize(minSize);
+      final b = _before;
+      if (b != null) {
+        await windowManager.setBounds(
+          null,
+          position: Offset(b.left, b.top),
+          size: Size(b.width, b.height),
+        );
+      }
+      if (_beforeMax) await windowManager.maximize();
+    } catch (_) {}
+  }
+
+  /// v1.4.0：铺满整个屏幕 / 退回窗口（播放器「全屏」里再按 F 或 F11）
+  static Future<bool> screenFull(bool on) async {
+    try {
+      await windowManager.setFullScreen(on);
+      return on;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 小窗里按住拖动整个窗口
+  static Future<void> drag() async {
+    try {
+      await windowManager.startDragging();
+    } catch (_) {}
+  }
+
+  // ---------------- 文件 / 链接 ----------------
+
+  /// 用默认程序打开文件；null = 成功
+  static Future<String?> open(String path) async {
+    if (!await File(path).exists() && !await Directory(path).exists()) return '文件不在了';
+    try {
+      await Process.start('explorer.exe', [Plat.winPath(path)]);
+      return null;
+    } catch (e) {
+      return '打开失败：$e';
+    }
+  }
+
+  /// 电脑上没有系统分享：在文件夹里选中，拖到微信 / QQ 就能发
+  static Future<String?> reveal(String path) async {
+    try {
+      await Process.start('explorer.exe', ['/select,', Plat.winPath(path)]);
+      return '电脑上没有「分享」，已在文件夹里选中，拖到微信 / QQ 窗口就能发';
+    } catch (e) {
+      return '打不开文件夹：$e';
+    }
+  }
+
+  /// 用默认浏览器打开网址；null = 成功
+  static Future<String?> openLink(String url) async {
+    final u = Uri.tryParse(url);
+    if (u == null || (u.scheme != 'https' && u.scheme != 'http')) return '只能打开网页链接';
+    try {
+      await Process.start('rundll32.exe', ['url.dll,FileProtocolHandler', u.toString()]);
+      return null;
+    } catch (e) {
+      return '$e';
+    }
+  }
+
+  static Future<int> delete(List<String> paths) async {
+    var n = 0;
+    for (final p in paths) {
+      try {
+        final f = File(p);
+        if (await f.exists()) await f.delete();
+        n++;
+      } catch (_) {}
+    }
+    return n;
+  }
+
+  // ---------------- DPAPI ----------------
+  static bool? _ok;
+
+  /// 加解密来回试一次，通了才用；不通就退回普通文件（和手机上 Keystore 坏了一样）
+  static Future<bool> secureOk() async {
+    final c = _ok;
+    if (c != null) return c;
+    try {
+      const probe = 'bili-helper';
+      final back = utf8.decode(_crypt(_crypt(utf8.encode(probe), true), false));
+      return _ok = back == probe;
+    } catch (_) {
+      return _ok = false;
+    }
+  }
+
+  static Future<String> encrypt(String b64) async => base64Encode(_crypt(base64Decode(b64), true));
+  static Future<String> decrypt(String b64) async => base64Encode(_crypt(base64Decode(b64), false));
+
+  static Uint8List _crypt(List<int> data, bool protect) {
+    final crypt32 = DynamicLibrary.open('crypt32.dll');
+    final kernel32 = DynamicLibrary.open('kernel32.dll');
+    final localFree = kernel32.lookupFunction<IntPtr Function(IntPtr), int Function(int)>(
+      'LocalFree',
+    );
+    final inBlob = calloc<_DataBlob>();
+    final outBlob = calloc<_DataBlob>();
+    final buf = calloc<Uint8>(data.isEmpty ? 1 : data.length);
+    try {
+      buf.asTypedList(data.length).setAll(0, data);
+      inBlob.ref
+        ..cbData = data.length
+        ..pbData = buf;
+      final int ok;
+      if (protect) {
+        final f = crypt32.lookupFunction<_ProtectC, _ProtectDart>('CryptProtectData');
+        ok = f(inBlob, nullptr, nullptr, nullptr, nullptr, _uiForbidden, outBlob);
+      } else {
+        final f = crypt32.lookupFunction<_UnprotectC, _UnprotectDart>('CryptUnprotectData');
+        ok = f(inBlob, nullptr, nullptr, nullptr, nullptr, _uiForbidden, outBlob);
+      }
+      if (ok == 0) throw StateError('DPAPI 失败');
+      final out = Uint8List.fromList(outBlob.ref.pbData.asTypedList(outBlob.ref.cbData));
+      localFree(outBlob.ref.pbData.address);
+      return out;
+    } finally {
+      calloc.free(buf);
+      calloc.free(inBlob);
+      calloc.free(outBlob);
+    }
+  }
+
+  static const _uiForbidden = 0x1; // CRYPTPROTECT_UI_FORBIDDEN
+}
+
+/// 只给小窗记位置用的简单矩形
+class _WinRect {
+  final double left, top, width, height;
+  const _WinRect(this.left, this.top, this.width, this.height);
+}
+
+final class _DataBlob extends Struct {
+  @Uint32()
+  external int cbData;
+  external Pointer<Uint8> pbData;
+}
+
+typedef _ProtectC =
+    Int32 Function(
+      Pointer<_DataBlob>,
+      Pointer<Utf16>,
+      Pointer<_DataBlob>,
+      Pointer<Void>,
+      Pointer<Void>,
+      Uint32,
+      Pointer<_DataBlob>,
+    );
+typedef _ProtectDart =
+    int Function(
+      Pointer<_DataBlob>,
+      Pointer<Utf16>,
+      Pointer<_DataBlob>,
+      Pointer<Void>,
+      Pointer<Void>,
+      int,
+      Pointer<_DataBlob>,
+    );
+typedef _UnprotectC =
+    Int32 Function(
+      Pointer<_DataBlob>,
+      Pointer<Pointer<Utf16>>,
+      Pointer<_DataBlob>,
+      Pointer<Void>,
+      Pointer<Void>,
+      Uint32,
+      Pointer<_DataBlob>,
+    );
+typedef _UnprotectDart =
+    int Function(
+      Pointer<_DataBlob>,
+      Pointer<Pointer<Utf16>>,
+      Pointer<_DataBlob>,
+      Pointer<Void>,
+      Pointer<Void>,
+      int,
+      Pointer<_DataBlob>,
+    );

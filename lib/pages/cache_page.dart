@@ -6,6 +6,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../batch.dart';
 import '../cache_merge.dart';
+import '../plat.dart';
 import '../store.dart';
 
 /// v1.4.0：把 B站 App 的缓存（自己选的文件夹 / 文件）合成 mp4
@@ -53,12 +54,15 @@ class _CachePageState extends State<CachePage> {
   }
 
   Future<void> _pickDir() async {
-    try {
-      if (!(await Permission.storage.isGranted)) await Permission.storage.request();
-    } catch (_) {}
+    if (!Plat.desktop) {
+      try {
+        if (!(await Permission.storage.isGranted)) await Permission.storage.request();
+      } catch (_) {}
+    }
     // ignore: deprecated_member_use
-    final dir = await FilePicker.getDirectoryPath(dialogTitle: '选 B站 缓存文件夹');
-    if (dir == null || dir.isEmpty || !mounted) return;
+    final raw = await FilePicker.getDirectoryPath(dialogTitle: '选 B站 缓存文件夹');
+    if (raw == null || raw.isEmpty || !mounted) return;
+    final dir = Plat.norm(raw); // v1.4：电脑上把手机缓存文件夹拷过来，直接选
     if (dir.startsWith('content://')) {
       _toast('这个位置拿不到真实路径，换成手机内部存储里的文件夹，或用「选文件」');
       return;
@@ -82,7 +86,7 @@ class _CachePageState extends State<CachePage> {
       _basket[f.name] = CacheSrc(
         rel: f.name,
         size: f.lengthSync() ?? 0,
-        path: f.path,
+        path: f.path == null ? null : Plat.norm(f.path!),
         uri: uri.scheme == 'content' ? uri.toString() : null,
         open: f.readAsByteStream,
       );

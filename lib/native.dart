@@ -1,5 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+
+import 'plat.dart';
+import 'win.dart';
 
 /// 和安卓原生代码（android_src/MainActivity.kt）打交道：打开 / 分享 / 删除文件、读系统信息
 class Native {
@@ -7,7 +12,7 @@ class Native {
 
   /// 让相册 / 音乐 App 马上看到新文件
   static Future<void> scan(List<String> paths) async {
-    if (paths.isEmpty) return;
+    if (paths.isEmpty || Plat.desktop) return;
     try {
       await _c.invokeMethod('scan', {'paths': paths});
     } catch (_) {}
@@ -15,6 +20,7 @@ class Native {
 
   /// 用系统默认应用打开；返回 null = 成功，否则是错误说明
   static Future<String?> open(String path) async {
+    if (Plat.desktop) return Win.open(path);
     try {
       final r = await _c.invokeMethod<String>('open', {'path': path});
       return (r == null || r.isEmpty) ? null : r;
@@ -27,6 +33,7 @@ class Native {
 
   /// 调系统分享（微信 / QQ / 蓝牙…）；返回 null = 成功
   static Future<String?> share(List<String> paths) async {
+    if (Plat.desktop) return paths.isEmpty ? null : Win.reveal(paths.first);
     try {
       final r = await _c.invokeMethod<String>('share', {'paths': paths});
       return (r == null || r.isEmpty) ? null : r;
@@ -39,6 +46,7 @@ class Native {
 
   /// 删除文件，返回删掉（或本来就不在）的个数
   static Future<int> delete(List<String> paths) async {
+    if (Plat.desktop) return Win.delete(paths);
     try {
       return await _c.invokeMethod<int>('delete', {'paths': paths}) ?? 0;
     } catch (_) {
@@ -51,6 +59,18 @@ class Native {
   static Future<DeviceInfo> device() async {
     final d = _dev;
     if (d != null) return d;
+    if (Plat.desktop) {
+      return _dev = DeviceInfo(
+        sdk: 0,
+        release: Platform.operatingSystemVersion,
+        brand: 'Windows',
+        manufacturer: '',
+        model: '电脑',
+        harmony: '',
+        abis: '',
+        desktop: true,
+      );
+    }
     try {
       final m = await _c.invokeMapMethod<String, dynamic>('device') ?? const {};
       return _dev = DeviceInfo(
@@ -116,6 +136,7 @@ class Native {
   static final inPip = ValueNotifier<bool>(false);
 
   static Future<bool> pipSupported() async {
+    if (Plat.desktop) return true; // 电脑版：缩成置顶小窗
     try {
       return await _c.invokeMethod<bool>('pipSupported') ?? false;
     } catch (_) {
@@ -125,6 +146,11 @@ class Native {
 
   /// 马上缩成小窗（宽高比按视频来）
   static Future<bool> pipEnter(int w, int h) async {
+    if (Plat.desktop) {
+      final ok = await Win.miniEnter(w, h);
+      if (ok) inPip.value = true;
+      return ok;
+    }
     _listen();
     try {
       return await _c.invokeMethod<bool>('pipEnter', {'w': w, 'h': h}) ?? false;
@@ -134,7 +160,15 @@ class Native {
   }
 
   /// 视频页开着、正在放时 arm = true：按 Home 键自动进小窗
+  /// v1.4 电脑版：从小窗还原
+  static Future<void> pipExit() async {
+    if (!Plat.desktop) return;
+    await Win.miniExit();
+    inPip.value = false;
+  }
+
   static Future<void> pipArm(bool on, {int w = 16, int h = 9}) async {
+    if (Plat.desktop) return; // 电脑没有 Home 键，不自动进小窗
     _listen();
     try {
       await _c.invokeMethod('pipArm', {'on': on, 'w': w, 'h': h});
@@ -191,6 +225,7 @@ class Native {
 
   // ---------- 电池优化 ----------
   static Future<bool> batteryIgnored() async {
+    if (Plat.desktop) return true;
     try {
       return await _c.invokeMethod<bool>('batteryIgnored') ?? true;
     } catch (_) {
@@ -220,6 +255,7 @@ class Native {
 
   /// v1.5.0：交给系统打开 B站 链接（装了 B站 App 一般由它接手）。null = 成功，否则是错误说明
   static Future<String?> openLink(String url) async {
+    if (Plat.desktop) return Win.openLink(url);
     try {
       final r = await _c.invokeMethod<String>('openLink', {'url': url});
       return (r == null || r.isEmpty) ? null : r;
@@ -235,6 +271,7 @@ class Native {
   static Future<bool> secureOk() async {
     final c = _secureOk;
     if (c != null) return c;
+    if (Plat.desktop) return _secureOk = await Win.secureOk();
     try {
       return _secureOk = await _c.invokeMethod<bool>('secureOk') ?? false;
     } catch (_) {
@@ -244,10 +281,10 @@ class Native {
 
   /// 入参出参都是 base64；失败抛异常
   static Future<String> encrypt(String b64) async =>
-      (await _c.invokeMethod<String>('encrypt', {'data': b64}))!;
+      Plat.desktop ? Win.encrypt(b64) : (await _c.invokeMethod<String>('encrypt', {'data': b64}))!;
 
   static Future<String> decrypt(String b64) async =>
-      (await _c.invokeMethod<String>('decrypt', {'data': b64}))!;
+      Plat.desktop ? Win.decrypt(b64) : (await _c.invokeMethod<String>('decrypt', {'data': b64}))!;
 
   // ---------- 解码能力 ----------
   static final Map<String, Map<String, bool>> _caps = {};
@@ -257,6 +294,17 @@ class Native {
     final k = '${w}x$h@$fps';
     final c = _caps[k];
     if (c != null) return c;
+    if (Plat.desktop) {
+      // 电脑上 H.264 都能放；HEVC / AV1 要装微软商店的扩展，保守只报 avc
+      return _caps[k] = {
+        'avc': true,
+        'hevc': false,
+        'av1': false,
+        'avcHw': true,
+        'hevcHw': false,
+        'av1Hw': false,
+      };
+    }
     try {
       final m =
           await _c.invokeMapMethod<String, dynamic>('codecs', {'w': w, 'h': h, 'fps': fps}) ??
@@ -287,7 +335,11 @@ class DeviceInfo {
     required this.model,
     required this.harmony,
     required this.abis,
+    this.desktop = false,
   });
+
+  /// v1.4：电脑版
+  final bool desktop;
 
   bool get isHuawei {
     final s = '$brand $manufacturer'.toLowerCase();

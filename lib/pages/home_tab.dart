@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../api.dart';
 import '../batch.dart';
+import '../plat.dart';
 import '../logsafe.dart';
 import '../runner.dart';
 import '../store.dart';
@@ -655,7 +656,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
       if (st.dailyTask) '每日任务',
     ];
     const w70 = Color(0xB3FFFFFF);
-    final canRun = !Runner.running && ups.isNotEmpty;
+    final canRun = !Plat.desktop && !Runner.running && ups.isNotEmpty;
     return GlassCard(
       radius: 22,
       side: BorderSide.none,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'plat.dart';
 import 'batch.dart';
 import 'media.dart';
 import 'native.dart';
@@ -447,9 +448,12 @@ class SelectionBar extends StatelessWidget {
                               ],
                             ),
                           ),
-                        item(Icons.thumb_up_alt_outlined, '点赞', () => onAct(JobKind.like)),
-                        item(Icons.monetization_on_outlined, '投币', () => onAct(JobKind.coin)),
-                        if (onAt != null) item(Icons.alternate_email, '@ 名单', onAt!),
+                        if (!Plat.desktop) ...[
+                          item(Icons.thumb_up_alt_outlined, '点赞', () => onAct(JobKind.like)),
+                          item(Icons.monetization_on_outlined, '投币', () => onAct(JobKind.coin)),
+                        ],
+                        if (onAt != null && !Plat.desktop)
+                          item(Icons.alternate_email, '@ 名单', onAt!),
                       ],
                     ),
                   ),

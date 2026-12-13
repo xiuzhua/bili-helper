@@ -9,6 +9,9 @@ import '../api.dart';
 import '../cast.dart';
 import '../media.dart';
 import '../native.dart';
+import '../plat.dart';
+import '../player_keys.dart';
+import '../win.dart';
 import '../sleep_timer.dart';
 import '../store.dart';
 import '../widgets.dart';
@@ -56,6 +59,16 @@ class _PlayerPageState extends State<PlayerPage> {
   bool _endSent = false; // 「播完这一个就停」只报一次
   bool _armed = false; // 按 Home 自动进小窗
   bool _pipOk = false;
+  String _hint = '';
+  Timer? _hintT;
+
+  void _say(String t) {
+    _hintT?.cancel();
+    setState(() => _hint = t);
+    _hintT = Timer(const Duration(milliseconds: 900), () {
+      if (mounted) setState(() => _hint = '');
+    });
+  }
 
   @override
   void initState() {
@@ -69,8 +82,10 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   void dispose() {
+    _hintT?.cancel();
     SleepTimer.I.unregister('video');
     if (_armed) Native.pipArm(false);
+    if (Native.inPip.value) Native.pipExit(); // 电脑版：关掉播放页时窗口还原
     _hide?.cancel();
     _c?.dispose();
     SystemChrome.setPreferredOrientations([]);
@@ -183,7 +198,9 @@ class _PlayerPageState extends State<PlayerPage> {
     final c = _c;
     if (c == null) return;
     final (w, h) = _ratio(c.value);
-    if (!await Native.pipEnter(w, h) && mounted) toast(context, '这台手机不支持画中画，或者在系统设置里关掉了');
+    if (!await Native.pipEnter(w, h) && mounted) {
+      toast(context, Plat.desktop ? '缩不成小窗，再试一次' : '这台手机不支持画中画，或者在系统设置里关掉了');
+    }
   }
 
   Future<void> _cast() async {
@@ -239,6 +256,15 @@ class _PlayerPageState extends State<PlayerPage> {
   Future<void> _fullscreen() async {
     final c = _c;
     if (c == null) return;
+    if (Plat.desktop) {
+      // v1.4.0 电脑版：先铺满窗口，里面再按 F / F11 铺满整个屏幕
+      await Navigator.push(
+        context,
+        PageRouteBuilder(opaque: true, pageBuilder: (_, _, _) => _FullScreen(controller: c)),
+      );
+      await Win.screenFull(false);
+      return;
+    }
     final land = c.value.aspectRatio > 1;
     if (land) {
       await SystemChrome.setPreferredOrientations([
@@ -264,10 +290,37 @@ class _PlayerPageState extends State<PlayerPage> {
         final c = _c;
         // 小窗里只画视频
         if (pip && c != null && c.value.isInitialized) {
-          return ColoredBox(
+          final video = ColoredBox(
             color: Colors.black,
             child: Center(
               child: AspectRatio(aspectRatio: c.value.aspectRatio, child: VideoPlayer(c)),
+            ),
+          );
+          if (!Plat.desktop) return video;
+          // v1.4 电脑版小窗：按住拖动窗口，双击或点右上角还原，点一下暂停 / 继续
+          return Material(
+            color: Colors.black,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: GestureDetector(
+                    onPanStart: (_) => Win.drag(),
+                    onDoubleTap: Native.pipExit,
+                    onTap: () => c.value.isPlaying ? c.pause() : c.play(),
+                    child: video,
+                  ),
+                ),
+                Positioned(
+                  top: 4,
+                  right: 4,
+                  child: IconButton.filledTonal(
+                    tooltip: '还原窗口',
+                    iconSize: 18,
+                    icon: const Icon(Icons.open_in_full_rounded),
+                    onPressed: Native.pipExit,
+                  ),
+                ),
+              ],
             ),
           );
         }
@@ -280,6 +333,19 @@ class _PlayerPageState extends State<PlayerPage> {
     final cs = Theme.of(context).colorScheme;
     final c = _c;
     final src = _src;
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (_, e) => _playerKey(c, e, onFull: _fullscreen, say: _say),
+      child: _scaffold(context, cs, c, src),
+    );
+  }
+
+  Widget _scaffold(
+    BuildContext context,
+    ColorScheme cs,
+    VideoPlayerController? c,
+    PreviewSrc? src,
+  ) {
     return Scaffold(
       appBar: AppBar(
         title: Text(_title, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -347,6 +413,7 @@ class _PlayerPageState extends State<PlayerPage> {
                             ),
                           ),
                           if (_chrome) _Controls(controller: c, onFull: _fullscreen),
+                          _Hint(_hint),
                         ],
                       ),
                     ),
@@ -485,6 +552,68 @@ class _Controls extends StatelessWidget {
   }
 }
 
+/// v1.4.0：播放器快捷键。返回 handled 就不再往外传（免得空格去点按钮）
+KeyEventResult _playerKey(
+  VideoPlayerController? c,
+  KeyEvent e, {
+  VoidCallback? onFull,
+  VoidCallback? onExit,
+  ValueChanged<String>? say,
+}) {
+  if (c == null || !c.value.isInitialized) return KeyEventResult.ignored;
+  final a = PlayerKeys.of(e.logicalKey);
+  if (a == null) return KeyEventResult.ignored;
+  if (e is KeyUpEvent) return KeyEventResult.handled;
+  if (e is KeyRepeatEvent && !PlayerKeys.repeats(a)) return KeyEventResult.handled;
+  final v = c.value;
+  switch (a) {
+    case KeyAct.toggle:
+      v.isPlaying ? c.pause() : c.play();
+    case KeyAct.back || KeyAct.fwd:
+      c.seekTo(PlayerKeys.seek(v.position, v.duration, a == KeyAct.fwd));
+    case KeyAct.volUp || KeyAct.volDown:
+      final nv = PlayerKeys.vol(v.volume, a == KeyAct.volUp);
+      c.setVolume(nv);
+      say?.call('音量 ${(nv * 100).round()}%');
+    case KeyAct.mute:
+      c.setVolume(v.volume > 0 ? 0 : 1);
+      say?.call(v.volume > 0 ? '已静音' : '取消静音');
+    case KeyAct.faster || KeyAct.slower:
+      final sp = PlayerKeys.speed(v.playbackSpeed, a == KeyAct.faster);
+      c.setPlaybackSpeed(sp);
+      say?.call('${sp}x 倍速');
+    case KeyAct.full:
+      if (onFull == null) return KeyEventResult.ignored;
+      onFull();
+    case KeyAct.exitFull:
+      if (onExit == null) return KeyEventResult.ignored;
+      onExit();
+  }
+  return KeyEventResult.handled;
+}
+
+/// 快捷键提示：屏幕中间闪一下
+class _Hint extends StatelessWidget {
+  final String text;
+  const _Hint(this.text);
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: AnimatedOpacity(
+      opacity: text.isEmpty ? 0 : 1,
+      duration: const Duration(milliseconds: 200),
+      child: Center(
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(8)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Text(text, style: const TextStyle(color: Colors.white, fontSize: 15)),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 class _FullScreen extends StatefulWidget {
   final VideoPlayerController controller;
   const _FullScreen({required this.controller});
@@ -494,6 +623,9 @@ class _FullScreen extends StatefulWidget {
 
 class _FullScreenState extends State<_FullScreen> {
   bool _chrome = true;
+  bool _screen = false; // 电脑版：铺满整个屏幕
+  String _hint = '';
+  Timer? _hintT;
 
   @override
   void initState() {
@@ -503,6 +635,7 @@ class _FullScreenState extends State<_FullScreen> {
 
   @override
   void dispose() {
+    _hintT?.cancel();
     widget.controller.removeListener(_tick);
     super.dispose();
   }
@@ -511,34 +644,87 @@ class _FullScreenState extends State<_FullScreen> {
     if (mounted) setState(() {});
   }
 
+  void _say(String t) {
+    _hintT?.cancel();
+    setState(() => _hint = t);
+    _hintT = Timer(const Duration(milliseconds: 900), () {
+      if (mounted) setState(() => _hint = '');
+    });
+  }
+
+  Future<void> _toggleScreen() async {
+    if (!Plat.desktop) return;
+    final on = await Win.screenFull(!_screen);
+    if (mounted) setState(() => _screen = on);
+  }
+
+  Future<void> _exit() async {
+    if (_screen) {
+      await _toggleScreen();
+      return;
+    }
+    if (mounted) Navigator.pop(context);
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: GestureDetector(
-        onTap: () => setState(() => _chrome = !_chrome),
-        onDoubleTap: () => c.value.isPlaying ? c.pause() : c.play(),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Center(
-              child: AspectRatio(aspectRatio: c.value.aspectRatio, child: VideoPlayer(c)),
-            ),
-            if (_chrome) _Controls(controller: c),
-            if (_chrome)
-              Positioned(
-                top: 8,
-                left: 8,
-                child: SafeArea(
-                  child: IconButton(
-                    color: Colors.white,
-                    icon: const Icon(Icons.fullscreen_exit),
-                    onPressed: () => Navigator.pop(context),
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (_, e) =>
+          _playerKey(c, e, onFull: Plat.desktop ? _toggleScreen : null, onExit: _exit, say: _say),
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: GestureDetector(
+          onTap: () => setState(() => _chrome = !_chrome),
+          onDoubleTap: () => c.value.isPlaying ? c.pause() : c.play(),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Center(
+                child: AspectRatio(aspectRatio: c.value.aspectRatio, child: VideoPlayer(c)),
+              ),
+              if (_chrome) _Controls(controller: c),
+              if (_chrome)
+                Positioned(
+                  top: 8,
+                  left: 8,
+                  child: SafeArea(
+                    child: IconButton(
+                      color: Colors.white,
+                      tooltip: '退出全屏（Esc）',
+                      icon: const Icon(Icons.fullscreen_exit),
+                      onPressed: _exit,
+                    ),
                   ),
                 ),
-              ),
-          ],
+              if (_chrome && Plat.desktop)
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: IconButton(
+                    color: Colors.white,
+                    tooltip: _screen ? '退回窗口（F）' : '铺满屏幕（F）',
+                    icon: Icon(
+                      _screen ? Icons.close_fullscreen_rounded : Icons.open_in_full_rounded,
+                    ),
+                    onPressed: _toggleScreen,
+                  ),
+                ),
+              if (_chrome && Plat.desktop)
+                const Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 64,
+                  child: Text(
+                    PlayerKeys.help,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white54, fontSize: 12),
+                  ),
+                ),
+              _Hint(_hint),
+            ],
+          ),
         ),
       ),
     );

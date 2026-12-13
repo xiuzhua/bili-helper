@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'api.dart';
+import 'plat.dart';
 import 'store.dart';
 
 /// 一次巡检：逐个 UP 拉最新投稿 → 点赞 / 投币 → 每日经验任务
@@ -20,6 +21,7 @@ class Runner {
 
   /// 返回本次的简短结果
   static Future<String> runOnce({void Function(String)? onProgress}) async {
+    if (Plat.desktop) return '电脑版不带自动点赞投币，巡检请用手机版';
     if (running) return '正在巡检中，别急嘛';
     running = true;
     final st = Store.I;
@@ -45,9 +47,11 @@ class Runner {
       await st.addRun();
 
       final noCoin = st.noCoinMids;
-      await log('开始巡检：${ups.length} 位 UP，每位看最新 ${st.perUp} 个；'
-          '硬币 ${nav.money}，今日已投 ${st.coinsUsedToday}/${st.coinPerDay}'
-          '${st.coinReserve > 0 ? '，保留 ${st.coinReserve} 个不动' : ''}');
+      await log(
+        '开始巡检：${ups.length} 位 UP，每位看最新 ${st.perUp} 个；'
+        '硬币 ${nav.money}，今日已投 ${st.coinsUsedToday}/${st.coinPerDay}'
+        '${st.coinReserve > 0 ? '，保留 ${st.coinReserve} 个不动' : ''}',
+      );
       final done = st.doneAids;
       var money = nav.money;
       var coinStopNoted = false;
@@ -115,9 +119,11 @@ class Runner {
             final n = min(need, min(quota, spare));
             if (n <= 0) {
               if (!coinStopNoted) {
-                await log(quota <= 0
-                    ? '今日投币额度（${st.coinPerDay}）用完，没投的下次补上'
-                    : '硬币不够了（要保留 ${st.coinReserve} 个），后面只点赞不投币');
+                await log(
+                  quota <= 0
+                      ? '今日投币额度（${st.coinPerDay}）用完，没投的下次补上'
+                      : '硬币不够了（要保留 ${st.coinReserve} 个），后面只点赞不投币',
+                );
                 coinStopNoted = true;
               }
             } else {
@@ -156,9 +162,7 @@ class Runner {
       await log(summary);
       return summary;
     } on ApiError catch (e) {
-      final msg = e.isRiskControl
-          ? '被 B站风控拦了（${e.code}），本次停止，过一阵再试'
-          : '出错：${e.message}（${e.code}）';
+      final msg = e.isRiskControl ? '被 B站风控拦了（${e.code}），本次停止，过一阵再试' : '出错：${e.message}（${e.code}）';
       await log(msg);
       return msg;
     } catch (e) {
@@ -171,8 +175,12 @@ class Runner {
   }
 
   /// 每日经验任务：观看 +5、分享 +5（登录 +5 打开 App 就有）
-  static Future<void> _dailyTask(BiliApi api, int myMid, Future<VideoItem?> Function() pick,
-      Future<void> Function(String) log) async {
+  static Future<void> _dailyTask(
+    BiliApi api,
+    int myMid,
+    Future<VideoItem?> Function() pick,
+    Future<void> Function(String) log,
+  ) async {
     DailyReward r;
     try {
       r = await api.dailyReward();
@@ -196,7 +204,13 @@ class Runner {
         final played = top <= 15 ? top : 15 + _rand.nextInt(top - 14);
         final startTs = DateTime.now().millisecondsSinceEpoch ~/ 1000 - played;
         await api.heartbeat(
-            aid: v.aid, bvid: v.bvid, cid: cid, mid: myMid, playedTime: played, startTs: startTs);
+          aid: v.aid,
+          bvid: v.bvid,
+          cid: cid,
+          mid: myMid,
+          playedTime: played,
+          startTs: startTs,
+        );
         await log('每日任务：观看「${v.title}」$played 秒');
       } on ApiError catch (e) {
         if (e.isRiskControl) rethrow;
@@ -211,9 +225,9 @@ class Runner {
         await log('每日任务：分享「${v.title}」');
       } on ApiError catch (e) {
         if (e.isRiskControl) rethrow;
-        await log(e.code == -403
-            ? '每日任务分享被 B站拦了（-403，账号级限制），跳过'
-            : '每日任务分享失败：${e.message}（${e.code}）');
+        await log(
+          e.code == -403 ? '每日任务分享被 B站拦了（-403，账号级限制），跳过' : '每日任务分享失败：${e.message}（${e.code}）',
+        );
       }
     }
   }

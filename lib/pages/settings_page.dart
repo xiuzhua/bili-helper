@@ -7,6 +7,8 @@ import '../ai.dart';
 import '../app_font.dart';
 import '../api.dart';
 import '../batch.dart';
+import '../ff.dart';
+import '../plat.dart';
 import '../native.dart';
 import '../store.dart';
 import '../theme.dart';
@@ -508,8 +510,9 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
 
   Future<void> _pickDir() async {
     // ignore: deprecated_member_use
-    final dir = await FilePicker.getDirectoryPath(dialogTitle: '选下载目录');
-    if (dir == null || dir.isEmpty || !mounted) return;
+    final raw = await FilePicker.getDirectoryPath(dialogTitle: '选下载目录');
+    if (raw == null || raw.isEmpty || !mounted) return;
+    final dir = Plat.norm(raw);
     if (dir.startsWith('content://')) {
       _snack('这个位置拿不到真实路径（比如 SD 卡 / 云盘），换个手机内部存储的文件夹吧');
       return;
@@ -517,11 +520,26 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
     final ok = await Batch.ensureWritable(dir);
     if (!mounted) return;
     if (!ok) {
-      _snack('没有写入权限：请在系统设置里给本 App「所有文件访问」权限后再选一次');
+      _snack(Plat.desktop ? '这个文件夹写不进去（可能是系统文件夹或只读），换一个吧' : '没有写入权限：请在系统设置里给本 App「所有文件访问」权限后再选一次');
       return;
     }
     setState(() => st.dlDir = dir);
     _snack('以后下载都存到：$dir');
+  }
+
+  /// v1.4 电脑版：手动选 ffmpeg.exe
+  Future<void> _pickFfmpeg() async {
+    final fs = await FilePicker.pickFiles(dialogTitle: '选 ffmpeg.exe');
+    if (fs.isEmpty || !mounted) return;
+    final p = fs.first.path;
+    if (p == null || !p.toLowerCase().endsWith('ffmpeg.exe')) {
+      _snack('要选名字叫 ffmpeg.exe 的文件');
+      return;
+    }
+    await st.setStr(Ff.prefKey, p);
+    await Ff.exe(fresh: true);
+    if (mounted) setState(() {});
+    _snack('以后用这个 ffmpeg：$p');
   }
 
   void _snack(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
@@ -889,7 +907,9 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
             title: const Text('下载目录'),
             subtitle: Text(
               st.dlDir.isEmpty
-                  ? '默认：视频 → Movies/${Batch.album}，MP3 → Music/${Batch.album}，图片 → Pictures/${Batch.album}（相册 / 音乐 App 都能看到）'
+                  ? Plat.desktop
+                        ? '默认：「下载\\${Batch.album}」里的 视频 / 音乐 / 封面… 文件夹'
+                        : '默认：视频 → Movies/${Batch.album}，MP3 → Music/${Batch.album}，图片 → Pictures/${Batch.album}（相册 / 音乐 App 都能看到）'
                   : st.dlDir,
             ),
             trailing: Row(
@@ -907,6 +927,33 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
             onTap: _pickDir,
           ),
         ),
+        if (Plat.desktop)
+          SettingItem(
+            'ffmpeg 合并 转码 电脑版',
+            ListTile(
+              title: const Text('ffmpeg.exe（合并音视频、转 MP3 用）'),
+              subtitle: FutureBuilder<String?>(
+                future: Ff.exe(),
+                builder: (context, s) => Text(
+                  s.connectionState != ConnectionState.done
+                      ? '查找中…'
+                      : (s.data ?? '没找到：下载包里的 ffmpeg 文件夹被删了？点这里选一下 ffmpeg.exe'),
+                ),
+              ),
+              trailing: st.str(Ff.prefKey).isEmpty
+                  ? const Icon(Icons.folder_open)
+                  : IconButton(
+                      tooltip: '用自带的',
+                      icon: const Icon(Icons.restart_alt),
+                      onPressed: () async {
+                        await st.drop(Ff.prefKey);
+                        await Ff.exe(fresh: true);
+                        if (mounted) setState(() {});
+                      },
+                    ),
+              onTap: _pickFfmpeg,
+            ),
+          ),
         _switch('已存在就跳过', '目录里已有同名文件时不重复下载', st.dlSkipExist, (v) => st.dlSkipExist = v),
         if (st.dlDir.isNotEmpty)
           _switch('按类型分文件夹', '视频 / 音乐 / 封面 / 头像 各放一个子文件夹', st.dlSubDirs, (v) => st.dlSubDirs = v),
@@ -1005,9 +1052,10 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
     SettingGroup('通知', [
       _switch('下载完发通知', '全部下完弹一条通知，只下了一个时点通知能直接打开', st.dlNotify, (v) => st.dlNotify = v),
     ]),
-    const SettingGroup('后台运行', [
-      SettingItem('电池优化 后台 被杀 锁屏 应用详情 启动管理 自启动 华为 小米 OPPO', _BatteryTile()),
-    ]),
+    if (!Plat.desktop)
+      const SettingGroup('后台运行', [
+        SettingItem('电池优化 后台 被杀 锁屏 应用详情 启动管理 自启动 华为 小米 OPPO', _BatteryTile()),
+      ]),
   ];
 
   List<SettingGroup> _device() => [
@@ -1020,7 +1068,9 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
           title: const Text('登录信息存储'),
           subtitle: Text(
             BiliApi.I.cookieEncrypted
-                ? '已用系统密钥库（Android Keystore）加密保存，换手机 / 拷文件也拿不走'
+                ? Plat.desktop
+                      ? '已用 Windows 数据保护（DPAPI）按你的 Windows 账号加密，拷到别的电脑解不开'
+                      : '已用系统密钥库（Android Keystore）加密保存，换手机 / 拷文件也拿不走'
                 : '这台手机的系统密钥库不可用，登录信息按普通文件保存（只有本 App 能读）',
           ),
         ),
@@ -1180,6 +1230,17 @@ class _DeviceTile extends StatelessWidget {
         final d = snap.data;
         if (d == null) {
           return const ListTile(title: Text('读取中…'));
+        }
+        if (d.desktop) {
+          return ListTile(
+            leading: const Icon(Icons.desktop_windows_outlined),
+            title: const Text('本机信息'),
+            subtitle: Text(
+              '${d.release}\n电脑版：下载默认存到「下载\\${Batch.album}」，合并 / 转 MP3 用自带的 ffmpeg',
+              style: const TextStyle(height: 1.5),
+            ),
+            isThreeLine: true,
+          );
         }
         final lines = <String>[];
         final sys = d.harmony.isNotEmpty ? '${d.harmony}（兼容安卓 ${d.release}）' : '安卓 ${d.release}';

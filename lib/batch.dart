@@ -3,9 +3,6 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:dio/dio.dart';
-import 'package:ffmpeg_kit_flutter_new_audio/ffmpeg_kit.dart';
-import 'package:ffmpeg_kit_flutter_new_audio/ffprobe_kit.dart';
-import 'package:ffmpeg_kit_flutter_new_audio/return_code.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -15,6 +12,8 @@ import 'ai_text.dart';
 import 'api.dart';
 import 'danmaku.dart';
 import 'dl_meta.dart';
+import 'ff.dart';
+import 'plat.dart';
 import 'dl_rules.dart';
 import 'fastdl.dart';
 import 'login_watch.dart';
@@ -72,8 +71,8 @@ class Job {
   final List<String> files = [];
   // 取消用
   CancelToken? cancel;
-  int? ffSession;
-  final Set<int> ffMore = {}; // v1.2.0：分段并行转码时同时跑的其它 FFmpeg
+  FfTask? ffSession;
+  final Set<FfTask> ffMore = {}; // v1.2.0：分段并行转码时同时跑的其它 FFmpeg
   bool stop = false;
   bool pause = false; // 停下来是因为「暂停」：保留半成品
   FastDownloader? dl; // 正在用的分段下载器（显示网速用）
@@ -215,6 +214,7 @@ class Batch extends ChangeNotifier {
     _sessOk = 0;
     _sessFail = 0;
     _sessLast = '';
+    if (Plat.desktop) return; // 电脑版没有通知栏进度和前台服务，窗口开着就一直下
     try {
       // 安卓 13+ 发通知要权限；不给也能下载，只是看不到通知栏进度
       if (await Permission.notification.isDenied) await Permission.notification.request();
@@ -303,7 +303,12 @@ class Batch extends ChangeNotifier {
   }
 
   /// 加入任务，同一个视频（同样的分P）同一种操作不会重复排队
+  /// v1.4：电脑版不做批量点赞 / 投币 / 评论 @（替账号批量互动），只做下载类
+  static bool allowed(JobKind k) =>
+      !Plat.desktop || (k != JobKind.like && k != JobKind.coin && k != JobKind.comment);
+
   int add(Iterable<VideoItem> vs, JobKind kind) {
+    if (!allowed(kind)) return 0;
     final exist = <String, Job>{
       for (final j in jobs)
         if (j.kind == kind && !j.finished) j.key: j,
@@ -380,6 +385,7 @@ class Batch extends ChangeNotifier {
 
   /// 在这些视频下面各发一条评论
   int addComments(Iterable<VideoItem> vs, String text, Map<String, int> at) {
+    if (!allowed(JobKind.comment)) return 0;
     var n = 0;
     for (final v in vs) {
       jobs.add(Job(v, JobKind.comment, text: text, at: at));
@@ -393,6 +399,7 @@ class Batch extends ChangeNotifier {
   /// 用名单 @：[group] 0 = 全部人合并成一条，n = 每 n 人一条；[texts] 每条随机挑一句。
   /// 先按「人」再按「视频」交错排，同一个视频下不会连着刷好几条
   int addAt(Iterable<VideoItem> vs, List<UpInfo> ups, int group, List<String> texts) {
+    if (!allowed(JobKind.comment)) return 0;
     if (ups.isEmpty) return 0;
     final g = group <= 0 ? ups.length : group;
     final chunks = <List<UpInfo>>[
@@ -455,9 +462,9 @@ class Batch extends ChangeNotifier {
     j.stop = true;
     j.cancel?.cancel();
     final s = j.ffSession;
-    if (s != null) FFmpegKit.cancel(s).catchError((_) {});
+    if (s != null) s.cancel();
     for (final x in j.ffMore) {
-      FFmpegKit.cancel(x).catchError((_) {});
+      x.cancel();
     }
   }
 
@@ -545,6 +552,30 @@ class Batch extends ChangeNotifier {
     actPaused = false;
     notifyListeners();
     _kick();
+  }
+
+  /// 正在交付（还没记进 files）的成品路径，防止并行时两个任务同时挑中一个名字
+  final Set<String> _claimed = {};
+
+  /// 名字被占了就加「 (2)」「 (3)」…，扩展名保留
+  static String uniquePath(String dir, String name, bool Function(String path) taken) {
+    var p = '$dir/$name';
+    if (!taken(p)) return p;
+    final dot = name.lastIndexOf('.');
+    final base = dot > 0 ? name.substring(0, dot) : name;
+    final ext = dot > 0 ? name.substring(dot) : '';
+    for (var i = 2; i < 1000; i++) {
+      p = '$dir/$base ($i)$ext';
+      if (!taken(p)) return p;
+    }
+    return p;
+  }
+
+  /// 失败的下载全部删掉半成品、从头重下（v1.4.0）
+  Future<void> redownloadFailed() async {
+    for (final j in jobs.where((j) => j.kind.isDownload && j.state == JobState.failed).toList()) {
+      await redownload(j);
+    }
   }
 
   /// 删掉半成品，从头重下这一个（v1.4.0：坏文件导致合并失败时用）
@@ -826,8 +857,12 @@ class Batch extends ChangeNotifier {
     _ => '',
   };
 
-  /// 内部存储根目录（/storage/emulated/0）
+  /// 内部存储根目录（/storage/emulated/0）；v1.4 电脑版：「下载」文件夹（C:/Users/你/Downloads）
   static Future<String> _sdRoot() async {
+    if (Plat.desktop) {
+      final d = await getDownloadsDirectory();
+      return Plat.norm(d?.path ?? '${Platform.environment['USERPROFILE'] ?? 'C:'}/Downloads');
+    }
     final ext = await getExternalStorageDirectory();
     final p = ext?.path ?? '/storage/emulated/0/Android';
     final i = p.indexOf('/Android/');
@@ -845,6 +880,19 @@ class Batch extends ChangeNotifier {
       return st.dlSubDirs ? '${st.dlDir}/${_sub(k)}' : st.dlDir;
     }
     final root = await _sdRoot();
+    if (Plat.desktop) {
+      // 电脑版：都放「下载\B站小助手」里，按类型分文件夹
+      final sub = switch (k) {
+        JobKind.video => '视频',
+        JobKind.mp3 => '音乐',
+        JobKind.face => '头像',
+        JobKind.subtitle => '字幕',
+        JobKind.danmaku => '弹幕',
+        JobKind.dynImg => '动态图片',
+        _ => '封面',
+      };
+      return '$root/$album/$sub';
+    }
     return switch (k) {
       JobKind.video => '$root/Movies/$album',
       JobKind.mp3 => '$root/Music/$album',
@@ -884,7 +932,8 @@ class Batch extends ChangeNotifier {
   }
 
   /// 给人看的位置
-  static Future<String> prettyDir(String dir) async => dir.replaceFirst(await _sdRoot(), '手机存储');
+  static Future<String> prettyDir(String dir) async =>
+      dir.replaceFirst(await _sdRoot(), Plat.desktop ? '下载' : '手机存储');
 
   /// 往某个文件夹写东西前确认有权限：先试写；不行就要「存储」权限，再不行要「所有文件访问」。
   /// 同时下好几个时只弹一次权限框
@@ -913,7 +962,7 @@ class Batch extends ChangeNotifier {
     }
 
     if (await probe()) return true;
-    if (!ask) return false;
+    if (!ask || Plat.desktop) return false; // 电脑上没有存储权限这一说，写不进就是没权限
     try {
       if (!(await Permission.storage.isGranted)) await Permission.storage.request();
       if (await probe()) return true;
@@ -1162,46 +1211,44 @@ class Batch extends ChangeNotifier {
     void Function(double sec)? onTime,
     bool extra = false,
   }) async {
-    // 异步执行（不卡界面），结束时回调；取消时 _abort 会调 FFmpegKit.cancel(sessionId)
-    final done = Completer<void>();
-    final s = await FFmpegKit.executeWithArgumentsAsync(
-      ['-hide_banner', '-loglevel', 'error', if (onTime != null) '-stats', ...args],
-      (_) {
-        if (!done.isCompleted) done.complete();
-      },
-      null,
-      onTime == null ? null : (st) => onTime(st.getTime() / 1000),
-    );
-    final id = s.getSessionId();
+    // 异步执行（不卡界面）；取消时 _abort 会调 FfTask.cancel（v1.4：手机 ffmpeg_kit / 电脑 ffmpeg.exe 都走 Ff）
+    final t = await Ff.start(args, onTime: onTime);
     if (extra) {
-      if (id != null) j.ffMore.add(id);
+      j.ffMore.add(t);
     } else {
-      j.ffSession = id;
+      j.ffSession = t;
     }
-    if (j.stop) await FFmpegKit.cancel(id);
-    await done.future;
-    if (extra) j.ffMore.remove(id);
-    final rc = await s.getReturnCode();
-    if (ReturnCode.isSuccess(rc)) return;
-    if (ReturnCode.isCancel(rc) || j.stop) {
+    if (j.stop) await t.cancel();
+    final r = await t.done;
+    if (extra) j.ffMore.remove(t);
+    if (r.ok) return;
+    if (r.cancelled || j.stop) {
       throw DioException(requestOptions: RequestOptions(), type: DioExceptionType.cancel);
     }
-    final log = (await s.getAllLogsAsString()) ?? '';
-    final tail = log.trim().split('\n').where((l) => l.trim().isNotEmpty).toList();
-    throw ApiError(rc?.getValue() ?? -1, 'FFmpeg 处理失败：${tail.isEmpty ? '' : tail.last}');
+    throw ApiError(r.code, 'FFmpeg 处理失败：${r.tail}');
   }
 
   /// 成品交付：移到目标文件夹，记下路径，通知相册 / 音乐扫描。返回给用户看的位置说明
   Future<String> _deliver(Job j, File tmp, String name, String dir) async {
-    final target = File('$dir/$name');
-    if (await target.exists()) await target.delete();
+    // v1.4.0：同时下载的两个任务撞了同一个文件名时，后来的加编号，不覆盖别人刚下好的
+    final mine = <String>{
+      for (final o in jobs)
+        if (!identical(o, j)) ...o.files,
+    };
+    final target = File(uniquePath(dir, name, (p) => mine.contains(p) || _claimed.contains(p)));
+    _claimed.add(target.path);
     try {
-      await tmp.rename(target.path);
-    } catch (_) {
-      await tmp.copy(target.path); // 跨分区不能 rename
-      await tmp.delete();
+      if (await target.exists()) await target.delete();
+      try {
+        await tmp.rename(target.path);
+      } catch (_) {
+        await tmp.copy(target.path); // 跨分区不能 rename
+        await tmp.delete();
+      }
+      j.files.add(target.path);
+    } finally {
+      _claimed.remove(target.path);
     }
-    j.files.add(target.path);
     await Native.scan([target.path]);
     return prettyDir(dir);
   }
@@ -2007,8 +2054,7 @@ class Batch extends ChangeNotifier {
   /// 音频时长（秒）：先问 ffprobe，问不到用视频列表里的时长
   Future<double> _audioSec(String src, Job j) async {
     try {
-      final s = await FFprobeKit.getMediaInformation(src, 15000);
-      final d = double.tryParse(s.getMediaInformation()?.getDuration() ?? '');
+      final d = await Ff.duration(src);
       if (d != null && d > 0) return d;
     } catch (_) {}
     return durSec(j.v.duration).toDouble();
