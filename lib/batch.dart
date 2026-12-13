@@ -10,6 +10,8 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import 'ai.dart';
+import 'ai_text.dart';
 import 'api.dart';
 import 'danmaku.dart';
 import 'dl_meta.dart';
@@ -19,6 +21,7 @@ import 'login_watch.dart';
 import 'native.dart';
 import 'runner.dart';
 import 'store.dart';
+import 'subs_bilingual.dart';
 import 'transcode.dart';
 
 // 下载走 B站 DASH 高清流（音视频分开），下完用 FFmpeg 无损合并成 MP4（-c copy，不重新编码，不掉画质）。
@@ -1023,7 +1026,7 @@ class Batch extends ChangeNotifier {
   /// 每个分 P：[(cid, 文件名后缀)]。
   /// 选集时挑过分P（j.v.cids 非空）就只下挑中的；否则按设置「多 P 视频全部下载」
   Future<List<(int, String)>> _parts(Job j) async {
-    if (j.v.isCourse) return [(j.v.cids.first, '')]; // v1.2.0：课程一节就是一个文件
+    if (j.v.isEpisode) return [(j.v.cids.first, '')]; // v1.2.0 课程 / v1.3.0 番剧：一集就是一个文件
     final pages = await BiliApi.I.videoPages(j.v.aid);
     final List<(int, String, int)> use; // (cid, 分P标题, 第几P)
     if (j.v.cids.isNotEmpty) {
@@ -1248,7 +1251,7 @@ class Batch extends ChangeNotifier {
     final dur = (meta?.partSec[cid] ?? 0).toDouble();
     String? metaPath;
     var chapters = const <Chapter>[];
-    if (st.dlChapters) {
+    if (st.dlChapters && !j.v.isEpisode) {
       try {
         chapters = await api.viewPoints(j.v.bvid, cid, duration: dur);
         if (chapters.isNotEmpty) notes.add('${chapters.length} 个章节');
@@ -1264,12 +1267,12 @@ class Batch extends ChangeNotifier {
       ffMetadata(
         title: title,
         artist: j.v.upName,
-        comment: 'https://www.bilibili.com/video/${j.v.bvid}',
+        comment: j.v.webUrl,
         date: pub == null ? '' : '${pub.year}',
         chapters: chapters,
       ),
     );
-    if (mkv && st.mkvSubs) {
+    if (mkv && st.mkvSubs && !j.v.isEpisode) {
       try {
         var tracks = await api.subtitles(j.v.bvid, cid);
         if (!st.subUseAi) tracks = tracks.where((t) => !t.ai).toList();
@@ -1424,7 +1427,7 @@ class Batch extends ChangeNotifier {
     final codec = await _codecFor(st.dlQn);
     // 详细信息只在要用时取一次（NFO 要简介 / 标签；章节、弹幕要各分P 时长）
     VideoMeta? meta;
-    if (!j.v.isCourse && (st.dlNfo || st.dlChapters || (mkv && st.mkvDanmaku))) {
+    if (!j.v.isEpisode && (st.dlNfo || st.dlChapters || (mkv && st.mkvDanmaku))) {
       try {
         meta = await api.videoMeta(bvid: j.v.bvid, aid: j.v.aid, withTags: st.dlNfo);
       } on ApiError catch (e) {
@@ -1435,7 +1438,7 @@ class Batch extends ChangeNotifier {
     if (st.dlCoverEmbed || st.dlNfo) cover = await _coverFile(j, tmp);
     final pageNo = <int, int>{};
     try {
-      final all = j.v.isCourse ? const <(int, String)>[] : await api.videoPages(j.v.aid);
+      final all = j.v.isEpisode ? const <(int, String)>[] : await api.videoPages(j.v.aid);
       for (var i = 0; i < all.length; i++) {
         pageNo[all[i].$1] = i + 1;
       }
@@ -1454,6 +1457,8 @@ class Batch extends ChangeNotifier {
       _tick(force: true);
       final pick = j.v.isCourse
           ? await api.coursePick(j.v.asCourseEp, st.dlQn, codec: codec)
+          : j.v.isPgc
+          ? await api.pgcPick(j.v.pgcEp, j.v.aid, cid, st.dlQn, codec: codec)
           : await api.playPick(j.v.bvid, cid, st.dlQn, codec: codec, hiRes: st.dlHiRes);
       label = pick.label;
       // v1.4.0：画质比想要的低时说清楚为什么；像是登录掉了就提醒重新扫码
@@ -1829,6 +1834,34 @@ class Batch extends ChangeNotifier {
     return b.toString();
   }
 
+  /// 双语：先找 B站 的第二种语言字幕，没有再看要不要用 AI 翻。返回 (合好的字幕, 「英文」/「英文（AI 翻译）」/ 空)
+  Future<(List<SubLine>, String)> _bilingual(
+    Job j,
+    List<SubtitleTrack> tracks,
+    SubtitleTrack t,
+    List<SubLine> lines,
+    String pre,
+  ) async {
+    final st = Store.I;
+    final want = secondLangFor(t.lan, st.subSecondLang);
+    if (langKey(t.lan) == want) return (lines, '');
+    final second = findSecond(tracks, t, want);
+    if (second != null) {
+      final other = await BiliApi.I.subtitleBody(second.url);
+      if (other.isNotEmpty) return (mergeBilingual(lines, other), langName(want));
+    }
+    if (!st.subAiTranslate || !AiConfig.current.ready) return (lines, '');
+    try {
+      j.msg = '$pre用 AI 翻译成${langName(want)}…';
+      _tick(force: true);
+      final tr = await translateWithMyAi(lines, langName(want));
+      return (mergeTranslated(lines, tr), '${langName(want)}（AI 翻译）');
+    } catch (e) {
+      await st.addLog('「${j.v.title}」AI 翻译字幕没成功：$e');
+      return (lines, '');
+    }
+  }
+
   Future<void> _subtitle(Job j) async {
     final api = BiliApi.I;
     final st = Store.I;
@@ -1856,10 +1889,16 @@ class Batch extends ChangeNotifier {
       }
       final t = tracks.first;
       lang = '${t.lanDoc}${t.ai && !t.lanDoc.contains('AI') ? '（AI）' : ''}';
-      final lines = await api.subtitleBody(t.url);
+      var lines = await api.subtitleBody(t.url);
       if (lines.isEmpty) {
         noSub++;
         continue;
+      }
+      // v1.3.0：双语字幕
+      if (st.subBilingual) {
+        final (merged, note) = await _bilingual(j, tracks, t, lines, pre);
+        lines = merged;
+        if (note.isNotEmpty) lang = '$lang + $note';
       }
       final title = suffix.isEmpty ? j.v.title : '${j.v.title}$suffix';
       for (final f in fmts) {
@@ -1922,6 +1961,8 @@ class Batch extends ChangeNotifier {
       _tick(force: true);
       final pick = j.v.isCourse
           ? await api.coursePick(j.v.asCourseEp, 32)
+          : j.v.isPgc
+          ? await api.pgcPick(j.v.pgcEp, j.v.aid, cid, 32)
           : await api.audioPick(j.v.bvid, cid);
       final src = '$tmp${cid}_a.m4s';
       final out = '$tmp${cid}_out.$ext';

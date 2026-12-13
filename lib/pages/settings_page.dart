@@ -13,6 +13,7 @@ import '../theme.dart';
 import '../theme_ctl.dart';
 import '../version.dart';
 import 'ai_chat_page.dart';
+import 'backup_page.dart';
 import 'cache_page.dart';
 import 'dev_page.dart';
 import 'subs_page.dart';
@@ -28,7 +29,7 @@ enum SettingsCat {
   ai('AI 助手', Icons.auto_awesome_outlined, '模型、插件、对话模式'),
   download('下载', Icons.download_outlined, '画质、格式、弹幕、目录、加速'),
   auto('自动化', Icons.autorenew_rounded, '自动点赞投币、巡检、操作间隔'),
-  tools('订阅与工具', Icons.subscriptions_outlined, '订阅 UP 主、合并 B站 缓存、剪贴板'),
+  tools('订阅与工具', Icons.subscriptions_outlined, '订阅 UP 主、小窗、备份恢复、合并缓存'),
   background('后台与通知', Icons.notifications_none_rounded, '下载完通知、电池优化、自启动'),
   device('本机与账号', Icons.phone_android_rounded, '本机信息、登录信息、退出登录');
 
@@ -781,6 +782,28 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
           (s) => st.subFormats = s,
         ),
         _switch('没有人工字幕时用 AI 字幕', 'B站 自动生成的字幕，偶尔有错字', st.subUseAi, (v) => st.subUseAi = v),
+        _switch(
+          '双语字幕',
+          '下载的字幕一句里放两种语言（上原文、下另一种），B站 有第二种语言时直接用',
+          st.subBilingual,
+          (v) => st.subBilingual = v,
+          keys: '中英 对照 翻译 英文',
+        ),
+        if (st.subBilingual) ...[
+          _dropdown<String>('第二种语言', '和主字幕配对的语言', st.subSecondLang, const {
+            'auto': '自动（中文配英文）',
+            'en': '英文',
+            'zh': '中文',
+            'ja': '日文',
+          }, (v) => st.subSecondLang = v),
+          _switch(
+            '没有时用 AI 翻译',
+            AiConfig.current.ready ? '用你在 AI 助手里配置的模型翻，会花你自己的额度' : '要先在「AI 助手」里配好模型',
+            st.subAiTranslate,
+            (v) => st.subAiTranslate = v,
+            enabled: AiConfig.current.ready,
+          ),
+        ],
         _link(Icons.help_outline, '画质 / 格式怎么选？', '编码、清晰度、音轨、MP3 的区别', _formatHelp),
       ]),
       SettingGroup('封装 / 媒体库', [
@@ -942,7 +965,24 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         keys: '新投稿 自动下载 追更',
       ),
     ]),
+    SettingGroup('播放', [
+      _switch(
+        '按 Home 键自动小窗',
+        '在 App 里看视频时切出去，自动变成画中画小窗（系统要支持）',
+        st.flag('pipAuto', true),
+        (v) => st.setFlag('pipAuto', v),
+        icon: Icons.picture_in_picture_alt_outlined,
+        keys: '画中画 小窗 悬浮',
+      ),
+    ]),
     SettingGroup('工具', [
+      _link(
+        Icons.settings_backup_restore_rounded,
+        '备份与恢复',
+        '设置导出到文件或 WebDAV，换手机导回去（不含登录和 Key）',
+        () => _push(const BackupPage()),
+        keys: '导出 导入 换手机 迁移 WebDAV 坚果云 网盘',
+      ),
       _link(
         Icons.merge_type,
         '合并 B站 缓存',

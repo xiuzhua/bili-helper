@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// 和安卓原生代码（android_src/MainActivity.kt）打交道：打开 / 分享 / 删除文件、读系统信息
@@ -95,12 +96,56 @@ class Native {
   /// 注册"别的 App 分享文字进来"的回调（App 已在运行时由原生主动推）
   static void listenShared(void Function(String text) cb) {
     _onShared = cb;
+    _listen();
+  }
+
+  /// 原生主动推过来的：分享进来的文字、v1.3.0 画中画开关
+  static void _listen() {
     _c.setMethodCallHandler((call) async {
       if (call.method == 'shared' && call.arguments is String) {
         _onShared?.call(call.arguments as String);
+      } else if (call.method == 'pip') {
+        inPip.value = call.arguments == true;
       }
       return null;
     });
+  }
+
+  // ---------- v1.3.0：画中画 ----------
+  /// 现在是不是在小窗里（原生在进出小窗时推过来）
+  static final inPip = ValueNotifier<bool>(false);
+
+  static Future<bool> pipSupported() async {
+    try {
+      return await _c.invokeMethod<bool>('pipSupported') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 马上缩成小窗（宽高比按视频来）
+  static Future<bool> pipEnter(int w, int h) async {
+    _listen();
+    try {
+      return await _c.invokeMethod<bool>('pipEnter', {'w': w, 'h': h}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 视频页开着、正在放时 arm = true：按 Home 键自动进小窗
+  static Future<void> pipArm(bool on, {int w = 16, int h = 9}) async {
+    _listen();
+    try {
+      await _c.invokeMethod('pipArm', {'on': on, 'w': w, 'h': h});
+    } catch (_) {}
+  }
+
+  // ---------- v1.3.0：投屏找设备要临时打开多播 ----------
+  static Future<void> multicastLock(bool on) async {
+    try {
+      await _c.invokeMethod('multicastLock', {'on': on});
+    } catch (_) {}
   }
 
   /// 冷启动时取走分享进来的文字（只取一次）

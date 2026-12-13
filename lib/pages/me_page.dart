@@ -10,6 +10,7 @@ import '../ui.dart';
 import '../widgets.dart';
 import 'at_page.dart';
 import 'courses_page.dart';
+import 'pgc_page.dart';
 import 'video_menu.dart';
 import 'home_tab.dart' show squareFace, wanText;
 
@@ -176,7 +177,7 @@ class _MePageState extends State<MePage> {
   late final Feed _likes = likeFeed(mid);
   late final Feed _posts = PosterFeed(mid);
 
-  static const _tabs = ['历史', '稍后再看', '投币', '点赞', '收藏夹', '订阅合集', '我的投稿', '已购课程'];
+  static const _tabs = ['历史', '稍后再看', '投币', '点赞', '收藏夹', '订阅合集', '我的投稿', '已购课程', '追番'];
 
   @override
   void initState() {
@@ -328,6 +329,7 @@ class _MePageState extends State<MePage> {
                       FolderTab(mid: mid, collected: true),
                       FeedView(feed: _posts, myMid: mid, empty: '还没有投稿'),
                       const CoursesTab(),
+                      PgcFollowTab(mid: mid),
                     ],
                   ),
                 ),

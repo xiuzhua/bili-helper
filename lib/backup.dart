@@ -1,0 +1,347 @@
+// v1.3.0：设置备份 / 恢复。导出成一个 JSON 文件，换手机导回去；也可以放到自己的 WebDAV 网盘。
+// 只备份「设置」：画质、目录、主题、屏蔽词、订阅的 UP 这些。
+// 绝不备份登录信息（Cookie 根本不在这里）、AI 的 Key、WebDAV 密码、插件的请求头、日志和下载记录。
+// 思路参考 PiliPlus 的「导入 / 导出设置」和 WebDAV 备份（代码是自己写的）。
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+
+import 'native.dart';
+import 'store.dart';
+import 'version.dart';
+
+/// 会备份的设置项（只认这张表里的，导入时也只写这些，别的一律不碰）
+const backupKeys = <String>{
+  // 外观
+  'themeMode', 'themeSeed', 'themeStyle', 'pureBlack',
+  // AI（不含 Key）
+  'aiProv',
+  'aiBase',
+  'aiModel',
+  'aiDeploy',
+  'aiVer',
+  'aiCompress',
+  'aiMode',
+  'mcpServers',
+  // 下载
+  'dlQn',
+  'dlCodec',
+  'dlHiRes',
+  'dlAacCompat',
+  'dlAllParts',
+  'dlAutoCodec',
+  'dlChapters',
+  'dlConcurrency',
+  'dlConns',
+  'dlContainer',
+  'dlCoverEmbed',
+  'dlDir',
+  'dlGroupDirs',
+  'dlNaming',
+  'dlNfo',
+  'dlNotify',
+  'dlNumber',
+  'dlRetry',
+  'dlSkipExist',
+  'dlSpeedTest',
+  'dlSubDirs',
+  'audioFmt', 'mp3Fast', 'mp3Kbps', 'mp3KeepRate', 'mp3Mono', 'mp3Parallel',
+  'mkvDanmaku',
+  'mkvSubs',
+  'subFormats',
+  'subUseAi',
+  'subBilingual',
+  'subSecondLang',
+  'subAiTranslate',
+  // 弹幕
+  'dmArea', 'dmBesideVideo', 'dmFontPct', 'dmFormats', 'dmOpacity', 'dmSpeed',
+  // 发现页筛选
+  'dfBlock', 'dfDur', 'dfMinPlay', 'dfOrder',
+  // 自动化
+  'autoLike',
+  'autoCoin',
+  'coinPerDay',
+  'coinPerVideo',
+  'coinReserve',
+  'perUp',
+  'maxPerRun',
+  'dailyTask',
+  'autoGapMin',
+  'pollMin',
+  'batchGapSec',
+  'atGapSec',
+  'atTemplate',
+  'atSkipConfirm',
+  'ups', 'noCoin', 'atLists',
+  // 订阅与工具
+  'subs', 'subsOn', 'subsKind', 'subsGapH', 'subsBlock', 'clipDetect',
+  // 播放
+  'pipAuto',
+};
+
+/// 每项设置该是什么类型（b 开关 / i 整数 / d 小数 / s 文字 / l 列表）。
+/// 导入时类型对不上就丢掉，免得把数字写进文字设置、读的时候崩
+const backupTypes = <String, String>{
+  'themeMode': 's',
+  'themeSeed': 's',
+  'themeStyle': 's',
+  'pureBlack': 'b',
+  'aiProv': 's',
+  'aiBase': 's',
+  'aiModel': 's',
+  'aiDeploy': 's',
+  'aiVer': 's',
+  'aiCompress': 'b',
+  'aiMode': 'b',
+  'mcpServers': 's',
+  'dlQn': 'i',
+  'dlCodec': 's',
+  'dlHiRes': 'b',
+  'dlAacCompat': 'b',
+  'dlAllParts': 'b',
+  'dlAutoCodec': 'b',
+  'dlChapters': 'b',
+  'dlConcurrency': 'i',
+  'dlConns': 'i',
+  'dlContainer': 's',
+  'dlCoverEmbed': 'b',
+  'dlDir': 's',
+  'dlGroupDirs': 'b',
+  'dlNaming': 'i',
+  'dlNfo': 'b',
+  'dlNotify': 'b',
+  'dlNumber': 'b',
+  'dlRetry': 'i',
+  'dlSkipExist': 'b',
+  'dlSpeedTest': 'b',
+  'dlSubDirs': 'b',
+  'audioFmt': 's',
+  'mp3Fast': 'b',
+  'mp3Kbps': 'i',
+  'mp3KeepRate': 'b',
+  'mp3Mono': 'b',
+  'mp3Parallel': 'b',
+  'mkvDanmaku': 'b',
+  'mkvSubs': 'b',
+  'subFormats': 'l',
+  'subUseAi': 'b',
+  'subBilingual': 'b',
+  'subSecondLang': 's',
+  'subAiTranslate': 'b',
+  'dmArea': 'i',
+  'dmBesideVideo': 'b',
+  'dmFontPct': 'i',
+  'dmFormats': 'l',
+  'dmOpacity': 'i',
+  'dmSpeed': 'i',
+  'dfBlock': 's',
+  'dfDur': 'i',
+  'dfMinPlay': 'i',
+  'dfOrder': 's',
+  'autoLike': 'b',
+  'autoCoin': 'b',
+  'coinPerDay': 'i',
+  'coinPerVideo': 'i',
+  'coinReserve': 'i',
+  'perUp': 'i',
+  'maxPerRun': 'i',
+  'dailyTask': 'b',
+  'autoGapMin': 'i',
+  'pollMin': 'i',
+  'batchGapSec': 'i',
+  'atGapSec': 'i',
+  'atTemplate': 's',
+  'atSkipConfirm': 'b',
+  'ups': 'l',
+  'noCoin': 'l',
+  'atLists': 'l',
+  'subs': 'l',
+  'subsOn': 'b',
+  'subsKind': 's',
+  'subsGapH': 'i',
+  'subsBlock': 'i',
+  'clipDetect': 'b',
+  'pipAuto': 'b',
+};
+
+/// 界面折叠状态这类以前缀区分的
+bool backupKeep(String k) => backupKeys.contains(k) || k.startsWith('fold_');
+
+/// 这一项应该是什么类型；不认识的返回 null
+String? backupTypeOf(String k) => backupTypes[k] ?? (k.startsWith('fold_') ? 'b' : null);
+
+/// 插件配置里的请求头（常有 Token）去掉再备份
+String _stripMcpHeaders(String json) {
+  try {
+    final l = jsonDecode(json) as List;
+    return jsonEncode([
+      for (final e in l)
+        if (e is Map) {...e, 'h': <String, String>{}} else e,
+    ]);
+  } catch (_) {
+    return '[]';
+  }
+}
+
+String _typeOf(Object v) => switch (v) {
+  bool _ => 'b',
+  int _ => 'i',
+  double _ => 'd',
+  List _ => 'l',
+  _ => 's',
+};
+
+/// 把现在的设置做成备份（纯函数，方便测试）
+Map<String, dynamic> buildBackup(Map<String, Object> raw, {DateTime? at}) {
+  final items = <Map<String, dynamic>>[];
+  final keys = raw.keys.where(backupKeep).toList()..sort();
+  for (final k in keys) {
+    var v = raw[k]!;
+    if (k == 'mcpServers' && v is String) v = _stripMcpHeaders(v);
+    items.add({'k': k, 't': _typeOf(v), 'v': v});
+  }
+  return {
+    'app': 'bili-helper',
+    'kind': 'settings',
+    'format': 1,
+    'version': appVersion,
+    'at': (at ?? DateTime.now()).toIso8601String(),
+    'items': items,
+  };
+}
+
+/// 读备份：只留表里认识的设置、类型对得上的值。不认识的文件抛 FormatException
+Map<String, Object> parseBackup(String text) {
+  final d = jsonDecode(text);
+  if (d is! Map || d['app'] != 'bili-helper' || d['kind'] != 'settings') {
+    throw const FormatException('这不是 B站小助手的设置备份');
+  }
+  final out = <String, Object>{};
+  for (final e in (d['items'] as List?) ?? const []) {
+    if (e is! Map) continue;
+    final k = '${e['k'] ?? ''}';
+    final v = e['v'];
+    final want = backupKeep(k) ? backupTypeOf(k) : null;
+    if (want == null || v == null || '${e['t']}' != want) continue;
+    final ok = switch (want) {
+      'b' => v is bool,
+      'i' => v is int,
+      'd' => v is num,
+      's' => v is String,
+      'l' => v is List,
+      _ => false,
+    };
+    if (!ok) continue;
+    out[k] = switch (want) {
+      'd' => (v as num).toDouble(),
+      'l' => [for (final x in v as List) '$x'],
+      _ => v as Object,
+    };
+    if (k == 'mcpServers' && out[k] is String) out[k] = _stripMcpHeaders(out[k] as String);
+  }
+  return out;
+}
+
+class Backup {
+  static const fileName = 'bili-helper-backup.json';
+
+  /// 导出成字节（给「保存到文件」/ WebDAV 用）
+  static Uint8List exportBytes() => Uint8List.fromList(
+    utf8.encode(const JsonEncoder.withIndent(' ').convert(buildBackup(Store.I.rawAll()))),
+  );
+
+  /// 导入，返回恢复了几项
+  static Future<int> importText(String text) async {
+    final m = parseBackup(text);
+    for (final e in m.entries) {
+      await Store.I.rawSet(e.key, e.value);
+    }
+    await Store.I.addLog('从备份恢复了 ${m.length} 项设置');
+    return m.length;
+  }
+
+  // ---------------- WebDAV（可选） ----------------
+  static String get davUrl => Store.I.str('davUrl');
+  static String get davUser => Store.I.str('davUser');
+
+  /// 密码和 AI Key 一样，优先用系统密钥库加密存；永远不进备份
+  static Future<String> davPass() async {
+    final enc = Store.I.str('davPassEnc');
+    if (enc.isNotEmpty) {
+      try {
+        return utf8.decode(base64.decode(await Native.decrypt(enc)));
+      } catch (_) {}
+    }
+    return Store.I.str('davPass');
+  }
+
+  static Future<void> saveDav(String url, String user, String pass) async {
+    final st = Store.I;
+    await st.setStr('davUrl', url.trim());
+    await st.setStr('davUser', user.trim());
+    if (pass.isEmpty) return;
+    if (await Native.secureOk()) {
+      try {
+        await st.setStr('davPassEnc', await Native.encrypt(base64.encode(utf8.encode(pass))));
+        await st.drop('davPass');
+        return;
+      } catch (_) {}
+    }
+    await st.setStr('davPass', pass);
+    await st.drop('davPassEnc');
+  }
+
+  /// 备份文件在 WebDAV 上的完整地址
+  static String davFileUrl(String base) {
+    var b = base.trim();
+    while (b.endsWith('/')) {
+      b = b.substring(0, b.length - 1);
+    }
+    return '$b/$fileName';
+  }
+
+  static Future<Options> _davOpts() async {
+    final auth = base64.encode(utf8.encode('$davUser:${await davPass()}'));
+    return Options(
+      headers: {'Authorization': 'Basic $auth'},
+      validateStatus: (_) => true,
+      sendTimeout: const Duration(seconds: 30),
+      receiveTimeout: const Duration(seconds: 30),
+    );
+  }
+
+  static String _davErr(int code) => switch (code) {
+    401 || 403 => '账号或密码不对（$code）',
+    404 => '没找到（$code）：先确认地址对，或者还没上传过备份',
+    409 => '文件夹不存在（409），先在网盘里建好',
+    _ => 'WebDAV 返回 $code',
+  };
+
+  static Future<void> davUpload() async {
+    if (!davUrl.startsWith('http')) throw StateError('先填 WebDAV 地址');
+    final bytes = exportBytes();
+    final o = await _davOpts();
+    final r = await Dio().put<dynamic>(
+      davFileUrl(davUrl),
+      data: Stream.fromIterable([bytes]),
+      options: o.copyWith(
+        contentType: 'application/json',
+        headers: {...?o.headers, Headers.contentLengthHeader: bytes.length},
+      ),
+    );
+    final c = r.statusCode ?? 0;
+    if (c < 200 || c >= 300) throw StateError(_davErr(c));
+  }
+
+  static Future<int> davRestore() async {
+    if (!davUrl.startsWith('http')) throw StateError('先填 WebDAV 地址');
+    final r = await Dio().get<String>(
+      davFileUrl(davUrl),
+      options: (await _davOpts()).copyWith(responseType: ResponseType.plain),
+    );
+    final c = r.statusCode ?? 0;
+    if (c < 200 || c >= 300) throw StateError(_davErr(c));
+    return importText(r.data ?? '');
+  }
+}

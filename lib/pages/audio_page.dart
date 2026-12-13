@@ -3,6 +3,8 @@ import 'package:just_audio/just_audio.dart';
 
 import '../media.dart';
 import '../ui.dart';
+import 'lyrics_view.dart';
+import 'sleep_sheet.dart';
 
 /// 打开「正在听」页
 void openAudioPage(BuildContext context) =>
@@ -18,7 +20,7 @@ class AudioPage extends StatelessWidget {
     final p = hub.player;
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('正在听')),
+      appBar: AppBar(title: const Text('正在听'), actions: const [SleepButton()]),
       body: StreamBuilder<int?>(
         stream: p.currentIndexStream,
         builder: (context, _) {
@@ -58,6 +60,7 @@ class AudioPage extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(cur!.artist, style: TextStyle(color: cs.onSurfaceVariant)),
                 ),
+              if (cur != null) ...[const SizedBox(height: 8), LyricsView(entry: cur, player: p)],
               const SizedBox(height: 12),
               StreamBuilder<Duration>(
                 stream: p.positionStream,

@@ -17,6 +17,7 @@ import 'pages/downloads_page.dart';
 import 'pages/home_tab.dart';
 import 'pages/login_page.dart';
 import 'pages/me_page.dart';
+import 'pages/pgc_page.dart';
 import 'pages/settings_page.dart';
 import 'pages/share_page.dart';
 import 'pages/tasks_tab.dart';
@@ -384,7 +385,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void _composerSubmit(String text) {
     final t = text.trim();
     if (t.isEmpty) return;
-    if (parseShare(t).isNotEmpty) {
+    if (parseShare(t).isNotEmpty || pgcIdsOf(t) != null) {
       _openShare(t);
       return;
     }

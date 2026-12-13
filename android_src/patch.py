@@ -1,6 +1,6 @@
 # CI 在 `flutter create` 之后运行：把 android_src 里的原生代码接进生成的安卓工程
 #  1. 所有 .kt（MainActivity、后台下载服务、登录信息加密、解码能力检测）
-#  2. Manifest：FileProvider、前台服务、通知 / 唤醒锁 / 电池优化权限、接收分享（SEND text/plain）
+#  2. Manifest：FileProvider、前台服务、通知 / 唤醒锁 / 电池优化权限、接收分享（SEND text/plain）、画中画、多播
 #  3. FileProvider 能访问的目录 xml
 #  4. androidx.core 依赖（FileProvider、NotificationCompat、ServiceCompat 在这里面）
 import pathlib
@@ -39,6 +39,8 @@ for p in [
     'POST_NOTIFICATIONS',  # 安卓 13+ 发通知要动态申请
     'WAKE_LOCK',
     'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
+    'ACCESS_WIFI_STATE',  # v1.3.0：投屏找设备
+    'CHANGE_WIFI_MULTICAST_STATE',  # v1.3.0：投屏找设备（SSDP 多播）
 ]:
     s = add_perm(s, p)
 
@@ -97,6 +99,9 @@ act = m.group(0)
 act2 = re.sub(r'android:launchMode="[^"]*"', 'android:launchMode="singleTask"', act)
 if 'launchMode' not in act2:
     act2 = act2.replace('<activity', '<activity\n            android:launchMode="singleTask"', 1)
+# v1.3.0：画中画（在线预览缩成小窗）
+if 'supportsPictureInPicture' not in act2:
+    act2 = act2.replace('<activity', '<activity\n            android:supportsPictureInPicture="true"', 1)
 s = s.replace(act, act2, 1)
 if 'android.intent.action.SEND' not in s:
     share = (

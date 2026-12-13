@@ -16,6 +16,7 @@ import 'package:path_provider/path_provider.dart';
 import 'danmaku.dart';
 import 'dl_meta.dart';
 import 'native.dart';
+import 'pgc.dart';
 import 'secure_cookie.dart';
 import 'store.dart';
 import 'wbi.dart';
@@ -88,6 +89,36 @@ class VideoItem {
   /// v1.2.0：B站 课堂的一节课（bvid 写成 cheese:课时id）
   bool get isCourse => bvid.startsWith('cheese:');
   int get courseEp => isCourse ? int.tryParse(bvid.substring(7)) ?? 0 : 0;
+
+  /// v1.3.0：番剧的一集（bvid 写成 pgc:ep_id）
+  bool get isPgc => bvid.startsWith('pgc:');
+  int get pgcEp => isPgc ? int.tryParse(bvid.substring(4)) ?? 0 : 0;
+
+  /// 网页地址（普通视频 / 课程 / 番剧）
+  String get webUrl => isCourse
+      ? 'https://www.bilibili.com/cheese/play/ep$courseEp'
+      : isPgc
+      ? 'https://www.bilibili.com/bangumi/play/ep$pgcEp'
+      : 'https://www.bilibili.com/video/$bvid';
+
+  /// 课程课时、番剧集数：一个「视频」就是一个文件，没有分P、没有普通稿件信息
+  bool get isEpisode => isCourse || isPgc;
+
+  /// 番剧一集包成「视频」：按番名分文件夹、按集数编号
+  factory VideoItem.pgcOf(PgcSeason s, PgcEp e) => VideoItem(
+    aid: e.aid,
+    bvid: 'pgc:${e.epId}',
+    title: e.display.isEmpty ? s.title : e.display,
+    upMid: 0,
+    upName: s.title,
+    pubTs: 0,
+    cover: e.cover.isEmpty ? s.cover : e.cover,
+    duration: e.durSec <= 0 ? '' : '${e.durSec ~/ 60}:${'${e.durSec % 60}'.padLeft(2, '0')}',
+    cids: [e.cid],
+    group: e.section.isEmpty ? s.title : '${s.title} ${e.section}',
+    no: e.section.isEmpty ? e.index : 0,
+    of: e.section.isEmpty ? s.total : 0,
+  );
 
   /// 课程课时包成「视频」：按课程名分文件夹、按课时编号
   factory VideoItem.courseOf(Course c, CourseEp e) => VideoItem(
@@ -308,6 +339,135 @@ class PlayPick {
     final c = codecLabel(codecs);
     return c.isEmpty ? qnLabel(qn) : '${qnLabel(qn)} · $c';
   }
+}
+
+/// 从取流接口的 data / result 里挑清晰度、编码、音轨（普通视频和番剧共用）
+PlayPick pickFromPlayData(Map data, int qn, {String codec = 'avc', bool hiRes = false}) {
+  List<String> urlsOf(Map m) => [
+    '${m['baseUrl'] ?? m['base_url'] ?? m['url'] ?? ''}',
+    for (final b in ((m['backupUrl'] ?? m['backup_url']) as List?) ?? const []) '$b',
+  ].where((s) => s.startsWith('http')).toList();
+
+  final accept = [
+    for (final x in (data['accept_quality'] as List?) ?? const []) toInt(x),
+  ].where((x) => x > 0).toList();
+  final dash = data['dash'] as Map<String, dynamic>?;
+  final videos = ((dash?['video'] as List?) ?? const []).whereType<Map>().toList();
+  if (videos.isNotEmpty) {
+    // 清晰度：不超过想要的那档里最高的；全都比它高就取最低档
+    final ids = videos.map((v) => toInt(v['id'])).toSet().toList()..sort();
+    final under = ids.where((x) => x <= qn);
+    final target = under.isEmpty ? ids.first : under.last;
+    final same = videos.where((v) => toInt(v['id']) == target).toList();
+    final order = <String>[
+      ...switch (codec) {
+        'hevc' => ['hev', 'hvc'],
+        'av1' => ['av01'],
+        _ => ['avc'],
+      },
+      'avc',
+      'hev',
+      'hvc',
+      'av01',
+      'dvh',
+      'dva',
+    ];
+    Map pick = same.first;
+    outer:
+    for (final p in order) {
+      for (final v in same) {
+        if ('${v['codecs'] ?? ''}'.startsWith(p)) {
+          pick = v;
+          break outer;
+        }
+      }
+    }
+
+    // 音频：普通 AAC 按码率从高到低；开了「无损/杜比」就先看 FLAC、杜比
+    final normal = ((dash?['audio'] as List?) ?? const []).whereType<Map>().toList()
+      ..sort((a, b) => toInt(b['bandwidth']).compareTo(toInt(a['bandwidth'])));
+    final dolby = (((dash?['dolby'] as Map?)?['audio'] as List?) ?? const []).whereType<Map>();
+    final flac = (dash?['flac'] as Map?)?['audio'];
+    final audios = <Map>[if (hiRes && flac is Map) flac, if (hiRes) ...dolby, ...normal];
+    final audio = audios.isEmpty ? null : audios.first;
+    final aac = normal.isEmpty || identical(audio, normal.first) ? null : normal.first;
+    return PlayPick(
+      isDash: true,
+      videoUrls: urlsOf(pick),
+      audioUrls: audio == null ? const [] : urlsOf(audio),
+      aacUrls: aac == null ? const [] : urlsOf(aac),
+      qn: target,
+      codecs: '${pick['codecs'] ?? ''}',
+      audioCodecs: '${audio?['codecs'] ?? ''}',
+      width: toInt(pick['width']),
+      height: toInt(pick['height']),
+      fps: '${pick['frameRate'] ?? pick['frame_rate'] ?? ''}',
+      acceptQn: accept,
+    );
+  }
+
+  // 少数老视频没有 DASH，只给分段的 flv / mp4
+  final durl = ((data['durl'] as List?) ?? const []).whereType<Map>().toList();
+  if (durl.isEmpty) throw ApiError(-1, '没拿到视频地址');
+  return PlayPick(
+    isDash: false,
+    segments: [for (final s in durl) urlsOf(s)],
+    qn: toInt(data['quality']),
+    acceptQn: accept,
+  );
+}
+
+/// v1.3.0：AI 总结（B站 官方，或者自己的 AI 读字幕生成）
+class AiSummary {
+  final bool ok;
+  final String summary;
+  final List<AiOutline> outline;
+  final String why; // 没有总结时的原因
+  final bool mine; // true = 用自己配置的 AI 读字幕生成的
+  const AiSummary({
+    required this.ok,
+    this.summary = '',
+    this.outline = const [],
+    this.why = '',
+    this.mine = false,
+  });
+
+  /// conclusion/get 的 data：code 0 有总结，1 没识别到语音，-1 不支持
+  factory AiSummary.parse(Map data) {
+    final code = toInt(data['code']);
+    final m = (data['model_result'] as Map?) ?? const {};
+    final summary = '${m['summary'] ?? ''}'.trim();
+    final outline = [
+      for (final o in ((m['outline'] as List?) ?? const []).whereType<Map>())
+        AiOutline(
+          title: '${o['title'] ?? ''}',
+          at: toInt(o['timestamp']),
+          points: [
+            for (final p in ((o['part_outline'] as List?) ?? const []).whereType<Map>())
+              (at: toInt(p['timestamp']), text: '${p['content'] ?? ''}'),
+          ],
+        ),
+    ];
+    if (code == 0 && (summary.isNotEmpty || outline.isNotEmpty)) {
+      return AiSummary(ok: true, summary: summary, outline: outline);
+    }
+    return AiSummary(
+      ok: false,
+      why: switch (code) {
+        1 => 'B站 没识别到这个视频的语音，没有生成总结',
+        -1 => 'B站 不给这个视频做 AI 总结',
+        _ => 'B站 还没给这个视频生成 AI 总结',
+      },
+    );
+  }
+}
+
+/// 总结里的一段（带时间点）
+class AiOutline {
+  final String title;
+  final int at; // 秒
+  final List<({int at, String text})> points;
+  const AiOutline({required this.title, this.at = 0, this.points = const []});
 }
 
 /// v1.2.0：在线预览的地址
@@ -1414,80 +1574,7 @@ class BiliApi {
     final d = _json(r.data);
     if (toInt(d['code']) == 87008) throw ApiError(87008, '充电专属视频，没充电下不了');
     _check(d);
-    final data = d['data'] as Map<String, dynamic>;
-
-    List<String> urlsOf(Map m) => [
-      '${m['baseUrl'] ?? m['base_url'] ?? m['url'] ?? ''}',
-      for (final b in ((m['backupUrl'] ?? m['backup_url']) as List?) ?? const []) '$b',
-    ].where((s) => s.startsWith('http')).toList();
-
-    final accept = [
-      for (final x in (data['accept_quality'] as List?) ?? const []) toInt(x),
-    ].where((x) => x > 0).toList();
-    final dash = data['dash'] as Map<String, dynamic>?;
-    final videos = ((dash?['video'] as List?) ?? const []).whereType<Map>().toList();
-    if (videos.isNotEmpty) {
-      // 清晰度：不超过想要的那档里最高的；全都比它高就取最低档
-      final ids = videos.map((v) => toInt(v['id'])).toSet().toList()..sort();
-      final under = ids.where((x) => x <= qn);
-      final target = under.isEmpty ? ids.first : under.last;
-      final same = videos.where((v) => toInt(v['id']) == target).toList();
-      final order = <String>[
-        ...switch (codec) {
-          'hevc' => ['hev', 'hvc'],
-          'av1' => ['av01'],
-          _ => ['avc'],
-        },
-        'avc',
-        'hev',
-        'hvc',
-        'av01',
-        'dvh',
-        'dva',
-      ];
-      Map pick = same.first;
-      outer:
-      for (final p in order) {
-        for (final v in same) {
-          if ('${v['codecs'] ?? ''}'.startsWith(p)) {
-            pick = v;
-            break outer;
-          }
-        }
-      }
-
-      // 音频：普通 AAC 按码率从高到低；开了「无损/杜比」就先看 FLAC、杜比
-      final normal = ((dash?['audio'] as List?) ?? const []).whereType<Map>().toList()
-        ..sort((a, b) => toInt(b['bandwidth']).compareTo(toInt(a['bandwidth'])));
-      final dolby = (((dash?['dolby'] as Map?)?['audio'] as List?) ?? const []).whereType<Map>();
-      final flac = (dash?['flac'] as Map?)?['audio'];
-      final audios = <Map>[if (hiRes && flac is Map) flac, if (hiRes) ...dolby, ...normal];
-      final audio = audios.isEmpty ? null : audios.first;
-      final aac = normal.isEmpty || identical(audio, normal.first) ? null : normal.first;
-      return PlayPick(
-        isDash: true,
-        videoUrls: urlsOf(pick),
-        audioUrls: audio == null ? const [] : urlsOf(audio),
-        aacUrls: aac == null ? const [] : urlsOf(aac),
-        qn: target,
-        codecs: '${pick['codecs'] ?? ''}',
-        audioCodecs: '${audio?['codecs'] ?? ''}',
-        width: toInt(pick['width']),
-        height: toInt(pick['height']),
-        fps: '${pick['frameRate'] ?? pick['frame_rate'] ?? ''}',
-        acceptQn: accept,
-      );
-    }
-
-    // 少数老视频没有 DASH，只给分段的 flv / mp4
-    final durl = ((data['durl'] as List?) ?? const []).whereType<Map>().toList();
-    if (durl.isEmpty) throw ApiError(-1, '没拿到视频地址');
-    return PlayPick(
-      isDash: false,
-      segments: [for (final s in durl) urlsOf(s)],
-      qn: toInt(data['quality']),
-      acceptQn: accept,
-    );
+    return pickFromPlayData(d['data'] as Map<String, dynamic>, qn, codec: codec, hiRes: hiRes);
   }
 
   /// 只要音轨（给 MP3 用）
@@ -1650,6 +1737,73 @@ class BiliApi {
       width: toInt(pick['width']),
       height: toInt(pick['height']),
     );
+  }
+
+  // ---------------- v1.3.0：番剧 / 影视（只下你账号能看的） ----------------
+  /// 一部番的全部集数（season_id 或 ep_id 给一个）
+  Future<(PgcSeason, List<PgcEp>)> pgcSeason({int seasonId = 0, int epId = 0}) async {
+    final d = await _get('$_api/pgc/view/web/season', {
+      if (seasonId > 0) 'season_id': seasonId,
+      if (seasonId <= 0) 'ep_id': epId,
+    });
+    _check(d);
+    return parsePgcSeason((d['result'] as Map?) ?? const {});
+  }
+
+  /// 自己的追番（type 1）/ 追剧（type 2）
+  Future<(List<PgcSeason>, int)> pgcFollow(int mid, int type, int pn) async {
+    final d = await _get('$_api/x/space/bangumi/follow/list', {
+      'type': type,
+      'follow_status': 0,
+      'pn': pn,
+      'ps': 20,
+      'vmid': mid,
+    });
+    _check(d);
+    final data = (d['data'] as Map?) ?? const {};
+    return (
+      [for (final e in ((data['list'] as List?) ?? const []).whereType<Map>()) parseFollowItem(e)],
+      toInt(data['total']),
+    );
+  }
+
+  /// 番剧一集的取流：用你自己的登录，和网页播放器同一个接口。
+  /// 有 DRM、只给试看、要会员而你不是、地区限制 → 抛 ApiError 说明原因，不下载
+  Future<PlayPick> pgcPick(int epId, int aid, int cid, int qn, {String codec = 'avc'}) async {
+    final r = await _dio.get(
+      '$_api/pgc/player/web/playurl',
+      queryParameters: {
+        'avid': aid,
+        'cid': cid,
+        'ep_id': epId,
+        'qn': qn,
+        'fnval': 4048,
+        'fnver': 0,
+        'fourk': 1,
+      },
+      options: Options(headers: {'Referer': 'https://www.bilibili.com/bangumi/play/ep$epId'}),
+    );
+    final d = _json(r.data);
+    final code = toInt(d['code']);
+    if (code != 0) throw ApiError(code, pgcErrorText(code, '${d['message'] ?? ''}'));
+    final res = (d['result'] as Map?) ?? const {};
+    final block = pgcPlayBlock(res);
+    if (block != null) throw ApiError(-10403, block);
+    return pickFromPlayData(res, qn, codec: codec);
+  }
+
+  // ---------------- v1.3.0：B站 官方 AI 视频总结 ----------------
+  /// 没有总结时 [AiSummary.ok] 为 false，[AiSummary.why] 说原因
+  Future<AiSummary> aiConclusion(String bvid, int cid, int upMid) async {
+    final q = await _wbiSign({'bvid': bvid, 'cid': cid, 'up_mid': upMid});
+    final r = await _dio.get(
+      '$_api/x/web-interface/view/conclusion/get',
+      queryParameters: q,
+      options: Options(headers: {'Referer': 'https://www.bilibili.com/video/$bvid/'}),
+    );
+    final d = _json(r.data);
+    _check(d);
+    return AiSummary.parse((d['data'] as Map?) ?? const {});
   }
 
   /// 下载一个文件；主地址失败会自动换备用地址

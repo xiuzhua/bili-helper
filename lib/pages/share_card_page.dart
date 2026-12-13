@@ -14,8 +14,8 @@ import '../ui.dart';
 import '../widgets.dart';
 
 /// 视频的网页地址（分享卡片的二维码 / 文字用）
-String videoLink(VideoItem v) => v.isCourse
-    ? 'https://www.bilibili.com/cheese/play/ep${v.courseEp}'
+String videoLink(VideoItem v) => v.isEpisode
+    ? v.webUrl
     : v.bvid.isNotEmpty
     ? 'https://b23.tv/${v.bvid}'
     : 'https://www.bilibili.com/video/av${v.aid}';

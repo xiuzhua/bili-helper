@@ -40,6 +40,28 @@ class Store {
     await _p.setStringList('done', l);
   }
 
+  // ---------- v1.3.0：备份 / 恢复用的原始读写 ----------
+  /// 全部存着的值（键 → bool / int / double / String / List<String>）
+  Map<String, Object> rawAll() => {
+    for (final k in _p.getKeys())
+      if (_p.get(k) case final Object v) k: v,
+  };
+
+  Future<void> rawSet(String k, Object v) async {
+    switch (v) {
+      case bool b:
+        await _p.setBool(k, b);
+      case int i:
+        await _p.setInt(k, i);
+      case double d:
+        await _p.setDouble(k, d);
+      case String s:
+        await _p.setString(k, s);
+      case List l:
+        await _p.setStringList(k, [for (final e in l) '$e']);
+    }
+  }
+
   // ---------- 通用读写（AI 设置 / 对话 / 界面状态用） ----------
   String str(String k, [String def = '']) => _p.getString(k) ?? def;
   Future<void> setStr(String k, String v) => _p.setString(k, v);
@@ -109,6 +131,18 @@ class Store {
   /// 字幕：没有人工字幕时用 AI 字幕
   bool get subUseAi => _p.getBool('subUseAi') ?? true;
   set subUseAi(bool v) => _p.setBool('subUseAi', v);
+
+  /// v1.3.0：下载字幕做成双语（两种语言一句里上下两行）
+  bool get subBilingual => _p.getBool('subBilingual') ?? false;
+  set subBilingual(bool v) => _p.setBool('subBilingual', v);
+
+  /// 第二种语言：auto（中文配英文，外语配中文）/ zh / en / ja
+  String get subSecondLang => _p.getString('subSecondLang') ?? 'auto';
+  set subSecondLang(String v) => _p.setString('subSecondLang', v);
+
+  /// B站 没有第二种语言时用自己配置的 AI 翻译
+  bool get subAiTranslate => _p.getBool('subAiTranslate') ?? false;
+  set subAiTranslate(bool v) => _p.setBool('subAiTranslate', v);
 
   /// 同时下载几个
   int get dlConcurrency => _p.getInt('dlConcurrency') ?? 2;

@@ -6,9 +6,15 @@ import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 
 import '../api.dart';
-import 'audio_page.dart';
+import '../cast.dart';
 import '../media.dart';
+import '../native.dart';
+import '../sleep_timer.dart';
+import '../store.dart';
 import '../widgets.dart';
+import 'audio_page.dart';
+import 'cast_sheet.dart';
+import 'sleep_sheet.dart';
 
 /// v1.2.0：App 内看视频。两种来源：
 ///  - 本地文件（下载好的 MP4 / MKV）
@@ -17,8 +23,13 @@ class PlayerPage extends StatefulWidget {
   final String path; // 本地文件
   final VideoItem? video; // 在线预览
   final String title;
-  const PlayerPage.file(this.path, {super.key, this.title = ''}) : video = null;
-  const PlayerPage.online(VideoItem this.video, {super.key}) : path = '', title = '';
+
+  /// v1.3.0：从第几秒开始放（AI 总结里点时间跳过来）
+  final int start;
+  const PlayerPage.file(this.path, {super.key, this.title = '', this.start = 0}) : video = null;
+  const PlayerPage.online(VideoItem this.video, {super.key, this.start = 0})
+    : path = '',
+      title = '';
 
   @override
   State<PlayerPage> createState() => _PlayerPageState();
@@ -41,14 +52,25 @@ class _PlayerPageState extends State<PlayerPage> {
   String get _title =>
       _online ? widget.video!.title : (widget.title.isEmpty ? fileName(widget.path) : widget.title);
 
+  bool _firstOpen = true;
+  bool _endSent = false; // 「播完这一个就停」只报一次
+  bool _armed = false; // 按 Home 自动进小窗
+  bool _pipOk = false;
+
   @override
   void initState() {
     super.initState();
+    SleepTimer.I.register('video', () async => _c?.pause());
+    Native.pipSupported().then((v) {
+      if (mounted) setState(() => _pipOk = v);
+    });
     _start();
   }
 
   @override
   void dispose() {
+    SleepTimer.I.unregister('video');
+    if (_armed) Native.pipArm(false);
     _hide?.cancel();
     _c?.dispose();
     SystemChrome.setPreferredOrientations([]);
@@ -99,7 +121,12 @@ class _PlayerPageState extends State<PlayerPage> {
     final old = _c;
     final pos = old?.value.position;
     await c.initialize();
-    if (pos != null && pos > Duration.zero) await c.seekTo(pos);
+    if (pos != null && pos > Duration.zero) {
+      await c.seekTo(pos);
+    } else if (_firstOpen && widget.start > 0) {
+      await c.seekTo(Duration(seconds: widget.start));
+    }
+    _firstOpen = false;
     c.addListener(_onTick);
     await c.play();
     if (!mounted) {
@@ -125,7 +152,55 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   void _onTick() {
+    final v = _c?.value;
+    if (v != null && v.isInitialized) {
+      // 定时关闭「播完这一个就停」
+      final ended = v.duration > Duration.zero && v.position >= v.duration && !v.isPlaying;
+      if (ended && !_endSent) {
+        _endSent = true;
+        SleepTimer.I.itemEnded();
+      } else if (!ended) {
+        _endSent = false;
+      }
+      // 正在放时按 Home 自动进小窗（设置里可关）
+      final want = _pipOk && v.isPlaying && Store.I.flag('pipAuto', true);
+      if (want != _armed) {
+        _armed = want;
+        final (w, h) = _ratio(v);
+        Native.pipArm(want, w: w, h: h);
+      }
+    }
     if (mounted) setState(() {});
+  }
+
+  (int, int) _ratio(VideoPlayerValue v) {
+    final s = v.size;
+    if (s.width <= 0 || s.height <= 0) return (16, 9);
+    return (s.width.round(), s.height.round());
+  }
+
+  Future<void> _pip() async {
+    final c = _c;
+    if (c == null) return;
+    final (w, h) = _ratio(c.value);
+    if (!await Native.pipEnter(w, h) && mounted) toast(context, '这台手机不支持画中画，或者在系统设置里关掉了');
+  }
+
+  Future<void> _cast() async {
+    final CastSource src;
+    if (_online) {
+      final s = _src;
+      if (s == null || s.urls.isEmpty) {
+        toast(context, '还没拿到视频地址，等加载好再投');
+        return;
+      }
+      src = CastSource.remote(s.urls, BiliApi.playHeaders(widget.video!.bvid));
+    } else {
+      src = CastSource.file(widget.path, mime: mimeOfVideo(widget.path));
+    }
+    await _c?.pause();
+    if (!mounted) return;
+    await showCastSheet(context, _title, src);
   }
 
   void _autoHide() {
@@ -183,6 +258,25 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: Native.inPip,
+      builder: (context, pip, _) {
+        final c = _c;
+        // 小窗里只画视频
+        if (pip && c != null && c.value.isInitialized) {
+          return ColoredBox(
+            color: Colors.black,
+            child: Center(
+              child: AspectRatio(aspectRatio: c.value.aspectRatio, child: VideoPlayer(c)),
+            ),
+          );
+        }
+        return _page(context);
+      },
+    );
+  }
+
+  Widget _page(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final c = _c;
     final src = _src;
@@ -190,6 +284,14 @@ class _PlayerPageState extends State<PlayerPage> {
       appBar: AppBar(
         title: Text(_title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          IconButton(tooltip: '投屏', icon: const Icon(Icons.cast_rounded), onPressed: _cast),
+          if (_pipOk && c != null)
+            IconButton(
+              tooltip: '小窗播放',
+              icon: const Icon(Icons.picture_in_picture_alt_rounded),
+              onPressed: _pip,
+            ),
+          const SleepButton(),
           if (_online && src != null && src.accept.length > 1)
             PopupMenuButton<int>(
               tooltip: '清晰度',

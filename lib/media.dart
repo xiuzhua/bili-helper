@@ -7,6 +7,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 
 import 'api.dart';
+import 'sleep_timer.dart';
 import 'store.dart';
 
 const _videoExt = {'mp4', 'mkv', 'flv', 'webm', 'mov', '3gp', 'm4v'};
@@ -78,7 +79,26 @@ class AudioHub {
   static bool get backgroundReady => _bgReady;
 
   AudioPlayer? _p;
-  AudioPlayer get player => _p ??= AudioPlayer();
+  AudioPlayer get player => _p ??= _make();
+
+  /// v1.3.0：播放器建好时接上定时关闭（到点暂停；「播完这一个」时自动切到下一首就停）
+  AudioPlayer _make() {
+    final p = AudioPlayer();
+    SleepTimer.I.register('audio', () async => p.pause());
+    p.positionDiscontinuityStream.listen((e) async {
+      if (e.reason == PositionDiscontinuityReason.autoAdvance &&
+          SleepTimer.I.mode == SleepMode.endOfItem) {
+        await p.pause();
+        await p.seek(Duration.zero);
+        await SleepTimer.I.itemEnded();
+      }
+    });
+    p.processingStateStream.listen((s) {
+      if (s == ProcessingState.completed) SleepTimer.I.itemEnded();
+    });
+    return p;
+  }
+
   List<AudioEntry> queue = const [];
 
   AudioEntry? get current {

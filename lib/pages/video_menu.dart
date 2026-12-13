@@ -3,12 +3,13 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../media.dart';
 import '../widgets.dart';
+import 'ai_summary_sheet.dart';
 import 'audio_page.dart';
 import 'episodes_page.dart';
 import 'player_page.dart';
 import 'share_card_page.dart';
 
-/// v1.2.0：长按视频弹出的菜单：在线预览 / 只听声音 / 分享卡片 / 选集分P
+/// v1.2.0：长按视频弹出的菜单：在线预览 / AI 总结（v1.3.0）/ 只听声音 / 分享卡片 / 选集分P
 Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
   return showModalBottomSheet<void>(
     context: context,
@@ -33,6 +34,15 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
             onTap: () {
               Navigator.pop(ctx);
               Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerPage.online(v)));
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.auto_awesome_outlined),
+            title: const Text('AI 总结'),
+            subtitle: const Text('打开前先看看讲了什么，点时间直接跳过去'),
+            onTap: () {
+              Navigator.pop(ctx);
+              showAiSummary(context, v);
             },
           ),
           ListTile(
