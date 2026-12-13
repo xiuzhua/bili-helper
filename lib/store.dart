@@ -134,6 +134,60 @@ class Store {
   int get mp3Kbps => _p.getInt('mp3Kbps') ?? 192;
   set mp3Kbps(int v) => _p.setInt('mp3Kbps', v);
 
+  // ---------- v1.2.0：转码提速 ----------
+  /// 只要音频时存成什么：mp3 = 转 MP3 / m4a = 原样 AAC 不转码（最快）
+  String get audioFmt => _p.getString('audioFmt') == 'm4a' ? 'm4a' : 'mp3';
+  set audioFmt(String v) => _p.setString('audioFmt', v == 'm4a' ? 'm4a' : 'mp3');
+
+  /// 快速编码（LAME -q 7）
+  bool get mp3Fast => _p.getBool('mp3Fast') ?? true;
+  set mp3Fast(bool v) => _p.setBool('mp3Fast', v);
+
+  /// 保持原采样率（不转 44.1kHz）
+  bool get mp3KeepRate => _p.getBool('mp3KeepRate') ?? false;
+  set mp3KeepRate(bool v) => _p.setBool('mp3KeepRate', v);
+
+  /// 单声道
+  bool get mp3Mono => _p.getBool('mp3Mono') ?? false;
+  set mp3Mono(bool v) => _p.setBool('mp3Mono', v);
+
+  /// 长音频分段并行转码
+  bool get mp3Parallel => _p.getBool('mp3Parallel') ?? true;
+  set mp3Parallel(bool v) => _p.setBool('mp3Parallel', v);
+
+  /// 这台手机上次转 MP3 的速度（倍速），开转前估时间用
+  double get mp3SpeedX => _p.getDouble('mp3SpeedX') ?? 0;
+  set mp3SpeedX(double v) => _p.setDouble('mp3SpeedX', v);
+
+  // ---------- v1.2.0：自定义字体 / 发现页筛选 ----------
+  /// 用户自己选的字体（复制到 App 私有目录后的路径）；空 = 默认字体
+  String get fontPath => _p.getString('fontPath') ?? '';
+  set fontPath(String v) => _p.setString('fontPath', v);
+
+  /// 自选字体的原文件名（显示用）
+  String get fontName => _p.getString('fontName') ?? '';
+  set fontName(String v) => _p.setString('fontName', v);
+
+  /// 开发者选项（设置里版本号点 7 次打开）
+  bool get devMode => _p.getBool('devMode') ?? false;
+  set devMode(bool v) => _p.setBool('devMode', v);
+
+  /// 发现页时长筛选：0 不限 / 1 5 分钟内 / 2 5～20 / 3 20～60 / 4 1 小时以上
+  int get dfDur => _p.getInt('dfDur') ?? 0;
+  set dfDur(int v) => _p.setInt('dfDur', v);
+
+  /// 发现页最低播放量（0 = 不限）
+  int get dfMinPlay => _p.getInt('dfMinPlay') ?? 0;
+  set dfMinPlay(int v) => _p.setInt('dfMinPlay', v);
+
+  /// 发现页屏蔽词（空格分开，标题或 UP 名含其一就不显示）
+  String get dfBlock => _p.getString('dfBlock') ?? '';
+  set dfBlock(String v) => _p.setString('dfBlock', v);
+
+  /// 搜索排序：'' 综合 / click 最多播放 / pubdate 最新 / dm 最多弹幕 / stow 最多收藏
+  String get dfOrder => _p.getString('dfOrder') ?? '';
+  set dfOrder(String v) => _p.setString('dfOrder', v);
+
   /// 多 P 视频：true = 全部分 P 都下，false = 只下 P1
   bool get dlAllParts => _p.getBool('dlAllParts') ?? true;
   set dlAllParts(bool v) => _p.setBool('dlAllParts', v);

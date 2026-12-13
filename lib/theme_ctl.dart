@@ -77,6 +77,9 @@ class ThemeCtl extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  /// v1.2.0：换了字体之类、主题参数没变但要重画
+  void refresh() => notifyListeners();
+
   ThemeData theme(Brightness b) => appTheme(b, prefs: _prefs, wallpaper: wallpaper);
 
   static Color _parseSeed(String s) {

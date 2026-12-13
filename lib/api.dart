@@ -85,6 +85,34 @@ class VideoItem {
   /// 同一个视频挑了不同分P，算不同的任务
   String get partKey => cids.join(',');
 
+  /// v1.2.0：B站 课堂的一节课（bvid 写成 cheese:课时id）
+  bool get isCourse => bvid.startsWith('cheese:');
+  int get courseEp => isCourse ? int.tryParse(bvid.substring(7)) ?? 0 : 0;
+
+  /// 课程课时包成「视频」：按课程名分文件夹、按课时编号
+  factory VideoItem.courseOf(Course c, CourseEp e) => VideoItem(
+    aid: e.aid,
+    bvid: 'cheese:${e.epId}',
+    title: e.title,
+    upMid: c.upMid,
+    upName: c.upName,
+    pubTs: 0,
+    cover: e.cover.isEmpty ? c.cover : e.cover,
+    duration: e.durSec <= 0 ? '' : '${e.durSec ~/ 60}:${'${e.durSec % 60}'.padLeft(2, '0')}',
+    cids: [e.cid],
+    group: c.title,
+    no: e.index,
+    of: c.total,
+  );
+
+  CourseEp get asCourseEp => CourseEp(
+    epId: courseEp,
+    aid: aid,
+    cid: cids.isEmpty ? 0 : cids.first,
+    index: no,
+    title: title,
+  );
+
   /// 挑好分P的副本
   VideoItem withCids(List<int> c) => VideoItem(
     aid: aid,
@@ -280,6 +308,59 @@ class PlayPick {
     final c = codecLabel(codecs);
     return c.isEmpty ? qnLabel(qn) : '${qnLabel(qn)} · $c';
   }
+}
+
+/// v1.2.0：在线预览的地址
+class PreviewSrc {
+  final List<String> urls;
+  final int qn;
+  final List<(int, String)> accept; // 能选的清晰度（只到 1080P）
+  final String bvid;
+  const PreviewSrc({required this.urls, required this.qn, this.accept = const [], this.bvid = ''});
+}
+
+/// v1.2.0：B站 课堂课程（只列自己买过的）
+class Course {
+  final int seasonId;
+  final String title;
+  final String cover;
+  final String subtitle;
+  final int total;
+  final String done;
+  final String upName;
+  final int upMid;
+  const Course({
+    required this.seasonId,
+    required this.title,
+    this.cover = '',
+    this.subtitle = '',
+    this.total = 0,
+    this.done = '',
+    this.upName = '',
+    this.upMid = 0,
+  });
+}
+
+/// 课程里的一节
+class CourseEp {
+  final int epId;
+  final int aid;
+  final int cid;
+  final int index;
+  final String title;
+  final int durSec;
+  final String cover;
+  final bool playable;
+  const CourseEp({
+    required this.epId,
+    required this.aid,
+    required this.cid,
+    required this.index,
+    required this.title,
+    this.durSec = 0,
+    this.cover = '',
+    this.playable = true,
+  });
 }
 
 /// 某个 UP 的全部投稿，分页拉取。
@@ -1411,6 +1492,165 @@ class BiliApi {
 
   /// 只要音轨（给 MP3 用）
   Future<PlayPick> audioPick(String bvid, int cid) => playPick(bvid, cid, 32);
+
+  // ---------------- v1.2.0：在线预览 ----------------
+  /// 下载前在线看：要一个音画合在一起的 MP4（html5 档，不用合并），qn 拿不到会自动降一档。
+  /// 播放时要带 [playHeaders]，不然 B站 CDN 会 403。
+  Future<PreviewSrc> previewSrc(String bvid, int cid, {int qn = 64}) async {
+    final q = await _wbiSign({
+      'bvid': bvid,
+      'cid': cid,
+      'qn': qn,
+      'fnval': 1,
+      'fnver': 0,
+      'fourk': 0,
+      'platform': 'html5',
+      'high_quality': 1,
+    });
+    final r = await _dio.get(
+      '$_api/x/player/wbi/playurl',
+      queryParameters: q,
+      options: Options(headers: {'Referer': 'https://www.bilibili.com/video/$bvid/'}),
+    );
+    final d = _json(r.data);
+    if (toInt(d['code']) == 87008) throw ApiError(87008, '充电专属视频，没充电看不了');
+    _check(d);
+    final data = d['data'] as Map<String, dynamic>;
+    final durl = ((data['durl'] as List?) ?? const []).whereType<Map>().toList();
+    if (durl.isEmpty) throw ApiError(-1, '这个视频没有能直接预览的地址');
+    final first = durl.first;
+    final urls = [
+      '${first['url'] ?? ''}',
+      for (final b in (first['backup_url'] as List?) ?? const []) '$b',
+    ].where((u) => u.startsWith('http')).toList();
+    final ids = (data['accept_quality'] as List?) ?? const [];
+    final names = (data['accept_description'] as List?) ?? const [];
+    return PreviewSrc(
+      urls: urls,
+      qn: toInt(data['quality']),
+      accept: [
+        for (var i = 0; i < ids.length; i++)
+          if (toInt(ids[i]) <= 80)
+            (toInt(ids[i]), i < names.length ? '${names[i]}' : qnLabel(toInt(ids[i]))),
+      ],
+      bvid: bvid,
+    );
+  }
+
+  /// 在线听：只要音轨地址（m4s / AAC）
+  Future<List<String>> audioUrls(String bvid, int cid) async {
+    final p = await audioPick(bvid, cid);
+    if (p.isDash) return p.audioUrls;
+    return p.segments.isEmpty ? const [] : p.segments.first;
+  }
+
+  /// 播放 B站 媒体地址要带的请求头
+  static Map<String, String> playHeaders([String bvid = '']) => {
+    'User-Agent': _ua,
+    'Referer': bvid.isEmpty ? 'https://www.bilibili.com/' : 'https://www.bilibili.com/video/$bvid/',
+  };
+
+  // ---------------- v1.2.0：已购课程（B站 课堂） ----------------
+  /// 自己买过的课程（用你自己的登录；只列已购的）
+  Future<List<Course>> paidCourses(int pn) async {
+    final d = await _get('$_api/pugv/pay/web/my/paid', {'pn': pn, 'ps': 20});
+    _check(d);
+    final data = (d['data'] as Map?) ?? const {};
+    return [
+      for (final e in ((data['data'] as List?) ?? const []).whereType<Map>())
+        if (toInt(e['season_id']) > 0)
+          Course(
+            seasonId: toInt(e['season_id']),
+            title: '${e['title'] ?? ''}',
+            cover: '${e['cover'] ?? ''}',
+            subtitle: '${e['subtitle'] ?? ''}',
+            total: toInt(e['ep_count']),
+            done: '${e['status'] ?? ''}',
+          ),
+    ];
+  }
+
+  /// 课程的全部课时
+  Future<(Course, List<CourseEp>)> courseEps(int seasonId) async {
+    final d = await _get('$_api/pugv/view/web/season', {'season_id': seasonId});
+    _check(d);
+    final data = (d['data'] as Map?) ?? const {};
+    final up = (data['up_info'] as Map?) ?? const {};
+    final c = Course(
+      seasonId: seasonId,
+      title: '${data['title'] ?? ''}',
+      cover: '${data['cover'] ?? ''}',
+      subtitle: '${data['subtitle'] ?? ''}',
+      total: ((data['episodes'] as List?) ?? const []).length,
+      upName: '${up['uname'] ?? ''}',
+      upMid: toInt(up['mid']),
+    );
+    return (
+      c,
+      [
+        for (final e in ((data['episodes'] as List?) ?? const []).whereType<Map>())
+          CourseEp(
+            epId: toInt(e['id']),
+            aid: toInt(e['aid']),
+            cid: toInt(e['cid']),
+            index: toInt(e['index']),
+            title: '${e['title'] ?? ''}',
+            durSec: toInt(e['duration']),
+            cover: '${e['cover'] ?? ''}',
+            // status 1 = 能看（已购或试看）
+            playable: toInt(e['status']) == 1,
+          ),
+      ],
+    );
+  }
+
+  /// 课程课时的取流（DASH，和普通视频一样）。没买的课时 B站 不给地址
+  Future<PlayPick> coursePick(CourseEp e, int qn, {String codec = 'avc'}) async {
+    final r = await _dio.get(
+      '$_api/pugv/player/web/playurl',
+      queryParameters: {
+        'avid': e.aid,
+        'cid': e.cid,
+        'ep_id': e.epId,
+        'qn': qn,
+        'fnval': 16,
+        'fnver': 0,
+        'fourk': 1,
+      },
+      options: Options(headers: {'Referer': 'https://www.bilibili.com/cheese/play/ep${e.epId}'}),
+    );
+    final d = _json(r.data);
+    _check(d);
+    final data = (d['data'] as Map<String, dynamic>?) ?? const {};
+    final dash = data['dash'] as Map<String, dynamic>?;
+    List<String> urlsOf(Map m) => [
+      '${m['baseUrl'] ?? m['base_url'] ?? ''}',
+      for (final b in ((m['backupUrl'] ?? m['backup_url']) as List?) ?? const []) '$b',
+    ].where((s) => s.startsWith('http')).toList();
+    final videos = ((dash?['video'] as List?) ?? const []).whereType<Map>().toList();
+    if (videos.isEmpty) throw ApiError(-1, '这节课拿不到地址（没买或者还没上线）');
+    final ids = videos.map((v) => toInt(v['id'])).toSet().toList()..sort();
+    final under = ids.where((x) => x <= qn);
+    final target = under.isEmpty ? ids.first : under.last;
+    final same = videos.where((v) => toInt(v['id']) == target).toList();
+    final want = codec == 'hevc' ? 'hev' : (codec == 'av1' ? 'av01' : 'avc');
+    final pick = same.firstWhere(
+      (v) => '${v['codecs']}'.startsWith(want),
+      orElse: () => same.first,
+    );
+    final audios = ((dash?['audio'] as List?) ?? const []).whereType<Map>().toList()
+      ..sort((a, b) => toInt(b['bandwidth']).compareTo(toInt(a['bandwidth'])));
+    return PlayPick(
+      isDash: true,
+      videoUrls: urlsOf(pick),
+      audioUrls: audios.isEmpty ? const [] : urlsOf(audios.first),
+      qn: target,
+      codecs: '${pick['codecs'] ?? ''}',
+      audioCodecs: audios.isEmpty ? '' : '${audios.first['codecs'] ?? ''}',
+      width: toInt(pick['width']),
+      height: toInt(pick['height']),
+    );
+  }
 
   /// 下载一个文件；主地址失败会自动换备用地址
   Future<void> fetch(

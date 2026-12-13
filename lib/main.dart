@@ -5,8 +5,11 @@ import 'package:flutter/services.dart';
 
 import 'ai.dart';
 import 'api.dart';
+import 'app_font.dart';
 import 'batch.dart';
+import 'devtools.dart';
 import 'mcp.dart';
+import 'media.dart';
 import 'native.dart';
 import 'pages/ai_chat_page.dart';
 import 'pages/discover_tab.dart';
@@ -30,8 +33,11 @@ import 'widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  CrashLog.install(); // v1.2.0：没接住的错误记下来（开发者选项里看）
   await Store.I.init();
   await ThemeCtl.I.load();
+  await AppFont.load(); // v1.2.0：自选字体
+  await AudioHub.initBackground(); // v1.2.0：后台听音频
   await BiliApi.I.init();
   await AiConfig.load();
   await AiAgent.I.load();

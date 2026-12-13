@@ -19,7 +19,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
-import io.flutter.embedding.android.FlutterActivity
+import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
@@ -41,7 +41,8 @@ fun mimeOfPath(path: String): String {
     }
 }
 
-class MainActivity : FlutterActivity() {
+// v1.2.0：继承 AudioServiceActivity（它本身就是 FlutterActivity），App 内听音频才能在后台和通知栏里控制
+class MainActivity : AudioServiceActivity() {
     private var channel: MethodChannel? = null
     private var pendingShare: String? = null
     private val worker = Executors.newSingleThreadExecutor()

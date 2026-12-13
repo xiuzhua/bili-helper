@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../batch.dart';
+import '../discover_filter.dart';
+import '../store.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'at_page.dart';
-import 'episodes_page.dart';
+import 'video_menu.dart';
 import 'toy_page.dart';
 
 /// 「发现」页：推荐 / 热门 / 搜索，都能多选后点赞、投币、下载、@ 关注的人
@@ -39,6 +41,16 @@ class _DiscoverTabState extends State<DiscoverTab> {
   String _err = '';
 
   List<VideoItem> get _items => _lists[_src]!;
+
+  DiscoverFilter get _filter => DiscoverFilter(
+    dur: Store.I.dfDur,
+    minPlay: Store.I.dfMinPlay,
+    block: Store.I.dfBlock,
+    order: Store.I.dfOrder,
+  );
+
+  /// 筛选后真正显示的
+  List<VideoItem> get _shown => _filter.apply(_items);
 
   @override
   void initState() {
@@ -102,7 +114,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
       final got = switch (src) {
         _Src.rcmd => await api.recommend(pn),
         _Src.hot => await api.popular(pn),
-        _Src.search => await api.search(_keyword, pn),
+        _Src.search => await api.search(_keyword, pn, order: Store.I.dfOrder),
       };
       _page[src] = pn;
       final seen = _lists[src]!.map((v) => v.aid).toSet();
@@ -149,8 +161,28 @@ class _DiscoverTabState extends State<DiscoverTab> {
     toast(context, '已排队 $n 条评论，会慢慢发', goTasks: widget.onGoTasks);
   }
 
+  Future<void> _openFilter() async {
+    final oldOrder = Store.I.dfOrder;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => const DiscoverFilterSheet(),
+    );
+    if (!mounted) return;
+    setState(() {});
+    // 搜索排序变了 → 重新搜一次
+    if (Store.I.dfOrder != oldOrder && _keyword.isNotEmpty) {
+      _lists[_Src.search] = [];
+      _page[_Src.search] = 0;
+      _end[_Src.search] = false;
+      if (_src == _Src.search) _more();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final shown = _shown;
     final cs = Theme.of(context).colorScheme;
     final selecting = _sel.isNotEmpty;
     final top = MediaQuery.paddingOf(context).top;
@@ -243,17 +275,29 @@ class _DiscoverTabState extends State<DiscoverTab> {
               HintBar(
                 selecting
                     ? '已选 ${_sel.length} 个（可跨标签页选）'
-                    : '已加载 ${_items.length} 个 · 点一下选中，长按挑合集 / 分P',
+                    : _filter.isOn
+                    ? '显示 ${shown.length} / ${_items.length} 个（已筛选）· 长按预览 / 听 / 分享'
+                    : '已加载 ${_items.length} 个 · 点一下选中，长按预览 / 听 / 分享 / 选集',
                 actions: [
                   if (selecting)
                     TextButton(onPressed: () => setState(_sel.clear), child: const Text('清空'))
                   else
                     TextButton(
-                      onPressed: _items.isEmpty
+                      onPressed: shown.isEmpty
                           ? null
-                          : () => setState(() => _sel.addAll({for (final v in _items) v.aid: v})),
+                          : () => setState(() => _sel.addAll({for (final v in shown) v.aid: v})),
                       child: const Text('全选已加载'),
                     ),
+                  IconButton(
+                    key: const ValueKey('dfButton'),
+                    tooltip: '筛选',
+                    icon: Badge(
+                      isLabelVisible: _filter.isOn,
+                      smallSize: 7,
+                      child: const Icon(Icons.filter_list, size: 20),
+                    ),
+                    onPressed: _openFilter,
+                  ),
                   IconButton(
                     tooltip: '换一批',
                     icon: const Icon(Icons.refresh, size: 20),
@@ -268,11 +312,17 @@ class _DiscoverTabState extends State<DiscoverTab> {
                 child: Text(_err, style: TextStyle(color: cs.error)),
               ),
             Expanded(
-              child: _items.isEmpty
+              child: shown.isEmpty
                   ? Center(
                       child: _loading
                           ? const CircularProgressIndicator()
-                          : Text(_src == _Src.search ? '输入关键词搜一搜' : '没有内容，点右边刷新'),
+                          : Text(
+                              _items.isNotEmpty
+                                  ? '加载的 ${_items.length} 个都被筛掉了，改改筛选或往下加载'
+                                  : _src == _Src.search
+                                  ? '输入关键词搜一搜'
+                                  : '没有内容，点右边刷新',
+                            ),
                     )
                   : RefreshIndicator(
                       onRefresh: () => _more(reset: true),
@@ -283,9 +333,9 @@ class _DiscoverTabState extends State<DiscoverTab> {
                             padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
                             sliver: SliverGrid.builder(
                               gridDelegate: videoGridDelegate(context),
-                              itemCount: _items.length,
+                              itemCount: shown.length,
                               itemBuilder: (_, i) {
-                                final v = _items[i];
+                                final v = shown[i];
                                 final on = _sel.containsKey(v.aid);
                                 return VideoCard(
                                   v,
@@ -293,7 +343,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
                                   selected: on,
                                   onTap: () =>
                                       setState(() => on ? _sel.remove(v.aid) : _sel[v.aid] = v),
-                                  onLongPress: () => openEpisodes(context, v, widget.myMid),
+                                  onLongPress: () => videoMenu(context, v, widget.myMid),
                                 );
                               },
                             ),
@@ -312,6 +362,112 @@ class _DiscoverTabState extends State<DiscoverTab> {
       bottomNavigationBar: selecting
           ? SelectionBar(onAct: _act, onDownload: _download, onAt: _at, count: _sel.length)
           : null,
+    );
+  }
+}
+
+/// 筛选面板：改了马上存，关掉面板就生效
+class DiscoverFilterSheet extends StatefulWidget {
+  const DiscoverFilterSheet({super.key});
+  @override
+  State<DiscoverFilterSheet> createState() => _DiscoverFilterSheetState();
+}
+
+class _DiscoverFilterSheetState extends State<DiscoverFilterSheet> {
+  late final _block = TextEditingController(text: Store.I.dfBlock);
+
+  @override
+  void dispose() {
+    Store.I.dfBlock = _block.text.trim();
+    _block.dispose();
+    super.dispose();
+  }
+
+  Widget _title(String t) => Padding(
+    padding: const EdgeInsets.fromLTRB(0, 12, 0, 6),
+    child: Text(t, style: Theme.of(context).textTheme.titleSmall),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final st = Store.I;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('筛选', style: Theme.of(context).textTheme.titleMedium),
+            const Text('只筛已经加载出来的视频；排序只对搜索有用'),
+            _title('时长'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (var i = 0; i < DiscoverFilter.durLabels.length; i++)
+                  ChoiceChip(
+                    label: Text(DiscoverFilter.durLabels[i]),
+                    selected: st.dfDur == i,
+                    onSelected: (_) => setState(() => st.dfDur = i),
+                  ),
+              ],
+            ),
+            _title('播放量'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final e in DiscoverFilter.playLabels.entries)
+                  ChoiceChip(
+                    label: Text(e.value),
+                    selected: st.dfMinPlay == e.key,
+                    onSelected: (_) => setState(() => st.dfMinPlay = e.key),
+                  ),
+              ],
+            ),
+            _title('搜索排序'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final e in DiscoverFilter.orderLabels.entries)
+                  ChoiceChip(
+                    label: Text(e.value),
+                    selected: st.dfOrder == e.key,
+                    onSelected: (_) => setState(() => st.dfOrder = e.key),
+                  ),
+              ],
+            ),
+            _title('屏蔽词'),
+            TextField(
+              key: const ValueKey('dfBlock'),
+              controller: _block,
+              decoration: const InputDecoration(
+                hintText: '标题或 UP 主含这些词就不显示，空格分开',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+              onChanged: (v) => st.dfBlock = v.trim(),
+            ),
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () {
+                  st.dfDur = 0;
+                  st.dfMinPlay = 0;
+                  st.dfOrder = '';
+                  _block.clear();
+                  st.dfBlock = '';
+                  setState(() {});
+                },
+                child: const Text('全部清掉'),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

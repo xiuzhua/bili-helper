@@ -9,7 +9,8 @@ import '../dl_rules.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'at_page.dart';
-import 'episodes_page.dart';
+import 'courses_page.dart';
+import 'video_menu.dart';
 import 'home_tab.dart' show squareFace, wanText;
 
 // ======================= 分页抽象 =======================
@@ -175,7 +176,7 @@ class _MePageState extends State<MePage> {
   late final Feed _likes = likeFeed(mid);
   late final Feed _posts = PosterFeed(mid);
 
-  static const _tabs = ['历史', '稍后再看', '投币', '点赞', '收藏夹', '订阅合集', '我的投稿'];
+  static const _tabs = ['历史', '稍后再看', '投币', '点赞', '收藏夹', '订阅合集', '我的投稿', '已购课程'];
 
   @override
   void initState() {
@@ -326,6 +327,7 @@ class _MePageState extends State<MePage> {
                       FolderTab(mid: mid, collected: false),
                       FolderTab(mid: mid, collected: true),
                       FeedView(feed: _posts, myMid: mid, empty: '还没有投稿'),
+                      const CoursesTab(),
                     ],
                   ),
                 ),
@@ -482,7 +484,7 @@ class _FeedViewState extends State<FeedView> with AutomaticKeepAliveClientMixin 
       if (!selecting && total != null) '已加载 ${_items.length}',
       if (_feed.note.isNotEmpty) _feed.note,
       if (_loadingAll) '· 正在加载全部…',
-      if (!_loadingAll && !selecting && _items.isNotEmpty) '· 点选多个，长按挑分P',
+      if (!_loadingAll && !selecting && _items.isNotEmpty) '· 点选多个，长按预览 / 分享 / 挑分P',
     ].join('　');
     final Widget body;
     if (_items.isEmpty && (_loading || _loadingAll)) {
@@ -525,7 +527,7 @@ class _FeedViewState extends State<FeedView> with AutomaticKeepAliveClientMixin 
                       showUp: widget.showUp,
                       selected: on,
                       onTap: () => setState(() => on ? _sel.remove(v.aid) : _sel.add(v.aid)),
-                      onLongPress: () => openEpisodes(context, v, widget.myMid),
+                      onLongPress: () => videoMenu(context, v, widget.myMid),
                     ),
                   );
                 },

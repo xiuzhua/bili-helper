@@ -35,6 +35,7 @@ for p in [
     'ACCESS_NETWORK_STATE',
     'FOREGROUND_SERVICE',
     'FOREGROUND_SERVICE_DATA_SYNC',  # 安卓 14+ 前台服务要声明类型
+    'FOREGROUND_SERVICE_MEDIA_PLAYBACK',  # v1.2.0：App 内听音频，后台继续放
     'POST_NOTIFICATIONS',  # 安卓 13+ 发通知要动态申请
     'WAKE_LOCK',
     'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
@@ -65,6 +66,28 @@ if '.DownloadService' not in s:
     )
     i = s.rindex('</application>')
     s = s[:i] + service + s[i:]
+
+# v1.2.0：后台听音频（audio_service / just_audio_background）
+if 'com.ryanheise.audioservice.AudioService' not in s:
+    audio = (
+        '\n        <service\n'
+        '            android:name="com.ryanheise.audioservice.AudioService"\n'
+        '            android:foregroundServiceType="mediaPlayback"\n'
+        '            android:exported="true">\n'
+        '            <intent-filter>\n'
+        '                <action android:name="android.media.browse.MediaBrowserService"/>\n'
+        '            </intent-filter>\n'
+        '        </service>\n'
+        '        <receiver\n'
+        '            android:name="com.ryanheise.audioservice.MediaButtonReceiver"\n'
+        '            android:exported="true">\n'
+        '            <intent-filter>\n'
+        '                <action android:name="android.intent.action.MEDIA_BUTTON"/>\n'
+        '            </intent-filter>\n'
+        '        </receiver>\n    '
+    )
+    i = s.rindex('</application>')
+    s = s[:i] + audio + s[i:]
 
 # MainActivity：单实例（从别的 App 分享进来时复用已经打开的界面，走 onNewIntent）+ 分享入口
 m = re.search(r'<activity\b[^>]*android:name="\.MainActivity"[^>]*>', s, re.S)

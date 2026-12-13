@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../ai.dart';
+import '../app_font.dart';
 import '../api.dart';
 import '../batch.dart';
 import '../native.dart';
@@ -13,6 +14,7 @@ import '../theme_ctl.dart';
 import '../version.dart';
 import 'ai_chat_page.dart';
 import 'cache_page.dart';
+import 'dev_page.dart';
 import 'subs_page.dart';
 import 'theme_page.dart';
 
@@ -447,15 +449,54 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
     ),
   );
 
-  Widget aboutLine() => Padding(
-    padding: const EdgeInsets.all(16),
-    child: Text(
-      '开源小工具（GPL-3.0）· 仅调用 B站 网页接口 · v$appVersion',
-      key: const ValueKey('aboutLine'),
-      textAlign: TextAlign.center,
-      style: Theme.of(context).textTheme.bodySmall,
+  int _taps = 0;
+
+  /// v1.2.0：版本号点 7 次打开开发者选项（和安卓系统一样）
+  void _tapVersion() {
+    if (st.devMode) {
+      _snack('开发者选项已经打开了，在「本机与账号」最下面');
+      return;
+    }
+    _taps++;
+    if (_taps >= 7) {
+      _taps = 0;
+      setState(() => st.devMode = true);
+      _snack('开发者选项已打开，在「本机与账号」最下面');
+    } else if (_taps >= 4) {
+      _snack('再点 ${7 - _taps} 次打开开发者选项');
+    }
+  }
+
+  Widget aboutLine() => InkWell(
+    onTap: _tapVersion,
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Text(
+        '开源小工具（GPL-3.0）· 仅调用 B站 网页接口 · v$appVersion',
+        key: const ValueKey('aboutLine'),
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
     ),
   );
+
+  Future<void> _pickFont() async {
+    final fs = await FilePicker.pickFiles(dialogTitle: '选字体文件（.ttf / .otf）');
+    if (fs.isEmpty || !mounted) return;
+    final f = fs.first;
+    final low = f.name.toLowerCase();
+    if (!low.endsWith('.ttf') && !low.endsWith('.otf')) {
+      _snack('要选 .ttf / .otf 字体文件');
+      return;
+    }
+    try {
+      final name = await AppFont.install(await f.readAsBytes(), f.name);
+      if (mounted) setState(() {});
+      _snack('已换成「$name」');
+    } catch (e) {
+      _snack('换不了：$e');
+    }
+  }
 
   // ---------------- 动作 ----------------
 
@@ -557,6 +598,32 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         keys: '外观 配色 颜色 深色 暗色 夜间 纯黑 壁纸取色',
         key: const ValueKey('themeEntry'),
       ),
+    ]),
+    // v1.2.0：自定义字体（字体文件只留在这台手机上）
+    SettingGroup('字体', [
+      _link(
+        Icons.font_download_outlined,
+        '自定义字体',
+        st.fontName.isEmpty || AppFont.family.isEmpty
+            ? '默认：Noto Serif + 思源宋体。点这里从手机里选 .ttf / .otf，整个 App 都换'
+            : '正在用「${st.fontName}」· 点这里换一个',
+        _pickFont,
+        keys: '字体 字形 宋体 ttf otf',
+        key: const ValueKey('fontEntry'),
+      ),
+      if (AppFont.family.isNotEmpty)
+        SettingItem(
+          '恢复默认字体',
+          ListTile(
+            leading: const Icon(Icons.restart_alt_rounded),
+            title: const Text('恢复默认字体'),
+            subtitle: const Text('删掉复制进来的字体文件，换回 Noto Serif + 思源宋体'),
+            onTap: () async {
+              await AppFont.reset();
+              if (mounted) setState(() {});
+            },
+          ),
+        ),
     ]),
   ];
 
@@ -675,6 +742,35 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
           256: '256k',
           320: '320k 最好',
         }, (v) => st.mp3Kbps = v),
+        // v1.2.0：转码提速
+        _dropdown<String>('只要音频时存成', 'M4A 不转码最快，但老 MP3 机可能放不了', st.audioFmt, const {
+          'mp3': 'MP3（要转码）',
+          'm4a': 'M4A（不转码）',
+        }, (v) => st.audioFmt = v),
+        if (st.audioFmt == 'mp3') ...[
+          _switch(
+            '快速转 MP3',
+            '编码算法降一档，快不少，听感几乎没差',
+            st.mp3Fast,
+            (v) => st.mp3Fast = v,
+            keys: '转码 加速',
+          ),
+          _switch(
+            '长音频分段并行转',
+            '10 分钟以上切成几段同时转，多核手机快 2～4 倍；接缝处可能有极短停顿',
+            st.mp3Parallel,
+            (v) => st.mp3Parallel = v,
+            keys: '转码 加速 多线程',
+          ),
+          _switch(
+            '保持原采样率',
+            '不转成 44.1kHz，省一道运算；极老的 MP3 机可能不认 48kHz',
+            st.mp3KeepRate,
+            (v) => st.mp3KeepRate = v,
+            keys: '转码 加速',
+          ),
+          _switch('单声道', '讲课 / 有声书够用，转得更快、文件小一半', st.mp3Mono, (v) => st.mp3Mono = v, keys: '转码 加速'),
+        ],
         _switch('多 P 视频全部下载', '关掉就只下 P1', st.dlAllParts, (v) => st.dlAllParts = v, keys: '分P'),
         _chips(
           Icons.subtitles_outlined,
@@ -901,6 +997,17 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         ),
       ),
     ]),
+    if (st.devMode)
+      SettingGroup('开发者', [
+        _link(
+          Icons.developer_mode_outlined,
+          '开发者选项',
+          '日志（打码）、崩溃记录、缓存大小和清理',
+          () => _push(const DevPage()),
+          keys: '日志 崩溃 缓存 清理 调试',
+          key: const ValueKey('devEntry'),
+        ),
+      ]),
   ];
 }
 

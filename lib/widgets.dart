@@ -3,7 +3,10 @@ import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'batch.dart';
+import 'media.dart';
 import 'native.dart';
+import 'pages/audio_page.dart';
+import 'pages/player_page.dart';
 import 'store.dart';
 import 'ui.dart';
 
@@ -750,7 +753,28 @@ String fileName(String path) => path.split('/').last;
 
 String prettyPath(String path) => path.replaceFirst('/storage/emulated/0', '手机存储');
 
-Future<void> openFile(BuildContext context, String path) async {
+/// v1.2.0：视频 / 音频在 App 里放，其它文件交给手机里的 App
+Future<void> openFile(BuildContext context, String path, {List<String> siblings = const []}) async {
+  if (isVideoPath(path)) {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerPage.file(path)));
+    return;
+  }
+  if (isAudioPath(path)) {
+    final list = siblings.where(isAudioPath).toList();
+    if (!list.contains(path)) list.insert(0, path);
+    try {
+      await AudioHub.I.play([for (final p in list) AudioEntry.file(p)], start: list.indexOf(path));
+      if (context.mounted) openAudioPage(context);
+    } catch (e) {
+      if (context.mounted) toast(context, '放不了：$e');
+    }
+    return;
+  }
+  await openFileExternal(context, path);
+}
+
+/// 用手机里的播放器 / 相册 / 音乐打开
+Future<void> openFileExternal(BuildContext context, String path) async {
   final err = await Native.open(path);
   if (err != null && context.mounted) toast(context, err);
 }
@@ -820,18 +844,41 @@ Future<void> fileSheet(
                   style: Theme.of(ctx).textTheme.titleMedium,
                 ),
               ),
-              if (paths.length == 1)
+              if (paths.length == 1) ...[
+                if (isVideoPath(paths.first) || isAudioPath(paths.first))
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                    leading: const Icon(Icons.play_circle_outline),
+                    title: Text(isVideoPath(paths.first) ? '在 App 里看' : '在 App 里听'),
+                    subtitle: Text(isAudioPath(paths.first) ? '切到后台也接着放' : '不用跳出去'),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      openFile(context, paths.first);
+                    },
+                  ),
                 ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 24),
                   leading: const Icon(Icons.open_in_new),
-                  title: const Text('打开'),
+                  title: const Text('用其它 App 打开'),
                   subtitle: const Text('用手机里的播放器 / 相册 / 音乐打开'),
                   onTap: () {
                     Navigator.pop(ctx);
-                    openFile(context, paths.first);
+                    openFileExternal(context, paths.first);
                   },
-                )
-              else
+                ),
+              ] else ...[
+                if (paths.where(isAudioPath).length > 1)
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                    leading: const Icon(Icons.playlist_play_rounded),
+                    title: Text('连着听全部 ${paths.where(isAudioPath).length} 个'),
+                    subtitle: const Text('按顺序放，切到后台也接着放'),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      final a = paths.where(isAudioPath).toList();
+                      openFile(context, a.first, siblings: a);
+                    },
+                  ),
                 for (final p in paths)
                   ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 24),
@@ -842,6 +889,7 @@ Future<void> fileSheet(
                       openFile(context, p);
                     },
                   ),
+              ],
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 24),
                 leading: const Icon(Icons.share_outlined),

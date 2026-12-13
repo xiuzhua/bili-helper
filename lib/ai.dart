@@ -1720,6 +1720,15 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
     }
     // ---------------- 插件 ----------------
     if (Mcp.find(k.name) case (final s, final t)?) {
+      if (s.perm != 'read' || !s.ro.contains(t)) {
+        final args = const JsonEncoder.withIndent(' ').convert(a);
+        if (!await _confirm(
+          '让插件「${s.name}」执行 $t',
+          '${args.length > 600 ? '${args.substring(0, 600)}…' : args}\n\n插件权限可在 AI 设置 → 插件里改',
+        )) {
+          return '用户取消了';
+        }
+      }
       _status('调用插件「${s.name}」…');
       final out = await Mcp.call(s, t, a);
       return out.length > 12000 ? '${out.substring(0, 12000)}…（太长已截断）' : out;

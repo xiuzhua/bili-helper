@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:dio/dio.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/ffmpeg_kit.dart';
+import 'package:ffmpeg_kit_flutter_new_audio/ffprobe_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/return_code.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
@@ -18,6 +19,7 @@ import 'login_watch.dart';
 import 'native.dart';
 import 'runner.dart';
 import 'store.dart';
+import 'transcode.dart';
 
 // 下载走 B站 DASH 高清流（音视频分开），下完用 FFmpeg 无损合并成 MP4（-c copy，不重新编码，不掉画质）。
 // MP3 = 只下音轨，再用 LAME 转成 CBR / 44.1kHz / 立体声 / ID3v2.3，几十块的 MP3、学习机、车载都认。
@@ -68,6 +70,7 @@ class Job {
   // 取消用
   CancelToken? cancel;
   int? ffSession;
+  final Set<int> ffMore = {}; // v1.2.0：分段并行转码时同时跑的其它 FFmpeg
   bool stop = false;
   bool pause = false; // 停下来是因为「暂停」：保留半成品
   FastDownloader? dl; // 正在用的分段下载器（显示网速用）
@@ -450,6 +453,9 @@ class Batch extends ChangeNotifier {
     j.cancel?.cancel();
     final s = j.ffSession;
     if (s != null) FFmpegKit.cancel(s).catchError((_) {});
+    for (final x in j.ffMore) {
+      FFmpegKit.cancel(x).catchError((_) {});
+    }
   }
 
   /// 取消单个任务
@@ -968,6 +974,7 @@ class Batch extends ChangeNotifier {
         } finally {
           j.cancel = null;
           j.ffSession = null;
+          j.ffMore.clear();
           j.dl = null;
         }
         final maxTries = Store.I.dlRetry.clamp(0, 10);
@@ -1016,6 +1023,7 @@ class Batch extends ChangeNotifier {
   /// 每个分 P：[(cid, 文件名后缀)]。
   /// 选集时挑过分P（j.v.cids 非空）就只下挑中的；否则按设置「多 P 视频全部下载」
   Future<List<(int, String)>> _parts(Job j) async {
+    if (j.v.isCourse) return [(j.v.cids.first, '')]; // v1.2.0：课程一节就是一个文件
     final pages = await BiliApi.I.videoPages(j.v.aid);
     final List<(int, String, int)> use; // (cid, 分P标题, 第几P)
     if (j.v.cids.isNotEmpty) {
@@ -1144,18 +1152,32 @@ class Batch extends ChangeNotifier {
     }
   }
 
-  Future<void> _ffmpeg(Job j, List<String> args) async {
+  /// onTime：v1.2.0 转码进度，回调已处理到的输出时间（秒）。extra：并行的第二、三…路，单独记着好取消
+  Future<void> _ffmpeg(
+    Job j,
+    List<String> args, {
+    void Function(double sec)? onTime,
+    bool extra = false,
+  }) async {
     // 异步执行（不卡界面），结束时回调；取消时 _abort 会调 FFmpegKit.cancel(sessionId)
     final done = Completer<void>();
     final s = await FFmpegKit.executeWithArgumentsAsync(
-      ['-hide_banner', '-loglevel', 'error', ...args],
+      ['-hide_banner', '-loglevel', 'error', if (onTime != null) '-stats', ...args],
       (_) {
         if (!done.isCompleted) done.complete();
       },
+      null,
+      onTime == null ? null : (st) => onTime(st.getTime() / 1000),
     );
-    j.ffSession = s.getSessionId();
-    if (j.stop) await FFmpegKit.cancel(j.ffSession);
+    final id = s.getSessionId();
+    if (extra) {
+      if (id != null) j.ffMore.add(id);
+    } else {
+      j.ffSession = id;
+    }
+    if (j.stop) await FFmpegKit.cancel(id);
     await done.future;
+    if (extra) j.ffMore.remove(id);
     final rc = await s.getReturnCode();
     if (ReturnCode.isSuccess(rc)) return;
     if (ReturnCode.isCancel(rc) || j.stop) {
@@ -1402,7 +1424,7 @@ class Batch extends ChangeNotifier {
     final codec = await _codecFor(st.dlQn);
     // 详细信息只在要用时取一次（NFO 要简介 / 标签；章节、弹幕要各分P 时长）
     VideoMeta? meta;
-    if (st.dlNfo || st.dlChapters || (mkv && st.mkvDanmaku)) {
+    if (!j.v.isCourse && (st.dlNfo || st.dlChapters || (mkv && st.mkvDanmaku))) {
       try {
         meta = await api.videoMeta(bvid: j.v.bvid, aid: j.v.aid, withTags: st.dlNfo);
       } on ApiError catch (e) {
@@ -1413,7 +1435,7 @@ class Batch extends ChangeNotifier {
     if (st.dlCoverEmbed || st.dlNfo) cover = await _coverFile(j, tmp);
     final pageNo = <int, int>{};
     try {
-      final all = await api.videoPages(j.v.aid);
+      final all = j.v.isCourse ? const <(int, String)>[] : await api.videoPages(j.v.aid);
       for (var i = 0; i < all.length; i++) {
         pageNo[all[i].$1] = i + 1;
       }
@@ -1430,7 +1452,9 @@ class Batch extends ChangeNotifier {
       final pre = parts.length > 1 ? 'P${i + 1}/${parts.length} ' : '';
       j.msg = '$pre获取地址…';
       _tick(force: true);
-      final pick = await api.playPick(j.v.bvid, cid, st.dlQn, codec: codec, hiRes: st.dlHiRes);
+      final pick = j.v.isCourse
+          ? await api.coursePick(j.v.asCourseEp, st.dlQn, codec: codec)
+          : await api.playPick(j.v.bvid, cid, st.dlQn, codec: codec, hiRes: st.dlHiRes);
       label = pick.label;
       // v1.4.0：画质比想要的低时说清楚为什么；像是登录掉了就提醒重新扫码
       final h = LoginWatch.I.health;
@@ -1868,19 +1892,26 @@ class Batch extends ChangeNotifier {
     j.msg = '$lang · $fl · 已存到$where${noSub > 0 ? ' · $noSub 个分P没字幕' : ''}';
   }
 
+  /// 只要音频：转 MP3，或（v1.2.0）原样存 M4A。转码时显示进度、剩余时间和倍速
   Future<void> _mp3(Job j) async {
     final api = BiliApi.I;
     final st = Store.I;
+    final m4a = st.audioFmt == 'm4a';
+    final ext = m4a ? 'm4a' : 'mp3';
+    final what = m4a ? 'M4A' : 'MP3';
     final tmp = '${await _partsDir()}/${j.partPrefix}';
     final parts = await _parts(j);
     final dir = await _dirFor(j, JobKind.mp3, multi: parts.length > 1); // MP3 一定有文件夹
     final base = _baseName(j.v);
     final kbps = st.mp3Kbps;
+    final o = AudioOpts(kbps: kbps, fast: st.mp3Fast, keepRate: st.mp3KeepRate, mono: st.mp3Mono);
+    // 下载和转码各占多少进度：转 MP3 在老手机上比下载慢得多
+    final dlShare = m4a ? 0.85 : 0.3;
     var saved = 0;
     var where = '';
     for (var i = 0; i < parts.length; i++) {
       final (cid, suffix) = parts[i];
-      final name = '$base$suffix.mp3';
+      final name = '$base$suffix.$ext';
       if (st.dlSkipExist && await File('$dir/$name').exists()) {
         j.files.add('$dir/$name');
         continue;
@@ -1889,52 +1920,134 @@ class Batch extends ChangeNotifier {
       final pre = parts.length > 1 ? 'P${i + 1}/${parts.length} ' : '';
       j.msg = '$pre获取地址…';
       _tick(force: true);
-      final pick = await api.audioPick(j.v.bvid, cid);
+      final pick = j.v.isCourse
+          ? await api.coursePick(j.v.asCourseEp, 32)
+          : await api.audioPick(j.v.bvid, cid);
       final src = '$tmp${cid}_a.m4s';
-      final out = '$tmp${cid}_out.mp3';
+      final out = '$tmp${cid}_out.$ext';
+      final segs = <String>[];
       var ok = false;
       try {
         if (pick.isDash) {
           if (pick.audioUrls.isEmpty) throw ApiError(-1, '这个视频没有音轨');
-          await _fetch(j, pick.audioUrls, src, p0, p0 + span * 0.7, '$pre');
+          await _fetch(j, pick.audioUrls, src, p0, p0 + span * dlShare, '$pre');
         } else {
-          if (pick.segments.length != 1) throw ApiError(-1, '这个老视频是分段格式，暂不支持转 MP3');
-          await _fetch(j, pick.segments.first, src, p0, p0 + span * 0.7, '$pre');
+          if (pick.segments.length != 1) throw ApiError(-1, '这个老视频是分段格式，暂不支持转 $what');
+          await _fetch(j, pick.segments.first, src, p0, p0 + span * dlShare, '$pre');
         }
-        j.msg = '$pre转 MP3 中…';
-        j.progress = p0 + span * 0.75;
-        _tick(force: true);
         final title = suffix.isEmpty ? j.v.title : '${j.v.title}$suffix';
-        await _ffmpeg(j, [
-          '-y',
-          '-i', src,
-          '-vn', '-sn', '-dn',
-          '-map_metadata', '-1',
-          '-c:a', 'libmp3lame',
-          '-b:a', '${kbps}k', // 固定码率（CBR），老设备最稳
-          '-ar', '44100', // 44.1kHz：所有 MP3 设备都支持
-          '-ac', '2',
-          '-id3v2_version', '3', // ID3v2.3：老设备认得，中文标题不乱码
-          '-metadata', 'title=$title',
-          '-metadata', 'artist=${j.v.upName}',
-          '-metadata', 'album=$album',
-          out,
-        ]);
+        final meta = {'title': title, 'artist': j.v.upName, 'album': album};
+        if (m4a) {
+          j.msg = '$pre存成 M4A（不转码）…';
+          j.progress = p0 + span * 0.9;
+          _tick(force: true);
+          await _ffmpeg(j, m4aArgs(src, out, meta));
+        } else {
+          await _toMp3(j, src, out, o, meta, pre, p0 + span * dlShare, p0 + span, segs);
+        }
         where = await _deliver(j, File(out), name, dir);
         saved++;
         ok = true;
       } finally {
-        await _rmAll(ok ? [src, out] : [out]);
+        await _rmAll(ok ? [src, out, ...segs] : [out, ...segs]);
       }
     }
     if (saved == 0) throw _Skip('文件已存在，跳过（点一下可打开）');
     await _dropParts(j);
     await st.addDownload();
-    await _record(j, 'MP3 ${kbps}kbps');
-    await st.addLog('下载 MP3「${j.v.upName}」${j.v.title}（${kbps}kbps）');
+    final label = m4a ? 'M4A 原音轨' : 'MP3 ${kbps}kbps';
+    await _record(j, label);
+    await st.addLog('下载 $what「${j.v.upName}」${j.v.title}（$label）');
     j.state = JobState.done;
     j.progress = 1;
-    j.msg = 'MP3 ${kbps}kbps · 已存到$where${parts.length > 1 ? ' · $saved 个分P' : ''}';
+    j.msg = '$label · 已存到$where${parts.length > 1 ? ' · $saved 个分P' : ''}';
+  }
+
+  /// 音频时长（秒）：先问 ffprobe，问不到用视频列表里的时长
+  Future<double> _audioSec(String src, Job j) async {
+    try {
+      final s = await FFprobeKit.getMediaInformation(src, 15000);
+      final d = double.tryParse(s.getMediaInformation()?.getDuration() ?? '');
+      if (d != null && d > 0) return d;
+    } catch (_) {}
+    return durSec(j.v.duration).toDouble();
+  }
+
+  /// 转 MP3：带进度 / 剩余时间；长音频按核数分段并行，最后无损拼起来
+  Future<void> _toMp3(
+    Job j,
+    String src,
+    String out,
+    AudioOpts o,
+    Map<String, String> meta,
+    String pre,
+    double from,
+    double to,
+    List<String> segs,
+  ) async {
+    final st = Store.I;
+    final total = await _audioSec(src, j);
+    final n = autoParts(total, Platform.numberOfProcessors, enabled: st.mp3Parallel);
+    final ranges = splitRanges(total, n);
+    final doneAt = List<double>.filled(ranges.length, 0);
+    final sw = Stopwatch()..start();
+    var last = DateTime.fromMillisecondsSinceEpoch(0);
+    final what = n > 1 ? '转 MP3（$n 路并行）' : '转 MP3';
+    void show({bool force = false}) {
+      final now = DateTime.now();
+      if (!force && now.difference(last).inMilliseconds < 700) return;
+      last = now;
+      final p = TranscodeProgress(
+        doneAt.fold<double>(0, (a, b) => a + b),
+        total,
+        sw.elapsedMilliseconds / 1000,
+      );
+      j.msg = '$pre${p.text(what, guessSpeed: st.mp3SpeedX)}';
+      j.progress = from + (to - from) * 0.98 * p.ratio;
+      _tick(force: true);
+    }
+
+    show(force: true);
+    if (ranges.length == 1) {
+      await _ffmpeg(
+        j,
+        mp3Args(src, out, o, meta: meta),
+        onTime: (t) {
+          doneAt[0] = t;
+          show();
+        },
+      );
+    } else {
+      for (var k = 0; k < ranges.length; k++) {
+        segs.add('${out}_s$k.mp3');
+      }
+      final list = '${out}_list.txt';
+      segs.add(list);
+      await Future.wait([
+        for (var k = 0; k < ranges.length; k++)
+          _ffmpeg(
+            j,
+            mp3Args(src, segs[k], o, ss: ranges[k].$1, t: ranges[k].$2),
+            extra: k > 0,
+            onTime: (t) {
+              doneAt[k] = t;
+              show();
+            },
+          ),
+      ]);
+      j.msg = '$pre拼接 MP3…';
+      _tick(force: true);
+      await File(list).writeAsString(concatList(segs.sublist(0, ranges.length)));
+      await _ffmpeg(j, concatArgs(list, out, meta));
+    }
+    final wall = sw.elapsedMilliseconds / 1000;
+    // 记下这台手机的速度，下次开转前就能估时间（和上次平均一下，免得一次波动太大）
+    if (total > 60 && wall > 1) {
+      final sp = total / wall;
+      final old = st.mp3SpeedX;
+      st.mp3SpeedX = old > 0 ? (old + sp) / 2 : sp;
+    }
+    j.progress = to;
   }
 
   /// 一条动态的全部原图 → Pictures/B站小助手/动态/UP名/日期_动态id_序号.jpg
