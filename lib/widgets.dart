@@ -513,15 +513,33 @@ String dlDesc(JobKind k) {
   String where(String def) => custom ? '自定义目录' : def;
   return switch (k) {
     JobKind.video =>
-      '${qnLabel(st.dlQn)} ${st.dlCodec.toUpperCase()} MP4，存到${where('Movies/${Batch.album}（相册能看到）')}',
+      '${qnLabel(st.dlQn)} ${st.dlCodec.toUpperCase()} ${st.dlContainer.toUpperCase()}'
+          '${videoExtras()}，存到${where('Movies/${Batch.album}（相册能看到）')}',
     JobKind.mp3 => '${st.mp3Kbps}kbps 44.1kHz 立体声，老 MP3 机也能放，存到${where('Music/${Batch.album}')}',
     JobKind.cover => '原图，存到${where('Pictures/${Batch.album}')}',
     JobKind.face => 'UP 头像原图，存到${where('Pictures/${Batch.album}')}',
     JobKind.dynImg => '动态里的全部原图，存到${where('Pictures/${Batch.album}/动态/UP名')}',
     JobKind.subtitle =>
       '${st.subFormats.map((e) => e.toUpperCase()).join(' / ')}，中文优先，存到${where('Documents/${Batch.album}/字幕')}',
+    JobKind.danmaku =>
+      '${st.dmFormats.map((e) => e.toUpperCase()).join(' / ')}，ASS 能挂到本地播放器，存到'
+          '${st.dmBesideVideo ? '视频旁边（同名，播放器自动加载）' : where('Documents/${Batch.album}/弹幕')}',
     _ => '',
   };
+}
+
+/// 视频会顺带封进去 / 写出来的东西（给下载说明用）
+String videoExtras() {
+  final st = Store.I;
+  final mkv = st.dlContainer == 'mkv';
+  final l = [
+    if (st.dlCoverEmbed) '嵌封面',
+    if (st.dlChapters) '章节',
+    if (mkv && st.mkvSubs) '内封字幕',
+    if (mkv && st.mkvDanmaku) '内封弹幕',
+    if (st.dlNfo) 'NFO',
+  ];
+  return l.isEmpty ? '' : '（${l.join('、')}）';
 }
 
 /// 选要下载什么（可多选）。返回 null = 取消
@@ -530,6 +548,7 @@ Future<Set<JobKind>?> pickDlKinds(BuildContext context, {bool withFace = false})
     JobKind.video,
     JobKind.mp3,
     JobKind.subtitle,
+    JobKind.danmaku,
     JobKind.cover,
     if (withFace) JobKind.face,
   ];
@@ -555,6 +574,7 @@ Future<Set<JobKind>?> pickDlKinds(BuildContext context, {bool withFace = false})
                   JobKind.cover => '视频封面',
                   JobKind.face => 'UP 头像',
                   JobKind.subtitle => '字幕（txt / md / srt）',
+                  JobKind.danmaku => '弹幕（ass / xml）',
                   _ => k.label,
                 }),
                 subtitle: Text(dlDesc(k), style: const TextStyle(fontSize: 12)),
@@ -587,6 +607,7 @@ IconData kindIcon(JobKind k) => switch (k) {
   JobKind.comment => Icons.alternate_email,
   JobKind.subtitle => Icons.subtitles_outlined,
   JobKind.dynImg => Icons.photo_library_outlined,
+  JobKind.danmaku => Icons.chat_bubble_outline,
 };
 
 /// 加入队列前确认一下；投币会先算清楚要花多少币

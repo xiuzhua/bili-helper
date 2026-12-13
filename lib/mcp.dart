@@ -4,7 +4,9 @@ import 'package:dio/dio.dart';
 
 import 'ai.dart';
 import 'api.dart';
+import 'dsh.dart';
 import 'store.dart';
+import 'version.dart';
 
 // =====================================================================
 // AI 插件：MCP（Model Context Protocol）远程服务器，Streamable HTTP 传输。
@@ -19,6 +21,8 @@ class McpServer {
   Map<String, String> headers;
   bool on;
   List<AiTool> tools;
+  String src; // 'dsh' = 电脑上 DeepSeek Harness 经 MCP 桥暴露的工具
+  List<String> blocked; // 按约定没交给 AI 的工具名
   McpServer({
     required this.id,
     required this.name,
@@ -26,6 +30,8 @@ class McpServer {
     this.headers = const {},
     this.on = true,
     this.tools = const [],
+    this.src = '',
+    this.blocked = const [],
   });
 
   Map<String, dynamic> toJson() => {
@@ -34,6 +40,8 @@ class McpServer {
     'url': url,
     'h': headers,
     'on': on,
+    if (src.isNotEmpty) 's': src,
+    if (blocked.isNotEmpty) 'x': blocked,
     't': [
       for (final t in tools) {'n': t.name, 'd': t.desc, 'p': t.props, 'r': t.required},
     ],
@@ -45,6 +53,8 @@ class McpServer {
     url: '${j['url'] ?? ''}',
     headers: ((j['h'] as Map?) ?? const {}).map((k, v) => MapEntry('$k', '$v')),
     on: j['on'] != false,
+    src: '${j['s'] ?? ''}',
+    blocked: [for (final x in (j['x'] as List?) ?? const []) '$x'],
     tools: [
       for (final t in (j['t'] as List?) ?? const [])
         AiTool(
@@ -209,13 +219,17 @@ class Mcp {
     return res;
   }
 
+  static final Map<String, String> _srvName = {};
+
   static Future<void> _init(McpServer s) async {
     if (_sess.containsKey(s.id)) return;
-    await _rpc(s, 'initialize', {
+    final res = await _rpc(s, 'initialize', {
       'protocolVersion': '2025-03-26',
       'capabilities': {},
-      'clientInfo': {'name': 'bili-helper', 'version': '1.0.0'},
+      'clientInfo': {'name': 'bili-helper', 'version': appVersion},
     });
+    final info = res is Map ? res['serverInfo'] : null;
+    _srvName[s.id] = info is Map ? '${info['name'] ?? ''}' : '';
     _sess[s.id] ??= '';
     try {
       await _rpc(s, 'notifications/initialized', {}, notify: true);
@@ -242,6 +256,17 @@ class Mcp {
         ),
       );
     }
+    // DSH 的工具里按约定不接点赞 / 投币 / 评论 / @ / 私信类
+    if (s.src == 'dsh' || Dsh.looksDsh(_srvName[s.id] ?? '', out.map((t) => t.name))) {
+      s.src = 'dsh';
+      s.blocked = [
+        for (final t in out)
+          if (Dsh.blockedTool(t.name, t.desc)) t.name,
+      ];
+      out.removeWhere((t) => s.blocked.contains(t.name));
+    } else {
+      s.blocked = const [];
+    }
     s.tools = out;
     await save();
     return out.length;
@@ -253,15 +278,19 @@ class Mcp {
     return x.length > 64 ? x.substring(0, 64) : x;
   }
 
+  /// 旧版存下来的 DSH 工具没过滤过，这里再拦一道
+  static bool _ok(McpServer s, AiTool t) =>
+      !((s.src == 'dsh' || t.name.startsWith('dsh_')) && Dsh.blockedTool(t.name, t.desc));
+
   static List<AiTool> aiTools() => [
     for (final s in servers.where((e) => e.on))
-      for (final t in s.tools)
+      for (final t in s.tools.where((t) => _ok(s, t)))
         AiTool(_expose(s, t.name), '[插件·${s.name}] ${t.desc}', t.props, t.required),
   ];
 
   static (McpServer, String)? find(String exposed) {
     for (final s in servers.where((e) => e.on)) {
-      for (final t in s.tools) {
+      for (final t in s.tools.where((t) => _ok(s, t))) {
         if (_expose(s, t.name) == exposed) return (s, t.name);
       }
     }

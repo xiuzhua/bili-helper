@@ -1,10 +1,12 @@
 // 界面冒烟测试：不联网，用假数据把新皮肤的各个页面在小屏手机尺寸上画一遍，
 // 有布局溢出（黄黑条）或异常就直接失败。
 import 'package:bili_helper/ai.dart';
+import 'package:bili_helper/dsh.dart';
 import 'package:bili_helper/mcp.dart';
 import 'package:bili_helper/api.dart';
 import 'package:bili_helper/batch.dart';
 import 'package:bili_helper/pages/ai_chat_page.dart';
+import 'package:bili_helper/pages/dsh_page.dart';
 import 'package:bili_helper/pages/home_tab.dart';
 import 'package:bili_helper/pages/me_page.dart';
 import 'package:bili_helper/pages/tasks_tab.dart';
@@ -107,7 +109,7 @@ void main() {
     await t.pump(const Duration(milliseconds: 500));
     expect(find.text('历史'), findsOneWidget);
     expect(find.text('12.3万'), findsOneWidget);
-    for (final tab in ['投币', '点赞', '收藏夹', '订阅合集', '我的投稿']) {
+    for (final tab in ['稍后再看', '投币', '点赞', '收藏夹', '订阅合集', '我的投稿']) {
       // 底部操作栏里也有「点赞」「投币」，只点顶上 TabBar 里的
       await t.tap(find.descendant(of: find.byType(TabBar), matching: find.text(tab)));
       await t.pump(const Duration(milliseconds: 600));
@@ -301,7 +303,37 @@ void main() {
     await t.pumpWidget(_app(const McpPage()));
     await t.pump(const Duration(milliseconds: 300));
     expect(find.text('百度地图'), findsOneWidget);
+    expect(find.text('Dsh 插件库'), findsOneWidget);
     Mcp.servers.clear();
+  });
+
+  testWidgets('Dsh 插件库页（用假目录，不联网）', (t) async {
+    await _phone(t);
+    Dsh.items = [
+      for (var i = 0; i < 30; i++)
+        DshPlugin(
+          slug: 'dsh-plugin-with-a-very-long-slug-name-$i',
+          name: i == 0 ? 'DSH MCP Bridge 一个名字特别特别长的桥接插件' : '',
+          desc: i == 0
+              ? 'Expose DeepSeek Harness tools as a standard MCP server，很长很长的简介看看会不会溢出'
+              : 'B站 相关插件 $i',
+          topics: i == 0 ? const ['mcp', 'bridge'] : const [],
+          repo: 'someone/repo$i',
+          stars: 100000 - i,
+        ),
+    ];
+    Dsh.fetchedAt = DateTime.now();
+    await t.pumpWidget(_app(const DshHubPage()));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('30 个插件'), findsOneWidget);
+    await t.tap(find.text('MCP 桥接'));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('1 个插件'), findsOneWidget);
+    await t.tap(find.textContaining('一个名字特别特别长'));
+    await t.pumpAndSettle();
+    expect(find.text('装好后连接'), findsOneWidget);
+    Dsh.items = [];
+    Dsh.fetchedAt = null;
   });
 
   test('AI 设置项：范围校验', () {

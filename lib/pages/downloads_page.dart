@@ -89,6 +89,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
       'video': '视频',
       'mp3': 'MP3',
       'subtitle': '字幕',
+      'danmaku': '弹幕',
       'cover': '封面',
       'face': '头像',
       'dynImg': '动态图',

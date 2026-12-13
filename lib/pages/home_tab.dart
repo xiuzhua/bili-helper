@@ -10,6 +10,7 @@ import '../ui.dart';
 import '../widgets.dart';
 import 'at_lists_page.dart';
 import 'downloads_page.dart';
+import 'login_warn.dart';
 import 'me_page.dart';
 
 extension _OrElse on String {
@@ -51,7 +52,11 @@ class HomeDashboard extends StatefulWidget {
 }
 
 class _HomeDashboardState extends State<HomeDashboard> {
-  static const _tints = [Pal.terracotta, Pal.indigo, Pal.plum, Color(0xFF2E7D5B), Pal.slate];
+  List<Color> get _tints {
+    final t = context.tint;
+    return [t.terracotta, t.indigo, t.plum, const Color(0xFF2E7D5B), t.slate];
+  }
+
   static const _names = ['账号', '今日经验', '累计战绩', '任务队列', '巡检计划'];
   final _scroll = ScrollController();
   int _card = 0;
@@ -99,6 +104,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 GlassButton(icon: Icons.tune_rounded, tooltip: '设置', onTap: widget.onSettings),
               ],
             ),
+            const LoginWarnBanner(margin: EdgeInsets.fromLTRB(14, 6, 14, 0)),
             const SizedBox(height: 10),
             // 往上推白板时，票卡区往后退：变小、变淡、慢半拍（视差）
             AnimatedBuilder(
@@ -189,7 +195,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
       axis: Axis.horizontal,
       cut: 160,
       radius: 24,
-      stubColor: _stub(Pal.peach),
+      stubColor: _stub(context.tint.peach),
       onTap: _openMe,
       child: Column(
         children: [
@@ -217,15 +223,15 @@ class _HomeDashboardState extends State<HomeDashboard> {
               children: [
                 Text(
                   'LV${nav.level}',
-                  style: const TextStyle(
-                    color: Pal.terracotta,
+                  style: TextStyle(
+                    color: context.tint.terracotta,
                     fontSize: 13,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
                 if (nav.isVip) ...[
                   const SizedBox(width: 6),
-                  Pill(nav.vipLabel.isEmpty ? '大会员' : nav.vipLabel, color: Pal.plum),
+                  Pill(nav.vipLabel.isEmpty ? '大会员' : nav.vipLabel, color: context.tint.plum),
                 ],
               ],
             ),
@@ -281,14 +287,14 @@ class _HomeDashboardState extends State<HomeDashboard> {
       axis: Axis.horizontal,
       cut: -64,
       radius: 24,
-      stubColor: _stub(Pal.lavender),
+      stubColor: _stub(context.tint.lavender),
       onTap: widget.onRefresh,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _cardTitle(Icons.bolt_rounded, '今日经验', Pal.indigo),
+            _cardTitle(Icons.bolt_rounded, '今日经验', context.tint.indigo),
             const SizedBox(height: 14),
             RollingNum(done, suffix: ' / 65', size: 36),
             const SizedBox(height: 2),
@@ -310,7 +316,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 builder: (_, v, _) => LinearProgressIndicator(
                   value: v,
                   minHeight: 6,
-                  color: Pal.indigoLight,
+                  color: context.tint.indigoLight,
                   backgroundColor: cs.onSurface.withValues(alpha: 0.08),
                 ),
               ),
@@ -341,13 +347,13 @@ class _HomeDashboardState extends State<HomeDashboard> {
       axis: Axis.horizontal,
       cut: -64,
       radius: 24,
-      stubColor: _stub(Pal.rose),
+      stubColor: _stub(context.tint.rose),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _cardTitle(Icons.emoji_events_outlined, '累计战绩', Pal.plum),
+            _cardTitle(Icons.emoji_events_outlined, '累计战绩', context.tint.plum),
             const SizedBox(height: 14),
             RollingNum(st.totalLikes, size: 36),
             Text('个赞送出去了', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
@@ -379,7 +385,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
           axis: Axis.horizontal,
           cut: -64,
           radius: 24,
-          stubColor: _stub(Pal.mint),
+          stubColor: _stub(context.tint.mint),
           onTap: () => widget.onTab(3),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
@@ -423,14 +429,14 @@ class _HomeDashboardState extends State<HomeDashboard> {
       axis: Axis.horizontal,
       cut: -64,
       radius: 24,
-      stubColor: _stub(Pal.sky),
+      stubColor: _stub(context.tint.sky),
       onTap: () => widget.onTab(1),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _cardTitle(Icons.radar, '巡检计划', Pal.slate),
+            _cardTitle(Icons.radar, '巡检计划', context.tint.slate),
             const SizedBox(height: 14),
             RollingNum(st.selectedUps.length, suffix: ' 位 UP', size: 36),
             Text(
@@ -480,7 +486,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     Widget s(Widget w) => StaggerIn(index: k++, child: w);
     return GlassCard(
       radius: 30,
-      color: isDark(context) ? const Color(0xFF1E1E21) : Pal.cream,
+      color: context.tint.sheet,
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -528,7 +534,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   child: IconTile(
                     icon: Icons.person_outline_rounded,
                     label: '我的主页',
-                    color: Pal.plum,
+                    color: context.tint.plum,
                     onTap: _openMe,
                   ),
                 ),
@@ -543,7 +549,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   child: IconTile(
                     icon: Icons.local_fire_department_outlined,
                     label: '热门',
-                    color: Pal.needle,
+                    color: context.tint.needle,
                     onTap: () => widget.onTab(2),
                   ),
                 ),
@@ -551,7 +557,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   child: IconTile(
                     icon: Icons.alternate_email,
                     label: '@ 名单',
-                    color: Pal.indigo,
+                    color: context.tint.indigo,
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(builder: (_) => AtListsPage(myMid: nav.mid)),
@@ -583,7 +589,6 @@ class _HomeDashboardState extends State<HomeDashboard> {
   Widget _likeDlBar(BuildContext context) {
     final st = Store.I;
     final cs = Theme.of(context).colorScheme;
-    final dark = isDark(context);
     return SizedBox(
       height: 64,
       child: Row(
@@ -593,7 +598,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(
-                color: dark ? const Color(0xFF2C2E4A) : Pal.lavender,
+                color: context.tint.band,
                 borderRadius: const BorderRadius.horizontal(
                   left: Radius.circular(16),
                   right: Radius.circular(6),
@@ -654,10 +659,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
     return GlassCard(
       radius: 22,
       side: BorderSide.none,
-      gradient: const LinearGradient(
+      gradient: LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [Pal.indigoLight, Pal.indigo],
+        colors: [context.tint.indigoLight, context.tint.indigo],
       ),
       padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
       child: Row(
@@ -744,7 +749,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                           height: 22,
                           child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
                         )
-                      : const Icon(Icons.play_arrow_rounded, size: 32, color: Pal.indigo),
+                      : Icon(Icons.play_arrow_rounded, size: 32, color: context.tint.indigo),
                 ),
               ),
             ),

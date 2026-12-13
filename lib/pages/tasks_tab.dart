@@ -5,6 +5,7 @@ import '../store.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'downloads_page.dart';
+import 'login_warn.dart';
 
 /// 「任务」页：批量点赞 / 投币 / 评论 / 下载的进度。
 /// 下载好的任务：点一下打开，长按或点「⋮」可以分享 / 删除 / 复制位置
@@ -51,7 +52,7 @@ class TasksTab extends StatelessWidget {
               children: [
                 _count(context, '等待', b.count(JobState.waiting), cs.outline),
                 _count(context, '进行中', b.count(JobState.running), cs.primary),
-                _count(context, '暂停', paused.length, Pal.indigo),
+                _count(context, '暂停', paused.length, context.tint.indigo),
                 _count(context, '完成', b.count(JobState.done), const Color(0xFF2E8B57)),
                 _count(context, '跳过', b.count(JobState.skipped), Colors.orange),
                 _count(context, '失败', b.count(JobState.failed), cs.error),
@@ -86,6 +87,7 @@ class TasksTab extends StatelessWidget {
                 ],
               ),
             ),
+          const LoginWarnBanner(),
           const SizedBox(height: 8),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -124,7 +126,7 @@ class TasksTab extends StatelessWidget {
           const SizedBox(height: 12),
         ];
         return Backdrop(
-          color: Pal.plum,
+          color: context.tint.plum,
           height: 280,
           child: shown.isEmpty
               ? ListView(
@@ -210,12 +212,12 @@ class _JobTile extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final dark = isDark(context);
     final (icon, color, word, tint) = switch (j.state) {
-      JobState.waiting => (Icons.schedule, cs.outline, '等待', Pal.lavender),
-      JobState.running => (Icons.autorenew, cs.primary, '进行中', Pal.peach),
-      JobState.done => (Icons.check_circle, const Color(0xFF2E8B57), '完成', Pal.mint),
-      JobState.skipped => (Icons.remove_circle_outline, Colors.orange, '跳过', Pal.lemon),
-      JobState.failed => (Icons.error_outline, cs.error, '失败', Pal.rose),
-      JobState.paused => (Icons.pause_circle_outline, Pal.indigo, '暂停', Pal.sky),
+      JobState.waiting => (Icons.schedule, cs.outline, '等待', context.tint.lavender),
+      JobState.running => (Icons.autorenew, cs.primary, '进行中', context.tint.peach),
+      JobState.done => (Icons.check_circle, const Color(0xFF2E8B57), '完成', context.tint.mint),
+      JobState.skipped => (Icons.remove_circle_outline, Colors.orange, '跳过', context.tint.lemon),
+      JobState.failed => (Icons.error_outline, cs.error, '失败', context.tint.rose),
+      JobState.paused => (Icons.pause_circle_outline, context.tint.indigo, '暂停', context.tint.sky),
     };
     final isFace = j.kind == JobKind.face;
     final hasFiles = j.finished && j.files.isNotEmpty;
@@ -293,7 +295,7 @@ class _JobTile extends StatelessWidget {
                               borderRadius: BorderRadius.circular(4),
                               child: LinearProgressIndicator(
                                 minHeight: 5,
-                                color: j.state == JobState.paused ? Pal.indigo : null,
+                                color: j.state == JobState.paused ? context.tint.indigo : null,
                                 value: j.progress > 0 || j.state == JobState.paused
                                     ? j.progress
                                     : null,
@@ -350,6 +352,9 @@ class _JobTile extends StatelessWidget {
                   ),
                   if (hasFiles)
                     _mini(Icons.more_horiz, '更多', cs.onSurfaceVariant, () => _menu(context)),
+                  // v1.4.0：失败的下载可以删掉半成品从头重下（坏文件导致合并失败时有用）
+                  if (j.kind.isDownload && j.state == JobState.failed)
+                    _mini(Icons.restart_alt, '删掉重下', cs.primary, () => Batch.I.redownload(j)),
                 ],
               ],
             ),

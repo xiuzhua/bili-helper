@@ -20,7 +20,10 @@ import 'pages/tasks_tab.dart';
 import 'pages/ups_tab.dart';
 import 'pages/videos_page.dart';
 import 'runner.dart';
+import 'login_watch.dart';
 import 'store.dart';
+import 'subs.dart';
+import 'theme_ctl.dart';
 import 'share_parse.dart';
 import 'ui.dart';
 import 'widgets.dart';
@@ -28,6 +31,7 @@ import 'widgets.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Store.I.init();
+  await ThemeCtl.I.load();
   await BiliApi.I.init();
   await AiConfig.load();
   await AiAgent.I.load();
@@ -41,12 +45,18 @@ class BiliHelperApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'B站小助手',
-      debugShowCheckedModeBanner: false,
-      theme: appTheme(Brightness.light),
-      darkTheme: appTheme(Brightness.dark),
-      home: const HomePage(),
+    final t = ThemeCtl.I;
+    return ListenableBuilder(
+      listenable: t,
+      builder: (context, home) => MaterialApp(
+        title: 'B站小助手',
+        debugShowCheckedModeBanner: false,
+        theme: t.theme(Brightness.light),
+        darkTheme: t.theme(Brightness.dark),
+        themeMode: t.prefs.mode,
+        home: home,
+      ),
+      child: const HomePage(),
     );
   }
 }
@@ -65,6 +75,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   String _status = '';
   int _tab = 0;
   Timer? _poll;
+  Timer? _subsTimer; // v1.4.0：App 开着时每半小时看看订阅到点没
   int _pollMin = 0;
   bool _foreground = true;
 
@@ -83,6 +94,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void dispose() {
     _poll?.cancel();
+    _subsTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -90,7 +102,57 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
-    if (_foreground) _autoRunIfDue();
+    if (_foreground) {
+      _autoRunIfDue();
+      _checkClipboard();
+      if (_nav?.isLogin == true) {
+        LoginWatch.I.check(); // v1.4.0：隔 6 小时以上才真查
+        SubWatch.I.checkIfDue();
+      }
+    }
+  }
+
+  // ---------------- 剪贴板识别（v1.2.0） ----------------
+  bool _clipBusy = false;
+
+  /// 打开 / 切回 App 时看一眼剪贴板：有没问过的 B站 链接就问要不要解析
+  Future<void> _checkClipboard() async {
+    if (!Store.I.clipDetect || _clipBusy || !mounted || _nav?.isLogin != true) return;
+    _clipBusy = true;
+    try {
+      // 安卓 10+ 要等窗口拿到焦点才读得到剪贴板
+      await Future.delayed(const Duration(milliseconds: 500));
+      if (!mounted || !_foreground) return;
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      final text = data?.text?.trim() ?? '';
+      final key = clipKey(text);
+      if (key.isEmpty || key == Store.I.clipSeen) return;
+      Store.I.clipSeen = key;
+      if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('剪贴板里有 B站 链接'),
+          content: Text('「${clipPreview(text)}」\n\n要打开看看、下载吗？'),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Store.I.clipDetect = false;
+                Navigator.pop(ctx, false);
+              },
+              child: const Text('别再问'),
+            ),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('不用')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('解析')),
+          ],
+        ),
+      );
+      if (ok == true && mounted) _openShare(text);
+    } catch (_) {
+      // 读不到剪贴板就算了
+    } finally {
+      _clipBusy = false;
+    }
   }
 
   Future<void> _boot() async {
@@ -104,14 +166,28 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // 分享进来的链接：冷启动时取一次；App 开着时原生会直接推过来
     Native.listenShared(_openShare);
     final s = await Native.sharedText();
-    if (s != null) _openShare(s);
+    if (s != null) {
+      _openShare(s);
+    } else {
+      _checkClipboard();
+    }
     await _autoRunIfDue();
+    if (_nav?.isLogin == true) {
+      LoginWatch.I.check();
+      SubWatch.I.checkIfDue();
+    }
+    _subsTimer ??= Timer.periodic(const Duration(minutes: 30), (_) {
+      if (_foreground && _nav?.isLogin == true) SubWatch.I.checkIfDue();
+    });
   }
 
   String? _pendingShare;
 
   void _openShare(String text) {
     if (!mounted) return;
+    final key = clipKey(text);
+    if (key.isNotEmpty) Store.I.clipSeen = key; // 已经打开过了，剪贴板里同样的链接就不再问
+
     if (_nav?.isLogin != true) {
       _pendingShare = text; // 先登录，登录完再打开
       setState(() => _status = '先扫码登录，登录后会自动打开分享的链接');
@@ -780,7 +856,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Widget _notLogged(BuildContext context) {
     return Backdrop(
-      color: Pal.terracotta,
+      color: context.tint.terracotta,
       height: 520,
       child: SafeArea(
         child: Center(
@@ -803,7 +879,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           width: 64,
                           height: 64,
                           decoration: BoxDecoration(
-                            color: Pal.terracotta,
+                            color: context.tint.terracotta,
                             borderRadius: BorderRadius.circular(18),
                           ),
                           child: const Icon(

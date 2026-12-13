@@ -4,14 +4,17 @@
 //   - bggRGjQaUbCoE/PiliPlus main 分支 lib/http/api.dart
 //   - PiliPlus lib/http/video.dart / download.dart（DASH 高清取流、推荐、搜索、评论）
 import 'dart:convert';
-import 'dart:io' show Cookie;
+import 'dart:io' show Cookie, ZLibDecoder;
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'danmaku.dart';
+import 'dl_meta.dart';
 import 'native.dart';
 import 'secure_cookie.dart';
 import 'store.dart';
@@ -54,6 +57,15 @@ class VideoItem {
   final String play; // 播放量文字
   /// 只下这几个分P（cid）；空 = 按设置里「多 P 视频全部下载」来
   final List<int> cids;
+
+  /// 从哪个收藏夹 / 合集 / 订阅来的（v1.4.0，下载时按它分文件夹）；空 = 不分
+  final String group;
+
+  /// 在合集里是第几个（从 1 开始，下载时文件名前面加编号）；0 = 不编号
+  final int no;
+
+  /// 合集一共几个（决定编号补几位零：99 个以内 01，100 个起 001）
+  final int of;
   VideoItem({
     required this.aid,
     required this.bvid,
@@ -65,6 +77,9 @@ class VideoItem {
     this.duration = '',
     this.play = '',
     this.cids = const [],
+    this.group = '',
+    this.no = 0,
+    this.of = 0,
   });
 
   /// 同一个视频挑了不同分P，算不同的任务
@@ -82,6 +97,26 @@ class VideoItem {
     duration: duration,
     play: play,
     cids: List.unmodifiable(c),
+    group: group,
+    no: no,
+    of: of,
+  );
+
+  /// 记上来源（收藏夹 / 合集名）和编号的副本
+  VideoItem withGroup(String g, {int no = 0, int of = 0}) => VideoItem(
+    aid: aid,
+    bvid: bvid,
+    title: title,
+    upMid: upMid,
+    upName: upName,
+    pubTs: pubTs,
+    cover: cover,
+    duration: duration,
+    play: play,
+    cids: cids,
+    group: g,
+    no: no,
+    of: of,
   );
 
   Map<String, dynamic> toJson() => {
@@ -95,6 +130,9 @@ class VideoItem {
     'dur': duration,
     'play': play,
     if (cids.isNotEmpty) 'cids': cids,
+    if (group.isNotEmpty) 'grp': group,
+    if (no > 0) 'no': no,
+    if (of > 0) 'of': of,
   };
 
   factory VideoItem.fromJson(Map<String, dynamic> j) => VideoItem(
@@ -108,6 +146,9 @@ class VideoItem {
     duration: '${j['dur'] ?? ''}',
     play: '${j['play'] ?? ''}',
     cids: [for (final c in (j['cids'] as List?) ?? const []) toInt(c)],
+    group: '${j['grp'] ?? ''}',
+    no: toInt(j['no']),
+    of: toInt(j['of']),
   );
 
   /// 动态原图任务用：一条动态包成一个"视频"，图片地址用换行拼在 cover 里，bvid 放动态 id
@@ -205,6 +246,9 @@ class PlayPick {
   /// 普通 AAC 音轨（码率最高的那条）。主音轨是无损 / 杜比时，用它做兼容音轨或兜底；
   /// 主音轨本身就是 AAC 时为空
   final List<String> aacUrls;
+
+  /// 这个视频一共有哪些清晰度（含要登录 / 大会员的档）；判断「是不是被降画质了」用
+  final List<int> acceptQn;
   PlayPick({
     required this.isDash,
     this.videoUrls = const [],
@@ -217,6 +261,7 @@ class PlayPick {
     this.height = 0,
     this.fps = '',
     this.aacUrls = const [],
+    this.acceptQn = const [],
   });
 
   bool get isHevc => codecs.startsWith('hev') || codecs.startsWith('hvc');
@@ -290,6 +335,20 @@ class VideoPager {
     }
     return items;
   }
+}
+
+/// 登录体检结果（v1.4.0）
+class LoginHealth {
+  final bool loggedIn;
+  final bool needRefresh; // B站 说该刷新登录了（再不管过几天就掉）
+  final DateTime? expires; // 登录 Cookie 的过期时间（拿不到为 null）
+  final bool vip;
+  const LoginHealth({
+    required this.loggedIn,
+    this.needRefresh = false,
+    this.expires,
+    this.vip = false,
+  });
 }
 
 class NavInfo {
@@ -417,6 +476,38 @@ class ReplyNotice {
     required this.title,
     required this.uri,
     required this.ts,
+  });
+}
+
+/// 写 NFO / 弹幕要用的视频详细信息（/x/web-interface/view）
+class VideoMeta {
+  final String bvid;
+  final String title;
+  final String desc;
+  final String tname; // 分区
+  final int pubTs;
+  final int upMid;
+  final String upName;
+  final String upFace;
+  final String cover;
+  final String season; // 所属合集名
+  final Map<int, int> partSec; // cid → 时长（秒）
+  final int durationSec;
+  List<String> tags;
+  VideoMeta({
+    required this.bvid,
+    required this.title,
+    this.desc = '',
+    this.tname = '',
+    this.pubTs = 0,
+    this.upMid = 0,
+    this.upName = '',
+    this.upFace = '',
+    this.cover = '',
+    this.season = '',
+    this.partSec = const {},
+    this.durationSec = 0,
+    this.tags = const [],
   });
 }
 
@@ -579,6 +670,42 @@ class BiliApi {
   }
 
   Future<void> logout() async => _jar.deleteAll();
+
+  /// 登录状态体检（v1.4.0）：有没有登录、B站 是不是提示该刷新登录了、登录 Cookie 哪天过期。
+  /// 只读两个接口，不改任何东西；网络不好时拿到多少算多少
+  Future<LoginHealth> loginHealth() async {
+    final cookies = await _jar.loadForRequest(Uri.parse(_api));
+    DateTime? expires;
+    String csrf = '';
+    var hasSess = false;
+    for (final c in cookies) {
+      if (c.name == 'SESSDATA') {
+        hasSess = true;
+        expires = c.expires;
+      }
+      if (c.name == 'bili_jct') csrf = c.value;
+    }
+    if (!hasSess) return const LoginHealth(loggedIn: false);
+    var loggedIn = true;
+    var vip = false;
+    try {
+      final n = await nav();
+      loggedIn = n.isLogin;
+      vip = n.isVip;
+    } catch (_) {}
+    var refresh = false;
+    if (loggedIn && csrf.isNotEmpty) {
+      try {
+        final d = await _get('$_passport/x/passport-login/web/cookie/info', {'csrf': csrf});
+        if (toInt(d['code']) == -101) {
+          loggedIn = false;
+        } else {
+          refresh = (d['data'] as Map?)?['refresh'] == true;
+        }
+      } catch (_) {}
+    }
+    return LoginHealth(loggedIn: loggedIn, needRefresh: refresh, expires: expires, vip: vip);
+  }
 
   Future<NavInfo> nav() async {
     final d = await _get('$_api/x/web-interface/nav');
@@ -1213,6 +1340,9 @@ class BiliApi {
       for (final b in ((m['backupUrl'] ?? m['backup_url']) as List?) ?? const []) '$b',
     ].where((s) => s.startsWith('http')).toList();
 
+    final accept = [
+      for (final x in (data['accept_quality'] as List?) ?? const []) toInt(x),
+    ].where((x) => x > 0).toList();
     final dash = data['dash'] as Map<String, dynamic>?;
     final videos = ((dash?['video'] as List?) ?? const []).whereType<Map>().toList();
     if (videos.isNotEmpty) {
@@ -1264,6 +1394,7 @@ class BiliApi {
         width: toInt(pick['width']),
         height: toInt(pick['height']),
         fps: '${pick['frameRate'] ?? pick['frame_rate'] ?? ''}',
+        acceptQn: accept,
       );
     }
 
@@ -1274,6 +1405,7 @@ class BiliApi {
       isDash: false,
       segments: [for (final s in durl) urlsOf(s)],
       qn: toInt(data['quality']),
+      acceptQn: accept,
     );
   }
 
@@ -1654,15 +1786,8 @@ class BiliApi {
 
   /// 某个分P 的字幕轨（一般要登录才有）。中文、人工字幕排前面
   Future<List<SubtitleTrack>> subtitles(String bvid, int cid) async {
-    final q = await _wbiSign({'bvid': bvid, 'cid': cid});
-    final r = await _dio.get(
-      '$_api/x/player/wbi/v2',
-      queryParameters: q,
-      options: Options(headers: {'Referer': 'https://www.bilibili.com/video/$bvid/'}),
-    );
-    final d = _json(r.data);
-    _check(d);
-    final subs = ((d['data']?['subtitle'] as Map?)?['subtitles'] as List?) ?? const [];
+    final data = await _playerV2(bvid, cid);
+    final subs = ((data['subtitle'] as Map?)?['subtitles'] as List?) ?? const [];
     final out = <SubtitleTrack>[];
     for (final s in subs.whereType<Map>()) {
       var url = '${s['subtitle_url'] ?? ''}';
@@ -1696,5 +1821,178 @@ class BiliApi {
           text: '${e['content'] ?? ''}',
         ),
     ];
+  }
+
+  /// 播放器信息（字幕轨、章节都在这里）。同一个分P 短时间内只请求一次
+  /// v1.5.1：缓存只留 5 分钟（字幕地址会过期；刚登录后要重新拿 AI 字幕）
+  final Map<String, (DateTime, Map<String, dynamic>)> _pv2 = {};
+  static const _pv2Ttl = Duration(minutes: 5);
+  Future<Map<String, dynamic>> _playerV2(String bvid, int cid) async {
+    final key = '$bvid|$cid';
+    final hit = _pv2[key];
+    if (hit != null && DateTime.now().difference(hit.$1) < _pv2Ttl) return hit.$2;
+    final q = await _wbiSign({'bvid': bvid, 'cid': cid});
+    final r = await _dio.get(
+      '$_api/x/player/wbi/v2',
+      queryParameters: q,
+      options: Options(headers: {'Referer': 'https://www.bilibili.com/video/$bvid/'}),
+    );
+    final d = _json(r.data);
+    _check(d);
+    final data = (d['data'] as Map?)?.cast<String, dynamic>() ?? <String, dynamic>{};
+    if (_pv2.length > 30) _pv2.clear();
+    _pv2[key] = (DateTime.now(), data);
+    return data;
+  }
+
+  // ---------------- 章节 / 详细信息 / 弹幕 / 稍后再看（v1.2.0） ----------------
+
+  /// UP 主分的章节（播放器进度条上那些段落），没有就是空
+  Future<List<Chapter>> viewPoints(String bvid, int cid, {double duration = 0}) async {
+    final data = await _playerV2(bvid, cid);
+    return parseViewPoints((data['view_points'] as List?) ?? const [], duration: duration);
+  }
+
+  /// 视频详细信息：简介、分区、发布时间、UP 头像、各分P 时长；顺带取标签（取不到不要紧）
+  Future<VideoMeta> videoMeta({String bvid = '', int aid = 0, bool withTags = false}) async {
+    final d = await _get('$_api/x/web-interface/view', {
+      if (bvid.isNotEmpty) 'bvid': bvid else 'aid': aid,
+    });
+    _check(d);
+    final m = d['data'] as Map;
+    final owner = (m['owner'] as Map?) ?? const {};
+    final parts = <int, int>{
+      for (final p in ((m['pages'] as List?) ?? const []).whereType<Map>())
+        toInt(p['cid']): toInt(p['duration']),
+    };
+    if (parts.isEmpty && toInt(m['cid']) > 0) parts[toInt(m['cid'])] = toInt(m['duration']);
+    final meta = VideoMeta(
+      bvid: '${m['bvid'] ?? bvid}',
+      title: '${m['title'] ?? ''}',
+      desc: '${m['desc'] ?? ''}',
+      tname: '${m['tname'] ?? ''}',
+      pubTs: toInt(m['pubdate']),
+      upMid: toInt(owner['mid']),
+      upName: '${owner['name'] ?? ''}',
+      upFace: '${owner['face'] ?? ''}'.replaceFirst('http://', 'https://'),
+      cover: rawImg('${m['pic'] ?? ''}'),
+      season: '${(m['ugc_season'] as Map?)?['title'] ?? ''}',
+      partSec: parts,
+      durationSec: toInt(m['duration']),
+    );
+    if (withTags && meta.bvid.isNotEmpty) {
+      try {
+        final t = await _get('$_api/x/tag/archive/tags', {'bvid': meta.bvid});
+        if (toInt(t['code']) == 0) {
+          meta.tags = [
+            for (final e in ((t['data'] as List?) ?? const []).whereType<Map>())
+              if ('${e['tag_name'] ?? ''}'.isNotEmpty) '${e['tag_name']}',
+          ];
+        }
+      } catch (_) {}
+    }
+    return meta;
+  }
+
+  /// 一个分P 的全部弹幕：先走新版分段接口（每 6 分钟一段，比 XML 全），失败再退回老 XML 接口。
+  /// [durationSec] 用来算有几段；不知道就填 0（只取第一段 + 往后试探）
+  Future<List<Dm>> danmaku(
+    int aid,
+    int cid, {
+    int durationSec = 0,
+    bool Function()? cancelled,
+    void Function(int done, int total)? onProgress,
+  }) async {
+    const ref = {'Referer': 'https://www.bilibili.com/'};
+    // v1.5.1：不知道时长时一段段往后试，遇到空段就停（以前只取第一段 = 只有前 6 分钟）
+    final known = durationSec > 0;
+    final segs = known ? max(1, (durationSec / 360).ceil()) : 80;
+    try {
+      final out = <Dm>[];
+      for (var i = 1; i <= min(segs, 80); i++) {
+        if (cancelled?.call() == true) break;
+        final r = await _dio.get<List<int>>(
+          '$_api/x/v2/dm/web/seg.so',
+          queryParameters: {'type': 1, 'oid': cid, if (aid > 0) 'pid': aid, 'segment_index': i},
+          options: Options(responseType: ResponseType.bytes, headers: ref),
+        );
+        final bytes = Uint8List.fromList(r.data ?? const []);
+        // 出错时返回的是 JSON
+        if (bytes.isNotEmpty && bytes.first == 0x7b) {
+          final j = jsonDecode(utf8.decode(bytes, allowMalformed: true));
+          if (j is Map && toInt(j['code']) != 0) {
+            throw ApiError(toInt(j['code']), '${j['message']}');
+          }
+          if (!known) break;
+        } else {
+          final got = parseDmSeg(bytes);
+          out.addAll(got);
+          if (!known && got.isEmpty) break;
+        }
+        onProgress?.call(i, known ? segs : 0);
+        if (i < segs) await Future.delayed(Duration(milliseconds: 150 + _rnd.nextInt(200)));
+      }
+      if (out.isNotEmpty) return out..sort((a, b) => a.t.compareTo(b.t));
+    } on ApiError catch (e) {
+      if (e.isRiskControl) rethrow;
+    } on FormatException {
+      // 格式变了：退回 XML
+    }
+    return danmakuXml(cid);
+  }
+
+  /// 老接口：整个分P 的弹幕 XML（长视频只给一部分）。返回内容经过 deflate 压缩
+  Future<List<Dm>> danmakuXml(int cid) async {
+    final r = await _dio.get<List<int>>(
+      '$_api/x/v1/dm/list.so',
+      queryParameters: {'oid': cid},
+      options: Options(
+        responseType: ResponseType.bytes,
+        headers: {'Referer': 'https://www.bilibili.com/'},
+      ),
+    );
+    return parseDmXml(inflateText(r.data ?? const []));
+  }
+
+  /// 弹幕 XML 有时是裸 deflate、有时是 zlib、有时已经解开了：都试一下
+  static String inflateText(List<int> b) {
+    if (b.isEmpty) return '';
+    if (b.first == 0x3c || b.first == 0xef) return utf8.decode(b, allowMalformed: true);
+    for (final raw in [true, false]) {
+      try {
+        return utf8.decode(ZLibDecoder(raw: raw).convert(b), allowMalformed: true);
+      } catch (_) {}
+    }
+    return utf8.decode(b, allowMalformed: true);
+  }
+
+  /// 稍后再看列表（要登录；B站 一次给全部，最多几百个）。返回 (列表, 总数)
+  Future<(List<VideoItem>, int)> toView() async {
+    final d = await _get('$_api/x/v2/history/toview');
+    _check(d);
+    final data = (d['data'] as Map?) ?? const {};
+    final list = ((data['list'] as List?) ?? const []).whereType<Map>();
+    final out = <VideoItem>[];
+    for (final e in list) {
+      final aid = toInt(e['aid']);
+      if (aid <= 0) continue;
+      final v = _fromArchive(e);
+      out.add(
+        v.bvid.isNotEmpty
+            ? v
+            : VideoItem(
+                aid: aid,
+                bvid: av2bv(aid),
+                title: v.title,
+                upMid: v.upMid,
+                upName: v.upName,
+                pubTs: v.pubTs,
+                cover: v.cover,
+                duration: v.duration,
+                play: v.play,
+              ),
+      );
+    }
+    return (out, toInt(data['count']) > 0 ? toInt(data['count']) : out.length);
   }
 }

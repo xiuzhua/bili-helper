@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../api.dart';
 import '../batch.dart';
+import '../dl_rules.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'at_page.dart';
@@ -125,6 +126,12 @@ Feed coinFeed(int mid) => PageFeed((pn) async {
   return (l, false, l.length);
 });
 
+/// 稍后再看：B站 一次给全部，不分页
+Feed toViewFeed() => PageFeed((pn) async {
+  final (l, n) = await BiliApi.I.toView();
+  return (l, false, n);
+});
+
 Feed likeFeed(int mid) => PageFeed((pn) async {
   final l = await BiliApi.I.likeArc(mid);
   return (l, false, l.length);
@@ -163,11 +170,12 @@ class _MePageState extends State<MePage> {
   late NavStat? _stat = widget.stat;
   late final int mid = widget.nav.mid;
   late final Feed _history = HistoryFeed();
+  late final Feed _toView = toViewFeed();
   late final Feed _coins = coinFeed(mid);
   late final Feed _likes = likeFeed(mid);
   late final Feed _posts = PosterFeed(mid);
 
-  static const _tabs = ['历史', '投币', '点赞', '收藏夹', '订阅合集', '我的投稿'];
+  static const _tabs = ['历史', '稍后再看', '投币', '点赞', '收藏夹', '订阅合集', '我的投稿'];
 
   @override
   void initState() {
@@ -207,7 +215,7 @@ class _MePageState extends State<MePage> {
         body: AnnotatedRegion<SystemUiOverlayStyle>(
           value: overlayOf(context),
           child: Backdrop(
-            color: Pal.plum,
+            color: context.tint.plum,
             height: 260,
             child: Column(
               children: [
@@ -312,6 +320,7 @@ class _MePageState extends State<MePage> {
                         showUp: true,
                         empty: '还没有观看记录（或者历史记录被关掉了）',
                       ),
+                      FeedView(feed: _toView, myMid: mid, showUp: true, empty: '稍后再看是空的'),
                       FeedView(feed: _coins, myMid: mid, showUp: true, empty: '最近没有投过币'),
                       FeedView(feed: _likes, myMid: mid, showUp: true, empty: '最近没有点过赞'),
                       FolderTab(mid: mid, collected: false),
@@ -336,12 +345,18 @@ class FeedView extends StatefulWidget {
   final int myMid;
   final bool showUp;
   final String empty;
+
+  /// v1.4.0：从收藏夹 / 合集下载时放进同名子文件夹；[numbered] = 按列表顺序编号（合集用）
+  final String group;
+  final bool numbered;
   const FeedView({
     super.key,
     required this.feed,
     required this.myMid,
     this.showUp = false,
     this.empty = '这里空空的',
+    this.group = '',
+    this.numbered = false,
   });
 
   @override
@@ -357,7 +372,11 @@ class _FeedViewState extends State<FeedView> with AutomaticKeepAliveClientMixin 
 
   Feed get _feed => widget.feed;
   List<VideoItem> get _items => _feed.items;
-  List<VideoItem> get _picked => _items.where((v) => _sel.contains(v.aid)).toList();
+  List<VideoItem> get _picked => tagGroup(
+    _items.where((v) => _sel.contains(v.aid)).toList(),
+    widget.group,
+    order: widget.numbered ? _items : null,
+  );
 
   @override
   bool get wantKeepAlive => true;
@@ -658,7 +677,11 @@ class _FolderTabState extends State<FolderTab> with AutomaticKeepAliveClientMixi
       if (vs != null && vs.isEmpty && mounted) toast(context, '这里面没有可下载的视频');
       return;
     }
-    final n = await downloadFlow(context, vs, extra: '来源：${f.isSeason ? '合集' : '收藏夹'}「${f.title}」');
+    final n = await downloadFlow(
+      context,
+      tagGroup(vs, f.title, order: f.isSeason ? vs : null),
+      extra: '来源：${f.isSeason ? '合集' : '收藏夹'}「${f.title}」',
+    );
     if (n != null && mounted) toast(context, '已加入 $n 个下载任务，去「任务」页看进度');
   }
 
@@ -826,7 +849,14 @@ class _FolderPageState extends State<FolderPage> {
           ],
         ),
       ),
-      body: FeedView(feed: _feed, myMid: widget.myMid, showUp: true, empty: '这里面没有视频'),
+      body: FeedView(
+        feed: _feed,
+        myMid: widget.myMid,
+        showUp: true,
+        empty: '这里面没有视频',
+        group: f.title,
+        numbered: f.isSeason,
+      ),
     );
   }
 }
