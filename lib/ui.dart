@@ -6,108 +6,210 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+/// Claude 风配色：羊皮纸底、暖中性灰、陶土橘是唯一的强调色。
+/// 色值取自公开整理的 Claude 设计规范（羊皮纸 #F5F4ED、陶土 #C96442、珊瑚 #D97757 等）。
+/// 字段名保留原来的，页面代码不用跟着改；彩色的几个全部收成暖色系。
 class Pal {
-  static const terracotta = Color(0xFFC8623F); // 主色：赭石
-  static const clay = Color(0xFF9A4632); // 头部最深处
-  static const peach = Color(0xFFF6D5C4);
-  static const cream = Color(0xFFFBF4EF);
-  static const indigo = Color(0xFF2F3A8F); // 深靛蓝卡（海报里的 Plasma 卡）
-  static const indigoLight = Color(0xFF5862C4);
-  static const graphite = Color(0xFF4F5359); // 日历页的石墨灰
-  static const slate = Color(0xFF3A4374); // UP 页
-  static const plum = Color(0xFF8E4461); // 任务页（带一点 B站 粉）
-  static const lavender = Color(0xFFDCDDF7);
-  static const mint = Color(0xFFD6EBDD);
-  static const lemon = Color(0xFFF4EBC4);
-  static const sky = Color(0xFFD3E2F5);
-  static const rose = Color(0xFFF3D3DC);
-  static const needle = Color(0xFFE5483B);
-  static const bgLight = Color(0xFFF3F0EC);
-  static const bgDark = Color(0xFF151517);
+  static const terracotta = Color(0xFFC96442); // 陶土橘：唯一强调色
+  static const coral = Color(0xFFD97757); // 珊瑚橘：深色模式强调 / 次级强调
+  static const clay = Color(0xFF9A4632);
+  static const peach = Color(0xFFF2DED3);
+  static const cream = Color(0xFFFAF9F5); // 象牙白：卡片
+  static const indigo = Color(0xFFC96442); // 原深靛蓝卡 → 陶土
+  static const indigoLight = Color(0xFFD97757);
+  static const graphite = Color(0xFF3D3D3A);
+  static const slate = Color(0xFF5E5D59); // 橄榄灰
+  static const plum = Color(0xFF8A5A44); // 暖棕
+  static const lavender = Color(0xFFE8E6DC); // 暖沙
+  static const mint = Color(0xFFE4E4D3);
+  static const lemon = Color(0xFFF0E8D2);
+  static const sky = Color(0xFFE7E4DC);
+  static const rose = Color(0xFFF1DDD3);
+  static const needle = Color(0xFFC96442);
+  static const bgLight = Color(0xFFF5F4ED); // 羊皮纸
+  static const bgDark = Color(0xFF262624); // Claude 手机端深色底
+  static const sideLight = Color(0xFFEFEDE4); // 侧栏比正文底色深一点
+  static const sideDark = Color(0xFF1F1E1D);
+  static const ink = Color(0xFF141413); // 正文近黑
+  static const olive = Color(0xFF5E5D59);
+  static const stone = Color(0xFF87867F);
+  static const silver = Color(0xFFB0AEA5);
+  static const borderLight = Color(0xFFE8E6DC);
+  static const borderDark = Color(0xFF3D3D3A);
+  static const surfDark = Color(0xFF30302E);
 }
 
-/// 全局主题：赭石主色、暖灰底、胶囊按钮、大圆角
+/// 标题 / 大数字 / 视频标题用的衬线体：西文 Noto Serif + 中文思源宋体常用字子集（都是 SIL OFL 开源字体）
+const serif = 'BiliSerif';
+const serifFallback = ['BiliSerifCJK'];
+
+TextStyle serifStyle(double size, {Color? color, double height = 1.25}) => TextStyle(
+  fontFamily: serif,
+  fontFamilyFallback: serifFallback,
+  fontSize: size,
+  fontWeight: FontWeight.w400, // 字体只有 Regular，别要粗体，否则会被硬加粗发糊
+  height: height,
+  color: color,
+);
+
+/// 全局主题：Claude 手机端那套——平、暖、留白多、几乎没有阴影
 ThemeData appTheme(Brightness b) {
   final dark = b == Brightness.dark;
-  final scheme = ColorScheme.fromSeed(
-    seedColor: Pal.terracotta,
-    brightness: b,
-    dynamicSchemeVariant: DynamicSchemeVariant.fidelity,
-  ).copyWith(primary: dark ? const Color(0xFFE88A66) : Pal.terracotta);
   final bg = dark ? Pal.bgDark : Pal.bgLight;
-  final base = ThemeData(colorScheme: scheme, useMaterial3: true, scaffoldBackgroundColor: bg);
-  final card = dark ? const Color(0xFF1E1E21) : Colors.white;
+  final card = dark ? Pal.surfDark : Pal.cream;
+  final line = dark ? Pal.borderDark : Pal.borderLight;
+  final text = dark ? const Color(0xFFF0EEE6) : Pal.ink;
+  final sub = dark ? Pal.silver : Pal.olive;
+  final accent = dark ? Pal.coral : Pal.terracotta;
+  final scheme = ColorScheme.fromSeed(seedColor: Pal.terracotta, brightness: b).copyWith(
+    primary: accent,
+    onPrimary: Colors.white,
+    primaryContainer: dark ? const Color(0xFF4A3028) : Pal.peach,
+    onPrimaryContainer: dark ? Pal.peach : Pal.clay,
+    secondary: sub,
+    secondaryContainer: dark ? const Color(0xFF3A3936) : Pal.lavender,
+    onSecondaryContainer: text,
+    surface: bg,
+    onSurface: text,
+    onSurfaceVariant: sub,
+    surfaceContainerLowest: card,
+    surfaceContainerLow: card,
+    surfaceContainer: dark ? const Color(0xFF2B2B29) : const Color(0xFFF0EEE6),
+    surfaceContainerHigh: dark ? const Color(0xFF353533) : Pal.lavender,
+    surfaceContainerHighest: dark ? const Color(0xFF3A3A37) : const Color(0xFFE3E0D5),
+    outline: dark ? const Color(0xFF6B6A65) : Pal.stone,
+    outlineVariant: line,
+    error: const Color(0xFFB53333),
+    surfaceTint: Colors.transparent,
+  );
+  final base = ThemeData(
+    colorScheme: scheme,
+    useMaterial3: true,
+    scaffoldBackgroundColor: bg,
+    splashFactory: InkRipple.splashFactory,
+    splashColor: text.withValues(alpha: 0.06),
+    highlightColor: text.withValues(alpha: 0.04),
+    dividerColor: line,
+  );
+  TextStyle? sf(TextStyle? s) => s?.copyWith(
+    fontFamily: serif,
+    fontFamilyFallback: serifFallback,
+    fontWeight: FontWeight.w400,
+  );
+  final tt = base.textTheme;
   return base.copyWith(
+    textTheme: tt.copyWith(
+      displayLarge: sf(tt.displayLarge),
+      displayMedium: sf(tt.displayMedium),
+      displaySmall: sf(tt.displaySmall),
+      headlineLarge: sf(tt.headlineLarge),
+      headlineMedium: sf(tt.headlineMedium),
+      headlineSmall: sf(tt.headlineSmall),
+      titleLarge: sf(tt.titleLarge),
+    ),
     cardTheme: base.cardTheme.copyWith(
       elevation: 0,
       color: card,
       surfaceTintColor: Colors.transparent,
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: dark ? Colors.white10 : Colors.white),
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: line),
       ),
     ),
     appBarTheme: AppBarThemeData(
-      centerTitle: false,
+      centerTitle: true,
+      elevation: 0,
       backgroundColor: bg,
+      foregroundColor: text,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
-      titleTextStyle: TextStyle(
-        fontSize: 22,
-        fontWeight: FontWeight.w800,
-        letterSpacing: -0.3,
-        color: scheme.onSurface,
-      ),
+      titleTextStyle: serifStyle(19, color: text),
     ),
+    drawerTheme: DrawerThemeData(
+      backgroundColor: dark ? Pal.sideDark : Pal.sideLight,
+      surfaceTintColor: Colors.transparent,
+      width: 304,
+      shape: const RoundedRectangleBorder(),
+      endShape: const RoundedRectangleBorder(),
+      scrimColor: Colors.black.withValues(alpha: 0.32),
+    ),
+    listTileTheme: ListTileThemeData(iconColor: sub),
     inputDecorationTheme: InputDecorationThemeData(
       filled: true,
       fillColor: card,
+      hintStyle: TextStyle(color: dark ? const Color(0xFF8A8983) : Pal.stone),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(999),
-        borderSide: BorderSide.none,
+        borderRadius: BorderRadius.circular(20),
+        borderSide: BorderSide(color: line),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(999),
-        borderSide: BorderSide(color: dark ? Colors.white10 : const Color(0x14000000)),
+        borderRadius: BorderRadius.circular(20),
+        borderSide: BorderSide(color: line),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(999),
-        borderSide: BorderSide(color: scheme.primary, width: 1.5),
+        borderRadius: BorderRadius.circular(20),
+        borderSide: BorderSide(color: dark ? const Color(0xFF6B6A65) : const Color(0xFFC2C0B6)),
       ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
     ),
     filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(shape: const StadiumBorder()),
+      style: FilledButton.styleFrom(
+        backgroundColor: accent,
+        foregroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
-      style: OutlinedButton.styleFrom(shape: const StadiumBorder()),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: text,
+        side: BorderSide(color: line),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
     ),
-    chipTheme: base.chipTheme.copyWith(shape: const StadiumBorder()),
+    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: accent)),
+    chipTheme: base.chipTheme.copyWith(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      side: BorderSide(color: line),
+      backgroundColor: card,
+    ),
+    switchTheme: SwitchThemeData(
+      trackColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? accent : null,
+      ),
+    ),
     dialogTheme: DialogThemeData(
       backgroundColor: card,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      titleTextStyle: serifStyle(21, color: text),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: card,
       surfaceTintColor: Colors.transparent,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      backgroundColor: dark ? const Color(0xFFF0EEE6) : const Color(0xFF30302E),
+      contentTextStyle: TextStyle(color: dark ? Pal.ink : const Color(0xFFF0EEE6)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
-    // 全局点击水波：一圈圈往外荡开的水纹
-    splashFactory: WaterRipple.splashFactory,
-    // 全局转场：所有 MaterialPageRoute 都走这一套，不用一页页改
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: accent),
     pageTransitionsTheme: PageTransitionsTheme(
       builders: {for (final p in TargetPlatform.values) p: const SmoothPageTransitionsBuilder()},
     ),
   );
 }
+
+/// 状态栏图标跟着明暗走（底色是浅色的羊皮纸，不能再一律白字）
+SystemUiOverlayStyle overlayOf(BuildContext c) =>
+    (isDark(c) ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
+      statusBarColor: Colors.transparent,
+      systemNavigationBarColor: Theme.of(c).scaffoldBackgroundColor,
+    );
 
 // ---------------- 动画 ----------------
 
@@ -752,17 +854,15 @@ class _FanCarouselState extends State<FanCarousel> with SingleTickerProviderStat
 
 bool isDark(BuildContext c) => Theme.of(c).brightness == Brightness.dark;
 
-Color glassFill(BuildContext c, [double a = 0.78]) =>
-    isDark(c) ? Colors.white.withValues(alpha: 0.07) : Colors.white.withValues(alpha: a);
+Color glassFill(BuildContext c, [double a = 0.78]) => isDark(c) ? Pal.surfDark : Pal.cream;
 
-Color glassEdge(BuildContext c) =>
-    isDark(c) ? Colors.white.withValues(alpha: 0.10) : Colors.white.withValues(alpha: 0.9);
+Color glassEdge(BuildContext c) => isDark(c) ? Pal.borderDark : Pal.borderLight;
 
-Color ticketFill(BuildContext c) => isDark(c) ? const Color(0xFF26262A) : Colors.white;
+Color ticketFill(BuildContext c) => isDark(c) ? Pal.surfDark : Pal.cream;
 
 List<BoxShadow> softShadow(BuildContext c) => isDark(c)
     ? const []
-    : const [BoxShadow(color: Color(0x12000000), blurRadius: 18, offset: Offset(0, 6))];
+    : const [BoxShadow(color: Color(0x0A000000), blurRadius: 12, offset: Offset(0, 3))];
 
 String groupDigits(String s) {
   final neg = s.startsWith('-');
@@ -775,7 +875,7 @@ String groupDigits(String s) {
   return '${neg ? '-' : ''}$b';
 }
 
-/// 页面顶部的大渐变底色：从深色往下淡到背景色
+/// Claude 风：页面底色是平的羊皮纸，不再画彩色渐变头部（color 参数保留兼容）
 class Backdrop extends StatelessWidget {
   final Color color;
   final Widget child;
@@ -783,44 +883,10 @@ class Backdrop extends StatelessWidget {
   const Backdrop({super.key, required this.color, required this.child, this.height = 320});
 
   @override
-  Widget build(BuildContext context) {
-    final bg = Theme.of(context).scaffoldBackgroundColor;
-    final target = isDark(context) ? Color.lerp(color, Colors.black, 0.45)! : color;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          height: height + MediaQuery.paddingOf(context).top,
-          // 换颜色时慢慢晕过去（概览页左右划卡片，头部跟着变色）
-          child: TweenAnimationBuilder<Color?>(
-            tween: ColorTween(end: target),
-            duration: const Duration(milliseconds: 600),
-            curve: Curves.easeOutCubic,
-            builder: (context, v, _) {
-              final c = v ?? target;
-              return DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color.lerp(c, Colors.black, 0.22)!, c, Color.lerp(c, bg, 0.55)!, bg],
-                    stops: const [0, 0.38, 0.74, 1],
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-        child,
-      ],
-    );
-  }
+  Widget build(BuildContext context) => child;
 }
 
-/// 页面大标题（白字，压在渐变头部上）
+/// 页面大标题（Claude 风：衬线体、深色字）
 class BigHeader extends StatelessWidget {
   final String title;
   final String? sub;
@@ -841,12 +907,10 @@ class BigHeader extends StatelessWidget {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 28,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.5,
-                    height: 1.15,
+                  style: serifStyle(
+                    30,
+                    color: Theme.of(context).colorScheme.onSurface,
+                    height: 1.2,
                   ),
                 ),
                 if (sub != null && sub!.isNotEmpty)
@@ -856,7 +920,10 @@ class BigHeader extends StatelessWidget {
                       sub!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: Colors.white.withValues(alpha: 0.82), fontSize: 13),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        fontSize: 13,
+                      ),
                     ),
                   ),
               ],
@@ -889,29 +956,18 @@ class GlassButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = onDark ? Colors.white : Theme.of(context).colorScheme.onSurface;
-    final tint = Theme.of(context).colorScheme.primary;
+    final cs = Theme.of(context).colorScheme;
+    final fg = cs.onSurface;
     final ic = leading ?? Icon(icon, size: label == null ? 22 : 18, color: fg);
-    // 不再用 BackdropFilter（老机器 GPU 每帧都要重算模糊），改成水感渐变 + 反光
-    Widget w = Jelly(
-      child: DecoratedBox(
-        decoration: waterGlass(onDark: onDark, tint: tint, radius: BorderRadius.circular(999)),
-        child: Material(
-          type: MaterialType.transparency,
-          shape: const StadiumBorder(),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            customBorder: const StadiumBorder(),
-            onTap: onTap,
-            child: Stack(
-              children: [
-                const Positioned.fill(child: WaterSheen()),
-                _body(ic, fg),
-              ],
-            ),
-          ),
-        ),
-      ),
+    // Claude 风：无标签 = 透明圆钮；有标签 = 象牙白胶囊 + 细描边
+    final ShapeBorder shape = label == null
+        ? const CircleBorder()
+        : StadiumBorder(side: BorderSide(color: glassEdge(context)));
+    Widget w = Material(
+      color: label == null ? Colors.transparent : glassFill(context),
+      shape: shape,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(onTap: onTap, child: _body(ic, fg)),
     );
     if (onTap == null) w = Opacity(opacity: 0.5, child: w);
     if (tooltip != null) w = Tooltip(message: tooltip!, child: w);
@@ -1410,15 +1466,7 @@ class IconTile extends StatelessWidget {
                   border: Border.all(color: glassEdge(context)),
                   boxShadow: softShadow(context),
                 ),
-                child: Container(
-                  decoration: waterGlass(onDark: false, tint: c, radius: BorderRadius.circular(16)),
-                  child: Stack(
-                    children: [
-                      const Positioned.fill(child: WaterSheen(radius: 12)),
-                      Center(child: Icon(icon, color: c, size: 26)),
-                    ],
-                  ),
-                ),
+                child: Icon(icon, color: c, size: 26),
               ),
             ),
             const SizedBox(height: 6),
@@ -1464,46 +1512,18 @@ class Pill extends StatelessWidget {
 // ---------------- 磨砂胶囊底栏 ----------------
 
 Widget glassPanel(BuildContext c, {required Widget child, double radius = 32}) {
-  final dark = isDark(c);
-  final r = BorderRadius.circular(radius);
+  // Claude 风：平卡片 + 细描边 + 极淡阴影
+  final r = BorderRadius.circular(math.min(radius, 22));
   return DecoratedBox(
-    decoration: BoxDecoration(
-      borderRadius: r,
-      boxShadow: [
-        BoxShadow(
-          color: Colors.black.withValues(alpha: dark ? 0.45 : 0.12),
-          blurRadius: 24,
-          offset: const Offset(0, 8),
-        ),
-      ],
-    ),
-    // 去掉 BackdropFilter：没有模糊时底色要更实一点，再叠水感渐变 + 顶部反光
-    child: DecoratedBox(
-      decoration: BoxDecoration(
+    decoration: BoxDecoration(borderRadius: r, boxShadow: softShadow(c)),
+    child: Material(
+      color: ticketFill(c),
+      shape: RoundedRectangleBorder(
         borderRadius: r,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: dark
-              ? const [Color(0xEE34343A), Color(0xE6222226), Color(0xEE2C2C32)]
-              : const [Color(0xF7FFFFFF), Color(0xE8F2F6FF), Color(0xF2FFFFFF)],
-          stops: const [0, 0.55, 1],
-        ),
-        border: Border.all(
-          color: dark ? Colors.white.withValues(alpha: 0.16) : Colors.white.withValues(alpha: 0.9),
-        ),
+        side: BorderSide(color: glassEdge(c)),
       ),
-      child: Material(
-        type: MaterialType.transparency,
-        shape: RoundedRectangleBorder(borderRadius: r),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(
-          children: [
-            Positioned.fill(child: WaterSheen(radius: radius)),
-            child,
-          ],
-        ),
-      ),
+      clipBehavior: Clip.antiAlias,
+      child: child,
     ),
   );
 }
@@ -1563,12 +1583,10 @@ class FloatingNav extends StatelessWidget {
                             widthFactor: 1 / items.length,
                             heightFactor: 1,
                             child: DecoratedBox(
-                              decoration: waterGlass(
-                                onDark: false,
-                                tint: cs.primary,
-                                radius: BorderRadius.circular(999),
+                              decoration: BoxDecoration(
+                                color: cs.secondaryContainer,
+                                borderRadius: BorderRadius.circular(999),
                               ),
-                              child: const WaterSheen(),
                             ),
                           ),
                         ),
@@ -1648,18 +1666,226 @@ class FloatingNav extends StatelessWidget {
   }
 }
 
-/// 压在深色渐变上的按钮 / 文字统一改成白色
-Widget onDark(BuildContext context, Widget child) {
-  final t = Theme.of(context);
-  final white = WidgetStatePropertyAll<Color?>(Colors.white);
-  return Theme(
-    data: t.copyWith(
-      textButtonTheme: TextButtonThemeData(style: ButtonStyle(foregroundColor: white)),
-      iconButtonTheme: IconButtonThemeData(style: ButtonStyle(foregroundColor: white)),
-    ),
-    child: DefaultTextStyle.merge(
-      style: const TextStyle(color: Colors.white),
-      child: child,
+/// 以前压在深色渐变上要变白字；Claude 风底色是浅的，直接原样返回
+Widget onDark(BuildContext context, Widget child) => child;
+
+/// Claude 首页底部那种圆角输入框。
+/// 左边「+」，中间可选一个模式标签（如模型名），右边一颗按钮：空着时是「粘贴」，有字时变「发送」，忙时变「停止」
+class Composer extends StatefulWidget {
+  final ValueChanged<String> onSubmit;
+  final String hint;
+  final VoidCallback? onPlus;
+  final String tag;
+  final VoidCallback? onTag;
+  final bool busy;
+  final VoidCallback? onStop;
+  final bool lift; // 自己顶起键盘高度（放在 bottomNavigationBar 时要）；放在 body 里就不用
+  final TextInputAction sendAction;
+  const Composer({
+    super.key,
+    required this.onSubmit,
+    this.hint = '搜视频，或粘贴 B站 链接 / BV 号',
+    this.onPlus,
+    this.tag = '',
+    this.onTag,
+    this.busy = false,
+    this.onStop,
+    this.lift = true,
+    this.sendAction = TextInputAction.search,
+  });
+
+  /// 外面往输入框里塞字（比如点了示例问题）
+  static final fill = ValueNotifier<String>('');
+
+  @override
+  State<Composer> createState() => _ComposerState();
+}
+
+class _ComposerState extends State<Composer> {
+  final _c = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _c.addListener(() => setState(() {}));
+    Composer.fill.addListener(_onFill);
+  }
+
+  void _onFill() {
+    final v = Composer.fill.value;
+    if (v.isEmpty) return;
+    _c.text = v;
+    _c.selection = TextSelection.collapsed(offset: v.length);
+    Composer.fill.value = '';
+  }
+
+  @override
+  void dispose() {
+    Composer.fill.removeListener(_onFill);
+    _c.dispose();
+    super.dispose();
+  }
+
+  void _send() {
+    final t = _c.text.trim();
+    if (t.isEmpty || widget.busy) return;
+    FocusScope.of(context).unfocus();
+    _c.clear();
+    widget.onSubmit(t);
+  }
+
+  Future<void> _paste() async {
+    final d = await Clipboard.getData(Clipboard.kTextPlain);
+    final t = d?.text?.trim() ?? '';
+    if (t.isNotEmpty) _c.text = t;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final has = _c.text.trim().isNotEmpty;
+    final (IconData icon, String tip, VoidCallback? tap, bool hot) = widget.busy
+        ? (Icons.stop_rounded, '停止', widget.onStop, true)
+        : has
+        ? (Icons.arrow_upward_rounded, '发送', _send, true)
+        : (Icons.content_paste_rounded, '粘贴', _paste, false);
+    return Padding(
+      padding: EdgeInsets.only(bottom: widget.lift ? MediaQuery.viewInsetsOf(context).bottom : 0),
+      child: ColoredBox(
+        color: Theme.of(context).scaffoldBackgroundColor,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+            child: Material(
+              color: ticketFill(context),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+                side: BorderSide(color: glassEdge(context)),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 6, 6),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: _c,
+                      minLines: 1,
+                      maxLines: 5,
+                      textInputAction: widget.sendAction,
+                      onSubmitted: widget.sendAction == TextInputAction.newline
+                          ? null
+                          : (_) => _send(),
+                      style: const TextStyle(fontSize: 16),
+                      decoration: InputDecoration(
+                        hintText: widget.hint,
+                        filled: false,
+                        isDense: true,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        if (widget.onPlus != null)
+                          _round(
+                            context,
+                            icon: Icons.add_rounded,
+                            tip: '更多',
+                            onTap: widget.onPlus,
+                            fill: Colors.transparent,
+                            fg: cs.onSurfaceVariant,
+                            border: true,
+                          ),
+                        if (widget.tag.isNotEmpty) ...[
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: widget.onTag,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        widget.tag,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
+                                      ),
+                                    ),
+                                    Icon(Icons.expand_more, size: 16, color: cs.onSurfaceVariant),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                        const Spacer(),
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 160),
+                          child: _round(
+                            context,
+                            key: ValueKey(tip),
+                            icon: icon,
+                            tip: tip,
+                            onTap: tap,
+                            fill: hot ? cs.primary : Colors.transparent,
+                            fg: hot ? Colors.white : cs.onSurfaceVariant,
+                            border: !hot,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _round(
+    BuildContext context, {
+    Key? key,
+    required IconData icon,
+    required String tip,
+    required VoidCallback? onTap,
+    required Color fill,
+    required Color fg,
+    bool border = false,
+  }) => Tooltip(
+    key: key,
+    message: tip,
+    child: Material(
+      color: fill,
+      shape: border
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+              side: BorderSide(color: glassEdge(context)),
+            )
+          : RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox(width: 36, height: 36, child: Icon(icon, size: 20, color: fg)),
+      ),
     ),
   );
+}
+
+/// 按时间打招呼（Claude 首页那句大号衬线问候）
+String greeting([DateTime? now]) {
+  final h = (now ?? DateTime.now()).hour;
+  if (h < 5) return '夜深了';
+  if (h < 11) return '早上好';
+  if (h < 13) return '中午好';
+  if (h < 18) return '下午好';
+  return '晚上好';
 }

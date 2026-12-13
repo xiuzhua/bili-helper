@@ -18,7 +18,7 @@ import 'store.dart';
 // 下载走 B站 DASH 高清流（音视频分开），下完用 FFmpeg 无损合并成 MP4（-c copy，不重新编码，不掉画质）。
 // MP3 = 只下音轨，再用 LAME 转成 CBR / 44.1kHz / 立体声 / ID3v2.3，几十块的 MP3、学习机、车载都认。
 
-enum JobKind { like, coin, video, mp3, cover, face, comment, subtitle }
+enum JobKind { like, coin, video, mp3, cover, face, comment, subtitle, dynImg }
 
 extension JobKindName on JobKind {
   String get label => switch (this) {
@@ -30,6 +30,7 @@ extension JobKindName on JobKind {
     JobKind.face => '下载头像',
     JobKind.comment => '评论 @',
     JobKind.subtitle => '下载字幕',
+    JobKind.dynImg => '动态原图',
   };
 
   /// 走下载队列（可并发）还是操作队列（一个一个慢慢来）
@@ -38,7 +39,8 @@ extension JobKindName on JobKind {
       this == JobKind.mp3 ||
       this == JobKind.cover ||
       this == JobKind.face ||
-      this == JobKind.subtitle;
+      this == JobKind.subtitle ||
+      this == JobKind.dynImg;
 }
 
 /// paused：下载暂停了 / 上次 App 被杀没下完，半成品还在，点「继续」接着下
@@ -324,6 +326,32 @@ class Batch extends ChangeNotifier {
 
   /// 给这些 UP 下头像
   int addFaces(Iterable<UpInfo> ups) => add(ups.map(VideoItem.faceOf), JobKind.face);
+
+  /// 下载这些动态里的全部原图（每条动态一个任务）
+  int addDyn(Iterable<DynPost> ps) => add(ps.map(VideoItem.dynOf), JobKind.dynImg);
+
+  /// 翻完某 UP 的全部动态，挑出带图的（慢慢翻，防风控）。[maxPages] 0 = 不限
+  Future<List<DynPost>> collectDyn(UpInfo up, {int maxPages = 0}) async {
+    final out = <DynPost>[];
+    _stopCollect = false;
+    var offset = '';
+    try {
+      for (var p = 0; maxPages <= 0 || p < maxPages; p++) {
+        if (_stopCollect) break;
+        collecting = '正在翻「${up.name}」的动态：第 ${p + 1} 页，已找到 ${out.length} 条带图的';
+        notifyListeners();
+        final (list, next, more) = await BiliApi.I.dynImages(up.mid, offset);
+        out.addAll(list);
+        if (!more || next.isEmpty) break;
+        offset = next;
+        await Future.delayed(Duration(milliseconds: 1200 + _rand.nextInt(1200)));
+      }
+    } finally {
+      collecting = '';
+      notifyListeners();
+    }
+    return out;
+  }
 
   /// 在这些视频下面各发一条评论
   int addComments(Iterable<VideoItem> vs, String text, Map<String, int> at) {
@@ -646,6 +674,7 @@ class Batch extends ChangeNotifier {
     JobKind.cover => '封面',
     JobKind.face => '头像',
     JobKind.subtitle => '字幕',
+    JobKind.dynImg => '动态图片',
     _ => '',
   };
 
@@ -670,6 +699,7 @@ class Batch extends ChangeNotifier {
       JobKind.mp3 => '$root/Music/$album',
       JobKind.face => '$root/Pictures/$album/头像',
       JobKind.subtitle => '$root/Documents/$album/字幕',
+      JobKind.dynImg => '$root/Pictures/$album/动态',
       _ => '$root/Pictures/$album/封面',
     };
   }
@@ -735,6 +765,8 @@ class Batch extends ChangeNotifier {
               await _image(j);
             case JobKind.subtitle:
               await _subtitle(j);
+            case JobKind.dynImg:
+              await _dynImg(j);
             default:
               break;
           }
@@ -1354,6 +1386,47 @@ class Batch extends ChangeNotifier {
     j.state = JobState.done;
     j.progress = 1;
     j.msg = 'MP3 ${kbps}kbps · 已存到$where${parts.length > 1 ? ' · $saved 个分P' : ''}';
+  }
+
+  /// 一条动态的全部原图 → Pictures/B站小助手/动态/UP名/日期_动态id_序号.jpg
+  Future<void> _dynImg(Job j) async {
+    final st = Store.I;
+    final pics = j.v.cover.split('\n').where((e) => e.isNotEmpty).toList();
+    if (pics.isEmpty) throw ApiError(-1, '这条动态没有图片');
+    final dir = '${await _prepare(JobKind.dynImg)}/${safeName(j.v.upName)}';
+    await Directory(dir).create(recursive: true);
+    final dt = DateTime.fromMillisecondsSinceEpoch(j.v.pubTs * 1000);
+    final day = '${dt.year}${'${dt.month}'.padLeft(2, '0')}${'${dt.day}'.padLeft(2, '0')}';
+    var saved = 0;
+    final tmpDir = (await getTemporaryDirectory()).path;
+    for (var i = 0; i < pics.length; i++) {
+      if (j.stop) _cancelled();
+      final url = pics[i];
+      var ext = url.split('?').first.split('.').last.toLowerCase();
+      if (!['jpg', 'jpeg', 'png', 'gif', 'webp'].contains(ext)) ext = 'jpg';
+      final name = '${day}_${j.v.bvid}_${i + 1}.$ext';
+      if (st.dlSkipExist && await File('$dir/$name').exists()) {
+        j.files.add('$dir/$name');
+        continue;
+      }
+      final tmp = '$tmpDir/dyn${j.id}_$i.$ext';
+      try {
+        final pre = '${i + 1}/${pics.length} ';
+        await _fetch(j, [url], tmp, i / pics.length, (i + 1) / pics.length, pre, fast: false);
+        await _deliver(j, File(tmp), name, dir);
+        saved++;
+      } finally {
+        final f = File(tmp);
+        if (await f.exists()) await f.delete();
+      }
+      if (i < pics.length - 1)
+        await Future.delayed(Duration(milliseconds: 200 + _rand.nextInt(300)));
+    }
+    if (saved == 0) throw _Skip('图片都已存在，跳过（点一下可打开）');
+    await _record(j, '动态原图 ${pics.length} 张');
+    j.state = JobState.done;
+    j.progress = 1;
+    j.msg = '$saved 张原图已存到${await prettyDir(dir)}';
   }
 
   Future<void> _image(Job j) async {

@@ -110,6 +110,17 @@ class VideoItem {
     cids: [for (final c in (j['cids'] as List?) ?? const []) toInt(c)],
   );
 
+  /// 动态原图任务用：一条动态包成一个"视频"，图片地址用换行拼在 cover 里，bvid 放动态 id
+  factory VideoItem.dynOf(DynPost p) => VideoItem(
+    aid: -(int.tryParse(p.id) ?? p.ts),
+    bvid: p.id,
+    title: p.text.isEmpty ? '${p.upName} 的动态（${p.pics.length} 图）' : p.text,
+    upMid: p.mid,
+    upName: p.upName,
+    pubTs: p.ts,
+    cover: p.pics.join('\n'),
+  );
+
   /// 下载头像任务用：把 UP 包成一个"视频"（aid 用负的 mid，避免和真视频撞）
   factory VideoItem.faceOf(UpInfo u) => VideoItem(
     aid: -u.mid,
@@ -368,6 +379,47 @@ class FavFolder {
 }
 
 /// 一条字幕轨
+/// 一条带图的动态（图文 / 老的相册动态）
+class DynPost {
+  final String id;
+  final int mid;
+  final String upName;
+  final int ts;
+  final String text;
+  final List<String> pics; // 原图地址（已去掉 @ 缩略参数）
+  const DynPost(this.id, this.mid, this.upName, this.ts, this.text, this.pics);
+}
+
+/// 一条「回复我的」通知
+class ReplyNotice {
+  final int id;
+  final String user;
+  final int userMid;
+  final int type; // 评论区类型：1 视频，11/17 动态 …
+  final int oid; // 评论区 id（视频 = aid）
+  final int rpid; // 对方这条评论
+  final int root; // 所在楼层（0 = 自己就是楼层）
+  final String content; // 对方说了啥
+  final String myContent; // 回复的是我哪句
+  final String title; // 视频 / 动态标题
+  final String uri;
+  final int ts;
+  const ReplyNotice({
+    required this.id,
+    required this.user,
+    required this.userMid,
+    required this.type,
+    required this.oid,
+    required this.rpid,
+    required this.root,
+    required this.content,
+    required this.myContent,
+    required this.title,
+    required this.uri,
+    required this.ts,
+  });
+}
+
 class SubtitleTrack {
   final String lan; // zh-CN / ai-zh / en-US …
   final String lanDoc; // 「中文（中国）」
@@ -646,6 +698,244 @@ class BiliApi {
       await Future.delayed(const Duration(milliseconds: 800));
     }
     return out;
+  }
+
+  // ---------------- UP 动态里的图片（原图） ----------------
+
+  /// 某 UP 空间动态的一页，只挑带图的（图文 opus / 老相册 draw；转发的不要）。
+  /// 返回 (带图的动态, 下一页 offset, 是否还有)
+  Future<(List<DynPost>, String, bool)> dynImages(int mid, String offset) async {
+    final d = await _get('$_api/x/polymer/web-dynamic/v1/feed/space', {
+      'host_mid': mid,
+      'features': 'itemOpusStyle',
+      if (offset.isNotEmpty) 'offset': offset,
+    });
+    if (toInt(d['code']) == 4101132) return (<DynPost>[], '', false);
+    _check(d);
+    final data = d['data'] as Map<String, dynamic>;
+    final out = <DynPost>[];
+    for (final it in (data['items'] as List?) ?? const []) {
+      final m = it['modules'];
+      final author = m?['module_author'];
+      final major = m?['module_dynamic']?['major'];
+      if (author == null || major == null) continue;
+      final pics = <String>[];
+      var text = '';
+      final opus = major['opus'];
+      if (opus is Map) {
+        for (final p in (opus['pics'] as List?) ?? const []) {
+          pics.add(rawImg('${p['url'] ?? ''}'));
+        }
+        text = '${opus['title'] ?? ''}'.trim();
+        if (text.isEmpty) text = '${opus['summary']?['text'] ?? ''}';
+      }
+      final draw = major['draw'];
+      if (draw is Map) {
+        for (final p in (draw['items'] as List?) ?? const []) {
+          pics.add(rawImg('${p['src'] ?? ''}'));
+        }
+        text = '${m?['module_dynamic']?['desc']?['text'] ?? ''}';
+      }
+      pics.removeWhere((e) => e.isEmpty);
+      if (pics.isEmpty) continue;
+      out.add(
+        DynPost(
+          '${it['id_str'] ?? ''}',
+          toInt(author['mid']),
+          '${author['name'] ?? ''}',
+          toInt(author['pub_ts']),
+          text.replaceAll(RegExp(r'\s+'), ' ').trim(),
+          pics,
+        ),
+      );
+    }
+    return (out, '${data['offset'] ?? ''}', data['has_more'] == true);
+  }
+
+  // ---------------- 搜 UP ----------------
+
+  Future<List<UpInfo>> searchUser(String keyword) async {
+    final q = await _wbiSign({
+      'search_type': 'bili_user',
+      'keyword': keyword,
+      'page': 1,
+      'platform': 'pc',
+      'web_location': 1430654,
+    });
+    final r = await _dio.get(
+      '$_api/x/web-interface/wbi/search/type',
+      queryParameters: q,
+      options: Options(headers: {'Referer': 'https://search.bilibili.com/'}),
+    );
+    final d = _json(r.data);
+    _check(d);
+    final data = (d['data'] as Map<String, dynamic>?) ?? const {};
+    if (data['v_voucher'] != null) throw ApiError(-352, '搜索触发了 B站 风控');
+    return [
+      for (final e in ((data['result'] as List?) ?? const []).whereType<Map>())
+        if (toInt(e['mid']) > 0)
+          UpInfo(
+            mid: toInt(e['mid']),
+            name: _plain('${e['uname'] ?? ''}'),
+            face: '${e['upic'] ?? ''}',
+          ),
+    ];
+  }
+
+  // ---------------- 回复我的 / 回复评论 ----------------
+
+  Future<List<ReplyNotice>> replyNotices() async {
+    final d = await _get('$_api/x/msgfeed/reply', {
+      'platform': 'web',
+      'build': 0,
+      'mobi_app': 'web',
+    });
+    _check(d);
+    final out = <ReplyNotice>[];
+    for (final e in ((d['data']?['items'] as List?) ?? const []).whereType<Map>()) {
+      final u = e['user'] as Map? ?? const {};
+      final it = e['item'] as Map? ?? const {};
+      if (toInt(it['source_id']) <= 0) continue;
+      out.add(
+        ReplyNotice(
+          id: toInt(e['id']),
+          user: '${u['nickname'] ?? ''}',
+          userMid: toInt(u['mid']),
+          type: toInt(it['business_id']),
+          oid: toInt(it['subject_id']),
+          rpid: toInt(it['source_id']),
+          root: toInt(it['root_id']),
+          content: '${it['source_content'] ?? ''}',
+          myContent: '${it['target_reply_content'] ?? ''}${it['root_reply_content'] ?? ''}',
+          title: '${it['title'] ?? ''}',
+          uri: '${it['uri'] ?? ''}',
+          ts: toInt(e['reply_time']),
+        ),
+      );
+    }
+    return out;
+  }
+
+  /// 回复某条评论（楼中楼）：root = 楼层，parent = 直接回的那条
+  Future<void> replyTo(int type, int oid, int root, int parent, String message) async {
+    final r = await _dio.post(
+      '$_api/x/v2/reply/add',
+      data: {
+        'type': type,
+        'oid': oid,
+        'root': root,
+        'parent': parent,
+        'message': message,
+        'csrf': await _csrf(),
+      },
+      options: Options(contentType: Headers.formUrlEncodedContentType),
+    );
+    _check(_json(r.data));
+  }
+
+  // ---------------- 私信 ----------------
+
+  static const _vc = 'https://api.vc.bilibili.com';
+
+  /// 私信会话列表（最近 20 个）：(对方 mid, 名字, 未读数, 最后一条文字, 时间)
+  Future<List<(int, String, int, String, int)>> dmSessions() async {
+    final d = await _get('$_vc/session_svr/v1/session_svr/get_sessions', {
+      'session_type': 1,
+      'group_fold': 1,
+      'unfollow_fold': 0,
+      'sort_rule': 2,
+      'build': 0,
+      'mobi_app': 'web',
+    });
+    _check(d);
+    final ss = ((d['data']?['session_list'] as List?) ?? const []).whereType<Map>().toList();
+    final ids = [for (final s in ss) toInt(s['talker_id'])].where((e) => e > 0).toList();
+    final names = <int, String>{};
+    if (ids.isNotEmpty) {
+      try {
+        final c = await _get('$_vc/account/v1/user/cards', {'uids': ids.join(',')});
+        for (final u in ((c['data'] as List?) ?? const []).whereType<Map>()) {
+          names[toInt(u['mid'])] = '${u['name'] ?? ''}';
+        }
+      } catch (_) {}
+    }
+    return [
+      for (final s in ss)
+        (
+          toInt(s['talker_id']),
+          names[toInt(s['talker_id'])] ?? '${s['talker_id']}',
+          toInt(s['unread_count']),
+          _dmText(s['last_msg']),
+          toInt((s['last_msg'] as Map?)?['timestamp'] ?? s['session_ts']),
+        ),
+    ];
+  }
+
+  static String _dmText(dynamic m) {
+    if (m is! Map) return '';
+    final c = '${m['content'] ?? ''}';
+    try {
+      final j = jsonDecode(c);
+      if (j is Map) return '${j['content'] ?? j['title'] ?? '[图片/卡片]'}';
+    } catch (_) {}
+    return c;
+  }
+
+  /// 和某人的最近私信（旧的在前）：(是否我发的, 文字)
+  Future<List<(bool, String)>> dmMessages(int talker, int myMid, {int size = 20}) async {
+    final d = await _get('$_vc/svr_sync/v1/svr_sync/fetch_session_msgs', {
+      'talker_id': talker,
+      'session_type': 1,
+      'size': size,
+      'build': 0,
+      'mobi_app': 'web',
+    });
+    _check(d);
+    final ms = ((d['data']?['messages'] as List?) ?? const []).whereType<Map>().toList();
+    return [for (final m in ms.reversed) (toInt(m['sender_uid']) == myMid, _dmText(m))];
+  }
+
+  /// 发私信（文字）。web 端写法：表单 + w_ 参数 wbi 签名
+  Future<void> dmSend(int myMid, int to, String text) async {
+    final csrf = await _csrf();
+    final dev = _uuid4();
+    final q = await _wbiSign({'w_sender_uid': myMid, 'w_receiver_id': to, 'w_dev_id': dev});
+    final r = await _dio.post(
+      '$_vc/web_im/v1/web_im/send_msg',
+      queryParameters: q,
+      data: {
+        'msg[sender_uid]': myMid,
+        'msg[receiver_id]': to,
+        'msg[receiver_type]': 1,
+        'msg[msg_type]': 1,
+        'msg[msg_status]': 0,
+        'msg[dev_id]': dev,
+        'msg[timestamp]': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        'msg[new_face_version]': 1,
+        'msg[content]': jsonEncode({'content': text}),
+        'from_firework': 0,
+        'build': 0,
+        'mobi_app': 'web',
+        'csrf_token': csrf,
+        'csrf': csrf,
+      },
+      options: Options(
+        contentType: Headers.formUrlEncodedContentType,
+        headers: {
+          'Referer': 'https://message.bilibili.com/',
+          'Origin': 'https://message.bilibili.com',
+        },
+      ),
+    );
+    _check(_json(r.data));
+  }
+
+  static String _uuid4() {
+    final b = List<int>.generate(16, (_) => _rnd.nextInt(256));
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    final h = b.map((e) => e.toRadixString(16).padLeft(2, '0')).join().toUpperCase();
+    return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
   }
 
   // ---------------- 某个关注 UP 的最近投稿 ----------------

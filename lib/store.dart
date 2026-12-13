@@ -40,6 +40,17 @@ class Store {
     await _p.setStringList('done', l);
   }
 
+  // ---------- 通用读写（AI 设置 / 对话 / 界面状态用） ----------
+  String str(String k, [String def = '']) => _p.getString(k) ?? def;
+  Future<void> setStr(String k, String v) => _p.setString(k, v);
+  bool flag(String k, [bool def = false]) => _p.getBool(k) ?? def;
+  Future<void> setFlag(String k, bool v) => _p.setBool(k, v);
+  Future<void> drop(String k) => _p.remove(k);
+
+  /// 主页模式：AI 对话（没配好模型时自动退回普通模式）
+  bool get aiMode => flag('aiMode');
+  set aiMode(bool v) => setFlag('aiMode', v);
+
   // ---------- 设置 ----------
   bool get autoLike => _p.getBool('autoLike') ?? true;
   set autoLike(bool v) => _p.setBool('autoLike', v);

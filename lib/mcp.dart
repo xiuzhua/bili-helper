@@ -1,0 +1,300 @@
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
+
+import 'ai.dart';
+import 'api.dart';
+import 'store.dart';
+
+// =====================================================================
+// AI 插件：MCP（Model Context Protocol）远程服务器，Streamable HTTP 传输。
+// 手机上不跑 node / python，所以只支持「填个网址就能连」的远程插件。
+// 工具列表连上时拉一次存起来，聊天时直接带给模型，不用每次请求都问一遍。
+// =====================================================================
+
+class McpServer {
+  final String id;
+  String name;
+  String url;
+  Map<String, String> headers;
+  bool on;
+  List<AiTool> tools;
+  McpServer({
+    required this.id,
+    required this.name,
+    required this.url,
+    this.headers = const {},
+    this.on = true,
+    this.tools = const [],
+  });
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'url': url,
+    'h': headers,
+    'on': on,
+    't': [
+      for (final t in tools) {'n': t.name, 'd': t.desc, 'p': t.props, 'r': t.required},
+    ],
+  };
+
+  factory McpServer.fromJson(Map<String, dynamic> j) => McpServer(
+    id: '${j['id']}',
+    name: '${j['name'] ?? ''}',
+    url: '${j['url'] ?? ''}',
+    headers: ((j['h'] as Map?) ?? const {}).map((k, v) => MapEntry('$k', '$v')),
+    on: j['on'] != false,
+    tools: [
+      for (final t in (j['t'] as List?) ?? const [])
+        AiTool(
+          '${t['n']}',
+          '${t['d'] ?? ''}',
+          ((t['p'] as Map?) ?? const {}).cast<String, dynamic>(),
+          [for (final r in (t['r'] as List?) ?? const []) '$r'],
+        ),
+    ],
+  );
+}
+
+/// 插件市场条目：{key} 会替换成用户填的 Key
+class McpPreset {
+  final String name;
+  final String desc;
+  final String url;
+  final String header; // 形如 'Authorization: Bearer {key}'；空 = 不用
+  final String keyHint; // 空 = 不用填 Key
+  final String help;
+  const McpPreset(
+    this.name,
+    this.desc,
+    this.url, {
+    this.header = '',
+    this.keyHint = '',
+    this.help = '',
+  });
+}
+
+/// 国内能直连的远程 MCP（不用梯子）；更多去魔搭 MCP 广场复制地址
+const mcpMarket = <McpPreset>[
+  McpPreset(
+    '百度地图',
+    '地点搜索、路线规划、天气、IP 定位',
+    'https://mcp.map.baidu.com/mcp?ak={key}',
+    keyHint: '百度地图开放平台 AK',
+    help: 'lbsyun.baidu.com 控制台 → 创建应用（服务端）拿 AK',
+  ),
+  McpPreset(
+    '高德地图',
+    '地点搜索、路线规划、天气、周边',
+    'https://mcp.amap.com/mcp?key={key}',
+    keyHint: '高德开放平台 Key',
+    help: 'lbs.amap.com 控制台 → 创建 Key（Web 服务）',
+  ),
+  McpPreset(
+    '智谱 联网搜索',
+    '让 AI 能上网查资料（适合总结前查背景）',
+    'https://open.bigmodel.cn/api/mcp/web_search_prime/mcp',
+    header: 'Authorization: Bearer {key}',
+    keyHint: '智谱 API Key',
+    help: 'bigmodel.cn → API Keys',
+  ),
+  McpPreset(
+    '阿里云百炼 联网搜索',
+    '通义的联网搜索插件',
+    'https://dashscope.aliyuncs.com/api/v1/mcps/WebSearch/mcp',
+    header: 'Authorization: Bearer {key}',
+    keyHint: '百炼 API Key（sk-…）',
+    help: 'bailian.console.aliyun.com → API-KEY；先在「MCP 广场」开通 WebSearch',
+  ),
+  McpPreset(
+    '魔搭 MCP 广场',
+    '上千个插件（网页抓取、12306、天气…），选一个点「连接」复制 Streamable HTTP 地址',
+    '{key}',
+    keyHint: '粘贴魔搭给的地址 https://mcp.api-inference.modelscope.net/…/mcp',
+    help: 'modelscope.cn/mcp → 选插件 → 右侧「服务配置」→ 连接 → 复制 URL',
+  ),
+  McpPreset('DeepWiki', '问任意 GitHub 开源仓库怎么用（海外服务，可能慢）', 'https://mcp.deepwiki.com/mcp'),
+];
+
+class Mcp {
+  Mcp._();
+  static final List<McpServer> servers = [];
+  static final Map<String, String> _sess = {};
+  static int _seq = 0;
+
+  static final _dio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 15),
+      receiveTimeout: const Duration(seconds: 90),
+      responseType: ResponseType.plain,
+      validateStatus: (c) => c != null && c < 600,
+    ),
+  );
+
+  static void load() {
+    servers.clear();
+    try {
+      for (final e in jsonDecode(Store.I.str('mcpServers', '[]')) as List) {
+        servers.add(McpServer.fromJson(e as Map<String, dynamic>));
+      }
+    } catch (_) {}
+  }
+
+  static Future<void> save() =>
+      Store.I.setStr('mcpServers', jsonEncode(servers.map((e) => e.toJson()).toList()));
+
+  static String newId() => DateTime.now().millisecondsSinceEpoch.toRadixString(36).substring(3);
+
+  /// 'Authorization: Bearer x' 一行一个 → Map
+  static Map<String, String> parseHeaders(String s) => {
+    for (final l in s.split('\n'))
+      if (l.indexOf(':') case final i when i > 0)
+        l.substring(0, i).trim(): l.substring(i + 1).trim(),
+  };
+
+  static Future<dynamic> _rpc(
+    McpServer s,
+    String method,
+    Map<String, dynamic> params, {
+    bool notify = false,
+  }) async {
+    final sid = _sess[s.id] ?? '';
+    final r = await _dio.post<String>(
+      s.url,
+      data: jsonEncode({
+        'jsonrpc': '2.0',
+        if (!notify) 'id': ++_seq,
+        'method': method,
+        'params': params,
+      }),
+      options: Options(
+        contentType: 'application/json',
+        headers: {
+          ...s.headers,
+          'Accept': 'application/json, text/event-stream',
+          'MCP-Protocol-Version': '2025-03-26',
+          if (sid.isNotEmpty) 'Mcp-Session-Id': sid,
+        },
+      ),
+    );
+    final nsid = r.headers.value('mcp-session-id');
+    if (nsid != null && nsid.isNotEmpty) _sess[s.id] = nsid;
+    if (notify) return null;
+    final body = r.data ?? '';
+    final code = r.statusCode ?? 0;
+    if (code >= 400) {
+      if (code == 404 && sid.isNotEmpty) _sess.remove(s.id); // 会话过期
+      throw ApiError(code, body.length > 160 ? body.substring(0, 160) : body);
+    }
+    Map? msg;
+    if ((r.headers.value('content-type') ?? '').contains('event-stream')) {
+      for (final line in const LineSplitter().convert(body)) {
+        if (!line.startsWith('data:')) continue;
+        try {
+          final j = jsonDecode(line.substring(5).trim());
+          if (j is Map && (j.containsKey('result') || j.containsKey('error'))) msg = j;
+        } catch (_) {}
+      }
+    } else {
+      final j = jsonDecode(body);
+      if (j is Map) msg = j;
+    }
+    if (msg == null) throw ApiError(-1, '插件返回看不懂');
+    final err = msg['error'];
+    if (err != null) throw ApiError(-1, err is Map ? '${err['message'] ?? err}' : '$err');
+    final res = msg['result'];
+    // 有的服务（如高德）Key 不对时直接回 {status:0, info:...}
+    if (res == null && msg['info'] != null) throw ApiError(-1, '${msg['info']}');
+    return res;
+  }
+
+  static Future<void> _init(McpServer s) async {
+    if (_sess.containsKey(s.id)) return;
+    await _rpc(s, 'initialize', {
+      'protocolVersion': '2025-03-26',
+      'capabilities': {},
+      'clientInfo': {'name': 'bili-helper', 'version': '1.0.0'},
+    });
+    _sess[s.id] ??= '';
+    try {
+      await _rpc(s, 'notifications/initialized', {}, notify: true);
+    } catch (_) {}
+  }
+
+  /// 连接并拉工具列表（添加 / 刷新时调用）
+  static Future<int> refresh(McpServer s) async {
+    _sess.remove(s.id);
+    await _init(s);
+    final res = await _rpc(s, 'tools/list', {});
+    final out = <AiTool>[];
+    for (final t in ((res is Map ? res['tools'] : null) as List?) ?? const []) {
+      if (t is! Map) continue;
+      final sch = (t['inputSchema'] as Map?) ?? const {};
+      var d = '${t['description'] ?? ''}'.trim();
+      if (d.length > 300) d = '${d.substring(0, 300)}…'; // 省 token
+      out.add(
+        AiTool(
+          '${t['name']}',
+          d,
+          ((sch['properties'] as Map?) ?? const {}).cast<String, dynamic>(),
+          [for (final r in (sch['required'] as List?) ?? const []) '$r'],
+        ),
+      );
+    }
+    s.tools = out;
+    await save();
+    return out.length;
+  }
+
+  /// 给模型的工具名：mcp_<服务id>_<工具名>（只能字母数字下划线，≤64）
+  static String _expose(McpServer s, String n) {
+    final x = 'mcp_${s.id}_${n.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_')}';
+    return x.length > 64 ? x.substring(0, 64) : x;
+  }
+
+  static List<AiTool> aiTools() => [
+    for (final s in servers.where((e) => e.on))
+      for (final t in s.tools)
+        AiTool(_expose(s, t.name), '[插件·${s.name}] ${t.desc}', t.props, t.required),
+  ];
+
+  static (McpServer, String)? find(String exposed) {
+    for (final s in servers.where((e) => e.on)) {
+      for (final t in s.tools) {
+        if (_expose(s, t.name) == exposed) return (s, t.name);
+      }
+    }
+    return null;
+  }
+
+  static Future<String> call(McpServer s, String tool, Map<String, dynamic> args) async {
+    Future<dynamic> go() async {
+      await _init(s);
+      return _rpc(s, 'tools/call', {'name': tool, 'arguments': args});
+    }
+
+    dynamic res;
+    try {
+      res = await go();
+    } on ApiError catch (e) {
+      if (e.code != 404) rethrow;
+      res = await go(); // 会话过期重连一次
+    }
+    if (res is! Map) return '$res';
+    final buf = StringBuffer();
+    for (final c in (res['content'] as List?) ?? const []) {
+      if (c is! Map) continue;
+      buf.writeln(switch (c['type']) {
+        'text' => '${c['text'] ?? ''}',
+        'image' => '[图片]',
+        'resource' => '${(c['resource'] as Map?)?['text'] ?? '[资源]'}',
+        _ => '[${c['type']}]',
+      });
+    }
+    if (buf.isEmpty && res['structuredContent'] != null)
+      buf.write(jsonEncode(res['structuredContent']));
+    final out = buf.toString().trim();
+    return res['isError'] == true ? '插件报错：$out' : (out.isEmpty ? '（插件没返回内容）' : out);
+  }
+}

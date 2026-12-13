@@ -3,24 +3,35 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'ai.dart';
 import 'api.dart';
 import 'batch.dart';
+import 'mcp.dart';
 import 'native.dart';
+import 'pages/ai_chat_page.dart';
 import 'pages/discover_tab.dart';
+import 'pages/downloads_page.dart';
 import 'pages/home_tab.dart';
 import 'pages/login_page.dart';
+import 'pages/me_page.dart';
 import 'pages/settings_page.dart';
 import 'pages/share_page.dart';
 import 'pages/tasks_tab.dart';
 import 'pages/ups_tab.dart';
+import 'pages/videos_page.dart';
 import 'runner.dart';
 import 'store.dart';
+import 'share_parse.dart';
 import 'ui.dart';
+import 'widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Store.I.init();
   await BiliApi.I.init();
+  await AiConfig.load();
+  await AiAgent.I.load();
+  Mcp.load();
   await Batch.I.restore(); // 上次没下完的下载恢复成「已暂停」
   runApp(const BiliHelperApp());
 }
@@ -59,6 +70,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   static const _tasksTab = 3;
 
+  /// 主页是不是 AI 对话模式（没配好模型就当普通模式）
+  bool get _ai => Store.I.aiMode && AiConfig.current.ready;
+
   @override
   void initState() {
     super.initState();
@@ -83,6 +97,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     await BiliApi.I.warmUp();
     await _refreshNav();
     _setupPoll();
+    AiAgent.I.onSettingsChanged = () {
+      _setupPoll();
+      if (mounted) setState(() {});
+    };
     // 分享进来的链接：冷启动时取一次；App 开着时原生会直接推过来
     Native.listenShared(_openShare);
     final s = await Native.sharedText();
@@ -126,6 +144,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     setState(() => _loading = true);
     try {
       _nav = await BiliApi.I.nav();
+      AiAgent.I
+        ..userName = _nav!.uname
+        ..userMid = _nav!.mid;
       if (_nav!.isLogin) {
         try {
           _reward = await BiliApi.I.dailyReward();
@@ -185,64 +206,573 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (!logged) {
       return Scaffold(
         body: AnnotatedRegion<SystemUiOverlayStyle>(
-          value: SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent),
+          value: overlayOf(context),
           child: _notLogged(context),
         ),
       );
     }
 
     void goTasks() => setState(() => _tab = _tasksTab);
+    // Claude 手机端排布：顶栏（汉堡菜单 + 居中衬线标题）+ 左侧抽屉 + 底部圆角输入框
     return Scaffold(
-      extendBody: true, // 让内容从磨砂底栏后面透出来
-      // 四个页面顶上都是深色渐变，状态栏用白字
-      body: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent),
-        child: IndexedStack(
-          index: _tab,
-          children: [
-            TabReveal(
-              active: _tab == 0,
-              child: HomeDashboard(
-                nav: _nav!,
-                stat: _stat,
-                reward: _reward,
-                status: _status,
-                onRefresh: _refreshNav,
-                onRun: _run,
-                onSettings: _openSettings,
-                onTab: (i) => setState(() => _tab = i),
-                onLogs: () => setState(() {}),
+      extendBody: true,
+      drawer: ListenableBuilder(listenable: AiAgent.I, builder: (c, _) => _drawer(c)),
+      appBar: AppBar(
+        systemOverlayStyle: overlayOf(context),
+        leading: Builder(
+          builder: (c) => IconButton(
+            tooltip: '菜单',
+            icon: const Icon(Icons.menu_rounded),
+            onPressed: () => Scaffold.of(c).openDrawer(),
+          ),
+        ),
+        // 主页标题点一下切换 普通 / AI 模式（其它页自己有大标题）
+        title: _tab == 0 ? _modeTitle(context) : null,
+        actions: [
+          if (_tab == 0 && _ai)
+            IconButton(
+              tooltip: '新对话',
+              icon: const Icon(Icons.edit_square),
+              onPressed: AiAgent.I.newChat,
+            ),
+          ListenableBuilder(
+            listenable: Batch.I,
+            builder: (context, _) => IconButton(
+              tooltip: '任务',
+              onPressed: goTasks,
+              icon: Badge(
+                isLabelVisible: Batch.I.pending > 0,
+                label: Text('${Batch.I.pending}'),
+                child: const Icon(Icons.receipt_long_outlined),
               ),
             ),
-            TabReveal(
-              active: _tab == 1,
-              child: UpsTab(myMid: _nav!.mid, onGoTasks: goTasks, onSettings: _openSettings),
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
+      body: IndexedStack(
+        index: _tab,
+        children: [
+          TabReveal(
+            active: _tab == 0,
+            child: _ai
+                ? AiChatView(
+                    uname: _nav!.uname,
+                    onSettings: _openAiSettings,
+                    onPlus: () => _plusMenu(context),
+                    onMode: () => _pickMode(context),
+                  )
+                : HomeDashboard(
+                    nav: _nav!,
+                    stat: _stat,
+                    reward: _reward,
+                    status: _status,
+                    onRefresh: _refreshNav,
+                    onRun: _run,
+                    onSettings: _openSettings,
+                    onTab: (i) => setState(() => _tab = i),
+                    onLogs: () => setState(() {}),
+                  ),
+          ),
+          TabReveal(
+            active: _tab == 1,
+            child: UpsTab(myMid: _nav!.mid, onGoTasks: goTasks, onSettings: _openSettings),
+          ),
+          TabReveal(
+            active: _tab == 2,
+            child: DiscoverTab(myMid: _nav!.mid, onGoTasks: goTasks),
+          ),
+          TabReveal(active: _tab == 3, child: const TasksTab()),
+        ],
+      ),
+      // 输入框只在概览页出现（Claude 首页那样）；别的页有自己的底部操作栏
+      // AI 模式的输入框在对话页里面
+      bottomNavigationBar: _tab == 0 && !_ai
+          ? Composer(
+              onSubmit: _composerSubmit,
+              onPlus: () => _plusMenu(context),
+              tag: '普通模式',
+              onTag: () => _pickMode(context),
+            )
+          : null,
+    );
+  }
+
+  /// 输入框发送：认出 B站 链接 / BV 号就打开分享页，否则当关键词去「发现」搜
+  void _composerSubmit(String text) {
+    final t = text.trim();
+    if (t.isEmpty) return;
+    if (parseShare(t).isNotEmpty) {
+      _openShare(t);
+      return;
+    }
+    setState(() => _tab = 2);
+    DiscoverTab.searchText.value = '';
+    DiscoverTab.searchText.value = t;
+  }
+
+  Widget _modeTitle(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => _pickMode(context),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: ListenableBuilder(
+          listenable: AiAgent.I,
+          builder: (context, _) => Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  _ai ? (AiAgent.I.cur?.title ?? 'AI 助手') : 'B站小助手',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              Icon(Icons.expand_more_rounded, size: 20, color: cs.onSurfaceVariant),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openAiSettings() async {
+    final ok = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const AiSettingsPage()),
+    );
+    if (ok == true && AiConfig.current.ready) Store.I.aiMode = true;
+    if (mounted) setState(() {});
+  }
+
+  /// 切换主页模式：普通（原来的概览）/ AI 对话
+  Future<void> _pickMode(BuildContext context) async {
+    final cs = Theme.of(context).colorScheme;
+    final ready = AiConfig.current.ready;
+    Widget opt(IconData i, String t, String sub, bool on, VoidCallback tap) => ListTile(
+      leading: Icon(i, color: on ? cs.primary : null),
+      title: Text(t),
+      subtitle: Text(sub),
+      trailing: on ? Icon(Icons.check_rounded, color: cs.primary) : null,
+      onTap: tap,
+    );
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('主页模式', style: serifStyle(20, color: cs.onSurface)),
+            const SizedBox(height: 6),
+            opt(Icons.space_dashboard_outlined, '普通模式', '概览 + 搜索框，和以前一样', !_ai, () {
+              Navigator.pop(ctx);
+              setState(() => Store.I.aiMode = false);
+            }),
+            opt(
+              Icons.auto_awesome_outlined,
+              'AI 模式',
+              ready ? '对话操控：${AiConfig.current.label}' : '还没配置模型，点这里去填 API',
+              _ai,
+              () {
+                Navigator.pop(ctx);
+                if (!ready) {
+                  _openAiSettings();
+                } else {
+                  setState(() => Store.I.aiMode = true);
+                }
+              },
             ),
-            TabReveal(
-              active: _tab == 2,
-              child: DiscoverTab(myMid: _nav!.mid, onGoTasks: goTasks),
+            ListTile(
+              leading: const Icon(Icons.tune_rounded),
+              title: const Text('AI 模型设置'),
+              subtitle: const Text('OpenAI 兼容 / Azure OpenAI / Anthropic，自定义地址和 Key'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _openAiSettings();
+              },
             ),
-            TabReveal(active: _tab == 3, child: const TasksTab()),
+            const SizedBox(height: 8),
           ],
         ),
       ),
-      bottomNavigationBar: ListenableBuilder(
-        listenable: Batch.I,
-        builder: (context, _) => FloatingNav(
-          index: _tab,
-          onTap: (i) => setState(() => _tab = i),
-          items: [
-            const NavItem(Icons.space_dashboard_outlined, Icons.space_dashboard, '概览'),
-            const NavItem(Icons.people_outline, Icons.people, 'UP 主'),
-            const NavItem(Icons.explore_outlined, Icons.explore, '发现'),
-            NavItem(Icons.receipt_long_outlined, Icons.receipt_long, '任务', badge: Batch.I.pending),
+    );
+  }
+
+  /// 输入框左边的「+」
+  Future<void> _plusMenu(BuildContext context) async {
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_ai)
+              ListTile(
+                leading: const Icon(Icons.edit_square),
+                title: const Text('新对话'),
+                onTap: () => Navigator.pop(ctx, 'new'),
+              ),
+            ListTile(
+              leading: const Icon(Icons.search_rounded),
+              title: const Text('搜视频'),
+              onTap: () => Navigator.pop(ctx, 'search'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.people_outline),
+              title: const Text('UP 主（批量处理 / 动态原图）'),
+              onTap: () => Navigator.pop(ctx, 'ups'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.folder_special_outlined),
+              title: const Text('已下载'),
+              onTap: () => Navigator.pop(ctx, 'dl'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.swap_horiz_rounded),
+              title: Text(_ai ? '切回普通模式' : '切到 AI 模式'),
+              onTap: () => Navigator.pop(ctx, 'mode'),
+            ),
+            const SizedBox(height: 8),
           ],
-          actionIcon: Icons.search_rounded,
-          actionTip: '搜视频',
-          onAction: () {
-            DiscoverTab.wantSearch.value++;
-            setState(() => _tab = 2);
-          },
+        ),
+      ),
+    );
+    if (!mounted || pick == null) return;
+    switch (pick) {
+      case 'new':
+        AiAgent.I.newChat();
+      case 'search':
+        setState(() => _tab = 2);
+        DiscoverTab.wantSearch.value++;
+      case 'ups':
+        setState(() => _tab = 1);
+      case 'dl':
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const DownloadsPage()));
+      case 'mode':
+        if (_ai) {
+          setState(() => Store.I.aiMode = false);
+        } else if (AiConfig.current.ready) {
+          setState(() => Store.I.aiMode = true);
+        } else {
+          _openAiSettings();
+        }
+    }
+  }
+
+  Future<void> _delChat(AiChat c) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('删除这个对话？'),
+        content: Text(c.title),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('删除')),
+        ],
+      ),
+    );
+    if (ok == true) {
+      await AiAgent.I.remove(c);
+      if (mounted) setState(() {});
+    }
+  }
+
+  /// AI 模式下主页被对话占了：概览单独开一页（数据和普通模式同一份）
+  Widget _overviewPage() => Scaffold(
+    appBar: AppBar(title: const Text('概览')),
+    body: StatefulBuilder(
+      builder: (context, set) => HomeDashboard(
+        nav: _nav!,
+        stat: _stat,
+        reward: _reward,
+        status: _status,
+        onRefresh: () async {
+          await _refreshNav();
+          set(() {});
+        },
+        onRun: _run,
+        onSettings: _openSettings,
+        onTab: (i) {
+          Navigator.pop(context);
+          setState(() => _tab = i);
+        },
+        onLogs: () => set(() {}),
+      ),
+    ),
+  );
+
+  void _go(int tab) {
+    Navigator.pop(context); // 先收起抽屉
+    setState(() => _tab = tab);
+  }
+
+  void _push(Widget page) {
+    Navigator.pop(context);
+    Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+  }
+
+  Widget _drawer(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final nav = _nav!;
+    final ups = Store.I.selectedUps;
+    Widget item(IconData icon, String label, VoidCallback onTap, {bool on = false, int badge = 0}) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1),
+        child: Material(
+          color: on ? cs.secondaryContainer : Colors.transparent,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              child: Row(
+                children: [
+                  Icon(icon, size: 21, color: on ? cs.onSurface : cs.onSurfaceVariant),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 15, color: cs.onSurface),
+                    ),
+                  ),
+                  if (badge > 0) Badge(label: Text('$badge')),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    // 可折叠的分组标题（小三角），折叠状态记在本地
+    Widget group(String key, String t, {Widget? trailing}) {
+      final open = !Store.I.flag('fold_$key');
+      return InkWell(
+        onTap: () => setState(() => Store.I.setFlag('fold_$key', open)),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 16, 6),
+          child: Row(
+            children: [
+              AnimatedRotation(
+                turns: open ? 0.25 : 0,
+                duration: const Duration(milliseconds: 160),
+                child: Icon(Icons.play_arrow_rounded, size: 16, color: cs.onSurfaceVariant),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(t, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
+              ),
+              ?trailing,
+            ],
+          ),
+        ),
+      );
+    }
+
+    bool opened(String key) => !Store.I.flag('fold_$key');
+    final ai = AiConfig.current.ready;
+    final chats = AiAgent.I.chats;
+
+    return Drawer(
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 18, 24, 14),
+              child: Text('B站小助手', style: serifStyle(24, color: cs.onSurface)),
+            ),
+            // 「新对话」那颗按钮：AI 模式开新对话，普通模式去搜视频
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(44),
+                  alignment: Alignment.centerLeft,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                ),
+                icon: Icon(Icons.add_circle_outline_rounded, color: cs.primary),
+                label: Text(_ai ? '新对话' : '搜视频'),
+                onPressed: () {
+                  if (_ai) {
+                    AiAgent.I.newChat();
+                    _go(0);
+                  } else {
+                    _go(2);
+                    DiscoverTab.wantSearch.value++;
+                  }
+                },
+              ),
+            ),
+            const SizedBox(height: 10),
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.zero,
+                children: [
+                  // ---- AI 对话（像 Claude 左边那串对话） ----
+                  group(
+                    'chats',
+                    ai ? '对话' : 'AI 对话（未配置）',
+                    trailing: InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () {
+                        Navigator.pop(context);
+                        _openAiSettings();
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: Icon(Icons.tune_rounded, size: 16, color: cs.onSurfaceVariant),
+                      ),
+                    ),
+                  ),
+                  if (opened('chats')) ...[
+                    if (!ai)
+                      item(Icons.auto_awesome_outlined, '接入 AI 模型…', () {
+                        Navigator.pop(context);
+                        _openAiSettings();
+                      }),
+                    if (ai && chats.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(44, 4, 24, 4),
+                        child: Text(
+                          '还没有对话',
+                          style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
+                        ),
+                      ),
+                    if (ai)
+                      for (final c in chats.take(30))
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1),
+                          child: Material(
+                            color: _ai && _tab == 0 && AiAgent.I.cur == c
+                                ? cs.secondaryContainer
+                                : Colors.transparent,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              onTap: () {
+                                Store.I.aiMode = true;
+                                AiAgent.I.open(c);
+                                _go(0);
+                              },
+                              onLongPress: () => _delChat(c),
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(36, 10, 14, 10),
+                                child: Text(
+                                  c.title.isEmpty ? '新对话' : c.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 14, color: cs.onSurface),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                  ],
+                  // ---- 原来的功能 ----
+                  group('tools', '功能'),
+                  if (opened('tools')) ...[
+                    if (_ai)
+                      item(Icons.auto_awesome_outlined, 'AI 助手', () => _go(0), on: _tab == 0),
+                    item(
+                      Icons.space_dashboard_outlined,
+                      '概览',
+                      _ai ? () => _push(_overviewPage()) : () => _go(0),
+                      on: !_ai && _tab == 0,
+                    ),
+                    item(Icons.people_outline, 'UP 主', () => _go(1), on: _tab == 1),
+                    item(Icons.explore_outlined, '发现', () => _go(2), on: _tab == 2),
+                    item(
+                      Icons.receipt_long_outlined,
+                      '任务',
+                      () => _go(3),
+                      on: _tab == 3,
+                      badge: Batch.I.pending,
+                    ),
+                    item(
+                      Icons.person_outline_rounded,
+                      '我的主页',
+                      () => _push(MePage(nav: nav, stat: _stat)),
+                    ),
+                    item(Icons.folder_special_outlined, '已下载', () => _push(const DownloadsPage())),
+                  ],
+                  if (ups.isNotEmpty) group('ups', '关注的 UP'),
+                  if (opened('ups'))
+                    for (final u in ups)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => _push(VideosPage(up: u, myMid: nav.mid)),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                            child: Row(
+                              children: [
+                                Avatar(u.face, r: 12),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    u.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 14, color: cs.onSurface),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                ],
+              ),
+            ),
+            Divider(height: 1, color: glassEdge(context)),
+            // 底部账号行（Claude 抽屉最下面那条）
+            InkWell(
+              onTap: () => _push(MePage(nav: nav, stat: _stat)),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 8, 12),
+                child: Row(
+                  children: [
+                    Avatar(nav.face, r: 17),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            nav.uname,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 14, color: cs.onSurface),
+                          ),
+                          Text(
+                            'LV${nav.level}',
+                            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: '设置',
+                      icon: const Icon(Icons.settings_outlined),
+                      onPressed: () {
+                        Navigator.pop(context);
+                        _openSettings();
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

@@ -11,6 +11,8 @@ const biliPink = Color(0xFFFB7299);
 
 String httpsImg(String url, String size) {
   if (url.isEmpty) return '';
+  final nl = url.indexOf('\n'); // 动态任务：多张图用换行拼在一起，缩略图取第一张
+  if (nl > 0) url = url.substring(0, nl);
   final u = url.startsWith('//') ? 'https:$url' : url.replaceFirst('http:', 'https:');
   return '$u@$size.webp';
 }
@@ -352,12 +354,7 @@ class HintBar extends StatelessWidget {
               text,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                color: light
-                    ? Colors.white.withValues(alpha: 0.85)
-                    : Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+              style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
           ),
           ...actions,
@@ -520,6 +517,7 @@ String dlDesc(JobKind k) {
     JobKind.mp3 => '${st.mp3Kbps}kbps 44.1kHz 立体声，老 MP3 机也能放，存到${where('Music/${Batch.album}')}',
     JobKind.cover => '原图，存到${where('Pictures/${Batch.album}')}',
     JobKind.face => 'UP 头像原图，存到${where('Pictures/${Batch.album}')}',
+    JobKind.dynImg => '动态里的全部原图，存到${where('Pictures/${Batch.album}/动态/UP名')}',
     JobKind.subtitle =>
       '${st.subFormats.map((e) => e.toUpperCase()).join(' / ')}，中文优先，存到${where('Documents/${Batch.album}/字幕')}',
     _ => '',
@@ -588,6 +586,7 @@ IconData kindIcon(JobKind k) => switch (k) {
   JobKind.face => Icons.account_circle_outlined,
   JobKind.comment => Icons.alternate_email,
   JobKind.subtitle => Icons.subtitles_outlined,
+  JobKind.dynImg => Icons.photo_library_outlined,
 };
 
 /// 加入队列前确认一下；投币会先算清楚要花多少币
@@ -650,6 +649,68 @@ Future<int?> downloadFlow(BuildContext context, List<VideoItem> vs, {String extr
   if (kinds == null || kinds.isEmpty || !context.mounted) return null;
   if (!await confirmBatch(context, vs.length, kinds, extra: extra)) return null;
   return Batch.I.addAll(vs, kinds);
+}
+
+/// 一键下载某 UP 动态里的全部原图：问范围 → 慢慢翻动态 → 确认 → 入队。返回入队数，null = 取消 / 出错
+Future<int?> dynImgFlow(BuildContext context, UpInfo up) async {
+  final pages = await showModalBottomSheet<int>(
+    context: context,
+    showDragHandle: true,
+    builder: (ctx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('下载「${up.name}」动态里的原图', style: Theme.of(ctx).textTheme.titleMedium),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(24, 6, 24, 4),
+            child: Text(
+              '只挑图文动态（不含转发、视频），每条动态的图片按 日期_动态号_序号 存到 Pictures/B站小助手/动态/UP名。翻页会故意放慢，防止被风控。',
+              style: TextStyle(fontSize: 12),
+            ),
+          ),
+          for (final e in const {3: '最近 3 页（约 1～2 个月）', 10: '最近 10 页', 0: '全部动态（可能要翻很久）'}.entries)
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: Text(e.value),
+              onTap: () => Navigator.pop(ctx, e.key),
+            ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    ),
+  );
+  if (pages == null || !context.mounted) return null;
+  List<DynPost> ps;
+  try {
+    ps = await Batch.I.collectDyn(up, maxPages: pages);
+  } on ApiError catch (e) {
+    if (context.mounted) {
+      toast(context, e.isRiskControl ? '翻动态时被 B站 风控了（${e.code}），过一阵再试' : '获取动态失败：$e');
+    }
+    return null;
+  } catch (e) {
+    if (context.mounted) toast(context, '网络错误：$e');
+    return null;
+  }
+  if (!context.mounted) return null;
+  if (ps.isEmpty) {
+    toast(context, '没找到带图的动态');
+    return null;
+  }
+  final n = ps.fold<int>(0, (a, p) => a + p.pics.length);
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('下载动态原图'),
+      content: Text('找到 ${ps.length} 条带图动态，共 $n 张图。全部下载原图？'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('下载')),
+      ],
+    ),
+  );
+  if (ok != true) return null;
+  return Batch.I.addDyn(ps);
 }
 
 void toast(BuildContext context, String s, {VoidCallback? goTasks}) {

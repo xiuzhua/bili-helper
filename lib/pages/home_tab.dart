@@ -92,7 +92,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
           ),
           children: [
             BigHeader(
-              title: nav.uname,
+              title: '${greeting(now)}，${nav.uname}',
               sub: '周${wk[now.weekday - 1]} · ${now.month}月${now.day}日 · ${_names[_card]}',
               actions: [
                 GlassButton(icon: Icons.person_outline_rounded, tooltip: '我的主页', onTap: _openMe),

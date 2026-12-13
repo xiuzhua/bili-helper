@@ -91,6 +91,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
       'subtitle': '字幕',
       'cover': '封面',
       'face': '头像',
+      'dynImg': '动态图',
     };
     return Scaffold(
       appBar: AppBar(

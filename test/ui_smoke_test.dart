@@ -1,7 +1,10 @@
 // 界面冒烟测试：不联网，用假数据把新皮肤的各个页面在小屏手机尺寸上画一遍，
 // 有布局溢出（黄黑条）或异常就直接失败。
+import 'package:bili_helper/ai.dart';
+import 'package:bili_helper/mcp.dart';
 import 'package:bili_helper/api.dart';
 import 'package:bili_helper/batch.dart';
+import 'package:bili_helper/pages/ai_chat_page.dart';
 import 'package:bili_helper/pages/home_tab.dart';
 import 'package:bili_helper/pages/me_page.dart';
 import 'package:bili_helper/pages/tasks_tab.dart';
@@ -225,5 +228,85 @@ void main() {
     );
     await t.pump(const Duration(milliseconds: 300));
     expect(find.text('概览'), findsOneWidget);
+  });
+
+  for (final b in Brightness.values) {
+    testWidgets('AI 对话页（${b.name}）', (t) async {
+      await _phone(t);
+      AiConfig.current = AiConfig(
+        base: 'https://x',
+        key: 'k',
+        model: 'a-very-long-model-name-to-test-ellipsis-v1',
+      );
+      final ag = AiAgent.I;
+      ag.cur = null;
+      Widget page() => _app(
+        Scaffold(
+          body: AiChatView(uname: '一个名字很长很长的用户', onSettings: () {}, onPlus: () {}, onMode: () {}),
+        ),
+        b: b,
+      );
+      await t.pumpWidget(page());
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.textContaining('一句话交给我'), findsOneWidget);
+
+      ag.cur = AiChat('1', title: '测试')
+        ..msgs.addAll([
+          AiMsg('user', '把某某UP所有视频的字幕和封面下载下来，然后总结一下'),
+          AiMsg(
+            'assistant',
+            '好的，我先找一下这个 UP。',
+            calls: [
+              const AiCall('c1', 'find_up', {'name': '某某UP'}),
+            ],
+          ),
+          AiMsg('tool', 'mid=1 名字=某某UP', callId: 'c1', name: 'find_up'),
+          AiMsg('assistant', '## 总结\n- **第一点**：很长很长很长很长很长很长很长很长很长很长的一段\n1. `BV1xx` 第二点'),
+          AiMsg('note', ''),
+          AiMsg('error', '模型接口出错（401）：invalid key'),
+        ]);
+      ag.ask = AiAsk('下载 字幕 + 封面', '「某某UP」的 120 个视频：\n·一个标题有点长的视频\n…');
+      ag.notifyListeners();
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('确认执行'), findsOneWidget);
+      await t.tap(find.text('找 UP：某某UP'));
+      await t.pump(const Duration(milliseconds: 300));
+      ag.ask = null;
+      ag.cur = null;
+    });
+  }
+
+  testWidgets('AI 模型设置页', (t) async {
+    await _phone(t);
+    await t.pumpWidget(_app(const AiSettingsPage()));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('测试连接'), findsOneWidget);
+    await t.tap(find.text('Azure OpenAI'));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('api-version'), findsOneWidget);
+  });
+
+  testWidgets('AI 插件页 + 市场', (t) async {
+    await _phone(t);
+    Mcp.servers
+      ..clear()
+      ..add(
+        McpServer(
+          id: 'a',
+          name: '一个名字特别特别特别长的插件服务器名字',
+          url: 'https://x',
+          tools: [for (var i = 0; i < 9; i++) AiTool('tool_with_long_name_$i', '', const {})],
+        ),
+      );
+    await t.pumpWidget(_app(const McpPage()));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('百度地图'), findsOneWidget);
+    Mcp.servers.clear();
+  });
+
+  test('AI 设置项：范围校验', () {
+    final s = aiSettings.firstWhere((e) => e.key == 'dlQn');
+    expect(s.apply(999), isNotNull);
+    expect(aiSettings.map((e) => e.key).toSet().length, aiSettings.length);
   });
 }

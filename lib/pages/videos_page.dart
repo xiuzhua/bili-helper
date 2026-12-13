@@ -131,6 +131,15 @@ class _VideosPageState extends State<VideosPage> {
         actions: [
           if (!selecting)
             IconButton(
+              tooltip: '下载动态里的原图',
+              icon: const Icon(Icons.photo_library_outlined),
+              onPressed: () async {
+                final n = await dynImgFlow(context, widget.up);
+                if (n != null && context.mounted) _done('已加入 $n 条动态的原图下载');
+              },
+            ),
+          if (!selecting)
+            IconButton(
               tooltip: '下载 UP 头像',
               icon: const Icon(Icons.account_circle_outlined),
               onPressed: _face,

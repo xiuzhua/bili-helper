@@ -2,10 +2,12 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../ai.dart';
 import '../api.dart';
 import '../batch.dart';
 import '../native.dart';
 import '../store.dart';
+import 'ai_chat_page.dart';
 
 // 下载相关选项参考了 PiliPlus / BBDown / yt-dlp 的常用设置：清晰度、编码、音质、并发、目录、命名、跳过已存在、分 P
 class SettingsPage extends StatefulWidget {
@@ -132,14 +134,18 @@ class _SettingsPageState extends State<SettingsPage> {
           padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
           child: Text(
             title,
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.primary,
-              fontWeight: FontWeight.bold,
-            ),
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
           ),
         ),
+        // 分组卡片（借鉴 link-downloader：圆角大卡 + 细边框）
         Card(
           margin: EdgeInsets.zero,
+          elevation: 0,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+          ),
           child: Column(children: children),
         ),
       ],
@@ -207,6 +213,33 @@ class _SettingsPageState extends State<SettingsPage> {
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
+          _section('AI 助手', [
+            ListTile(
+              leading: const Icon(Icons.auto_awesome_outlined),
+              title: const Text('AI 模型'),
+              subtitle: Text(
+                AiConfig.current.ready
+                    ? '${AiConfig.current.provider.label} · ${AiConfig.current.label}'
+                    : '未配置：填上 OpenAI 兼容 / Azure / Anthropic 的地址和 Key 就能用对话操控',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const AiSettingsPage()),
+                );
+                if (mounted) setState(() {});
+              },
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.chat_bubble_outline),
+              title: const Text('主页用 AI 对话模式'),
+              subtitle: const Text('关掉就是原来的概览页；主页标题也能点开切换'),
+              value: st.aiMode && AiConfig.current.ready,
+              onChanged: AiConfig.current.ready ? (v) => setState(() => st.aiMode = v) : null,
+            ),
+            const AiExtraTiles(),
+          ]),
           _section('自动点赞 / 投币', [
             SwitchListTile(
               title: const Text('自动点赞'),
@@ -486,7 +519,7 @@ class _SettingsPageState extends State<SettingsPage> {
           Padding(
             padding: const EdgeInsets.all(16),
             child: Text(
-              '开源小工具（GPL-3.0）· 仅调用 B站 网页接口 · v0.7.1',
+              '开源小工具（GPL-3.0）· 仅调用 B站 网页接口 · v1.0.0',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodySmall,
             ),

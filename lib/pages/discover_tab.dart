@@ -15,6 +15,9 @@ class DiscoverTab extends StatefulWidget {
 
   /// 底栏右边的搜索钮 +1 → 切到搜索并弹出键盘
   static final wantSearch = ValueNotifier<int>(0);
+
+  /// 概览页底部输入框发来的关键词 → 直接搜
+  static final searchText = ValueNotifier<String>('');
   @override
   State<DiscoverTab> createState() => _DiscoverTabState();
 }
@@ -44,6 +47,14 @@ class _DiscoverTabState extends State<DiscoverTab> {
     });
     _more();
     DiscoverTab.wantSearch.addListener(_onWantSearch);
+    DiscoverTab.searchText.addListener(_onSearchText);
+  }
+
+  void _onSearchText() {
+    final v = DiscoverTab.searchText.value.trim();
+    if (v.isEmpty || !mounted) return;
+    _kw.text = v;
+    _submit(v);
   }
 
   void _onWantSearch() {
@@ -56,6 +67,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
   @override
   void dispose() {
     DiscoverTab.wantSearch.removeListener(_onWantSearch);
+    DiscoverTab.searchText.removeListener(_onSearchText);
     _scroll.dispose();
     _kw.dispose();
     _focus.dispose();
@@ -218,7 +230,6 @@ class _DiscoverTabState extends State<DiscoverTab> {
             onDark(
               context,
               HintBar(
-                light: true,
                 selecting
                     ? '已选 ${_sel.length} 个（可跨标签页选）'
                     : '已加载 ${_items.length} 个 · 点一下选中，长按挑合集 / 分P',

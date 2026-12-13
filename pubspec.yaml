@@ -1,7 +1,7 @@
 name: bili_helper
 description: B站小号自动点赞投币 / 批量下载小工具（GPL-3.0）
 publish_to: 'none'
-version: 0.7.1+2
+version: 1.0.0+5
 
 environment:
   sdk: ^3.11.0
@@ -26,3 +26,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  fonts:
+    - family: BiliSerif
+      fonts:
+        - asset: fonts/NotoSerif-Regular.ttf
+    - family: BiliSerifCJK
+      fonts:
+        - asset: fonts/BiliSerifCJK.ttf

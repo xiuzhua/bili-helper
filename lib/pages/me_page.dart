@@ -184,16 +184,20 @@ class _MePageState extends State<MePage> {
     final nav = widget.nav;
     final s = _stat;
     final top = MediaQuery.paddingOf(context).top;
-    Widget stat(String v, String t) => Padding(
-      padding: const EdgeInsets.only(right: 18),
+    // 四格等宽，数字太长就缩小（衬线体比原来的粗黑体宽）
+    Widget stat(String v, String t) => Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            v,
-            style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(v, style: serifStyle(19, color: Theme.of(context).colorScheme.onSurface)),
           ),
-          Text(t, style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 11)),
+          Text(
+            t,
+            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 11),
+          ),
         ],
       ),
     );
@@ -201,7 +205,7 @@ class _MePageState extends State<MePage> {
       length: _tabs.length,
       child: Scaffold(
         body: AnnotatedRegion<SystemUiOverlayStyle>(
-          value: SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent),
+          value: overlayOf(context),
           child: Backdrop(
             color: Pal.plum,
             height: 260,
@@ -223,7 +227,7 @@ class _MePageState extends State<MePage> {
                         child: Container(
                           padding: const EdgeInsets.all(2),
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: glassEdge(context),
                             borderRadius: BorderRadius.circular(16),
                           ),
                           child: ClipRRect(
@@ -245,17 +249,13 @@ class _MePageState extends State<MePage> {
                               nav.uname,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 20,
-                                fontWeight: FontWeight.w800,
-                              ),
+                              style: serifStyle(22, color: Theme.of(context).colorScheme.onSurface),
                             ),
                             Text(
                               'LV${nav.level} · UID ${nav.mid}',
                               maxLines: 1,
                               style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.8),
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
                                 fontSize: 12,
                               ),
                             ),
@@ -288,8 +288,8 @@ class _MePageState extends State<MePage> {
                   isScrollable: true,
                   tabAlignment: TabAlignment.start,
                   dividerColor: Colors.transparent,
-                  labelColor: Colors.white,
-                  unselectedLabelColor: Colors.white.withValues(alpha: 0.7),
+                  labelColor: Theme.of(context).colorScheme.onSurface,
+                  unselectedLabelColor: Theme.of(context).colorScheme.onSurfaceVariant,
                   labelStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                   unselectedLabelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
                   indicatorSize: TabBarIndicatorSize.tab,
@@ -297,9 +297,9 @@ class _MePageState extends State<MePage> {
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                   labelPadding: const EdgeInsets.symmetric(horizontal: 14),
                   indicator: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.22),
+                    color: Theme.of(context).colorScheme.secondaryContainer,
                     borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
+                    border: Border.all(color: glassEdge(context)),
                   ),
                   tabs: [for (final t in _tabs) Tab(text: t, height: 36)],
                 ),
