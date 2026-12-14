@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 // v1.3.0：用你自己配置的 AI 做两件小事：
 //  - 视频没有 B站 官方总结时，读字幕写总结
 //  - 下载字幕时翻译成另一种语言，做双语字幕
@@ -24,7 +25,9 @@ int? _secOf(String mmss) {
 AiSummary parseMySummary(String text) {
   final summary = <String>[];
   final points = <({int at, String text})>[];
-  final re = RegExp(r'^\s*[-*•]?\s*\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s*[：:\-–]?\s*(.+)$');
+  final re = RegExp(
+    r'^\s*[-*•]?\s*\[?(\d{1,2}:\d{2}(?::\d{2})?)\]?\s*[：:\-–]?\s*(.+)$',
+  );
   for (final raw in text.split('\n')) {
     final l = raw.trim();
     if (l.isEmpty) continue;
@@ -39,7 +42,9 @@ AiSummary parseMySummary(String text) {
   return AiSummary(
     ok: summary.isNotEmpty || points.isNotEmpty,
     summary: summary.join('\n'),
-    outline: points.isEmpty ? const [] : [AiOutline(title: '要点', points: points)],
+    outline: points.isEmpty
+        ? const []
+        : [AiOutline(title: '要点', points: points)],
     mine: true,
     why: '你的 AI 没给出内容',
   );
@@ -47,7 +52,9 @@ AiSummary parseMySummary(String text) {
 
 /// 字幕压成「[mm:ss] 文字」，太长就均匀抽样，省 token
 String subsForPrompt(List<SubLine> lines, {int maxChars = 12000}) {
-  final all = [for (final l in lines) '[${_mmss(l.from)}] ${l.text.replaceAll('\n', ' ')}'];
+  final all = [
+    for (final l in lines) '[${_mmss(l.from)}] ${l.text.replaceAll('\n', ' ')}',
+  ];
   var total = all.fold<int>(0, (a, b) => a + b.length + 1);
   if (total <= maxChars) return all.join('\n');
   final keep = (all.length * maxChars / total).floor().clamp(1, all.length);
@@ -56,17 +63,63 @@ String subsForPrompt(List<SubLine> lines, {int maxChars = 12000}) {
 }
 
 /// 用自己的 AI 读字幕写总结
-Future<AiSummary> summarizeWithMyAi(String title, List<SubLine> lines) async {
+const _sumPrompt =
+    '你是视频内容总结助手。根据字幕用简体中文总结视频。'
+    '先写 2～4 句总结；然后换行列 4～8 个要点，每行格式「[mm:ss] 要点」，时间取自字幕。不要别的内容。';
+
+/// v1.3：边生成边回调 [onText]（拿到的是目前为止的全文），不支持流式的接口自动退回一次性返回
+Future<AiSummary> summarizeWithMyAi(
+  String title,
+  List<SubLine> lines, {
+  void Function(String soFar)? onText,
+  CancelToken? cancel,
+}) async {
   final c = AiConfig.current;
   if (!c.ready) return const AiSummary(ok: false, why: '还没配置 AI 模型');
   if (lines.isEmpty) return const AiSummary(ok: false, why: '这个视频没有字幕，没法读');
-  final (text, _) = await AiClient(c).chat(
-    '你是视频内容总结助手。根据字幕用简体中文总结视频。'
-    '先写 2～4 句总结；然后换行列 4～8 个要点，每行格式「[mm:ss] 要点」，时间取自字幕。不要别的内容。',
-    [AiMsg('user', '视频标题：$title\n\n字幕：\n${subsForPrompt(lines)}')],
+  final msgs = [AiMsg('user', '视频标题：$title\n\n字幕：\n${subsForPrompt(lines)}')];
+  final cli = AiClient(c);
+  if (onText == null) {
+    final (text, _) = await cli.chat(_sumPrompt, msgs, const []);
+    return parseMySummary(text);
+  }
+  final buf = StringBuffer();
+  final r = await cli.chatStream(
+    _sumPrompt,
+    msgs,
     const [],
+    cancel: cancel,
+    think: false,
+    onText: (d) {
+      buf.write(d);
+      onText(buf.toString());
+    },
   );
-  return parseMySummary(text);
+  return parseMySummary(r.text.isNotEmpty ? r.text : buf.toString());
+}
+
+/// v1.3：字幕里找词（几个词都出现才算），返回「[mm:ss] 那句话」
+List<String> subtitleHits(List<SubLine> lines, List<String> words) {
+  final out = <String>[];
+  for (final l in lines) {
+    final t = l.text.toLowerCase();
+    if (words.every(t.contains)) {
+      final sec = l.from.floor();
+      out.add(
+        '[${(sec ~/ 60).toString().padLeft(2, '0')}:${(sec % 60).toString().padLeft(2, '0')}] ${l.text}',
+      );
+    }
+  }
+  return out;
+}
+
+/// v1.3：挑字幕：人工中文 > AI 中文 > 其它中文 > 第一条
+SubtitleTrack? pickSubTrack(List<SubtitleTrack> l) {
+  if (l.isEmpty) return null;
+  bool zh(SubtitleTrack t) => t.lan.toLowerCase().contains('zh');
+  return l.where((t) => zh(t) && !t.ai).firstOrNull ??
+      l.where((t) => zh(t) && t.ai).firstOrNull ??
+      l.first;
 }
 
 /// 字幕一次翻多少句
@@ -96,11 +149,14 @@ Future<List<String>> translateWithMyAi(
   for (var i = 0; i < lines.length; i += translateBatch) {
     final part = lines.skip(i).take(translateBatch).toList();
     final body = [
-      for (var k = 0; k < part.length; k++) '${k + 1}|${part[k].text.replaceAll('\n', ' ')}',
+      for (var k = 0; k < part.length; k++)
+        '${k + 1}|${part[k].text.replaceAll('\n', ' ')}',
     ].join('\n');
-    final (text, _) = await AiClient(
-      c,
-    ).chat('你是字幕翻译。把每一行翻译成$target，保持编号，输出格式「编号|译文」，一行一句，不要解释。', [AiMsg('user', body)], const []);
+    final (text, _) = await AiClient(c).chat(
+      '你是字幕翻译。把每一行翻译成$target，保持编号，输出格式「编号|译文」，一行一句，不要解释。',
+      [AiMsg('user', body)],
+      const [],
+    );
     out.addAll(parseNumbered(text, part.length));
     onProgress?.call(out.length / lines.length);
   }

@@ -87,30 +87,36 @@ class _LoginPageState extends State<LoginPage> {
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            if (_url != null)
-              Container(
-                color: Colors.white,
-                padding: const EdgeInsets.all(12),
-                child: QrImageView(data: _url!, size: 240),
-              )
-            else
-              const SizedBox(height: 264, child: Center(child: CircularProgressIndicator())),
-            const SizedBox(height: 16),
-            Text(_tip, textAlign: TextAlign.center),
-            const SizedBox(height: 8),
-            const Text(
-              '只有一台手机的话：截图 → 在 B站 App 的扫一扫里选相册识别',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12),
-            ),
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.refresh),
-              label: const Text('刷新二维码'),
-              onPressed: _newQr,
-            ),
-          ]),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_url != null)
+                Container(
+                  color: Colors.white,
+                  padding: const EdgeInsets.all(12),
+                  child: QrImageView(data: _url!, size: 240),
+                )
+              else
+                const SizedBox(
+                  height: 264,
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+              const SizedBox(height: 16),
+              Text(_tip, textAlign: TextAlign.center),
+              const SizedBox(height: 8),
+              const Text(
+                '只有一台手机的话：截图 → 在 B站 App 的扫一扫里选相册识别',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12),
+              ),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.refresh),
+                label: const Text('刷新二维码'),
+                onPressed: _newQr,
+              ),
+            ],
+          ),
         ),
       ),
     );

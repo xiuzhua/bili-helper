@@ -11,7 +11,14 @@ class Plat {
 
   /// 电脑版不带的 AI 工具：自动 / 批量点赞投币、巡检、改巡检名单、发私信、批量 @。
   /// 这些会替账号批量互动，电脑版不做
-  static const desktopSkipTools = {'like', 'coin', 'patrol', 'manage_ups', 'dm_send', 'at_users'};
+  static const desktopSkipTools = {
+    'like',
+    'coin',
+    'patrol',
+    'manage_ups',
+    'dm_send',
+    'at_users',
+  };
 
   /// Windows 路径统一成正斜杠：代码里到处用 '/' 拼路径、取文件名，Windows 本身也认正斜杠
   static String norm(String p) => p.replaceAll('\\', '/');

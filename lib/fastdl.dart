@@ -43,7 +43,8 @@ List<(int, int)> planSegments(int total, int n, {int minChunk = kMinChunk}) {
   final k = n.clamp(1, maxN);
   final size = total ~/ k;
   return [
-    for (var i = 0; i < k; i++) (i * size, i == k - 1 ? total - 1 : (i + 1) * size - 1),
+    for (var i = 0; i < k; i++)
+      (i * size, i == k - 1 ? total - 1 : (i + 1) * size - 1),
   ];
 }
 
@@ -51,7 +52,11 @@ List<(int, int)> planSegments(int total, int n, {int minChunk = kMinChunk}) {
 (int, int, int)? parseContentRange(String? h) {
   final m = RegExp(r'bytes\s+(\d+)-(\d+)/(\d+|\*)').firstMatch(h ?? '');
   if (m == null) return null;
-  return (int.parse(m[1]!), int.parse(m[2]!), m[3] == '*' ? -1 : int.parse(m[3]!));
+  return (
+    int.parse(m[1]!),
+    int.parse(m[2]!),
+    m[3] == '*' ? -1 : int.parse(m[3]!),
+  );
 }
 
 /// 一段
@@ -62,14 +67,15 @@ class Seg {
   bool owned = false;
   double speed = 0; // 正在下这段的连接的速度（字节/秒）
   Seg(this.start, this.end, [int? at])
-      : pos = at ?? start,
-        committed = at ?? start;
+    : pos = at ?? start,
+      committed = at ?? start;
 
   int get left => end - pos + 1;
   bool get done => pos > end;
 
   Map<String, int> toJson() => {'s': start, 'e': end, 'p': committed};
-  factory Seg.fromJson(Map j) => Seg(j['s'] as int, j['e'] as int, j['p'] as int);
+  factory Seg.fromJson(Map j) =>
+      Seg(j['s'] as int, j['e'] as int, j['p'] as int);
 }
 
 /// 领一段活：没人管的段 → 把剩余时间最长的段劈一半 → 没有就返回 null
@@ -117,11 +123,14 @@ class CdnRank {
 
   static String hostOf(String u) => Uri.tryParse(u)?.authority ?? u;
 
-  Future<List<String>> sort(Dio dio, List<String> urls,
-      {Map<String, dynamic> headers = const {},
-      int probeBytes = 512 * 1024,
-      Duration timeout = const Duration(seconds: 5),
-      CancelToken? cancel}) async {
+  Future<List<String>> sort(
+    Dio dio,
+    List<String> urls, {
+    Map<String, dynamic> headers = const {},
+    int probeBytes = 512 * 1024,
+    Duration timeout = const Duration(seconds: 5),
+    CancelToken? cancel,
+  }) async {
     if (urls.length < 2) return urls;
     final now = DateTime.now();
     final need = <String>[];
@@ -130,7 +139,9 @@ class CdnRank {
       if (c == null || now.difference(c.$2).inMinutes >= 10) need.add(u);
     }
     if (need.isNotEmpty) {
-      final speeds = await Future.wait(need.map((u) => _probe(dio, u, headers, probeBytes, timeout, cancel)));
+      final speeds = await Future.wait(
+        need.map((u) => _probe(dio, u, headers, probeBytes, timeout, cancel)),
+      );
       for (var i = 0; i < need.length; i++) {
         _cache[hostOf(need[i])] = (speeds[i], DateTime.now());
       }
@@ -139,7 +150,8 @@ class CdnRank {
     final idx = {for (var i = 0; i < urls.length; i++) urls[i]: i};
     final out = List.of(urls)
       ..sort((a, b) {
-        final sa = _cache[hostOf(a)]?.$1 ?? -1, sb = _cache[hostOf(b)]?.$1 ?? -1;
+        final sa = _cache[hostOf(a)]?.$1 ?? -1,
+            sb = _cache[hostOf(b)]?.$1 ?? -1;
         if (sa != sb) return sb.compareTo(sa);
         return idx[a]!.compareTo(idx[b]!);
       });
@@ -147,22 +159,36 @@ class CdnRank {
   }
 
   /// 测这个地址（字节/秒）；失败返回 -1
-  static Future<double> _probe(Dio dio, String url, Map<String, dynamic> headers, int bytes,
-      Duration timeout, CancelToken? cancel) async {
+  static Future<double> _probe(
+    Dio dio,
+    String url,
+    Map<String, dynamic> headers,
+    int bytes,
+    Duration timeout,
+    CancelToken? cancel,
+  ) async {
     final tok = CancelToken();
     final sub = cancel?.whenCancel.then((_) => tok.cancel());
     final sw = Stopwatch()..start();
     var got = 0;
     try {
-      final r = await dio.get<ResponseBody>(url,
-          cancelToken: tok,
-          options: Options(
-            responseType: ResponseType.stream,
-            headers: {...headers, 'Range': 'bytes=0-${bytes - 1}', 'Accept-Encoding': 'identity'},
-            validateStatus: (_) => true,
-            sendTimeout: timeout,
-            receiveTimeout: timeout,
-          )).timeout(timeout);
+      final r = await dio
+          .get<ResponseBody>(
+            url,
+            cancelToken: tok,
+            options: Options(
+              responseType: ResponseType.stream,
+              headers: {
+                ...headers,
+                'Range': 'bytes=0-${bytes - 1}',
+                'Accept-Encoding': 'identity',
+              },
+              validateStatus: (_) => true,
+              sendTimeout: timeout,
+              receiveTimeout: timeout,
+            ),
+          )
+          .timeout(timeout);
       final code = r.statusCode ?? 0;
       if (code != 200 && code != 206) return -1;
       await for (final c in r.data!.stream.timeout(timeout)) {
@@ -226,8 +252,10 @@ class FastDownloader {
 
   bool get _userCancelled => cancel?.isCancelled ?? false;
 
-  Never _throwCancel() =>
-      throw DioException(requestOptions: RequestOptions(path: path), type: DioExceptionType.cancel);
+  Never _throwCancel() => throw DioException(
+    requestOptions: RequestOptions(path: path),
+    type: DioExceptionType.cancel,
+  );
 
   Future<void> run() async {
     if (urls.isEmpty) throw DlError(-1, '没有可用的下载地址');
@@ -266,6 +294,16 @@ class FastDownloader {
       _throwCancel();
     }
     if (_segs.every((s) => s.done && s.committed > s.end)) {
+      // v1.3：参考 link-downloader v2.5.6 的教训：分段都「完成」了也要核对文件大小，
+      // 服务器回错段时可能大小对不上；对不上就删掉重下，不交出一个坏文件
+      final len = await File(path).length();
+      if (len != _total) {
+        try {
+          await File(path).delete();
+          await File(statePath).delete();
+        } catch (_) {}
+        throw DlError(-1, '文件大小对不上（$len / $_total），已删掉重下');
+      }
       onProgress?.call(_total, _total);
       await _saveChain; // 等排队中的进度写完再删，免得删完又被写出来
       try {
@@ -293,14 +331,20 @@ class FastDownloader {
       final tok = CancelToken();
       final sub = cancel?.whenCancel.then((_) => tok.cancel());
       try {
-        final r = await dio.get<ResponseBody>(urls[i],
-            cancelToken: tok,
-            options: Options(
-              responseType: ResponseType.stream,
-              headers: {...headers, 'Range': 'bytes=0-0', 'Accept-Encoding': 'identity'},
-              validateStatus: (_) => true,
-              receiveTimeout: const Duration(seconds: 20),
-            ));
+        final r = await dio.get<ResponseBody>(
+          urls[i],
+          cancelToken: tok,
+          options: Options(
+            responseType: ResponseType.stream,
+            headers: {
+              ...headers,
+              'Range': 'bytes=0-0',
+              'Accept-Encoding': 'identity',
+            },
+            validateStatus: (_) => true,
+            receiveTimeout: const Duration(seconds: 20),
+          ),
+        );
         final code = r.statusCode ?? 0;
         if (code == 206) {
           final cr = parseContentRange(r.headers.value('content-range'));
@@ -310,7 +354,8 @@ class FastDownloader {
         }
         await _drain(r, tok);
         if (code == 200) {
-          final len = int.tryParse(r.headers.value('content-length') ?? '') ?? -1;
+          final len =
+              int.tryParse(r.headers.value('content-length') ?? '') ?? -1;
           return (len, false, i);
         }
         last = DlError(code, '下载失败（HTTP $code）');
@@ -322,7 +367,10 @@ class FastDownloader {
       }
     }
     if (last is DlError) throw last;
-    throw DlError(-1, '连不上下载地址：${last is DioException ? (last.message ?? last.type.name) : last}');
+    throw DlError(
+      -1,
+      '连不上下载地址：${last is DioException ? (last.message ?? last.type.name) : last}',
+    );
   }
 
   static Future<void> _drain(Response<ResponseBody> r, CancelToken tok) async {
@@ -347,7 +395,10 @@ class FastDownloader {
           // 段要正好铺满 [0, total)
           var at = 0;
           for (final s in segs) {
-            if (s.start != at || s.end < s.start || s.committed < s.start || s.committed > s.end + 1) {
+            if (s.start != at ||
+                s.end < s.start ||
+                s.committed < s.start ||
+                s.committed > s.end + 1) {
               segs = null;
               break;
             }
@@ -363,7 +414,10 @@ class FastDownloader {
       resumed = true;
       _segs = segs;
     } else {
-      _segs = [for (final (a, b) in planSegments(_total, conns, minChunk: minChunk)) Seg(a, b)];
+      _segs = [
+        for (final (a, b) in planSegments(_total, conns, minChunk: minChunk))
+          Seg(a, b),
+      ];
       await f.parent.create(recursive: true);
       final raf = await f.open(mode: FileMode.write);
       try {
@@ -430,7 +484,9 @@ class FastDownloader {
         final s = takeSeg(_segs, minChunk: minChunk);
         if (s == null) {
           if (_segs.every((x) => x.done)) break;
-          await Future.delayed(const Duration(milliseconds: 300)); // 别人手里还有活，等等看会不会放出来
+          await Future.delayed(
+            const Duration(milliseconds: 300),
+          ); // 别人手里还有活，等等看会不会放出来
           continue;
         }
         s.owned = true;
@@ -456,13 +512,18 @@ class FastDownloader {
             }
             continue;
           }
-          final code = e is DlError ? e.code : (e is DioException ? (e.response?.statusCode ?? -1) : -1);
+          final code = e is DlError
+              ? e.code
+              : (e is DioException ? (e.response?.statusCode ?? -1) : -1);
           _errors++;
           w.urlIdx++;
           if (_errors >= maxErrors) {
             _fatal = e is DlError
                 ? e
-                : DlError(code, '下载出错：${e is DioException ? (e.message ?? e.type.name) : e}');
+                : DlError(
+                    code,
+                    '下载出错：${e is DioException ? (e.message ?? e.type.name) : e}',
+                  );
             _stop = true;
             break;
           }
@@ -487,14 +548,20 @@ class FastDownloader {
     final tok = CancelToken();
     w.tok = tok;
     if (_stop) tok.cancel();
-    final r = await dio.get<ResponseBody>(url,
-        cancelToken: tok,
-        options: Options(
-          responseType: ResponseType.stream,
-          headers: {...headers, 'Range': 'bytes=${s.pos}-${s.end}', 'Accept-Encoding': 'identity'},
-          validateStatus: (_) => true,
-          receiveTimeout: const Duration(seconds: 30),
-        ));
+    final r = await dio.get<ResponseBody>(
+      url,
+      cancelToken: tok,
+      options: Options(
+        responseType: ResponseType.stream,
+        headers: {
+          ...headers,
+          'Range': 'bytes=${s.pos}-${s.end}',
+          'Accept-Encoding': 'identity',
+        },
+        validateStatus: (_) => true,
+        receiveTimeout: const Duration(seconds: 30),
+      ),
+    );
     final code = r.statusCode ?? 0;
     if (code >= 400) {
       await _drain(r, tok);
@@ -507,15 +574,21 @@ class FastDownloader {
     final cr = parseContentRange(r.headers.value('content-range'));
     if (cr == null || cr.$1 != s.pos || (cr.$3 > 0 && cr.$3 != _total)) {
       await _drain(r, tok);
-      throw RangeUnsupported('Content-Range 对不上：${r.headers.value('content-range')}');
+      throw RangeUnsupported(
+        'Content-Range 对不上：${r.headers.value('content-range')}',
+      );
     }
-    final raf = await File(path).open(mode: FileMode.append); // append 模式不截断，可以随意 setPosition
+    final raf = await File(
+      path,
+    ).open(mode: FileMode.append); // append 模式不截断，可以随意 setPosition
     try {
       await raf.setPosition(s.pos);
       await for (final chunk in r.data!.stream) {
         final room = s.end - s.pos + 1; // 段可能刚被别的连接劈走一半
         if (room <= 0) break;
-        final data = chunk.length > room ? Uint8List.sublistView(chunk, 0, room) : chunk;
+        final data = chunk.length > room
+            ? Uint8List.sublistView(chunk, 0, room)
+            : chunk;
         final at = s.pos;
         s.pos += data.length; // 先占位，免得写的时候被劈到中间
         try {
@@ -548,14 +621,17 @@ class FastDownloader {
     } catch (_) {}
     for (final u in urls) {
       try {
-        final r = await dio.download(u, path,
-            cancelToken: cancel,
-            onReceiveProgress: onProgress,
-            options: Options(
-              headers: {...headers, 'Accept-Encoding': 'identity'},
-              receiveTimeout: const Duration(seconds: 60),
-              validateStatus: (_) => true,
-            ));
+        final r = await dio.download(
+          u,
+          path,
+          cancelToken: cancel,
+          onReceiveProgress: onProgress,
+          options: Options(
+            headers: {...headers, 'Accept-Encoding': 'identity'},
+            receiveTimeout: const Duration(seconds: 60),
+            validateStatus: (_) => true,
+          ),
+        );
         final code = r.statusCode ?? 0;
         if (code >= 400) throw DlError(code, '下载失败（HTTP $code）');
         return;
@@ -566,7 +642,8 @@ class FastDownloader {
         last = e;
       }
     }
-    if (last is DioException) throw DlError(-1, '下载出错：${last.message ?? last.type.name}');
+    if (last is DioException)
+      throw DlError(-1, '下载出错：${last.message ?? last.type.name}');
     throw last ?? DlError(-1, '没有可用的下载地址');
   }
 }

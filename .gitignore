@@ -1,8 +1,8 @@
 .dart_tool/
 .packages
 build/
-android/
-ios/
+/android/
+/ios/
 *.jks
 *.keystore
 key.properties

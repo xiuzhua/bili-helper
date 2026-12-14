@@ -47,7 +47,11 @@ class SecureFileStorage implements Storage {
     _cur = _slash(dir) + _sub(persistSession, ignoreExpires);
     await Directory(_cur).create(recursive: true);
     final old = legacyDir;
-    if (old != null) await _migrate(_slash(old) + _sub(persistSession, ignoreExpires), _slash(old));
+    if (old != null)
+      await _migrate(
+        _slash(old) + _sub(persistSession, ignoreExpires),
+        _slash(old),
+      );
   }
 
   /// 明文 → 密文。只有全部加密写成功才删旧目录，中途失败下次启动再试（不会丢登录）

@@ -48,7 +48,9 @@ class _DshHubPageState extends State<DshHubPage> {
 
   void _copy(String text, String what) {
     Clipboard.setData(ClipboardData(text: text));
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('已复制$what')));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('已复制$what')));
   }
 
   Future<void> _connect({DshPlugin? via}) async {
@@ -56,7 +58,9 @@ class _DshHubPageState extends State<DshHubPage> {
     final port = TextEditingController(text: '${Dsh.defaultPort}');
     final path = TextEditingController(text: '/mcp');
     final head = TextEditingController();
-    final cmd = via?.installCommand.isNotEmpty == true ? via!.installCommand : Dsh.bridgeCmd;
+    final cmd = via?.installCommand.isNotEmpty == true
+        ? via!.installCommand
+        : Dsh.bridgeCmd;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -84,7 +88,10 @@ class _DshHubPageState extends State<DshHubPage> {
                   ),
                   child: Text(
                     '$cmd\n（点一下复制）',
-                    style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontFamily: 'monospace',
+                    ),
                   ),
                 ),
               ),
@@ -127,8 +134,14 @@ class _DshHubPageState extends State<DshHubPage> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('连接')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('连接'),
+          ),
         ],
       ),
     );
@@ -165,7 +178,11 @@ class _DshHubPageState extends State<DshHubPage> {
 
   void _detail(DshPlugin p) {
     final cs = Theme.of(context).colorScheme;
-    final sub = TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant, height: 1.5);
+    final sub = TextStyle(
+      fontSize: 12.5,
+      color: cs.onSurfaceVariant,
+      height: 1.5,
+    );
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -199,7 +216,10 @@ class _DshHubPageState extends State<DshHubPage> {
                   runSpacing: 6,
                   children: [
                     for (final f in p.features.take(12))
-                      Chip(label: Text(f), visualDensity: VisualDensity.compact),
+                      Chip(
+                        label: Text(f),
+                        visualDensity: VisualDensity.compact,
+                      ),
                   ],
                 ),
               ],
@@ -209,7 +229,10 @@ class _DshHubPageState extends State<DshHubPage> {
               if (p.installCommand.isNotEmpty)
                 SelectableText(
                   p.installCommand,
-                  style: const TextStyle(fontSize: 12.5, fontFamily: 'monospace'),
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontFamily: 'monospace',
+                  ),
                 ),
               if (p.repoUrl.isNotEmpty) ...[
                 const SizedBox(height: 8),
@@ -250,7 +273,11 @@ class _DshHubPageState extends State<DshHubPage> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final sub = TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant, height: 1.5);
+    final sub = TextStyle(
+      fontSize: 12.5,
+      color: cs.onSurfaceVariant,
+      height: 1.5,
+    );
     final shown = Dsh.search(_all, _q.text, _f);
     final head = <Widget>[
       Text(
@@ -268,12 +295,17 @@ class _DshHubPageState extends State<DshHubPage> {
             children: [
               Text('连接电脑上的 DSH', style: serifStyle(16, color: cs.onSurface)),
               const SizedBox(height: 4),
-              Text('经 MCP 桥接插件（默认只开只读工具）。点赞 / 投币 / 评论 / @ / 私信类工具不会交给 AI。', style: sub),
+              Text(
+                '经 MCP 桥接插件（默认只开只读工具）。点赞 / 投币 / 评论 / @ / 私信类工具不会交给 AI。',
+                style: sub,
+              ),
               if (_connMsg.isNotEmpty) ...[
                 const SizedBox(height: 6),
                 Text(
                   _connMsg,
-                  style: _connMsg.startsWith('连接失败') ? sub.copyWith(color: cs.error) : sub,
+                  style: _connMsg.startsWith('连接失败')
+                      ? sub.copyWith(color: cs.error)
+                      : sub,
                 ),
               ],
               const SizedBox(height: 8),
@@ -285,7 +317,10 @@ class _DshHubPageState extends State<DshHubPage> {
                         height: 20,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : FilledButton.tonal(onPressed: () => _connect(), child: const Text('连接')),
+                    : FilledButton.tonal(
+                        onPressed: () => _connect(),
+                        child: const Text('连接'),
+                      ),
               ),
             ],
           ),
@@ -326,7 +361,10 @@ class _DshHubPageState extends State<DshHubPage> {
       else if (_err.isNotEmpty && _all.isEmpty)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 16),
-          child: Text('目录拉取失败：$_err\n点右上角刷新再试', style: sub.copyWith(color: cs.error)),
+          child: Text(
+            '目录拉取失败：$_err\n点右上角刷新再试',
+            style: sub.copyWith(color: cs.error),
+          ),
         )
       else
         Text('${shown.length} 个插件，按 Star 排序', style: sub),

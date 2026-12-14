@@ -18,16 +18,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-VideoItem _v(int i, {String title = '一个标题有点长的视频，看看两行会不会挤出去呢呢呢呢呢呢呢'}) => VideoItem(
-  aid: 1000 + i,
-  bvid: 'BV1xx$i',
-  title: title,
-  upMid: 42,
-  upName: '一个名字很长很长的UP主',
-  pubTs: 1700000000,
-  duration: '12:34',
-  play: '1234567',
-);
+VideoItem _v(int i, {String title = '一个标题有点长的视频，看看两行会不会挤出去呢呢呢呢呢呢呢'}) =>
+    VideoItem(
+      aid: 1000 + i,
+      bvid: 'BV1xx$i',
+      title: title,
+      upMid: 42,
+      upName: '一个名字很长很长的UP主',
+      pubTs: 1700000000,
+      duration: '12:34',
+      play: '1234567',
+    );
 
 Widget _app(Widget child, {Brightness b = Brightness.light}) =>
     MaterialApp(theme: appTheme(b), home: child);
@@ -105,13 +106,17 @@ void main() {
   testWidgets('我的主页（不联网，各栏应显示错误 / 空状态而不是崩）', (t) async {
     await _phone(t);
     final nav = NavInfo(true, 123456789, '一头秀猪的小号名字有点长', 1234.5, level: 5);
-    await t.pumpWidget(_app(MePage(nav: nav, stat: const NavStat(12, 123456, 7))));
+    await t.pumpWidget(
+      _app(MePage(nav: nav, stat: const NavStat(12, 123456, 7))),
+    );
     await t.pump(const Duration(milliseconds: 500));
     expect(find.text('历史'), findsOneWidget);
     expect(find.text('12.3万'), findsOneWidget);
     for (final tab in ['稍后再看', '投币', '点赞', '收藏夹', '订阅合集', '我的投稿', '已购课程']) {
       // 底部操作栏里也有「点赞」「投币」，只点顶上 TabBar 里的
-      await t.tap(find.descendant(of: find.byType(TabBar), matching: find.text(tab)));
+      await t.tap(
+        find.descendant(of: find.byType(TabBar), matching: find.text(tab)),
+      );
       await t.pump(const Duration(milliseconds: 600));
       await t.pump(const Duration(milliseconds: 600));
     }
@@ -119,8 +124,12 @@ void main() {
 
   testWidgets('我的主页 · 视频列表多选', (t) async {
     await _phone(t);
-    final feed = PageFeed((pn) async => ([for (var i = 0; i < 6; i++) _v(pn * 10 + i)], false, 6));
-    await t.pumpWidget(_app(Scaffold(body: FeedView(feed: feed, myMid: 1, showUp: true))));
+    final feed = PageFeed(
+      (pn) async => ([for (var i = 0; i < 6; i++) _v(pn * 10 + i)], false, 6),
+    );
+    await t.pumpWidget(
+      _app(Scaffold(body: FeedView(feed: feed, myMid: 1, showUp: true))),
+    );
     await t.pump(const Duration(milliseconds: 600));
     expect(find.byType(VideoCard), findsWidgets);
     await t.tap(find.byType(VideoCard).first);
@@ -131,7 +140,9 @@ void main() {
 
   testWidgets('UP 页', (t) async {
     await _phone(t);
-    await t.pumpWidget(_app(Scaffold(body: UpsTab(myMid: 1, onGoTasks: () {}))));
+    await t.pumpWidget(
+      _app(Scaffold(body: UpsTab(myMid: 1, onGoTasks: () {}))),
+    );
     await t.pump(const Duration(milliseconds: 300));
     expect(find.text('一键处理全部'), findsOneWidget);
     expect(find.text('短名'), findsOneWidget);
@@ -154,7 +165,8 @@ void main() {
       j.state = states[i];
       j.msg = i.isEven ? '这是一条很长的状态说明，看看会不会把存根挤歪掉' : '';
       if (j.state == JobState.running) j.progress = 0.42;
-      if (j.state == JobState.done) j.files.add('/storage/emulated/0/Movies/a.mp4');
+      if (j.state == JobState.done)
+        j.files.add('/storage/emulated/0/Movies/a.mp4');
       Batch.I.jobs.add(j);
     }
     await t.pumpWidget(_app(const Scaffold(body: TasksTab())));
@@ -168,7 +180,9 @@ void main() {
   for (final scale in [1.0, 1.3]) {
     testWidgets('双列视频卡（字号 ×$scale）', (t) async {
       await _phone(t);
-      final items = [for (var i = 0; i < 8; i++) _v(i, title: i.isEven ? '短标题' : '长' * 60)];
+      final items = [
+        for (var i = 0; i < 8; i++) _v(i, title: i.isEven ? '短标题' : '长' * 60),
+      ];
       await t.pumpWidget(
         MaterialApp(
           theme: appTheme(Brightness.light),
@@ -182,8 +196,12 @@ void main() {
                   padding: const EdgeInsets.all(12),
                   gridDelegate: videoGridDelegate(context),
                   itemCount: items.length,
-                  itemBuilder: (_, i) =>
-                      VideoCard(items[i], showUp: true, selected: i == 1, onTap: () {}),
+                  itemBuilder: (_, i) => VideoCard(
+                    items[i],
+                    showUp: true,
+                    selected: i == 1,
+                    onTap: () {},
+                  ),
                 ),
                 bottomNavigationBar: SelectionBar(
                   onAct: (_) {},
@@ -208,7 +226,13 @@ void main() {
         Scaffold(
           body: ListView(
             children: [
-              VideoTile(_v(1), selected: false, onTap: () {}, showUp: true, extra: '第 1 个 · 当前'),
+              VideoTile(
+                _v(1),
+                selected: false,
+                onTap: () {},
+                showUp: true,
+                extra: '第 1 个 · 当前',
+              ),
               VideoTile(_v(2), selected: true, onTap: () {}),
             ],
           ),
@@ -216,10 +240,19 @@ void main() {
             index: 3,
             onTap: (_) {},
             items: const [
-              NavItem(Icons.space_dashboard_outlined, Icons.space_dashboard, '概览'),
+              NavItem(
+                Icons.space_dashboard_outlined,
+                Icons.space_dashboard,
+                '概览',
+              ),
               NavItem(Icons.people_outline, Icons.people, 'UP 主'),
               NavItem(Icons.explore_outlined, Icons.explore, '发现'),
-              NavItem(Icons.receipt_long_outlined, Icons.receipt_long, '任务', badge: 12),
+              NavItem(
+                Icons.receipt_long_outlined,
+                Icons.receipt_long,
+                '任务',
+                badge: 12,
+              ),
             ],
             actionIcon: Icons.search_rounded,
             actionTip: '搜视频',
@@ -244,7 +277,12 @@ void main() {
       ag.cur = null;
       Widget page() => _app(
         Scaffold(
-          body: AiChatView(uname: '一个名字很长很长的用户', onSettings: () {}, onPlus: () {}, onMode: () {}),
+          body: AiChatView(
+            uname: '一个名字很长很长的用户',
+            onSettings: () {},
+            onPlus: () {},
+            onMode: () {},
+          ),
         ),
         b: b,
       );
@@ -263,7 +301,10 @@ void main() {
             ],
           ),
           AiMsg('tool', 'mid=1 名字=某某UP', callId: 'c1', name: 'find_up'),
-          AiMsg('assistant', '## 总结\n- **第一点**：很长很长很长很长很长很长很长很长很长很长的一段\n1. `BV1xx` 第二点'),
+          AiMsg(
+            'assistant',
+            '## 总结\n- **第一点**：很长很长很长很长很长很长很长很长很长很长的一段\n1. `BV1xx` 第二点',
+          ),
           AiMsg('note', ''),
           AiMsg('error', '模型接口出错（401）：invalid key'),
         ]);
@@ -297,7 +338,10 @@ void main() {
           id: 'a',
           name: '一个名字特别特别特别长的插件服务器名字',
           url: 'https://x',
-          tools: [for (var i = 0; i < 9; i++) AiTool('tool_with_long_name_$i', '', const {})],
+          tools: [
+            for (var i = 0; i < 9; i++)
+              AiTool('tool_with_long_name_$i', '', const {}),
+          ],
         ),
       );
     await t.pumpWidget(_app(const McpPage()));

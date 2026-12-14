@@ -33,7 +33,13 @@ class CacheSrc {
   final String? uri;
   final Stream<List<int>> Function() open;
 
-  const CacheSrc({required this.rel, required this.size, this.path, this.uri, required this.open});
+  const CacheSrc({
+    required this.rel,
+    required this.size,
+    this.path,
+    this.uri,
+    required this.open,
+  });
 
   String get name => rel.split('/').last;
   String get dir {
@@ -157,7 +163,8 @@ CacheMeta parseVideoInfo(Map<String, dynamic> j) {
   );
 }
 
-bool _isMeta(String n) => n == 'entry.json' || n == '.videoInfo' || n == 'videoInfo.json';
+bool _isMeta(String n) =>
+    n == 'entry.json' || n == '.videoInfo' || n == 'videoInfo.json';
 
 final _pcM4s = RegExp(r'^(\d+)-\d+-(\d+)\.m4s$');
 const _pcAudioIds = {30216, 30232, 30280, 30250, 30251, 30252, 30255};
@@ -199,7 +206,12 @@ List<CachePlan> planCache(List<CacheSrc> files, Map<String, CacheMeta> metaOf) {
   final used = <String>{};
   final out = <(CacheMeta?, CachePlan)>[];
 
-  CachePlan mk(CacheMeta? m, List<CacheSrc> media, CacheSrc? dm, String fallback) {
+  CachePlan mk(
+    CacheMeta? m,
+    List<CacheSrc> media,
+    CacheSrc? dm,
+    String fallback,
+  ) {
     final m4s = media.where((f) => f.name.endsWith('.m4s')).toList();
     final blv = media.where((f) => f.name.endsWith('.blv')).toList()
       ..sort((a, b) => _blvNo(a.name).compareTo(_blvNo(b.name)));
@@ -224,14 +236,18 @@ List<CachePlan> planCache(List<CacheSrc> files, Map<String, CacheMeta> metaOf) {
     final m = metaOf[mf.rel];
     final here = byDir[d] ?? const [];
     // 手机版：媒体在下一层（清晰度文件夹）；电脑版 / 选择器挑的：同一层
-    var media = here.where((f) => f.name.endsWith('.m4s') || f.name.endsWith('.blv')).toList();
+    var media = here
+        .where((f) => f.name.endsWith('.m4s') || f.name.endsWith('.blv'))
+        .toList();
     if (media.isEmpty) {
       for (final e in byDir.entries) {
         final sub = e.key;
         if (sub.startsWith('${d.isEmpty ? '' : '$d/'}') &&
             sub != d &&
             !sub.substring(d.isEmpty ? 0 : d.length + 1).contains('/')) {
-          final mm = e.value.where((f) => f.name.endsWith('.m4s') || f.name.endsWith('.blv'));
+          final mm = e.value.where(
+            (f) => f.name.endsWith('.m4s') || f.name.endsWith('.blv'),
+          );
           if (mm.isNotEmpty) {
             media = mm.toList();
             break;
@@ -260,15 +276,21 @@ List<CachePlan> planCache(List<CacheSrc> files, Map<String, CacheMeta> metaOf) {
     }
     if (blv.isNotEmpty) byCid.putIfAbsent('', () => []).addAll(blv);
     for (final e in byCid.entries) {
-      final p = mk(null, e.value, null, e.key.isEmpty ? _lastSeg(d) : '${_lastSeg(d)} ${e.key}');
+      final p = mk(
+        null,
+        e.value,
+        null,
+        e.key.isEmpty ? _lastSeg(d) : '${_lastSeg(d)} ${e.key}',
+      );
       if (p.ok) out.add((null, p));
     }
   }
 
   // 3) 编号、分组：同一个 av 号有好几 P，或番剧，就放一个文件夹按顺序编号
   final countBy = <String, int>{};
-  String keyOf(CacheMeta m) =>
-      m.season.isNotEmpty ? 's:${m.season}' : (m.avid > 0 ? 'a:${m.avid}' : 'b:${m.bvid}');
+  String keyOf(CacheMeta m) => m.season.isNotEmpty
+      ? 's:${m.season}'
+      : (m.avid > 0 ? 'a:${m.avid}' : 'b:${m.bvid}');
   for (final (m, _) in out) {
     if (m != null) countBy.update(keyOf(m), (v) => v + 1, ifAbsent: () => 1);
   }
@@ -361,7 +383,8 @@ List<String> cacheMuxArgs({
     a.addAll(['-map', '0:v?', '-map', '0:a?']);
   } else {
     a.addAll(['-i', video!]);
-    if (audio != null) a.addAll(['-i', audio, '-map', '0:v:0', '-map', '1:a:0']);
+    if (audio != null)
+      a.addAll(['-i', audio, '-map', '0:v:0', '-map', '1:a:0']);
   }
   a.addAll(['-c', 'copy']);
   if (title.isNotEmpty) a.addAll(['-metadata', 'title=$title']);
@@ -383,7 +406,10 @@ Future<List<CacheSrc>> scanCacheDir(String root, {int maxDepth = 5}) async {
       return;
     }
     for (final e in ls) {
-      final n = e.path.replaceAll('\\', '/').split('/').last; // v1.4：Windows 列出来带反斜杠
+      final n = e.path
+          .replaceAll('\\', '/')
+          .split('/')
+          .last; // v1.4：Windows 列出来带反斜杠
       final r = rel.isEmpty ? n : '$rel/$n';
       if (e is Directory) {
         await walk(e, r, depth + 1);
@@ -438,7 +464,10 @@ class CacheMerger {
 
   /// 弄成 ffmpeg 能读的：本地且没有 9 字节头就直接用；否则拷到临时目录（顺便去头）
   Future<String> _input(CacheSrc f, String tmp, List<String> tmps) async {
-    final head = await f.open().take(1).fold<List<int>>(<int>[], (a, b) => a..addAll(b));
+    final head = await f
+        .open()
+        .take(1)
+        .fold<List<int>>(<int>[], (a, b) => a..addAll(b));
     final pc = hasPcHeader(head);
     if (!pc && f.path != null) return f.path!;
     if (!pc && f.uri != null) {
@@ -462,7 +491,11 @@ class CacheMerger {
   /// 上一次 merge 关于弹幕的提示（v1.5.2）：改存别处 / 没存上时不为空，页面上要显示出来
   String lastNote = '';
 
-  Future<String> merge(CachePlan p, {bool danmaku = true, void Function(String)? onMsg}) async {
+  Future<String> merge(
+    CachePlan p, {
+    bool danmaku = true,
+    void Function(String)? onMsg,
+  }) async {
     _stop = false;
     lastNote = '';
     final st = Store.I;
@@ -489,7 +522,13 @@ class CacheMerger {
       if (p.video != null) {
         final v = await _input(p.video!, tmp, tmps);
         final a = p.audio == null ? null : await _input(p.audio!, tmp, tmps);
-        args = cacheMuxArgs(video: v, audio: a, out: outTmp, title: p.title, artist: p.owner);
+        args = cacheMuxArgs(
+          video: v,
+          audio: a,
+          out: outTmp,
+          title: p.title,
+          artist: p.owner,
+        );
       } else {
         final ins = <String>[];
         for (final b in p.blv) {
@@ -497,16 +536,22 @@ class CacheMerger {
         }
         final list = '$tmp/list_${DateTime.now().microsecondsSinceEpoch}.txt';
         tmps.add(list);
-        await File(
-          list,
-        ).writeAsString(ins.map((e) => "file '${e.replaceAll("'", r"'\''")}'").join('\n'));
-        args = cacheMuxArgs(concatList: list, out: outTmp, title: p.title, artist: p.owner);
+        await File(list).writeAsString(
+          ins.map((e) => "file '${e.replaceAll("'", r"'\''")}'").join('\n'),
+        );
+        args = cacheMuxArgs(
+          concatList: list,
+          out: outTmp,
+          title: p.title,
+          artist: p.owner,
+        );
       }
       if (_stop) throw StateError('已取消');
       onMsg?.call('合成中…');
       await _run(args);
       final f = File(outTmp);
-      if (!await f.exists() || await f.length() < 1024) throw StateError('合成出来是空的，缓存可能没下完');
+      if (!await f.exists() || await f.length() < 1024)
+        throw StateError('合成出来是空的，缓存可能没下完');
       if (await File(target).exists()) await File(target).delete();
       try {
         await f.rename(target);

@@ -14,7 +14,12 @@ class AudioOpts {
   final bool fast;
   final bool keepRate;
   final bool mono;
-  const AudioOpts({this.kbps = 192, this.fast = true, this.keepRate = false, this.mono = false});
+  const AudioOpts({
+    this.kbps = 192,
+    this.fast = true,
+    this.keepRate = false,
+    this.mono = false,
+  });
 }
 
 /// 转 MP3 的 FFmpeg 参数。ss / t 给了就只转这一段（分段并行用），段内不写 ID3 和 Xing 头，拼好后再统一写
@@ -55,7 +60,11 @@ List<String> mp3Args(
 }
 
 /// 把分段编码好的 MP3 拼起来（不重新编码），顺便写标签
-List<String> concatArgs(String listFile, String out, Map<String, String> meta) => [
+List<String> concatArgs(
+  String listFile,
+  String out,
+  Map<String, String> meta,
+) => [
   '-y',
   '-f',
   'concat',
@@ -153,8 +162,10 @@ class TranscodeProgress {
   String text(String what, {double guessSpeed = 0}) {
     final pct = '${(ratio * 100).floor()}%';
     final l = left;
-    if (l != null) return '$what $pct · 还剩约 ${humanDur(l)} · ${speed.toStringAsFixed(1)} 倍速';
-    if (guessSpeed > 0 && total > 0) return '$what $pct · 预计 ${humanDur(total / guessSpeed)}';
+    if (l != null)
+      return '$what $pct · 还剩约 ${humanDur(l)} · ${speed.toStringAsFixed(1)} 倍速';
+    if (guessSpeed > 0 && total > 0)
+      return '$what $pct · 预计 ${humanDur(total / guessSpeed)}';
     return '$what $pct';
   }
 }

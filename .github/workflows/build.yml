@@ -104,10 +104,15 @@ jobs:
           "$ANDROID_HOME/build-tools/$BT/apksigner" sign \
             --ks "$RUNNER_TEMP/bili.jks" --ks-key-alias bili \
             --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD \
+            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
             --out "out/bili-helper-${{ github.run_number }}.apk" \
             build/app/outputs/flutter-apk/app-release.apk
           rm -f "$RUNNER_TEMP/bili.jks"
           "$ANDROID_HOME/build-tools/$BT/apksigner" verify --print-certs "out/bili-helper-${{ github.run_number }}.apk"
+          # v1.3：QQ 闪传等用自己的解析器装包，只认老的 v1（JAR）签名；没有 v1 就报「解析安装包失败」
+          "$ANDROID_HOME/build-tools/$BT/apksigner" verify --verbose "out/bili-helper-${{ github.run_number }}.apk" | tee "$RUNNER_TEMP/sig.txt"
+          grep -q "v1 scheme (JAR signing): true" "$RUNNER_TEMP/sig.txt" || { echo "缺 v1 签名"; exit 1; }
+          grep -q "v2 scheme (APK Signature Scheme v2): true" "$RUNNER_TEMP/sig.txt" || { echo "缺 v2 签名"; exit 1; }
           ls -la out
 
       - uses: actions/upload-artifact@v7.0.2

@@ -23,6 +23,22 @@ const backupKeys = <String>{
   'aiVer',
   'aiCompress',
   'aiMode',
+  'aiModels',
+  'aiEffort',
+  'aiStream',
+  'aiMemOn',
+  'aiFrames',
+  'pollAt',
+  'dlByUp',
+  'readOnly',
+  'notInterested',
+  'closeToTray',
+  'steinSkipSeen',
+  'upRules',
+  'kwSubs',
+  'renamePattern',
+  'pollDays',
+  'dfDays',
   'mcpServers',
   // 下载
   'dlQn',
@@ -94,6 +110,22 @@ const backupTypes = <String, String>{
   'aiVer': 's',
   'aiCompress': 'b',
   'aiMode': 'b',
+  'aiModels': 's',
+  'aiEffort': 's',
+  'aiStream': 'b',
+  'aiMemOn': 'b',
+  'aiFrames': 'i',
+  'pollAt': 'i',
+  'dlByUp': 'b',
+  'readOnly': 'b',
+  'closeToTray': 'b',
+  'steinSkipSeen': 'b',
+  'upRules': 's',
+  'kwSubs': 's',
+  'renamePattern': 's',
+  'notInterested': 'l',
+  'pollDays': 'i',
+  'dfDays': 'i',
   'mcpServers': 's',
   'dlQn': 'i',
   'dlCodec': 's',
@@ -169,7 +201,8 @@ const backupTypes = <String, String>{
 bool backupKeep(String k) => backupKeys.contains(k) || k.startsWith('fold_');
 
 /// 这一项应该是什么类型；不认识的返回 null
-String? backupTypeOf(String k) => backupTypes[k] ?? (k.startsWith('fold_') ? 'b' : null);
+String? backupTypeOf(String k) =>
+    backupTypes[k] ?? (k.startsWith('fold_') ? 'b' : null);
 
 /// 插件配置里的请求头（常有 Token）去掉再备份
 String _stripMcpHeaders(String json) {
@@ -238,7 +271,8 @@ Map<String, Object> parseBackup(String text) {
       'l' => [for (final x in v as List) '$x'],
       _ => v as Object,
     };
-    if (k == 'mcpServers' && out[k] is String) out[k] = _stripMcpHeaders(out[k] as String);
+    if (k == 'mcpServers' && out[k] is String)
+      out[k] = _stripMcpHeaders(out[k] as String);
   }
   return out;
 }
@@ -248,7 +282,9 @@ class Backup {
 
   /// 导出成字节（给「保存到文件」/ WebDAV 用）
   static Uint8List exportBytes() => Uint8List.fromList(
-    utf8.encode(const JsonEncoder.withIndent(' ').convert(buildBackup(Store.I.rawAll()))),
+    utf8.encode(
+      const JsonEncoder.withIndent(' ').convert(buildBackup(Store.I.rawAll())),
+    ),
   );
 
   /// 导入，返回恢复了几项
@@ -283,7 +319,10 @@ class Backup {
     if (pass.isEmpty) return;
     if (await Native.secureOk()) {
       try {
-        await st.setStr('davPassEnc', await Native.encrypt(base64.encode(utf8.encode(pass))));
+        await st.setStr(
+          'davPassEnc',
+          await Native.encrypt(base64.encode(utf8.encode(pass))),
+        );
         await st.drop('davPass');
         return;
       } catch (_) {}

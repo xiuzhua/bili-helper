@@ -30,7 +30,10 @@ List<Chapter> parseViewPoints(List<dynamic> raw, {double duration = 0}) {
     }
   }
   out.removeWhere((c) => c.to <= c.from);
-  if (duration > 0 && out.isNotEmpty && out.last.to < duration && duration - out.last.to < 30) {
+  if (duration > 0 &&
+      out.isNotEmpty &&
+      out.last.to < duration &&
+      duration - out.last.to < 30) {
     final l = out.removeLast();
     out.add(Chapter(l.from, duration, l.title));
   }
@@ -38,8 +41,10 @@ List<Chapter> parseViewPoints(List<dynamic> raw, {double duration = 0}) {
 }
 
 /// FFmpeg ffmetadata 里的特殊字符要加反斜杠
-String ffEsc(String s) =>
-    s.replaceAllMapped(RegExp(r'[=;#\\\n]'), (m) => m[0] == '\n' ? '\\\n' : '\\${m[0]}');
+String ffEsc(String s) => s.replaceAllMapped(
+  RegExp(r'[=;#\\\n]'),
+  (m) => m[0] == '\n' ? '\\\n' : '\\${m[0]}',
+);
 
 /// 生成 ffmetadata 文件内容：标题 / 作者 / 简介链接 + 章节
 String ffMetadata({
@@ -109,7 +114,8 @@ class NfoInfo {
     this.durationSec = 0,
   });
 
-  String get url => 'https://www.bilibili.com/video/$bvid${page > 1 ? '?p=$page' : ''}';
+  String get url =>
+      'https://www.bilibili.com/video/$bvid${page > 1 ? '?p=$page' : ''}';
 }
 
 /// movie 格式的 NFO（Jellyfin、Emby、Kodi 都认；放在视频旁边、和视频同名）
@@ -119,11 +125,15 @@ String buildNfo(NfoInfo n, {DateTime? added}) {
     ..writeln('<movie>')
     ..writeln('  <title>${_x(n.title)}</title>')
     ..writeln('  <originaltitle>${_x(n.title)}</originaltitle>');
-  final plot = [if (n.plot.trim().isNotEmpty) n.plot.trim(), n.url].join('\n\n');
+  final plot = [
+    if (n.plot.trim().isNotEmpty) n.plot.trim(),
+    n.url,
+  ].join('\n\n');
   b
     ..writeln('  <plot>${_x(plot)}</plot>')
     ..writeln('  <outline>${_x(n.plot.trim().split('\n').first)}</outline>');
-  if (n.durationSec > 0) b.writeln('  <runtime>${(n.durationSec / 60).ceil()}</runtime>');
+  if (n.durationSec > 0)
+    b.writeln('  <runtime>${(n.durationSec / 60).ceil()}</runtime>');
   final p = n.pub;
   if (p != null) {
     b
@@ -148,15 +158,19 @@ String buildNfo(NfoInfo n, {DateTime? added}) {
       ..writeln('    <name>${_x(n.season)}</name>')
       ..writeln('  </set>');
   }
-  b.writeln('  <uniqueid type="bilibili" default="true">${_x(n.bvid)}</uniqueid>');
-  if (n.cover.isNotEmpty) b.writeln('  <thumb aspect="poster">${_x(n.cover)}</thumb>');
+  b.writeln(
+    '  <uniqueid type="bilibili" default="true">${_x(n.bvid)}</uniqueid>',
+  );
+  if (n.cover.isNotEmpty)
+    b.writeln('  <thumb aspect="poster">${_x(n.cover)}</thumb>');
   if (n.upName.isNotEmpty) {
     b
       ..writeln('  <actor>')
       ..writeln('    <name>${_x(n.upName)}</name>')
       ..writeln('    <role>UP主</role>');
     if (n.upFace.isNotEmpty) b.writeln('    <thumb>${_x(n.upFace)}</thumb>');
-    if (n.upMid > 0) b.writeln('    <profile>https://space.bilibili.com/${n.upMid}</profile>');
+    if (n.upMid > 0)
+      b.writeln('    <profile>https://space.bilibili.com/${n.upMid}</profile>');
     b.writeln('  </actor>');
   }
   if (added != null) {
@@ -183,7 +197,12 @@ class MuxSub {
   final String title;
   final String lang; // ISO 639-2，如 chi / eng
   final bool isDefault;
-  const MuxSub(this.path, {this.title = '', this.lang = 'und', this.isDefault = false});
+  const MuxSub(
+    this.path, {
+    this.title = '',
+    this.lang = 'und',
+    this.isDefault = false,
+  });
 }
 
 /// 一次封装要放进去的东西
@@ -211,11 +230,17 @@ class MuxPlan {
   bool get hasExtras => meta != null || cover != null || subs.isNotEmpty;
 
   /// 去掉封面 / 字幕 / 元数据，只留音视频（封装失败时退一步再试）
-  MuxPlan plain({List<MuxAudio>? audios}) =>
-      MuxPlan(video: video, out: out, audios: audios ?? this.audios, mkv: mkv, flac: flac);
+  MuxPlan plain({List<MuxAudio>? audios}) => MuxPlan(
+    video: video,
+    out: out,
+    audios: audios ?? this.audios,
+    mkv: mkv,
+    flac: flac,
+  );
 }
 
-String coverMime(String path) => path.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+String coverMime(String path) =>
+    path.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
 
 /// B站 字幕语言 → ISO 639-2（播放器按这个显示语言名）
 String isoLang(String lan) {
@@ -268,7 +293,8 @@ List<String> muxArgs(MuxPlan p) {
     a.addAll(['-map', '$i:s:0']);
   }
   if (coverIdx != null) a.addAll(['-map', '$coverIdx:v:0']);
-  if (metaIdx != null) a.addAll(['-map_metadata', '$metaIdx', '-map_chapters', '$metaIdx']);
+  if (metaIdx != null)
+    a.addAll(['-map_metadata', '$metaIdx', '-map_chapters', '$metaIdx']);
 
   a.addAll(['-c', 'copy']);
   if (p.flac && !p.mkv) a.addAll(['-strict', '-2']);
@@ -279,11 +305,13 @@ List<String> muxArgs(MuxPlan p) {
     }
   }
   for (var i = 0; i < p.audios.length; i++) {
-    if (p.audios[i].title.isNotEmpty) a.addAll(['-metadata:s:a:$i', 'title=${p.audios[i].title}']);
+    if (p.audios[i].title.isNotEmpty)
+      a.addAll(['-metadata:s:a:$i', 'title=${p.audios[i].title}']);
   }
   for (var i = 0; i < subs.length; i++) {
     a.addAll(['-metadata:s:s:$i', 'language=${subs[i].lang}']);
-    if (subs[i].title.isNotEmpty) a.addAll(['-metadata:s:s:$i', 'title=${subs[i].title}']);
+    if (subs[i].title.isNotEmpty)
+      a.addAll(['-metadata:s:s:$i', 'title=${subs[i].title}']);
     a.addAll(['-disposition:s:$i', subs[i].isDefault ? 'default' : '0']);
   }
   if (coverIdx != null) a.addAll(['-disposition:v:1', 'attached_pic']);

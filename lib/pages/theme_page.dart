@@ -45,37 +45,44 @@ class _ThemePageState extends State<ThemePage> {
     };
   }
 
-  Widget _section(BuildContext context, String title, List<Widget> children) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-          child: Text(
-            title,
-            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
-          ),
+  Widget _section(BuildContext context, String title, List<Widget> children) =>
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+              child: Text(
+                title,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+            Card(
+              margin: EdgeInsets.zero,
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+                side: BorderSide(
+                  color: Theme.of(context).colorScheme.outlineVariant,
+                ),
+              ),
+              child: Column(children: children),
+            ),
+          ],
         ),
-        Card(
-          margin: EdgeInsets.zero,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-            side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
-          ),
-          child: Column(children: children),
-        ),
-      ],
-    ),
-  );
+      );
 
   @override
   Widget build(BuildContext context) {
     final p = t.prefs;
     final b = Theme.of(context).brightness;
     final cs = Theme.of(context).colorScheme;
-    final showSeed = p.style == AppStyle.custom || p.style == AppStyle.wallpaper;
+    final showSeed =
+        p.style == AppStyle.custom || p.style == AppStyle.wallpaper;
     return Scaffold(
       appBar: AppBar(title: const Text('外观')),
       body: ListView(
@@ -89,7 +96,11 @@ class _ThemePageState extends State<ThemePage> {
                   look: lookOf(p.copyWith(style: s), b, wallpaper: t.wallpaper),
                 ),
                 title: Text(s.label),
-                subtitle: Text(s == AppStyle.wallpaper && p.style == s ? _wallpaperNote() : s.desc),
+                subtitle: Text(
+                  s == AppStyle.wallpaper && p.style == s
+                      ? _wallpaperNote()
+                      : s.desc,
+                ),
                 trailing: p.style == s
                     ? Icon(Icons.check_circle, color: cs.primary)
                     : const Icon(Icons.radio_button_unchecked),
@@ -97,34 +108,41 @@ class _ThemePageState extends State<ThemePage> {
               ),
           ]),
           if (showSeed)
-            _section(context, p.style == AppStyle.wallpaper ? '备用色（拿不到壁纸颜色时用）' : '自选色', [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-                child: Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: [
-                    for (final (name, c) in kSeedPresets)
-                      _Swatch(
-                        name: name,
-                        color: c,
-                        selected: p.seed.toARGB32() == c.toARGB32(),
-                        onTap: () => _set(p.copyWith(seed: c)),
+            _section(
+              context,
+              p.style == AppStyle.wallpaper ? '备用色（拿不到壁纸颜色时用）' : '自选色',
+              [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      for (final (name, c) in kSeedPresets)
+                        _Swatch(
+                          name: name,
+                          color: c,
+                          selected: p.seed.toARGB32() == c.toARGB32(),
+                          onTap: () => _set(p.copyWith(seed: c)),
+                        ),
+                    ],
+                  ),
+                ),
+                ListTile(
+                  title: const Text('色相'),
+                  subtitle: Slider(
+                    value: HSVColor.fromColor(p.seed).hue,
+                    max: 359,
+                    activeColor: p.seed,
+                    onChanged: (h) => _set(
+                      p.copyWith(
+                        seed: HSVColor.fromAHSV(1, h, 0.72, 0.92).toColor(),
                       ),
-                  ],
+                    ),
+                  ),
                 ),
-              ),
-              ListTile(
-                title: const Text('色相'),
-                subtitle: Slider(
-                  value: HSVColor.fromColor(p.seed).hue,
-                  max: 359,
-                  activeColor: p.seed,
-                  onChanged: (h) =>
-                      _set(p.copyWith(seed: HSVColor.fromAHSV(1, h, 0.72, 0.92).toColor())),
-                ),
-              ),
-            ]),
+              ],
+            ),
           _section(context, '明暗', [
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 14, 12, 8),
@@ -133,7 +151,11 @@ class _ThemePageState extends State<ThemePage> {
                 child: SegmentedButton<ThemeMode>(
                   showSelectedIcon: false,
                   segments: [
-                    for (final m in const [ThemeMode.system, ThemeMode.light, ThemeMode.dark])
+                    for (final m in const [
+                      ThemeMode.system,
+                      ThemeMode.light,
+                      ThemeMode.dark,
+                    ])
                       ButtonSegment(value: m, label: Text(themeModeLabel(m))),
                   ],
                   selected: {p.mode},
@@ -188,8 +210,13 @@ class _Preview extends StatelessWidget {
       ),
       child: Container(
         padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(color: l.card, borderRadius: BorderRadius.circular(6)),
-        child: Row(children: [dot(l.accent), dot(l.tints.peach), dot(l.tints.mint)]),
+        decoration: BoxDecoration(
+          color: l.card,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Row(
+          children: [dot(l.accent), dot(l.tints.peach), dot(l.tints.mint)],
+        ),
       ),
     );
   }
@@ -226,11 +253,15 @@ class _Swatch extends StatelessWidget {
                 color: color,
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: selected ? Theme.of(context).colorScheme.onSurface : Colors.transparent,
+                  color: selected
+                      ? Theme.of(context).colorScheme.onSurface
+                      : Colors.transparent,
                   width: 2.5,
                 ),
               ),
-              child: selected ? const Icon(Icons.check, color: Colors.white, size: 20) : null,
+              child: selected
+                  ? const Icon(Icons.check, color: Colors.white, size: 20)
+                  : null,
             ),
             const SizedBox(height: 4),
             Text(name, style: const TextStyle(fontSize: 11)),

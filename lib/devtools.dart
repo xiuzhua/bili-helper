@@ -94,7 +94,10 @@ class CacheInfo {
   /// 清缓存。keepParts：有下载在跑 / 暂停时留着半成品，免得断点续传失效
   static Future<int> clear({bool keepParts = true}) async {
     var freed = 0;
-    final dirs = [await getTemporaryDirectory(), if (!keepParts) await _parts()];
+    final dirs = [
+      await getTemporaryDirectory(),
+      if (!keepParts) await _parts(),
+    ];
     for (final d in dirs) {
       if (!await d.exists()) continue;
       await for (final e in d.list(followLinks: false)) {
@@ -146,7 +149,9 @@ Future<String> exportText() async {
 /// 写到临时文件（给分享用）
 Future<File> exportFile() async {
   final d = await getTemporaryDirectory();
-  final f = File('${d.path}/bili_helper_log_${DateTime.now().millisecondsSinceEpoch}.txt');
+  final f = File(
+    '${d.path}/bili_helper_log_${DateTime.now().millisecondsSinceEpoch}.txt',
+  );
   await f.writeAsString(await exportText());
   return f;
 }

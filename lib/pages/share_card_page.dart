@@ -175,7 +175,10 @@ class ShareCard extends StatelessWidget {
     ].join(' · ');
     return Container(
       width: 320,
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(18)),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(18),
+      ),
       clipBehavior: Clip.antiAlias,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -188,7 +191,8 @@ class ShareCard extends StatelessWidget {
                 : Image.network(
                     cover,
                     fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => Container(color: sub.withValues(alpha: 0.2)),
+                    errorBuilder: (_, _, _) =>
+                        Container(color: sub.withValues(alpha: 0.2)),
                   ),
           ),
           Padding(

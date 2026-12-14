@@ -54,10 +54,12 @@ class ToyWork {
     this.mtime = 0,
   });
 
-  String get categoryName => toyCategories[category] ?? (category.isEmpty ? '其他' : category);
+  String get categoryName =>
+      toyCategories[category] ?? (category.isEmpty ? '其他' : category);
 
   /// 发布动态（作者写的简介、评论区）
-  String get dynamicUrl => dynId.isEmpty ? '' : 'https://www.bilibili.com/opus/$dynId';
+  String get dynamicUrl =>
+      dynId.isEmpty ? '' : 'https://www.bilibili.com/opus/$dynId';
 
   /// 接口给的一条 → 作品；地址不是 B站 Toy 页的直接丢掉（返回 null），免得 WebView 打开别的网站
   static ToyWork? fromJson(Map j) {
@@ -94,11 +96,14 @@ Uri? toyPageUri(String s) {
   if (t.startsWith('//')) t = 'https:$t';
   if (t.startsWith('http://')) t = t.replaceFirst('http://', 'https://');
   final u = Uri.tryParse(t);
-  if (u == null || u.scheme != 'https' || u.hasPort && u.port != 443) return null;
+  if (u == null || u.scheme != 'https' || u.hasPort && u.port != 443)
+    return null;
   if (u.host != 'www.bilibili.com' && u.host != 'bilibili.com') return null;
   final seg = u.pathSegments;
   if (seg.length < 2 || seg[0] != 'toy') return null;
-  if (!RegExp(r'^[A-Za-z0-9_.\-]+$').hasMatch(seg[1]) || seg[1] == '..' || seg[1] == '.') {
+  if (!RegExp(r'^[A-Za-z0-9_.\-]+$').hasMatch(seg[1]) ||
+      seg[1] == '..' ||
+      seg[1] == '.') {
     return null;
   }
   // 平台自己的页面（发布、介绍、SDK 文档）不是作品
@@ -122,15 +127,18 @@ enum ToyNav {
 ToyNav toyNavFor(String url) {
   final u = Uri.tryParse(url);
   if (u == null) return ToyNav.block;
-  if (u.scheme == 'about' || u.scheme == 'data' || u.scheme == 'blob') return ToyNav.allow;
+  if (u.scheme == 'about' || u.scheme == 'data' || u.scheme == 'blob')
+    return ToyNav.allow;
   // 作品用 toy.navigate 跳视频 / 空间 / 动态 / 其他 Toy 时，App 外会变成这些地址
   if (u.scheme == 'bilibili') return ToyNav.external;
   if (u.scheme != 'https' && u.scheme != 'http') return ToyNav.block;
   final h = u.host;
-  final bili = h == 'bilibili.com' || h.endsWith('.bilibili.com') || h == 'b23.tv';
+  final bili =
+      h == 'bilibili.com' || h.endsWith('.bilibili.com') || h == 'b23.tv';
   // Toy 页和它的沙箱、扫码登录留在里面
   if (toyPageUri(url) != null) return ToyNav.allow;
-  if (h == 'bilibilitoy.com' || h.endsWith('.bilibilitoy.com')) return ToyNav.allow;
+  if (h == 'bilibilitoy.com' || h.endsWith('.bilibilitoy.com'))
+    return ToyNav.allow;
   if (h == 'passport.bilibili.com') return ToyNav.allow;
   return bili ? ToyNav.external : ToyNav.block;
 }
@@ -155,7 +163,11 @@ class ToyList {
     ];
     final ed = data['edition_no'];
     final label = ed != null ? '第 $ed 期' : '${data['show_date'] ?? ''}';
-    return ToyList(items, total: data['total'] == null ? -1 : toInt(data['total']), label: label);
+    return ToyList(
+      items,
+      total: data['total'] == null ? -1 : toInt(data['total']),
+      label: label,
+    );
   }
 }
 
@@ -175,7 +187,9 @@ class ToyApi {
     final r = await BiliApi.I.dio.get(
       '$base$path',
       queryParameters: q,
-      options: Options(headers: {'Referer': square, 'Origin': 'https://www.bilibili.com'}),
+      options: Options(
+        headers: {'Referer': square, 'Origin': 'https://www.bilibili.com'},
+      ),
     );
     final d = r.data is Map ? r.data as Map : const {};
     final code = toInt(d['code']);
@@ -188,19 +202,26 @@ class ToyApi {
   }
 
   /// 本周必玩（运营每周一选）
-  Future<ToyList> weekly() async => ToyList.parse(await _get('/weekly'), listKey: 'items');
+  Future<ToyList> weekly() async =>
+      ToyList.parse(await _get('/weekly'), listKey: 'items');
 
   /// 今日推荐（按游玩量自动产生）
   Future<ToyList> recommend({int page = 1}) async =>
       ToyList.parse(await _get('/recommend', {'page': page, 'days': 7}));
 
   /// 某个分类的总榜
-  Future<ToyList> category(String cat, int pn) async =>
-      ToyList.parse(await _get('/category', {'category': cat, 'pn': pn, 'ps': pageSize}));
+  Future<ToyList> category(String cat, int pn) async => ToyList.parse(
+    await _get('/category', {'category': cat, 'pn': pn, 'ps': pageSize}),
+  );
 
   /// 搜作品
-  Future<ToyList> search(String keyword, int pn) async =>
-      ToyList.parse(await _get('/search', {'keyword': keyword.trim(), 'pn': pn, 'ps': pageSize}));
+  Future<ToyList> search(String keyword, int pn) async => ToyList.parse(
+    await _get('/search', {
+      'keyword': keyword.trim(),
+      'pn': pn,
+      'ps': pageSize,
+    }),
+  );
 }
 
 /// 游玩次数：12345 → 1.2万

@@ -52,7 +52,8 @@ class DshPlugin {
 
   static String _s(Object? v) => v is String ? v : '';
   static int _i(Object? v) => v is num ? v.toInt() : 0;
-  static List<String> _l(Object? v) => v is List ? [for (final e in v) '$e'] : const [];
+  static List<String> _l(Object? v) =>
+      v is List ? [for (final e in v) '$e'] : const [];
 
   /// 兼容在线 API 的短 key 和完整字段两种形态；认不出来返回 null
   static DshPlugin? fromJson(Object? raw) {
@@ -119,7 +120,14 @@ class DshPlugin {
 
   String get repoUrl => repo.isEmpty ? '' : 'https://github.com/$repo';
 
-  String get _hay => [slug, name, desc, category, ...topics, ...features].join(' ').toLowerCase();
+  String get _hay => [
+    slug,
+    name,
+    desc,
+    category,
+    ...topics,
+    ...features,
+  ].join(' ').toLowerCase();
 
   bool get isBili => RegExp(r'bili|b站|哔哩').hasMatch(_hay);
 
@@ -127,7 +135,9 @@ class DshPlugin {
   bool get isMcpBridge {
     final h = _hay;
     if (!h.contains('mcp')) return false;
-    return RegExp(r'bridge|expose|桥|暴露|as (a |an )?(standard )?mcp server').hasMatch(h);
+    return RegExp(
+      r'bridge|expose|桥|暴露|as (a |an )?(standard )?mcp server',
+    ).hasMatch(h);
   }
 
   bool matches(String q) {
@@ -148,7 +158,8 @@ class Dsh {
   static const ttl = Duration(hours: 1);
 
   /// 推荐的 MCP 桥：把 DSH 工具暴露成 Streamable HTTP MCP（默认 /mcp，只开只读工具）
-  static const bridgeCmd = 'dsh plugin --profile web add github:liiiubai/dsh-mcp-bridge';
+  static const bridgeCmd =
+      'dsh plugin --profile web add github:liiiubai/dsh-mcp-bridge';
   static const defaultPort = 3080;
 
   static String catalogUrl(String lang) =>
@@ -164,14 +175,18 @@ class Dsh {
 
   static List<DshPlugin> parse(String body) {
     final j = jsonDecode(body);
-    final list = j is List ? j : (j is Map ? (j['plugins'] ?? j['items']) : null);
+    final list = j is List
+        ? j
+        : (j is Map ? (j['plugins'] ?? j['items']) : null);
     if (list is! List) throw const FormatException('目录格式看不懂');
     return [for (final e in list) ?DshPlugin.fromJson(e)];
   }
 
   static Future<File?> _cacheFile() async {
     try {
-      return File('${(await getApplicationSupportDirectory()).path}/dsh_catalog.json');
+      return File(
+        '${(await getApplicationSupportDirectory()).path}/dsh_catalog.json',
+      );
     } catch (_) {
       return null; // 测试环境没有 path_provider
     }
@@ -180,7 +195,10 @@ class Dsh {
   /// 拉目录：1 小时内用内存里的；网络失败时退回上次存的文件（可能旧，但好过空白）
   static Future<List<DshPlugin>> catalog({bool refresh = false}) async {
     final t = fetchedAt;
-    if (!refresh && items.isNotEmpty && t != null && DateTime.now().difference(t) < ttl) {
+    if (!refresh &&
+        items.isNotEmpty &&
+        t != null &&
+        DateTime.now().difference(t) < ttl) {
       return items;
     }
     final f = await _cacheFile();
@@ -205,7 +223,11 @@ class Dsh {
   }
 
   /// 搜索 + 筛选，按 Star 数排序
-  static List<DshPlugin> search(List<DshPlugin> all, String q, [DshFilter f = DshFilter.all]) {
+  static List<DshPlugin> search(
+    List<DshPlugin> all,
+    String q, [
+    DshFilter f = DshFilter.all,
+  ]) {
     final out = [
       for (final p in all)
         if (p.matches(q) &&
@@ -221,7 +243,11 @@ class Dsh {
   }
 
   /// 「192.168.1.5」「192.168.1.5:3080」「http://…/mcp」都认，补全成完整 MCP 地址
-  static String bridgeUrl(String host, {int port = defaultPort, String path = '/mcp'}) {
+  static String bridgeUrl(
+    String host, {
+    int port = defaultPort,
+    String path = '/mcp',
+  }) {
     var h = host.trim();
     if (h.isEmpty) return '';
     if (!h.startsWith('http://') && !h.startsWith('https://')) h = 'http://$h';
@@ -243,11 +269,28 @@ class Dsh {
   // DSH 那边的插件（例如 B站 工作台）可能带这类工具，连过来时直接不给 AI。
 
   static const _badWords = {
-    'like', 'likes', 'thumb', 'thumbsup', 'coin', 'coins', 'triple', 'sanlian', //
+    'like',
+    'likes',
+    'thumb',
+    'thumbsup',
+    'coin',
+    'coins',
+    'triple',
+    'sanlian', //
     'comment', 'comments', 'reply', 'replies', 'mention', 'mentions', 'at',
-    'dm', 'dms', 'whisper', 'message', 'messages', 'msg', 'pm', 'danmaku', 'danmu',
+    'dm',
+    'dms',
+    'whisper',
+    'message',
+    'messages',
+    'msg',
+    'pm',
+    'danmaku',
+    'danmu',
   };
-  static final _badDesc = RegExp(r'点赞|投币|三连|私信|发评论|发送评论|回复评论|自动评论|自动回复|发弹幕|@\s*(好友|别人|用户|多人)');
+  static final _badDesc = RegExp(
+    r'点赞|投币|三连|私信|发评论|发送评论|回复评论|自动评论|自动回复|发弹幕|@\s*(好友|别人|用户|多人)',
+  );
 
   static bool blockedTool(String name, String desc) {
     final words = name
@@ -260,12 +303,15 @@ class Dsh {
 
   /// 看起来是 DSH 的 MCP 服务（桥接插件的服务名 / 工具名带 dsh）
   static bool looksDsh(String serverName, Iterable<String> toolNames) =>
-      serverName.toLowerCase().contains('dsh') || toolNames.any((n) => n.startsWith('dsh_'));
+      serverName.toLowerCase().contains('dsh') ||
+      toolNames.any((n) => n.startsWith('dsh_'));
 
   /// AI 工具 dsh_plugins 的返回文本
   static String describe(List<DshPlugin> ps, {int max = 10}) {
     if (ps.isEmpty) return 'Dsh 插件库里没搜到';
-    final b = StringBuffer('共 ${ps.length} 个，按 Star 排前 ${ps.length < max ? ps.length : max} 个：\n');
+    final b = StringBuffer(
+      '共 ${ps.length} 个，按 Star 排前 ${ps.length < max ? ps.length : max} 个：\n',
+    );
     for (final p in ps.take(max)) {
       var d = p.desc.replaceAll('\n', ' ');
       if (d.length > 120) d = '${d.substring(0, 120)}…';
@@ -275,7 +321,9 @@ class Dsh {
         '${p.installCommand.isEmpty ? '' : ' | 电脑安装：${p.installCommand}'}',
       );
     }
-    b.write('（DSH 插件跑在电脑的 DeepSeek Harness 里，手机装不了；电脑装好 MCP 桥后可在「AI 插件 → Dsh 插件库」里连电脑。）');
+    b.write(
+      '（DSH 插件跑在电脑的 DeepSeek Harness 里，手机装不了；电脑装好 MCP 桥后可在「AI 插件 → Dsh 插件库」里连电脑。）',
+    );
     return b.toString();
   }
 }

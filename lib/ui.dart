@@ -54,18 +54,23 @@ String get titleFont => AppFont.family.isEmpty ? serif : AppFont.family;
 List<String> get titleFallback =>
     AppFont.family.isEmpty ? serifFallback : const [serif, ...serifFallback];
 
-TextStyle serifStyle(double size, {Color? color, double height = 1.25}) => TextStyle(
-  fontFamily: titleFont,
-  fontFamilyFallback: titleFallback,
-  fontSize: size,
-  fontWeight: FontWeight.w400, // 字体只有 Regular，别要粗体，否则会被硬加粗发糊
-  height: height,
-  color: color,
-);
+TextStyle serifStyle(double size, {Color? color, double height = 1.25}) =>
+    TextStyle(
+      fontFamily: titleFont,
+      fontFamilyFallback: titleFallback,
+      fontSize: size,
+      fontWeight: FontWeight.w400, // 字体只有 Regular，别要粗体，否则会被硬加粗发糊
+      height: height,
+      color: color,
+    );
 
 /// 全局主题。默认是 Claude 手机端那套暖纸风格——平、暖、留白多、几乎没有阴影；
 /// 其他风格（壁纸取色 / 自选色 / Catppuccin / 纯黑）只换颜色，形状、字体、转场都一样。
-ThemeData appTheme(Brightness b, {ThemePrefs prefs = const ThemePrefs(), Color? wallpaper}) {
+ThemeData appTheme(
+  Brightness b, {
+  ThemePrefs prefs = const ThemePrefs(),
+  Color? wallpaper,
+}) {
   final l = lookOf(prefs, b, wallpaper: wallpaper);
   final bg = l.bg;
   final card = l.card;
@@ -162,7 +167,9 @@ ThemeData appTheme(Brightness b, {ThemePrefs prefs = const ThemePrefs(), Color? 
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     ),
-    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: accent)),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(foregroundColor: accent),
+    ),
     chipTheme: base.chipTheme.copyWith(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       side: BorderSide(color: line),
@@ -194,17 +201,21 @@ ThemeData appTheme(Brightness b, {ThemePrefs prefs = const ThemePrefs(), Color? 
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(color: accent),
     pageTransitionsTheme: PageTransitionsTheme(
-      builders: {for (final p in TargetPlatform.values) p: const SmoothPageTransitionsBuilder()},
+      builders: {
+        for (final p in TargetPlatform.values)
+          p: const SmoothPageTransitionsBuilder(),
+      },
     ),
   );
 }
 
 /// 状态栏图标跟着明暗走（底色是浅色的羊皮纸，不能再一律白字）
 SystemUiOverlayStyle overlayOf(BuildContext c) =>
-    (isDark(c) ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
-      statusBarColor: Colors.transparent,
-      systemNavigationBarColor: Theme.of(c).scaffoldBackgroundColor,
-    );
+    (isDark(c) ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+        .copyWith(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor: Theme.of(c).scaffoldBackgroundColor,
+        );
 
 // ---------------- 动画 ----------------
 
@@ -256,11 +267,15 @@ class SmoothPageTransitionsBuilder extends PageTransitionsBuilder {
             child: Opacity(
               opacity: (e * 4).clamp(0.0, 1.0),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(moving ? 28 * (1 - e) + 18 * s : 0),
+                borderRadius: BorderRadius.circular(
+                  moving ? 28 * (1 - e) + 18 * s : 0,
+                ),
                 clipBehavior: moving ? Clip.antiAlias : Clip.none,
                 child: DecoratedBox(
                   position: DecorationPosition.foreground,
-                  decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.28 * s)),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.28 * s),
+                  ),
                   child: child,
                 ),
               ),
@@ -298,7 +313,8 @@ void afterRouteIn(BuildContext context, VoidCallback fn) {
 /// 点击时像水面：先鼓起一团浅色水光，松手后荡开 3 圈带轻微抖动的波纹。
 /// 只画几个圆，不开离屏层，老机器也不卡。
 class WaterRipple extends InteractiveInkFeature {
-  static const InteractiveInkFeatureFactory splashFactory = _WaterRippleFactory();
+  static const InteractiveInkFeatureFactory splashFactory =
+      _WaterRippleFactory();
 
   WaterRipple({
     required MaterialInkController controller,
@@ -315,15 +331,24 @@ class WaterRipple extends InteractiveInkFeature {
   }) : _pos = position,
        _br = borderRadius ?? BorderRadius.zero,
        _td = textDirection,
-       _clip = rectCallback ?? (containedInkWell ? (() => Offset.zero & referenceBox.size) : null),
-       _target = radius ?? _maxR(rectCallback?.call().size ?? referenceBox.size),
+       _clip =
+           rectCallback ??
+           (containedInkWell ? (() => Offset.zero & referenceBox.size) : null),
+       _target =
+           radius ?? _maxR(rectCallback?.call().size ?? referenceBox.size),
        super(controller: controller, color: color) {
     _hold =
-        AnimationController(duration: const Duration(milliseconds: 260), vsync: controller.vsync)
+        AnimationController(
+            duration: const Duration(milliseconds: 260),
+            vsync: controller.vsync,
+          )
           ..addListener(controller.markNeedsPaint)
           ..forward();
     _wave =
-        AnimationController(duration: const Duration(milliseconds: 820), vsync: controller.vsync)
+        AnimationController(
+            duration: const Duration(milliseconds: 820),
+            vsync: controller.vsync,
+          )
           ..addListener(controller.markNeedsPaint)
           ..addStatusListener((s) {
             if (s.isCompleted) dispose();
@@ -402,7 +427,9 @@ class WaterRipple extends InteractiveInkFeature {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.4 * (1 - ti) + 0.6
-          ..color = color.withValues(alpha: (a * 1.6 * (1 - ti)).clamp(0.0, 1.0)),
+          ..color = color.withValues(
+            alpha: (a * 1.6 * (1 - ti)).clamp(0.0, 1.0),
+          ),
       );
     }
   }
@@ -508,7 +535,9 @@ BoxDecoration waterGlass({
       stops: const [0, 0.55, 1],
     ),
     border: Border.all(
-      color: (onDark ? Colors.white : tint).withValues(alpha: onDark ? 0.45 : 0.28),
+      color: (onDark ? Colors.white : tint).withValues(
+        alpha: onDark ? 0.45 : 0.28,
+      ),
     ),
   );
 }
@@ -533,7 +562,10 @@ class WaterSheen extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Colors.white.withValues(alpha: 0.42), Colors.white.withValues(alpha: 0)],
+                colors: [
+                  Colors.white.withValues(alpha: 0.42),
+                  Colors.white.withValues(alpha: 0),
+                ],
               ),
             ),
           ),
@@ -548,13 +580,19 @@ class StaggerIn extends StatefulWidget {
   final Widget child;
   final int index;
   final double dy;
-  const StaggerIn({super.key, required this.child, this.index = 0, this.dy = 0.18});
+  const StaggerIn({
+    super.key,
+    required this.child,
+    this.index = 0,
+    this.dy = 0.18,
+  });
 
   @override
   State<StaggerIn> createState() => _StaggerInState();
 }
 
-class _StaggerInState extends State<StaggerIn> with SingleTickerProviderStateMixin {
+class _StaggerInState extends State<StaggerIn>
+    with SingleTickerProviderStateMixin {
   static const _base = 420;
   static const _step = 70;
   late final int _i = widget.index.clamp(0, 10);
@@ -563,7 +601,13 @@ class _StaggerInState extends State<StaggerIn> with SingleTickerProviderStateMix
     duration: Duration(milliseconds: _base + _step * _i),
   )..forward();
   late final Animation<double> _a = _c.drive(
-    CurveTween(curve: Interval(_step * _i / (_base + _step * _i), 1, curve: Curves.easeOutCubic)),
+    CurveTween(
+      curve: Interval(
+        _step * _i / (_base + _step * _i),
+        1,
+        curve: Curves.easeOutCubic,
+      ),
+    ),
   );
   late final Animation<Offset> _slide = _a.drive(
     Tween(begin: Offset(0, widget.dy), end: Offset.zero),
@@ -608,8 +652,14 @@ class RollingNum extends StatelessWidget {
       tween: Tween(begin: 0, end: value.toDouble()),
       duration: duration,
       curve: Curves.easeOutCubic,
-      builder: (context, v, _) =>
-          BigNum(v, decimals: decimals, prefix: prefix, suffix: suffix, size: size, color: color),
+      builder: (context, v, _) => BigNum(
+        v,
+        decimals: decimals,
+        prefix: prefix,
+        suffix: suffix,
+        size: size,
+        color: color,
+      ),
     );
   }
 }
@@ -624,7 +674,8 @@ class TabReveal extends StatefulWidget {
   State<TabReveal> createState() => _TabRevealState();
 }
 
-class _TabRevealState extends State<TabReveal> with SingleTickerProviderStateMixin {
+class _TabRevealState extends State<TabReveal>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 380),
@@ -662,7 +713,12 @@ class PageDots extends StatelessWidget {
   final int count;
   final int index;
   final Color? color;
-  const PageDots({super.key, required this.count, required this.index, this.color});
+  const PageDots({
+    super.key,
+    required this.count,
+    required this.index,
+    this.color,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -706,7 +762,8 @@ class FanCarousel extends StatefulWidget {
   State<FanCarousel> createState() => _FanCarouselState();
 }
 
-class _FanCarouselState extends State<FanCarousel> with SingleTickerProviderStateMixin {
+class _FanCarouselState extends State<FanCarousel>
+    with SingleTickerProviderStateMixin {
   PageController? _pc;
   double _vf = 0;
   int _page = 0;
@@ -728,12 +785,15 @@ class _FanCarouselState extends State<FanCarousel> with SingleTickerProviderStat
     _vf = vf;
     _pc = PageController(viewportFraction: vf, initialPage: _page);
     // 旧控制器这一帧还挂在 PageView 上，下一帧再释放
-    if (old != null) WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    if (old != null)
+      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
     return _pc!;
   }
 
   double _pos(PageController pc) {
-    if (pc.hasClients && pc.positions.length == 1 && pc.position.haveDimensions) {
+    if (pc.hasClients &&
+        pc.positions.length == 1 &&
+        pc.position.haveDimensions) {
       return pc.page ?? _page.toDouble();
     }
     return _page.toDouble();
@@ -744,7 +804,12 @@ class _FanCarouselState extends State<FanCarousel> with SingleTickerProviderStat
     final dark = isDark(context);
     final w = widget.cardWidth, h = widget.cardHeight;
     final t = context.tint;
-    final back = [(-0.20, t.rose), (0.20, t.sky), (-0.10, t.mint), (0.10, t.lavender)];
+    final back = [
+      (-0.20, t.rose),
+      (0.20, t.sky),
+      (-0.10, t.mint),
+      (0.10, t.lavender),
+    ];
     return LayoutBuilder(
       builder: (context, c) {
         final pc = _ctl((w + 22) / c.maxWidth.clamp(w + 22, 4000.0));
@@ -772,10 +837,14 @@ class _FanCarouselState extends State<FanCarousel> with SingleTickerProviderStat
                           width: w * 0.94,
                           height: h * 0.96,
                           decoration: BoxDecoration(
-                            color: dark ? Color.lerp(col, Colors.black, 0.62) : col,
+                            color: dark
+                                ? Color.lerp(col, Colors.black, 0.62)
+                                : col,
                             borderRadius: BorderRadius.circular(22),
                             border: Border.all(
-                              color: Colors.white.withValues(alpha: dark ? 0.08 : 0.85),
+                              color: Colors.white.withValues(
+                                alpha: dark ? 0.08 : 0.85,
+                              ),
                               width: 1.5,
                             ),
                             boxShadow: dark
@@ -806,7 +875,11 @@ class _FanCarouselState extends State<FanCarousel> with SingleTickerProviderStat
                         final d = p - i; // >0：这张在当前卡左边
                         final ad = d.abs().clamp(0.0, 1.6);
                         final cur = i == _page;
-                        Widget card = SizedBox(width: w, height: h, child: widget.cards[i]);
+                        Widget card = SizedBox(
+                          width: w,
+                          height: h,
+                          child: widget.cards[i],
+                        );
                         if (!cur) {
                           card = GestureDetector(
                             behavior: HitTestBehavior.opaque,
@@ -828,7 +901,10 @@ class _FanCarouselState extends State<FanCarousel> with SingleTickerProviderStat
                               child: Transform.scale(
                                 scale: (1 - 0.13 * ad) * (0.86 + 0.14 * rise),
                                 child: Opacity(
-                                  opacity: ((1 - 0.5 * ad) * rise).clamp(0.0, 1.0),
+                                  opacity: ((1 - 0.5 * ad) * rise).clamp(
+                                    0.0,
+                                    1.0,
+                                  ),
                                   child: card,
                                 ),
                               ),
@@ -850,7 +926,8 @@ class _FanCarouselState extends State<FanCarousel> with SingleTickerProviderStat
 
 bool isDark(BuildContext c) => Theme.of(c).brightness == Brightness.dark;
 
-Color glassFill(BuildContext c, [double a = 0.78]) => isDark(c) ? c.tint.surfDark : c.tint.cream;
+Color glassFill(BuildContext c, [double a = 0.78]) =>
+    isDark(c) ? c.tint.surfDark : c.tint.cream;
 
 Color glassEdge(BuildContext c) => Theme.of(c).colorScheme.outlineVariant;
 
@@ -858,7 +935,13 @@ Color ticketFill(BuildContext c) => isDark(c) ? c.tint.surfDark : c.tint.cream;
 
 List<BoxShadow> softShadow(BuildContext c) => isDark(c)
     ? const []
-    : const [BoxShadow(color: Color(0x0A000000), blurRadius: 12, offset: Offset(0, 3))];
+    : const [
+        BoxShadow(
+          color: Color(0x0A000000),
+          blurRadius: 12,
+          offset: Offset(0, 3),
+        ),
+      ];
 
 String groupDigits(String s) {
   final neg = s.startsWith('-');
@@ -876,7 +959,12 @@ class Backdrop extends StatelessWidget {
   final Color color;
   final Widget child;
   final double height;
-  const Backdrop({super.key, required this.color, required this.child, this.height = 320});
+  const Backdrop({
+    super.key,
+    required this.color,
+    required this.child,
+    this.height = 320,
+  });
 
   @override
   Widget build(BuildContext context) => child;
@@ -887,7 +975,12 @@ class BigHeader extends StatelessWidget {
   final String title;
   final String? sub;
   final List<Widget> actions;
-  const BigHeader({super.key, required this.title, this.sub, this.actions = const []});
+  const BigHeader({
+    super.key,
+    required this.title,
+    this.sub,
+    this.actions = const [],
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -925,7 +1018,8 @@ class BigHeader extends StatelessWidget {
               ],
             ),
           ),
-          for (final a in actions) Padding(padding: const EdgeInsets.only(left: 10), child: a),
+          for (final a in actions)
+            Padding(padding: const EdgeInsets.only(left: 10), child: a),
         ],
       ),
     );
@@ -983,7 +1077,11 @@ class GlassButton extends StatelessWidget {
                 const SizedBox(width: 6),
                 Text(
                   label!,
-                  style: TextStyle(color: fg, fontSize: 14, fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    color: fg,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ],
             ),
@@ -1021,16 +1119,23 @@ class GlassCard extends StatelessWidget {
     return Padding(
       padding: margin,
       child: DecoratedBox(
-        decoration: BoxDecoration(borderRadius: r, boxShadow: softShadow(context)),
+        decoration: BoxDecoration(
+          borderRadius: r,
+          boxShadow: softShadow(context),
+        ),
         child: Material(
-          color: gradient == null ? (color ?? glassFill(context, 0.92)) : Colors.transparent,
+          color: gradient == null
+              ? (color ?? glassFill(context, 0.92))
+              : Colors.transparent,
           shape: RoundedRectangleBorder(
             borderRadius: r,
             side: side ?? BorderSide(color: glassEdge(context)),
           ),
           clipBehavior: Clip.antiAlias,
           child: Ink(
-            decoration: gradient == null ? null : BoxDecoration(gradient: gradient),
+            decoration: gradient == null
+                ? null
+                : BoxDecoration(gradient: gradient),
             child: InkWell(
               onTap: onTap,
               onLongPress: onLongPress,
@@ -1078,7 +1183,10 @@ class BigNum extends StatelessWidget {
           if (prefix != null)
             TextSpan(
               text: prefix,
-              style: TextStyle(fontSize: size * 0.5, fontWeight: FontWeight.w700),
+              style: TextStyle(
+                fontSize: size * 0.5,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           TextSpan(
             text: groupDigits(parts[0]),
@@ -1087,12 +1195,18 @@ class BigNum extends StatelessWidget {
           if (frac.isNotEmpty)
             TextSpan(
               text: frac,
-              style: TextStyle(fontSize: size * 0.55, fontWeight: FontWeight.w600),
+              style: TextStyle(
+                fontSize: size * 0.55,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           if (suffix != null)
             TextSpan(
               text: suffix,
-              style: TextStyle(fontSize: size * 0.4, fontWeight: FontWeight.w600),
+              style: TextStyle(
+                fontSize: size * 0.4,
+                fontWeight: FontWeight.w600,
+              ),
             ),
         ],
       ),
@@ -1111,7 +1225,10 @@ Path ticketPath(
   double radius = 20,
   double notch = 9,
 }) {
-  final base = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & s, Radius.circular(radius)));
+  final base = Path()
+    ..addRRect(
+      RRect.fromRectAndRadius(Offset.zero & s, Radius.circular(radius)),
+    );
   final holes = Path();
   if (axis == Axis.vertical) {
     final x = cut >= 0 ? cut : s.width + cut;
@@ -1132,7 +1249,8 @@ class _TicketClipper extends CustomClipper<Path> {
   final Axis axis;
   _TicketClipper(this.cut, this.axis, this.radius, this.notch);
   @override
-  Path getClip(Size size) => ticketPath(size, cut: cut, axis: axis, radius: radius, notch: notch);
+  Path getClip(Size size) =>
+      ticketPath(size, cut: cut, axis: axis, radius: radius, notch: notch);
   @override
   bool shouldReclip(_TicketClipper o) =>
       o.cut != cut || o.axis != axis || o.radius != radius || o.notch != notch;
@@ -1162,13 +1280,21 @@ class _TicketPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final path = ticketPath(size, cut: cut, axis: axis, radius: radius, notch: notch);
+    final path = ticketPath(
+      size,
+      cut: cut,
+      axis: axis,
+      radius: radius,
+      notch: notch,
+    );
     final rect = Offset.zero & size;
     if (shadow) canvas.drawShadow(path, const Color(0x40000000), 5, false);
     final p = Paint()..color = fill;
     if (gradient != null) p.shader = gradient!.createShader(rect);
     canvas.drawPath(path, p);
-    final pos = cut >= 0 ? cut : (axis == Axis.vertical ? size.width : size.height) + cut;
+    final pos = cut >= 0
+        ? cut
+        : (axis == Axis.vertical ? size.width : size.height) + cut;
     if (stub != null || stubGradient != null) {
       final r = axis == Axis.vertical
           ? Rect.fromLTRB(pos, 0, size.width, size.height)
@@ -1194,7 +1320,11 @@ class _TicketPainter extends CustomPainter {
       }
     } else {
       for (var x = notch + 6; x < size.width - notch - 6; x += on + off) {
-        canvas.drawLine(Offset(x, pos), Offset((x + on).clamp(0, size.width - notch - 6), pos), dp);
+        canvas.drawLine(
+          Offset(x, pos),
+          Offset((x + on).clamp(0, size.width - notch - 6), pos),
+          dp,
+        );
       }
     }
   }
@@ -1273,7 +1403,12 @@ class FanStack extends StatelessWidget {
   final Widget front;
   final double width;
   final double height;
-  const FanStack({super.key, required this.front, this.width = 220, this.height = 236});
+  const FanStack({
+    super.key,
+    required this.front,
+    this.width = 220,
+    this.height = 236,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1310,7 +1445,11 @@ class FanStack extends StatelessWidget {
                   boxShadow: dark
                       ? null
                       : const [
-                          BoxShadow(color: Color(0x1F000000), blurRadius: 10, offset: Offset(0, 4)),
+                          BoxShadow(
+                            color: Color(0x1F000000),
+                            blurRadius: 10,
+                            offset: Offset(0, 4),
+                          ),
                         ],
                 ),
               ),
@@ -1392,7 +1531,8 @@ class _RulerPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_RulerPainter o) => o.value != value || o.tick != tick || o.needle != needle;
+  bool shouldRepaint(_RulerPainter o) =>
+      o.value != value || o.tick != tick || o.needle != needle;
 }
 
 /// 斜纹底（海报里「待扣」那块）
@@ -1483,7 +1623,13 @@ class Pill extends StatelessWidget {
   final Color color;
   final IconData? icon;
   final bool filled;
-  const Pill(this.text, {super.key, required this.color, this.icon, this.filled = false});
+  const Pill(
+    this.text, {
+    super.key,
+    required this.color,
+    this.icon,
+    this.filled = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1497,10 +1643,17 @@ class Pill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (icon != null) ...[Icon(icon, size: 13, color: fg), const SizedBox(width: 4)],
+          if (icon != null) ...[
+            Icon(icon, size: 13, color: fg),
+            const SizedBox(width: 4),
+          ],
           Text(
             text,
-            style: TextStyle(fontSize: 12, color: fg, fontWeight: FontWeight.w600),
+            style: TextStyle(
+              fontSize: 12,
+              color: fg,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ],
       ),
@@ -1575,7 +1728,9 @@ class FloatingNav extends StatelessWidget {
                           duration: const Duration(milliseconds: 420),
                           curve: Curves.easeOutBack,
                           alignment: Alignment(
-                            items.length <= 1 ? 0 : -1 + 2 * index / (items.length - 1),
+                            items.length <= 1
+                                ? 0
+                                : -1 + 2 * index / (items.length - 1),
                             0,
                           ),
                           child: FractionallySizedBox(
@@ -1593,7 +1748,13 @@ class FloatingNav extends StatelessWidget {
                           children: [
                             for (var i = 0; i < items.length; i++)
                               Expanded(
-                                child: _item(context, cs, items[i], i == index, () => onTap(i)),
+                                child: _item(
+                                  context,
+                                  cs,
+                                  items[i],
+                                  i == index,
+                                  () => onTap(i),
+                                ),
                               ),
                           ],
                         ),
@@ -1627,7 +1788,13 @@ class FloatingNav extends StatelessWidget {
     );
   }
 
-  Widget _item(BuildContext context, ColorScheme cs, NavItem it, bool on, VoidCallback f) {
+  Widget _item(
+    BuildContext context,
+    ColorScheme cs,
+    NavItem it,
+    bool on,
+    VoidCallback f,
+  ) {
     final c = on ? cs.primary : cs.onSurfaceVariant;
     final icon = AnimatedScale(
       scale: on ? 1.12 : 1,
@@ -1636,7 +1803,12 @@ class FloatingNav extends StatelessWidget {
       child: AnimatedSwitcher(
         duration: const Duration(milliseconds: 220),
         transitionBuilder: (w, a) => ScaleTransition(scale: a, child: w),
-        child: Icon(on ? it.activeIcon : it.icon, key: ValueKey(on), size: 23, color: c),
+        child: Icon(
+          on ? it.activeIcon : it.icon,
+          key: ValueKey(on),
+          size: 23,
+          color: c,
+        ),
       ),
     );
     return Jelly(
@@ -1647,7 +1819,9 @@ class FloatingNav extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            it.badge > 0 ? Badge(label: Text('${it.badge}'), child: icon) : icon,
+            it.badge > 0
+                ? Badge(label: Text('${it.badge}'), child: icon)
+                : icon,
             const SizedBox(height: 2),
             AnimatedDefaultTextStyle(
               duration: const Duration(milliseconds: 220),
@@ -1749,7 +1923,9 @@ class _ComposerState extends State<Composer> {
         ? (Icons.arrow_upward_rounded, '发送', _send, true)
         : (Icons.content_paste_rounded, '粘贴', _paste, false);
     return Padding(
-      padding: EdgeInsets.only(bottom: widget.lift ? MediaQuery.viewInsetsOf(context).bottom : 0),
+      padding: EdgeInsets.only(
+        bottom: widget.lift ? MediaQuery.viewInsetsOf(context).bottom : 0,
+      ),
       child: ColoredBox(
         color: Theme.of(context).scaffoldBackgroundColor,
         child: SafeArea(
@@ -1783,7 +1959,9 @@ class _ComposerState extends State<Composer> {
                         border: InputBorder.none,
                         enabledBorder: InputBorder.none,
                         focusedBorder: InputBorder.none,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 12,
+                        ),
                       ),
                     ),
                     Row(
@@ -1805,7 +1983,10 @@ class _ComposerState extends State<Composer> {
                               borderRadius: BorderRadius.circular(10),
                               onTap: widget.onTag,
                               child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 8,
+                                ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
@@ -1814,10 +1995,17 @@ class _ComposerState extends State<Composer> {
                                         widget.tag,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          color: cs.onSurfaceVariant,
+                                        ),
                                       ),
                                     ),
-                                    Icon(Icons.expand_more, size: 16, color: cs.onSurfaceVariant),
+                                    Icon(
+                                      Icons.expand_more,
+                                      size: 16,
+                                      color: cs.onSurfaceVariant,
+                                    ),
                                   ],
                                 ),
                               ),
@@ -1873,7 +2061,11 @@ class _ComposerState extends State<Composer> {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        child: SizedBox(width: 36, height: 36, child: Icon(icon, size: 20, color: fg)),
+        child: SizedBox(
+          width: 36,
+          height: 36,
+          child: Icon(icon, size: 20, color: fg),
+        ),
       ),
     ),
   );

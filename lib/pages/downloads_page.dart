@@ -1,7 +1,9 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
 
+import '../dl_tools.dart';
 import '../store.dart';
 import '../widgets.dart';
 
@@ -42,9 +44,12 @@ class _DownloadsPageState extends State<DownloadsPage> {
   List<DlRecord> get _list =>
       Store.I.dlHistory.where((r) => _kind.isEmpty || r.kind == _kind).toList();
 
-  List<String> _pathsOf(Iterable<DlRecord> rs) => [for (final r in rs) ...r.paths];
+  List<String> _pathsOf(Iterable<DlRecord> rs) => [
+    for (final r in rs) ...r.paths,
+  ];
 
-  List<DlRecord> get _picked => _list.where((r) => _sel.contains(r.id)).toList();
+  List<DlRecord> get _picked =>
+      _list.where((r) => _sel.contains(r.id)).toList();
 
   void _tap(DlRecord r) {
     if (_sel.isNotEmpty) {
@@ -59,10 +64,103 @@ class _DownloadsPageState extends State<DownloadsPage> {
   }
 
   void _menu(DlRecord r) {
-    fileSheet(context, title: r.title, paths: r.paths, onDeleted: () => setState(() {}));
+    fileSheet(
+      context,
+      title: r.title,
+      paths: r.paths,
+      onDeleted: () => setState(() {}),
+    );
+  }
+
+  /// v1.3：把下载记录导出成 CSV，用系统分享发出去 / 存起来
+  Future<void> _exportCsv() async {
+    try {
+      final dir = await getTemporaryDirectory();
+      final f = File('${dir.path}/喵载下载记录.csv');
+      await f.writeAsString(dlCsv(Store.I.dlHistory));
+      if (mounted) await shareFiles(context, [f.path]);
+    } catch (_) {}
   }
 
   Future<void> _shareSel() => shareFiles(context, _pathsOf(_picked));
+
+  /// v1.3：批量重命名 / 转 MP3
+  Future<void> _moreSel() async {
+    final what = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.drive_file_rename_outline),
+              title: const Text('批量重命名'),
+              onTap: () => Navigator.pop(c, 'rename'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.audiotrack_outlined),
+              title: const Text('转成 MP3（原文件保留）'),
+              onTap: () => Navigator.pop(c, 'mp3'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || what == null) return;
+    final rs = _picked;
+    if (what == 'rename') {
+      final ctl = TextEditingController(
+        text: Store.I.str('renamePattern', '{up} - {title}'),
+      );
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('重命名 ${rs.length} 条'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: ctl, autofocus: true),
+              const SizedBox(height: 8),
+              const Text(
+                '可用：{up} UP主 · {title} 标题 · {date} 日期 · {label} 清晰度 · {n} 序号。扩展名不变，重名会自动加 (2)。',
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('改名'),
+            ),
+          ],
+        ),
+      );
+      final pattern = ctl.text.trim();
+      ctl.dispose();
+      if (go != true || pattern.isEmpty) return;
+      await Store.I.setStr('renamePattern', pattern);
+      final (ok, bad) = await DlTools.rename(rs, pattern);
+      if (!mounted) return;
+      toast(
+        context,
+        bad == 0 ? '改好了 $ok 个文件' : '改好 $ok 个，$bad 个改不了（可能被占用或没有权限）',
+      );
+    } else {
+      toast(context, '开始转 MP3，转完会出现在 MP3 里');
+      final (ok, bad) = await DlTools.toMp3(rs);
+      if (!mounted) return;
+      toast(
+        context,
+        ok == 0 && bad == 0
+            ? '选中的里面没有视频'
+            : '转好 $ok 个${bad > 0 ? '，$bad 个失败' : ''}',
+      );
+    }
+    if (mounted) setState(_sel.clear);
+  }
 
   Future<void> _deleteSel() async {
     final rs = _picked;
@@ -98,16 +196,29 @@ class _DownloadsPageState extends State<DownloadsPage> {
       appBar: AppBar(
         title: Text(selecting ? '已选 ${_sel.length} 个' : '已下载'),
         leading: selecting
-            ? IconButton(icon: const Icon(Icons.close), onPressed: () => setState(_sel.clear))
+            ? IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: () => setState(_sel.clear),
+              )
             : null,
         actions: [
           if (selecting)
             TextButton(
-              onPressed: () => setState(() => _sel.addAll(list.map((r) => r.id))),
+              onPressed: () =>
+                  setState(() => _sel.addAll(list.map((r) => r.id))),
               child: const Text('全选'),
             )
           else if (_missing.isNotEmpty)
-            TextButton(onPressed: _cleanMissing, child: Text('清理失效 ${_missing.length}')),
+            TextButton(
+              onPressed: _cleanMissing,
+              child: Text('清理失效 ${_missing.length}'),
+            ),
+          if (!selecting && list.isNotEmpty)
+            IconButton(
+              tooltip: '导出成表格（CSV）',
+              icon: const Icon(Icons.table_view_outlined),
+              onPressed: _exportCsv,
+            ),
         ],
       ),
       body: Column(
@@ -138,7 +249,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
             child: Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                selecting ? '点一下勾选 / 取消' : '点一下打开 · 长按多选后一起分享或删除',
+                selecting ? '点一下勾选 / 取消' : '点一下打开 · 长按多选后一起分享、改名、转 MP3 或删除',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
@@ -150,7 +261,11 @@ class _DownloadsPageState extends State<DownloadsPage> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.folder_off_outlined, size: 64, color: cs.outline),
+                        Icon(
+                          Icons.folder_off_outlined,
+                          size: 64,
+                          color: cs.outline,
+                        ),
                         const SizedBox(height: 12),
                         const Text(
                           '还没有下载记录\n（v0.4.0 之前下的文件不在这里，去相册 / 文件管理找）',
@@ -163,8 +278,12 @@ class _DownloadsPageState extends State<DownloadsPage> {
                 : ListView.separated(
                     padding: const EdgeInsets.only(bottom: 16),
                     itemCount: list.length,
-                    separatorBuilder: (_, _) =>
-                        Divider(height: 1, indent: 16, endIndent: 16, color: cs.outlineVariant),
+                    separatorBuilder: (_, _) => Divider(
+                      height: 1,
+                      indent: 16,
+                      endIndent: 16,
+                      color: cs.outlineVariant,
+                    ),
                     itemBuilder: (_, i) => _tile(list[i], cs),
                   ),
           ),
@@ -182,13 +301,21 @@ class _DownloadsPageState extends State<DownloadsPage> {
                     children: [
                       Expanded(
                         child: FilledButton.icon(
-                          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(48),
+                          ),
                           icon: const Icon(Icons.share_outlined),
                           label: const Text('分享'),
                           onPressed: _shareSel,
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 8),
+                      IconButton.outlined(
+                        tooltip: '重命名 / 转 MP3',
+                        icon: const Icon(Icons.more_horiz),
+                        onPressed: _moreSel,
+                      ),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
@@ -219,7 +346,8 @@ class _DownloadsPageState extends State<DownloadsPage> {
     final thumb = httpsImg(r.cover, isFace ? '160w_160h' : '320w_200h_1c');
     return InkWell(
       onTap: () => _tap(r),
-      onLongPress: () => setState(() => on ? _sel.remove(r.id) : _sel.add(r.id)),
+      onLongPress: () =>
+          setState(() => on ? _sel.remove(r.id) : _sel.add(r.id)),
       child: Container(
         color: on ? cs.primaryContainer.withValues(alpha: 0.5) : null,
         padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
@@ -231,7 +359,10 @@ class _DownloadsPageState extends State<DownloadsPage> {
                 width: isFace ? 60 : 96,
                 height: 60,
                 child: thumb.isEmpty
-                    ? Container(color: cs.surfaceContainerHighest, child: const Icon(Icons.image))
+                    ? Container(
+                        color: cs.surfaceContainerHighest,
+                        child: const Icon(Icons.image),
+                      )
                     : Image.network(
                         thumb,
                         fit: BoxFit.cover,
@@ -269,9 +400,10 @@ class _DownloadsPageState extends State<DownloadsPage> {
                     ].join(' · '),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: gone ? cs.error : null, height: 1.4),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: gone ? cs.error : null,
+                      height: 1.4,
+                    ),
                   ),
                 ],
               ),
@@ -279,7 +411,8 @@ class _DownloadsPageState extends State<DownloadsPage> {
             if (_sel.isNotEmpty)
               Checkbox(
                 value: on,
-                onChanged: (_) => setState(() => on ? _sel.remove(r.id) : _sel.add(r.id)),
+                onChanged: (_) =>
+                    setState(() => on ? _sel.remove(r.id) : _sel.add(r.id)),
               )
             else
               IconButton(

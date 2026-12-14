@@ -14,7 +14,8 @@ class CoursesTab extends StatefulWidget {
   State<CoursesTab> createState() => _CoursesTabState();
 }
 
-class _CoursesTabState extends State<CoursesTab> with AutomaticKeepAliveClientMixin {
+class _CoursesTabState extends State<CoursesTab>
+    with AutomaticKeepAliveClientMixin {
   final List<Course> _list = [];
   int _pn = 0;
   bool _end = false;
@@ -78,14 +79,19 @@ class _CoursesTabState extends State<CoursesTab> with AutomaticKeepAliveClientMi
         itemCount: _list.length + 1,
         itemBuilder: (_, i) {
           if (i == _list.length) {
-            if (!_end && !_loading) WidgetsBinding.instance.addPostFrameCallback((_) => _more());
+            if (!_end && !_loading)
+              WidgetsBinding.instance.addPostFrameCallback((_) => _more());
             return listFooter(context, loading: _loading, end: _end);
           }
           final c = _list[i];
           return Card(
             child: ListTile(
               leading: _thumb(c.cover),
-              title: Text(c.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+              title: Text(
+                c.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
               subtitle: Text(
                 [
                   if (c.total > 0) '共 ${c.total} 节',
@@ -98,7 +104,8 @@ class _CoursesTabState extends State<CoursesTab> with AutomaticKeepAliveClientMi
               onTap: () => Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => CoursePage(seasonId: c.seasonId, title: c.title),
+                  builder: (_) =>
+                      CoursePage(seasonId: c.seasonId, title: c.title),
                 ),
               ),
             ),
@@ -117,7 +124,10 @@ Widget _thumb(String url) {
       width: 72,
       height: 45,
       child: u.isEmpty
-          ? const ColoredBox(color: Colors.black12, child: Icon(Icons.school_outlined))
+          ? const ColoredBox(
+              color: Colors.black12,
+              child: Icon(Icons.school_outlined),
+            )
           : Image.network(
               u,
               fit: BoxFit.cover,
@@ -210,12 +220,17 @@ class _CoursePageState extends State<CoursePage> {
     final all = ok.isNotEmpty && _sel.length == ok.length;
     return Scaffold(
       appBar: AppBar(
-        title: Text(_c?.title ?? widget.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: Text(
+          _c?.title ?? widget.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: [
           if (ok.isNotEmpty)
             TextButton(
-              onPressed: () =>
-                  setState(() => all ? _sel.clear() : _sel.addAll(ok.map((e) => e.epId))),
+              onPressed: () => setState(
+                () => all ? _sel.clear() : _sel.addAll(ok.map((e) => e.epId)),
+              ),
               child: Text(all ? '全不选' : '全选'),
             ),
         ],
@@ -241,7 +256,9 @@ class _CoursePageState extends State<CoursePage> {
                 return CheckboxListTile(
                   value: on,
                   onChanged: e.playable
-                      ? (_) => setState(() => on ? _sel.remove(e.epId) : _sel.add(e.epId))
+                      ? (_) => setState(
+                          () => on ? _sel.remove(e.epId) : _sel.add(e.epId),
+                        )
                       : null,
                   title: Text(
                     '${e.index > 0 ? e.index : i + 1}. ${e.title}',

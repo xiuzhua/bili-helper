@@ -4,7 +4,7 @@
 //   - bggRGjQaUbCoE/PiliPlus main 分支 lib/http/api.dart
 //   - PiliPlus lib/http/video.dart / download.dart（DASH 高清取流、推荐、搜索、评论）
 import 'dart:convert';
-import 'dart:io' show Cookie, ZLibDecoder;
+import 'dart:io' show Cookie, FileSystemException, ZLibDecoder;
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -19,6 +19,7 @@ import 'native.dart';
 import 'pgc.dart';
 import 'secure_cookie.dart';
 import 'store.dart';
+import 'usage.dart';
 import 'wbi.dart';
 
 class ApiError implements Exception {
@@ -42,8 +43,11 @@ class UpInfo {
   UpInfo({required this.mid, required this.name, required this.face});
 
   Map<String, dynamic> toJson() => {'mid': mid, 'name': name, 'face': face};
-  factory UpInfo.fromJson(Map<String, dynamic> j) =>
-      UpInfo(mid: toInt(j['mid']), name: '${j['name'] ?? ''}', face: '${j['face'] ?? ''}');
+  factory UpInfo.fromJson(Map<String, dynamic> j) => UpInfo(
+    mid: toInt(j['mid']),
+    name: '${j['name'] ?? ''}',
+    face: '${j['face'] ?? ''}',
+  );
 }
 
 class VideoItem {
@@ -113,7 +117,9 @@ class VideoItem {
     upName: s.title,
     pubTs: 0,
     cover: e.cover.isEmpty ? s.cover : e.cover,
-    duration: e.durSec <= 0 ? '' : '${e.durSec ~/ 60}:${'${e.durSec % 60}'.padLeft(2, '0')}',
+    duration: e.durSec <= 0
+        ? ''
+        : '${e.durSec ~/ 60}:${'${e.durSec % 60}'.padLeft(2, '0')}',
     cids: [e.cid],
     group: e.section.isEmpty ? s.title : '${s.title} ${e.section}',
     no: e.section.isEmpty ? e.index : 0,
@@ -129,7 +135,9 @@ class VideoItem {
     upName: c.upName,
     pubTs: 0,
     cover: e.cover.isEmpty ? c.cover : e.cover,
-    duration: e.durSec <= 0 ? '' : '${e.durSec ~/ 60}:${'${e.durSec % 60}'.padLeft(2, '0')}',
+    duration: e.durSec <= 0
+        ? ''
+        : '${e.durSec ~/ 60}:${'${e.durSec % 60}'.padLeft(2, '0')}',
     cids: [e.cid],
     group: c.title,
     no: e.index,
@@ -239,7 +247,12 @@ class VideoPart {
   final int page; // 第几 P，从 1 开始
   final String title;
   final String duration;
-  const VideoPart({required this.cid, required this.page, required this.title, this.duration = ''});
+  const VideoPart({
+    required this.cid,
+    required this.page,
+    required this.title,
+    this.duration = '',
+  });
 }
 
 /// 视频详情：分P + 所属合集（ugc_season）
@@ -342,17 +355,25 @@ class PlayPick {
 }
 
 /// 从取流接口的 data / result 里挑清晰度、编码、音轨（普通视频和番剧共用）
-PlayPick pickFromPlayData(Map data, int qn, {String codec = 'avc', bool hiRes = false}) {
+PlayPick pickFromPlayData(
+  Map data,
+  int qn, {
+  String codec = 'avc',
+  bool hiRes = false,
+}) {
   List<String> urlsOf(Map m) => [
     '${m['baseUrl'] ?? m['base_url'] ?? m['url'] ?? ''}',
-    for (final b in ((m['backupUrl'] ?? m['backup_url']) as List?) ?? const []) '$b',
+    for (final b in ((m['backupUrl'] ?? m['backup_url']) as List?) ?? const [])
+      '$b',
   ].where((s) => s.startsWith('http')).toList();
 
   final accept = [
     for (final x in (data['accept_quality'] as List?) ?? const []) toInt(x),
   ].where((x) => x > 0).toList();
   final dash = data['dash'] as Map<String, dynamic>?;
-  final videos = ((dash?['video'] as List?) ?? const []).whereType<Map>().toList();
+  final videos = ((dash?['video'] as List?) ?? const [])
+      .whereType<Map>()
+      .toList();
   if (videos.isNotEmpty) {
     // 清晰度：不超过想要的那档里最高的；全都比它高就取最低档
     final ids = videos.map((v) => toInt(v['id'])).toSet().toList()..sort();
@@ -384,13 +405,22 @@ PlayPick pickFromPlayData(Map data, int qn, {String codec = 'avc', bool hiRes = 
     }
 
     // 音频：普通 AAC 按码率从高到低；开了「无损/杜比」就先看 FLAC、杜比
-    final normal = ((dash?['audio'] as List?) ?? const []).whereType<Map>().toList()
-      ..sort((a, b) => toInt(b['bandwidth']).compareTo(toInt(a['bandwidth'])));
-    final dolby = (((dash?['dolby'] as Map?)?['audio'] as List?) ?? const []).whereType<Map>();
+    final normal =
+        ((dash?['audio'] as List?) ?? const []).whereType<Map>().toList()..sort(
+          (a, b) => toInt(b['bandwidth']).compareTo(toInt(a['bandwidth'])),
+        );
+    final dolby = (((dash?['dolby'] as Map?)?['audio'] as List?) ?? const [])
+        .whereType<Map>();
     final flac = (dash?['flac'] as Map?)?['audio'];
-    final audios = <Map>[if (hiRes && flac is Map) flac, if (hiRes) ...dolby, ...normal];
+    final audios = <Map>[
+      if (hiRes && flac is Map) flac,
+      if (hiRes) ...dolby,
+      ...normal,
+    ];
     final audio = audios.isEmpty ? null : audios.first;
-    final aac = normal.isEmpty || identical(audio, normal.first) ? null : normal.first;
+    final aac = normal.isEmpty || identical(audio, normal.first)
+        ? null
+        : normal.first;
     return PlayPick(
       isDash: true,
       videoUrls: urlsOf(pick),
@@ -443,7 +473,8 @@ class AiSummary {
           title: '${o['title'] ?? ''}',
           at: toInt(o['timestamp']),
           points: [
-            for (final p in ((o['part_outline'] as List?) ?? const []).whereType<Map>())
+            for (final p
+                in ((o['part_outline'] as List?) ?? const []).whereType<Map>())
               (at: toInt(p['timestamp']), text: '${p['content'] ?? ''}'),
           ],
         ),
@@ -476,7 +507,12 @@ class PreviewSrc {
   final int qn;
   final List<(int, String)> accept; // 能选的清晰度（只到 1080P）
   final String bvid;
-  const PreviewSrc({required this.urls, required this.qn, this.accept = const [], this.bvid = ''});
+  const PreviewSrc({
+    required this.urls,
+    required this.qn,
+    this.accept = const [],
+    this.bvid = '',
+  });
 }
 
 /// v1.2.0：B站 课堂课程（只列自己买过的）
@@ -552,7 +588,8 @@ class VideoPager {
         return list;
       } catch (e) {
         if (_pn > 1) rethrow; // 翻到一半才出错，就别换方式了，免得重复
-        if (e is ApiError && e.isRiskControl) api.spaceBlocked = true; // 本次运行不再试空间接口
+        if (e is ApiError && e.isRiskControl)
+          api.spaceBlocked = true; // 本次运行不再试空间接口
         _useDyn = true;
       }
     }
@@ -566,13 +603,17 @@ class VideoPager {
   }
 
   /// 一直翻到底
-  Future<List<VideoItem>> all({void Function(int)? onProgress, bool Function()? cancelled}) async {
+  Future<List<VideoItem>> all({
+    void Function(int)? onProgress,
+    bool Function()? cancelled,
+  }) async {
     final rnd = Random();
     while (hasMore) {
       if (cancelled?.call() == true) break;
       await next();
       onProgress?.call(items.length);
-      if (hasMore) await Future.delayed(Duration(milliseconds: 1000 + rnd.nextInt(1000)));
+      if (hasMore)
+        await Future.delayed(Duration(milliseconds: 1000 + rnd.nextInt(1000)));
     }
     return items;
   }
@@ -842,12 +883,18 @@ class BiliApi {
     if (code != 0) throw ApiError(code, '${d['message'] ?? '未知错误'}');
   }
 
-  Future<Map<String, dynamic>> _get(String url, [Map<String, dynamic>? q]) async {
+  Future<Map<String, dynamic>> _get(
+    String url, [
+    Map<String, dynamic>? q,
+  ]) async {
     final r = await _dio.get(url, queryParameters: q);
     return _json(r.data);
   }
 
-  Future<Map<String, dynamic>> _postForm(String url, Map<String, dynamic> form) async {
+  Future<Map<String, dynamic>> _postForm(
+    String url,
+    Map<String, dynamic> form,
+  ) async {
     final r = await _dio.post(
       url,
       data: form,
@@ -875,7 +922,9 @@ class BiliApi {
 
   /// 返回扫码状态码：0 成功 / 86101 未扫码 / 86090 已扫码待确认 / 86038 已过期
   Future<int> qrPoll(String key) async {
-    final d = await _get('$_passport/x/passport-login/web/qrcode/poll', {'qrcode_key': key});
+    final d = await _get('$_passport/x/passport-login/web/qrcode/poll', {
+      'qrcode_key': key,
+    });
     _check(d);
     final data = d['data'] as Map<String, dynamic>;
     final code = toInt(data['code']);
@@ -906,11 +955,42 @@ class BiliApi {
       } catch (_) {}
     }
     if (cookies.isNotEmpty) {
-      await _jar.saveFromResponse(Uri.parse('https://www.bilibili.com/'), cookies);
+      await _jar.saveFromResponse(
+        Uri.parse('https://www.bilibili.com/'),
+        cookies,
+      );
     }
   }
 
   Future<void> logout() async => _jar.deleteAll();
+
+  /// v1.3：多账号切换用。只是把当前登录 Cookie 存一份 / 换回去，不在账号之间做任何操作
+  Future<List<String>> snapshotCookies() async {
+    final seen = <String>{};
+    final out = <String>[];
+    for (final u in ['https://www.bilibili.com/', '$_api/', '$_passport/']) {
+      for (final c in await _jar.loadForRequest(Uri.parse(u))) {
+        if (seen.add('${c.domain}|${c.path}|${c.name}')) {
+          c.domain ??= '.bilibili.com';
+          out.add(c.toString());
+        }
+      }
+    }
+    return out;
+  }
+
+  Future<void> restoreCookies(List<String> raw) async {
+    await _jar.deleteAll();
+    final cs = <Cookie>[];
+    for (final r in raw) {
+      try {
+        cs.add(Cookie.fromSetCookieValue(r));
+      } catch (_) {}
+    }
+    if (cs.isNotEmpty) {
+      await _jar.saveFromResponse(Uri.parse('https://www.bilibili.com/'), cs);
+    }
+  }
 
   /// 登录状态体检（v1.4.0）：有没有登录、B站 是不是提示该刷新登录了、登录 Cookie 哪天过期。
   /// 只读两个接口，不改任何东西；网络不好时拿到多少算多少
@@ -937,7 +1017,9 @@ class BiliApi {
     var refresh = false;
     if (loggedIn && csrf.isNotEmpty) {
       try {
-        final d = await _get('$_passport/x/passport-login/web/cookie/info', {'csrf': csrf});
+        final d = await _get('$_passport/x/passport-login/web/cookie/info', {
+          'csrf': csrf,
+        });
         if (toInt(d['code']) == -101) {
           loggedIn = false;
         } else {
@@ -945,7 +1027,12 @@ class BiliApi {
         }
       } catch (_) {}
     }
-    return LoginHealth(loggedIn: loggedIn, needRefresh: refresh, expires: expires, vip: vip);
+    return LoginHealth(
+      loggedIn: loggedIn,
+      needRefresh: refresh,
+      expires: expires,
+      vip: vip,
+    );
   }
 
   Future<NavInfo> nav() async {
@@ -997,7 +1084,11 @@ class BiliApi {
     final d = await _get('$_api/x/web-interface/view', {'aid': aid});
     _check(d);
     final data = d['data'] as Map<String, dynamic>;
-    return (toInt(data['cid']), toInt(data['duration']), toInt(data['copyright']) != 2);
+    return (
+      toInt(data['cid']),
+      toInt(data['duration']),
+      toInt(data['copyright']) != 2,
+    );
   }
 
   /// 上报观看进度（BiliBiliToolPro 同款字段）
@@ -1059,7 +1150,11 @@ class BiliApi {
       final list = (d['data']?['list'] as List?) ?? const [];
       for (final e in list) {
         out.add(
-          UpInfo(mid: toInt(e['mid']), name: '${e['uname'] ?? ''}', face: '${e['face'] ?? ''}'),
+          UpInfo(
+            mid: toInt(e['mid']),
+            name: '${e['uname'] ?? ''}',
+            face: '${e['face'] ?? ''}',
+          ),
         );
       }
       if (list.length < 50) break;
@@ -1072,7 +1167,10 @@ class BiliApi {
 
   /// 某 UP 空间动态的一页，只挑带图的（图文 opus / 老相册 draw；转发的不要）。
   /// 返回 (带图的动态, 下一页 offset, 是否还有)
-  Future<(List<DynPost>, String, bool)> dynImages(int mid, String offset) async {
+  Future<(List<DynPost>, String, bool)> dynImages(
+    int mid,
+    String offset,
+  ) async {
     final d = await _get('$_api/x/polymer/web-dynamic/v1/feed/space', {
       'host_mid': mid,
       'features': 'itemOpusStyle',
@@ -1160,7 +1258,8 @@ class BiliApi {
     });
     _check(d);
     final out = <ReplyNotice>[];
-    for (final e in ((d['data']?['items'] as List?) ?? const []).whereType<Map>()) {
+    for (final e
+        in ((d['data']?['items'] as List?) ?? const []).whereType<Map>()) {
       final u = e['user'] as Map? ?? const {};
       final it = e['item'] as Map? ?? const {};
       if (toInt(it['source_id']) <= 0) continue;
@@ -1174,7 +1273,8 @@ class BiliApi {
           rpid: toInt(it['source_id']),
           root: toInt(it['root_id']),
           content: '${it['source_content'] ?? ''}',
-          myContent: '${it['target_reply_content'] ?? ''}${it['root_reply_content'] ?? ''}',
+          myContent:
+              '${it['target_reply_content'] ?? ''}${it['root_reply_content'] ?? ''}',
           title: '${it['title'] ?? ''}',
           uri: '${it['uri'] ?? ''}',
           ts: toInt(e['reply_time']),
@@ -1184,8 +1284,42 @@ class BiliApi {
     return out;
   }
 
+  /// v1.3：评论区主楼一页（wbi 版接口，mode 3 = 按热度，2 = 按时间）
+  Future<Map> replyMainRaw(int aid, String offset, {int mode = 3}) async {
+    final q = await _wbiSign({
+      'oid': aid,
+      'type': 1,
+      'mode': mode,
+      'pagination_str': jsonEncode({'offset': offset}),
+      'plat': 1,
+      'web_location': 1315875,
+    });
+    final d = await _get('$_api/x/v2/reply/wbi/main', q);
+    _check(d);
+    return (d['data'] as Map?) ?? const {};
+  }
+
+  /// v1.3：楼中楼一页（每页 20 条）
+  Future<Map> replySubRaw(int aid, int root, int pn) async {
+    final d = await _get('$_api/x/v2/reply/reply', {
+      'oid': aid,
+      'type': 1,
+      'root': root,
+      'ps': 20,
+      'pn': pn,
+    });
+    _check(d);
+    return (d['data'] as Map?) ?? const {};
+  }
+
   /// 回复某条评论（楼中楼）：root = 楼层，parent = 直接回的那条
-  Future<void> replyTo(int type, int oid, int root, int parent, String message) async {
+  Future<void> replyTo(
+    int type,
+    int oid,
+    int root,
+    int parent,
+    String message,
+  ) async {
     final r = await _dio.post(
       '$_api/x/v2/reply/add',
       data: {
@@ -1216,12 +1350,18 @@ class BiliApi {
       'mobi_app': 'web',
     });
     _check(d);
-    final ss = ((d['data']?['session_list'] as List?) ?? const []).whereType<Map>().toList();
-    final ids = [for (final s in ss) toInt(s['talker_id'])].where((e) => e > 0).toList();
+    final ss = ((d['data']?['session_list'] as List?) ?? const [])
+        .whereType<Map>()
+        .toList();
+    final ids = [
+      for (final s in ss) toInt(s['talker_id']),
+    ].where((e) => e > 0).toList();
     final names = <int, String>{};
     if (ids.isNotEmpty) {
       try {
-        final c = await _get('$_vc/account/v1/user/cards', {'uids': ids.join(',')});
+        final c = await _get('$_vc/account/v1/user/cards', {
+          'uids': ids.join(','),
+        });
         for (final u in ((c['data'] as List?) ?? const []).whereType<Map>()) {
           names[toInt(u['mid'])] = '${u['name'] ?? ''}';
         }
@@ -1250,7 +1390,11 @@ class BiliApi {
   }
 
   /// 和某人的最近私信（旧的在前）：(是否我发的, 文字)
-  Future<List<(bool, String)>> dmMessages(int talker, int myMid, {int size = 20}) async {
+  Future<List<(bool, String)>> dmMessages(
+    int talker,
+    int myMid, {
+    int size = 20,
+  }) async {
     final d = await _get('$_vc/svr_sync/v1/svr_sync/fetch_session_msgs', {
       'talker_id': talker,
       'session_type': 1,
@@ -1259,15 +1403,24 @@ class BiliApi {
       'mobi_app': 'web',
     });
     _check(d);
-    final ms = ((d['data']?['messages'] as List?) ?? const []).whereType<Map>().toList();
-    return [for (final m in ms.reversed) (toInt(m['sender_uid']) == myMid, _dmText(m))];
+    final ms = ((d['data']?['messages'] as List?) ?? const [])
+        .whereType<Map>()
+        .toList();
+    return [
+      for (final m in ms.reversed)
+        (toInt(m['sender_uid']) == myMid, _dmText(m)),
+    ];
   }
 
   /// 发私信（文字）。web 端写法：表单 + w_ 参数 wbi 签名
   Future<void> dmSend(int myMid, int to, String text) async {
     final csrf = await _csrf();
     final dev = _uuid4();
-    final q = await _wbiSign({'w_sender_uid': myMid, 'w_receiver_id': to, 'w_dev_id': dev});
+    final q = await _wbiSign({
+      'w_sender_uid': myMid,
+      'w_receiver_id': to,
+      'w_dev_id': dev,
+    });
     final r = await _dio.post(
       '$_vc/web_im/v1/web_im/send_msg',
       queryParameters: q,
@@ -1302,7 +1455,10 @@ class BiliApi {
     final b = List<int>.generate(16, (_) => _rnd.nextInt(256));
     b[6] = (b[6] & 0x0f) | 0x40;
     b[8] = (b[8] & 0x3f) | 0x80;
-    final h = b.map((e) => e.toRadixString(16).padLeft(2, '0')).join().toUpperCase();
+    final h = b
+        .map((e) => e.toRadixString(16).padLeft(2, '0'))
+        .join()
+        .toUpperCase();
     return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
   }
 
@@ -1310,7 +1466,10 @@ class BiliApi {
 
   /// 按 UP 单独拉关注动态的一页（feed/all + host_mid，PiliPlus 同款写法，不需要 wbi 签名）。
   /// 返回 (该 UP 自己发的视频（不含转发）, 下一页 offset, 是否还有)
-  Future<(List<VideoItem>, String, bool)> dynVideos(int mid, String offset) async {
+  Future<(List<VideoItem>, String, bool)> dynVideos(
+    int mid,
+    String offset,
+  ) async {
     final d = await _get('$_api/x/polymer/web-dynamic/v1/feed/all', {
       'host_mid': mid,
       'features': 'itemOpusStyle',
@@ -1373,7 +1532,9 @@ class BiliApi {
     if (_mixinKey != null && _mixinDay == day) return _mixinKey!;
     final d = await _get('$_api/x/web-interface/nav');
     final img = d['data']?['wbi_img'];
-    final orig = wbiStem('${img?['img_url'] ?? ''}') + wbiStem('${img?['sub_url'] ?? ''}');
+    final orig =
+        wbiStem('${img?['img_url'] ?? ''}') +
+        wbiStem('${img?['sub_url'] ?? ''}');
     if (orig.length < 64) throw ApiError(-1, '拿不到 wbi 签名密钥');
     _mixinKey = wbiMixinKey(orig);
     _mixinDay = day;
@@ -1381,7 +1542,11 @@ class BiliApi {
   }
 
   Future<Map<String, Object>> _wbiSign(Map<String, Object> p) async =>
-      wbiSignWith(p, await _wbiKey(), DateTime.now().millisecondsSinceEpoch ~/ 1000);
+      wbiSignWith(
+        p,
+        await _wbiKey(),
+        DateTime.now().millisecondsSinceEpoch ~/ 1000,
+      );
 
   static String _randB64(int minLen, int maxLen) {
     final n = minLen + _rnd.nextInt(maxLen - minLen + 1);
@@ -1390,7 +1555,11 @@ class BiliApi {
   }
 
   /// 空间投稿列表一页，返回 (视频, 总数)
-  Future<(List<VideoItem>, int)> spaceVideos(int mid, int pn, {int ps = 30}) async {
+  Future<(List<VideoItem>, int)> spaceVideos(
+    int mid,
+    int pn, {
+    int ps = 30,
+  }) async {
     final q = await _wbiSign({
       'mid': mid,
       'ps': ps,
@@ -1447,7 +1616,9 @@ class BiliApi {
     _check(d);
     final data = d['data'] as Map<String, dynamic>;
     final pages = (data['pages'] as List?) ?? const [];
-    final out = <(int, String)>[for (final p in pages) (toInt(p['cid']), '${p['part'] ?? ''}')];
+    final out = <(int, String)>[
+      for (final p in pages) (toInt(p['cid']), '${p['part'] ?? ''}'),
+    ];
     if (out.isEmpty) out.add((toInt(data['cid']), ''));
     return out;
   }
@@ -1455,6 +1626,30 @@ class BiliApi {
   /// 单个视频的信息（分享进来的 BV / av 号用）
   Future<VideoItem> videoInfo({String bvid = '', int aid = 0}) async =>
       (await videoDetail(bvid: bvid, aid: aid)).video;
+
+  /// v1.3：互动视频入口。不是互动视频返回 null；是的话返回 (剧情图版本, 第一段的 cid)
+  Future<(int, int)?> steinStart(String bvid) async {
+    final d = await _get('$_api/x/web-interface/view', {'bvid': bvid});
+    _check(d);
+    final data = (d['data'] as Map?) ?? const {};
+    final rights = (data['rights'] as Map?) ?? const {};
+    if (toInt(rights['is_stein_gate']) != 1) return null;
+    final gv = toInt(
+      ((data['interaction'] as Map?) ?? const {})['graph_version'],
+    );
+    return gv == 0 ? null : (gv, toInt(data['cid']));
+  }
+
+  /// v1.3：互动视频的一个节点（edgeId 0 = 开头）
+  Future<SteinNode> steinEdge(String bvid, int graphVersion, int edgeId) async {
+    final d = await _get('$_api/x/stein/edgeinfo_v2', {
+      'bvid': bvid,
+      'graph_version': graphVersion,
+      if (edgeId > 0) 'edge_id': edgeId,
+    });
+    _check(d);
+    return SteinNode.parse((d['data'] as Map?) ?? const {});
+  }
 
   /// 视频详情：本身 + 分P 列表 + 所属合集（字段对照 PiliPlus models_new/video/video_detail）
   Future<VideoDetail> videoDetail({String bvid = '', int aid = 0}) async {
@@ -1478,10 +1673,14 @@ class BiliApi {
     final secs = <String>[];
     if (season != null) {
       final owner = data['owner'] as Map?;
-      for (final sec in ((season['sections'] as List?) ?? const []).whereType<Map>()) {
-        for (final e in ((sec['episodes'] as List?) ?? const []).whereType<Map>()) {
+      for (final sec
+          in ((season['sections'] as List?) ?? const []).whereType<Map>()) {
+        for (final e
+            in ((sec['episodes'] as List?) ?? const []).whereType<Map>()) {
           final arc = (e['arc'] as Map?) ?? const {};
-          final epAid = toInt(e['aid']) > 0 ? toInt(e['aid']) : toInt(arc['aid']);
+          final epAid = toInt(e['aid']) > 0
+              ? toInt(e['aid'])
+              : toInt(arc['aid']);
           if (epAid <= 0) continue;
           final author = arc['author'] as Map?;
           eps.add(
@@ -1515,7 +1714,33 @@ class BiliApi {
     final d = await _get('$_api/x/web-interface/card', {'mid': mid});
     _check(d);
     final c = d['data']?['card'] as Map? ?? const {};
-    return UpInfo(mid: mid, name: '${c['name'] ?? mid}', face: '${c['face'] ?? ''}');
+    return UpInfo(
+      mid: mid,
+      name: '${c['name'] ?? mid}',
+      face: '${c['face'] ?? ''}',
+    );
+  }
+
+  /// v1.3：UP 主公开资料（给 AI 读）：名字、签名、粉丝、关注、投稿数、等级、认证
+  Future<Map<String, dynamic>> upProfile(int mid) async {
+    final d = await _get('$_api/x/web-interface/card', {
+      'mid': mid,
+      'photo': 'false',
+    });
+    _check(d);
+    final data = (d['data'] as Map?) ?? const {};
+    final c = (data['card'] as Map?) ?? const {};
+    return {
+      'mid': mid,
+      'name': '${c['name'] ?? ''}',
+      'sign': '${c['sign'] ?? ''}',
+      'fans': toInt(c['fans'] ?? data['follower']),
+      'following': toInt(c['attention']),
+      'videos': toInt(data['archive_count']),
+      'likes': toInt(data['like_num']),
+      'level': toInt((c['level_info'] as Map?)?['current_level']),
+      'official': '${(c['Official'] as Map?)?['title'] ?? ''}',
+    };
   }
 
   /// b23.tv 等短链 → 跳转后的完整地址（只跟跳转，不下载页面内容）
@@ -1569,12 +1794,19 @@ class BiliApi {
     final r = await _dio.get(
       '$_api/x/player/wbi/playurl',
       queryParameters: q,
-      options: Options(headers: {'Referer': 'https://www.bilibili.com/video/$bvid/'}),
+      options: Options(
+        headers: {'Referer': 'https://www.bilibili.com/video/$bvid/'},
+      ),
     );
     final d = _json(r.data);
     if (toInt(d['code']) == 87008) throw ApiError(87008, '充电专属视频，没充电下不了');
     _check(d);
-    return pickFromPlayData(d['data'] as Map<String, dynamic>, qn, codec: codec, hiRes: hiRes);
+    return pickFromPlayData(
+      d['data'] as Map<String, dynamic>,
+      qn,
+      codec: codec,
+      hiRes: hiRes,
+    );
   }
 
   /// 只要音轨（给 MP3 用）
@@ -1597,13 +1829,17 @@ class BiliApi {
     final r = await _dio.get(
       '$_api/x/player/wbi/playurl',
       queryParameters: q,
-      options: Options(headers: {'Referer': 'https://www.bilibili.com/video/$bvid/'}),
+      options: Options(
+        headers: {'Referer': 'https://www.bilibili.com/video/$bvid/'},
+      ),
     );
     final d = _json(r.data);
     if (toInt(d['code']) == 87008) throw ApiError(87008, '充电专属视频，没充电看不了');
     _check(d);
     final data = d['data'] as Map<String, dynamic>;
-    final durl = ((data['durl'] as List?) ?? const []).whereType<Map>().toList();
+    final durl = ((data['durl'] as List?) ?? const [])
+        .whereType<Map>()
+        .toList();
     if (durl.isEmpty) throw ApiError(-1, '这个视频没有能直接预览的地址');
     final first = durl.first;
     final urls = [
@@ -1618,7 +1854,10 @@ class BiliApi {
       accept: [
         for (var i = 0; i < ids.length; i++)
           if (toInt(ids[i]) <= 80)
-            (toInt(ids[i]), i < names.length ? '${names[i]}' : qnLabel(toInt(ids[i]))),
+            (
+              toInt(ids[i]),
+              i < names.length ? '${names[i]}' : qnLabel(toInt(ids[i])),
+            ),
       ],
       bvid: bvid,
     );
@@ -1634,7 +1873,9 @@ class BiliApi {
   /// 播放 B站 媒体地址要带的请求头
   static Map<String, String> playHeaders([String bvid = '']) => {
     'User-Agent': _ua,
-    'Referer': bvid.isEmpty ? 'https://www.bilibili.com/' : 'https://www.bilibili.com/video/$bvid/',
+    'Referer': bvid.isEmpty
+        ? 'https://www.bilibili.com/'
+        : 'https://www.bilibili.com/video/$bvid/',
   };
 
   // ---------------- v1.2.0：已购课程（B站 课堂） ----------------
@@ -1675,7 +1916,8 @@ class BiliApi {
     return (
       c,
       [
-        for (final e in ((data['episodes'] as List?) ?? const []).whereType<Map>())
+        for (final e
+            in ((data['episodes'] as List?) ?? const []).whereType<Map>())
           CourseEp(
             epId: toInt(e['id']),
             aid: toInt(e['aid']),
@@ -1692,7 +1934,11 @@ class BiliApi {
   }
 
   /// 课程课时的取流（DASH，和普通视频一样）。没买的课时 B站 不给地址
-  Future<PlayPick> coursePick(CourseEp e, int qn, {String codec = 'avc'}) async {
+  Future<PlayPick> coursePick(
+    CourseEp e,
+    int qn, {
+    String codec = 'avc',
+  }) async {
     final r = await _dio.get(
       '$_api/pugv/player/web/playurl',
       queryParameters: {
@@ -1704,7 +1950,11 @@ class BiliApi {
         'fnver': 0,
         'fourk': 1,
       },
-      options: Options(headers: {'Referer': 'https://www.bilibili.com/cheese/play/ep${e.epId}'}),
+      options: Options(
+        headers: {
+          'Referer': 'https://www.bilibili.com/cheese/play/ep${e.epId}',
+        },
+      ),
     );
     final d = _json(r.data);
     _check(d);
@@ -1712,9 +1962,13 @@ class BiliApi {
     final dash = data['dash'] as Map<String, dynamic>?;
     List<String> urlsOf(Map m) => [
       '${m['baseUrl'] ?? m['base_url'] ?? ''}',
-      for (final b in ((m['backupUrl'] ?? m['backup_url']) as List?) ?? const []) '$b',
+      for (final b
+          in ((m['backupUrl'] ?? m['backup_url']) as List?) ?? const [])
+        '$b',
     ].where((s) => s.startsWith('http')).toList();
-    final videos = ((dash?['video'] as List?) ?? const []).whereType<Map>().toList();
+    final videos = ((dash?['video'] as List?) ?? const [])
+        .whereType<Map>()
+        .toList();
     if (videos.isEmpty) throw ApiError(-1, '这节课拿不到地址（没买或者还没上线）');
     final ids = videos.map((v) => toInt(v['id'])).toSet().toList()..sort();
     final under = ids.where((x) => x <= qn);
@@ -1725,8 +1979,10 @@ class BiliApi {
       (v) => '${v['codecs']}'.startsWith(want),
       orElse: () => same.first,
     );
-    final audios = ((dash?['audio'] as List?) ?? const []).whereType<Map>().toList()
-      ..sort((a, b) => toInt(b['bandwidth']).compareTo(toInt(a['bandwidth'])));
+    final audios =
+        ((dash?['audio'] as List?) ?? const []).whereType<Map>().toList()..sort(
+          (a, b) => toInt(b['bandwidth']).compareTo(toInt(a['bandwidth'])),
+        );
     return PlayPick(
       isDash: true,
       videoUrls: urlsOf(pick),
@@ -1741,7 +1997,10 @@ class BiliApi {
 
   // ---------------- v1.3.0：番剧 / 影视（只下你账号能看的） ----------------
   /// 一部番的全部集数（season_id 或 ep_id 给一个）
-  Future<(PgcSeason, List<PgcEp>)> pgcSeason({int seasonId = 0, int epId = 0}) async {
+  Future<(PgcSeason, List<PgcEp>)> pgcSeason({
+    int seasonId = 0,
+    int epId = 0,
+  }) async {
     final d = await _get('$_api/pgc/view/web/season', {
       if (seasonId > 0) 'season_id': seasonId,
       if (seasonId <= 0) 'ep_id': epId,
@@ -1762,14 +2021,23 @@ class BiliApi {
     _check(d);
     final data = (d['data'] as Map?) ?? const {};
     return (
-      [for (final e in ((data['list'] as List?) ?? const []).whereType<Map>()) parseFollowItem(e)],
+      [
+        for (final e in ((data['list'] as List?) ?? const []).whereType<Map>())
+          parseFollowItem(e),
+      ],
       toInt(data['total']),
     );
   }
 
   /// 番剧一集的取流：用你自己的登录，和网页播放器同一个接口。
   /// 有 DRM、只给试看、要会员而你不是、地区限制 → 抛 ApiError 说明原因，不下载
-  Future<PlayPick> pgcPick(int epId, int aid, int cid, int qn, {String codec = 'avc'}) async {
+  Future<PlayPick> pgcPick(
+    int epId,
+    int aid,
+    int cid,
+    int qn, {
+    String codec = 'avc',
+  }) async {
     final r = await _dio.get(
       '$_api/pgc/player/web/playurl',
       queryParameters: {
@@ -1781,11 +2049,14 @@ class BiliApi {
         'fnver': 0,
         'fourk': 1,
       },
-      options: Options(headers: {'Referer': 'https://www.bilibili.com/bangumi/play/ep$epId'}),
+      options: Options(
+        headers: {'Referer': 'https://www.bilibili.com/bangumi/play/ep$epId'},
+      ),
     );
     final d = _json(r.data);
     final code = toInt(d['code']);
-    if (code != 0) throw ApiError(code, pgcErrorText(code, '${d['message'] ?? ''}'));
+    if (code != 0)
+      throw ApiError(code, pgcErrorText(code, '${d['message'] ?? ''}'));
     final res = (d['result'] as Map?) ?? const {};
     final block = pgcPlayBlock(res);
     if (block != null) throw ApiError(-10403, block);
@@ -1799,7 +2070,9 @@ class BiliApi {
     final r = await _dio.get(
       '$_api/x/web-interface/view/conclusion/get',
       queryParameters: q,
-      options: Options(headers: {'Referer': 'https://www.bilibili.com/video/$bvid/'}),
+      options: Options(
+        headers: {'Referer': 'https://www.bilibili.com/video/$bvid/'},
+      ),
     );
     final d = _json(r.data);
     _check(d);
@@ -1836,7 +2109,8 @@ class BiliApi {
         lastErr = e;
       }
     }
-    if (lastErr is DioException) throw ApiError(-1, '下载出错：${lastErr.message ?? lastErr.type.name}');
+    if (lastErr is DioException)
+      throw ApiError(-1, '下载出错：${lastErr.message ?? lastErr.type.name}');
     throw lastErr ?? ApiError(-1, '没有可用的下载地址');
   }
 
@@ -1876,7 +2150,8 @@ class BiliApi {
     final d = await _get('$_api/x/web-interface/popular', {'pn': pn, 'ps': ps});
     _check(d);
     return [
-      for (final e in ((d['data']?['list'] as List?) ?? const []).whereType<Map>())
+      for (final e
+          in ((d['data']?['list'] as List?) ?? const []).whereType<Map>())
         if (toInt(e['aid']) > 0) _fromArchive(e),
     ];
   }
@@ -1895,8 +2170,10 @@ class BiliApi {
     final d = await _get('$_api/x/web-interface/wbi/index/top/feed/rcmd', q);
     _check(d);
     return [
-      for (final e in ((d['data']?['item'] as List?) ?? const []).whereType<Map>())
-        if (e['goto'] == 'av' && toInt(e['id']) > 0) _fromArchive(e, aid: toInt(e['id'])),
+      for (final e
+          in ((d['data']?['item'] as List?) ?? const []).whereType<Map>())
+        if (e['goto'] == 'av' && toInt(e['id']) > 0)
+          _fromArchive(e, aid: toInt(e['id'])),
     ];
   }
 
@@ -1910,7 +2187,11 @@ class BiliApi {
       .replaceAll('&#39;', "'");
 
   /// 搜索视频（wbi 签名；参数、请求头照 PiliPlus searchByType）
-  Future<List<VideoItem>> search(String keyword, int page, {String order = ''}) async {
+  Future<List<VideoItem>> search(
+    String keyword,
+    int page, {
+    String order = '',
+  }) async {
     final q = await _wbiSign({
       'search_type': 'video',
       'keyword': keyword,
@@ -1926,7 +2207,8 @@ class BiliApi {
       options: Options(
         headers: {
           'Origin': 'https://search.bilibili.com',
-          'Referer': 'https://search.bilibili.com/video?keyword=${Uri.encodeFull(keyword)}',
+          'Referer':
+              'https://search.bilibili.com/video?keyword=${Uri.encodeFull(keyword)}',
         },
       ),
     );
@@ -1955,7 +2237,12 @@ class BiliApi {
 
   /// 发一条视频评论（/x/v2/reply/add，type=1）。
   /// @ 人的写法照 PiliPlus：正文里写「@名字 」（名字后面一个空格），再用 at_name_to_mid 告诉 B站 名字对应的 mid
-  Future<void> replyAdd(int aid, String bvid, String message, Map<String, int> at) async {
+  Future<void> replyAdd(
+    int aid,
+    String bvid,
+    String message,
+    Map<String, int> at,
+  ) async {
     final r = await _dio.post(
       '$_api/x/v2/reply/add',
       data: {
@@ -1977,7 +2264,9 @@ class BiliApi {
 
   /// 返回 (是否已点赞, 已投币数)
   Future<(bool, int)> relation(int aid) async {
-    final d = await _get('$_api/x/web-interface/archive/relation', {'aid': aid});
+    final d = await _get('$_api/x/web-interface/archive/relation', {
+      'aid': aid,
+    });
     _check(d);
     final data = d['data'] as Map<String, dynamic>;
     return (data['like'] == true, toInt(data['coin']));
@@ -1987,6 +2276,26 @@ class BiliApi {
     final d = await _postForm('$_api/x/web-interface/archive/like', {
       'aid': aid,
       'like': 1,
+      'csrf': await _csrf(),
+    });
+    _check(d);
+    Usage.add(likes: 1); // v1.3：每天用量
+  }
+
+  /// v1.3：取消点赞（投币没法撤回）
+  Future<void> unlike(int aid) async {
+    final d = await _postForm('$_api/x/web-interface/archive/like', {
+      'aid': aid,
+      'like': 2,
+      'csrf': await _csrf(),
+    });
+    _check(d);
+  }
+
+  /// v1.3：加到「稍后再看」
+  Future<void> toViewAdd(int aid) async {
+    final d = await _postForm('$_api/x/v2/history/toview/add', {
+      'aid': aid,
       'csrf': await _csrf(),
     });
     _check(d);
@@ -2001,6 +2310,7 @@ class BiliApi {
       'csrf': await _csrf(),
     });
     _check(d);
+    Usage.add(coins: multiply); // v1.3：每天用量
   }
 
   // ---------------- 我的主页（接口、字段对照 PiliPlus http/user.dart / fav.dart / member.dart） ----------------
@@ -2010,7 +2320,11 @@ class BiliApi {
     final d = await _get('$_api/x/web-interface/nav/stat');
     _check(d);
     final m = (d['data'] as Map?) ?? const {};
-    return NavStat(toInt(m['following']), toInt(m['follower']), toInt(m['dynamic_count']));
+    return NavStat(
+      toInt(m['following']),
+      toInt(m['follower']),
+      toInt(m['dynamic_count']),
+    );
   }
 
   /// 观看历史（只取视频）。返回 (列表, 下一页 max, 下一页 view_at)，max 为 0 表示到底
@@ -2047,8 +2361,12 @@ class BiliApi {
     if (raw.isEmpty) return (out, 0, 0);
     final cur = (data['cursor'] as Map?) ?? const {};
     final last = raw.last;
-    final nMax = toInt(cur['max']) > 0 ? toInt(cur['max']) : toInt(last['history']?['oid']);
-    final nAt = toInt(cur['view_at']) > 0 ? toInt(cur['view_at']) : toInt(last['view_at']);
+    final nMax = toInt(cur['max']) > 0
+        ? toInt(cur['max'])
+        : toInt(last['history']?['oid']);
+    final nAt = toInt(cur['view_at']) > 0
+        ? toInt(cur['view_at'])
+        : toInt(last['view_at']);
     return (out, nMax, nAt);
   }
 
@@ -2058,7 +2376,9 @@ class BiliApi {
     final d = await _get('$_api$path', {'vmid': mid});
     _check(d);
     final raw = d['data'];
-    final list = raw is List ? raw : ((raw as Map?)?['list'] as List?) ?? const [];
+    final list = raw is List
+        ? raw
+        : ((raw as Map?)?['list'] as List?) ?? const [];
     final out = <VideoItem>[];
     for (final e in list.whereType<Map>()) {
       final bvid = '${e['bvid'] ?? ''}';
@@ -2083,12 +2403,16 @@ class BiliApi {
     return out;
   }
 
-  Future<List<VideoItem>> coinArc(int mid) => _arcList('/x/space/coin/video', mid);
-  Future<List<VideoItem>> likeArc(int mid) => _arcList('/x/space/like/video', mid);
+  Future<List<VideoItem>> coinArc(int mid) =>
+      _arcList('/x/space/coin/video', mid);
+  Future<List<VideoItem>> likeArc(int mid) =>
+      _arcList('/x/space/like/video', mid);
 
   /// 自己建的收藏夹
   Future<List<FavFolder>> favFolders(int mid) async {
-    final d = await _get('$_api/x/v3/fav/folder/created/list-all', {'up_mid': mid});
+    final d = await _get('$_api/x/v3/fav/folder/created/list-all', {
+      'up_mid': mid,
+    });
     _check(d);
     final list = ((d['data'] as Map?)?['list'] as List?) ?? const [];
     return [
@@ -2173,15 +2497,30 @@ class BiliApi {
     _check(d);
     final data = (d['data'] as Map?) ?? const {};
     final raw = ((data['medias'] as List?) ?? const []).whereType<Map>();
-    return ([for (final e in raw) ?_fromMedia(e)], toInt((data['info'] as Map?)?['media_count']));
+    return (
+      [for (final e in raw) ?_fromMedia(e)],
+      toInt((data['info'] as Map?)?['media_count']),
+    );
   }
 
   // ---------------- 字幕 ----------------
 
   /// 某个分P 的字幕轨（一般要登录才有）。中文、人工字幕排前面
+  /// v1.3：进度条预览拼图（给 AI 看视频用）
+  Future<Map> videoShotRaw(String bvid, int cid) async {
+    final d = await _get('$_api/x/player/videoshot', {
+      'bvid': bvid,
+      'cid': cid,
+      'index': 1,
+    });
+    _check(d);
+    return (d['data'] as Map?) ?? const {};
+  }
+
   Future<List<SubtitleTrack>> subtitles(String bvid, int cid) async {
     final data = await _playerV2(bvid, cid);
-    final subs = ((data['subtitle'] as Map?)?['subtitles'] as List?) ?? const [];
+    final subs =
+        ((data['subtitle'] as Map?)?['subtitles'] as List?) ?? const [];
     final out = <SubtitleTrack>[];
     for (final s in subs.whereType<Map>()) {
       var url = '${s['subtitle_url'] ?? ''}';
@@ -2198,14 +2537,18 @@ class BiliApi {
         ),
       );
     }
-    int rank(SubtitleTrack t) => (t.lan.contains('zh') ? 0 : 2) + (t.ai ? 1 : 0);
+    int rank(SubtitleTrack t) =>
+        (t.lan.contains('zh') ? 0 : 2) + (t.ai ? 1 : 0);
     out.sort((a, b) => rank(a).compareTo(rank(b)));
     return out;
   }
 
   /// 下载一条字幕轨的内容
   Future<List<SubLine>> subtitleBody(String url) async {
-    final r = await _dio.get(url, options: Options(responseType: ResponseType.plain));
+    final r = await _dio.get(
+      url,
+      options: Options(responseType: ResponseType.plain),
+    );
     final d = _json(r.data);
     return [
       for (final e in ((d['body'] as List?) ?? const []).whereType<Map>())
@@ -2224,16 +2567,20 @@ class BiliApi {
   Future<Map<String, dynamic>> _playerV2(String bvid, int cid) async {
     final key = '$bvid|$cid';
     final hit = _pv2[key];
-    if (hit != null && DateTime.now().difference(hit.$1) < _pv2Ttl) return hit.$2;
+    if (hit != null && DateTime.now().difference(hit.$1) < _pv2Ttl)
+      return hit.$2;
     final q = await _wbiSign({'bvid': bvid, 'cid': cid});
     final r = await _dio.get(
       '$_api/x/player/wbi/v2',
       queryParameters: q,
-      options: Options(headers: {'Referer': 'https://www.bilibili.com/video/$bvid/'}),
+      options: Options(
+        headers: {'Referer': 'https://www.bilibili.com/video/$bvid/'},
+      ),
     );
     final d = _json(r.data);
     _check(d);
-    final data = (d['data'] as Map?)?.cast<String, dynamic>() ?? <String, dynamic>{};
+    final data =
+        (d['data'] as Map?)?.cast<String, dynamic>() ?? <String, dynamic>{};
     if (_pv2.length > 30) _pv2.clear();
     _pv2[key] = (DateTime.now(), data);
     return data;
@@ -2242,13 +2589,24 @@ class BiliApi {
   // ---------------- 章节 / 详细信息 / 弹幕 / 稍后再看（v1.2.0） ----------------
 
   /// UP 主分的章节（播放器进度条上那些段落），没有就是空
-  Future<List<Chapter>> viewPoints(String bvid, int cid, {double duration = 0}) async {
+  Future<List<Chapter>> viewPoints(
+    String bvid,
+    int cid, {
+    double duration = 0,
+  }) async {
     final data = await _playerV2(bvid, cid);
-    return parseViewPoints((data['view_points'] as List?) ?? const [], duration: duration);
+    return parseViewPoints(
+      (data['view_points'] as List?) ?? const [],
+      duration: duration,
+    );
   }
 
   /// 视频详细信息：简介、分区、发布时间、UP 头像、各分P 时长；顺带取标签（取不到不要紧）
-  Future<VideoMeta> videoMeta({String bvid = '', int aid = 0, bool withTags = false}) async {
+  Future<VideoMeta> videoMeta({
+    String bvid = '',
+    int aid = 0,
+    bool withTags = false,
+  }) async {
     final d = await _get('$_api/x/web-interface/view', {
       if (bvid.isNotEmpty) 'bvid': bvid else 'aid': aid,
     });
@@ -2259,7 +2617,8 @@ class BiliApi {
       for (final p in ((m['pages'] as List?) ?? const []).whereType<Map>())
         toInt(p['cid']): toInt(p['duration']),
     };
-    if (parts.isEmpty && toInt(m['cid']) > 0) parts[toInt(m['cid'])] = toInt(m['duration']);
+    if (parts.isEmpty && toInt(m['cid']) > 0)
+      parts[toInt(m['cid'])] = toInt(m['duration']);
     final meta = VideoMeta(
       bvid: '${m['bvid'] ?? bvid}',
       title: '${m['title'] ?? ''}',
@@ -2307,7 +2666,12 @@ class BiliApi {
         if (cancelled?.call() == true) break;
         final r = await _dio.get<List<int>>(
           '$_api/x/v2/dm/web/seg.so',
-          queryParameters: {'type': 1, 'oid': cid, if (aid > 0) 'pid': aid, 'segment_index': i},
+          queryParameters: {
+            'type': 1,
+            'oid': cid,
+            if (aid > 0) 'pid': aid,
+            'segment_index': i,
+          },
           options: Options(responseType: ResponseType.bytes, headers: ref),
         );
         final bytes = Uint8List.fromList(r.data ?? const []);
@@ -2324,7 +2688,8 @@ class BiliApi {
           if (!known && got.isEmpty) break;
         }
         onProgress?.call(i, known ? segs : 0);
-        if (i < segs) await Future.delayed(Duration(milliseconds: 150 + _rnd.nextInt(200)));
+        if (i < segs)
+          await Future.delayed(Duration(milliseconds: 150 + _rnd.nextInt(200)));
       }
       if (out.isNotEmpty) return out..sort((a, b) => a.t.compareTo(b.t));
     } on ApiError catch (e) {
@@ -2351,10 +2716,14 @@ class BiliApi {
   /// 弹幕 XML 有时是裸 deflate、有时是 zlib、有时已经解开了：都试一下
   static String inflateText(List<int> b) {
     if (b.isEmpty) return '';
-    if (b.first == 0x3c || b.first == 0xef) return utf8.decode(b, allowMalformed: true);
+    if (b.first == 0x3c || b.first == 0xef)
+      return utf8.decode(b, allowMalformed: true);
     for (final raw in [true, false]) {
       try {
-        return utf8.decode(ZLibDecoder(raw: raw).convert(b), allowMalformed: true);
+        return utf8.decode(
+          ZLibDecoder(raw: raw).convert(b),
+          allowMalformed: true,
+        );
       } catch (_) {}
     }
     return utf8.decode(b, allowMalformed: true);
@@ -2389,4 +2758,137 @@ class BiliApi {
     }
     return (out, toInt(data['count']) > 0 ? toInt(data['count']) : out.length);
   }
+}
+
+/// v1.3：把错误翻译成人话（不显示一长串 DioException）
+String friendly(Object e) {
+  // v1.3：存不进去时说清楚是哪里（link-downloader v2.5.6：保存位置不可用会卡住队列）
+  if (e is FileSystemException) {
+    return '保存位置写不进去（没权限、被占用或空间满了）：${e.path ?? ''}';
+  }
+  if (e is ApiError) {
+    if (e.isRiskControl) return '请求太频繁被 B站 拦了，过一会儿再试';
+    if (e.code == -101) return '没登录或登录过期了';
+    if (e.code == 12002) return '评论区已关闭';
+    return e.message.isEmpty ? '出错了（${e.code}）' : e.message;
+  }
+  if (e is DioException) {
+    return switch (e.type) {
+      DioExceptionType.connectionTimeout ||
+      DioExceptionType.receiveTimeout ||
+      DioExceptionType.sendTimeout => '网络超时了',
+      DioExceptionType.connectionError => '连不上网络',
+      DioExceptionType.cancel => '已取消',
+      DioExceptionType.badResponse => '服务器返回 ${e.response?.statusCode ?? '错误'}',
+      _ => '网络出错了',
+    };
+  }
+  final s = '$e';
+  return s.length > 120 ? '${s.substring(0, 120)}…' : s;
+}
+
+/// v1.3：改自己投稿的标题 / 封面。用的是创作中心网页版的接口（非公开），
+/// 只对当前登录账号自己的投稿有效；改完 B站 会重新审核。
+class CreatorEdit {
+  CreatorEdit._();
+  static const _member = 'https://member.bilibili.com';
+
+  /// 读稿件当前的全部信息（不是自己的稿件 B站 会报错）
+  static Future<Map<String, dynamic>> view(String bvid) async {
+    final d = await BiliApi.I._get('$_member/x/vupre/web/archive/view', {
+      'bvid': bvid,
+    });
+    BiliApi.I._check(d);
+    return Map<String, dynamic>.from((d['data'] as Map?) ?? const {});
+  }
+
+  /// 上传新封面（JPEG 字节），返回封面地址
+  static Future<String> uploadCover(List<int> jpeg) async {
+    final d = await BiliApi.I._postForm('$_member/x/vu/web/cover/up', {
+      'cover': 'data:image/jpeg;base64,${base64Encode(jpeg)}',
+      'csrf': await BiliApi.I._csrf(),
+    });
+    BiliApi.I._check(d);
+    final url = '${(d['data'] as Map?)?['url'] ?? ''}';
+    if (url.isEmpty) throw ApiError(-1, '封面没传上去');
+    return url;
+  }
+
+  /// 按原稿件的全部字段提交，只换标题 / 封面，别的原样带回去
+  static Map<String, dynamic> editBody(
+    Map<String, dynamic> view, {
+    String? title,
+    String? cover,
+  }) {
+    final arc = Map<String, dynamic>.from(
+      (view['archive'] as Map?) ?? const {},
+    );
+    final vids = [
+      for (final v in (view['videos'] as List?) ?? const [])
+        if (v is Map)
+          {
+            'filename': v['filename'] ?? '',
+            'title': v['title'] ?? '',
+            'desc': v['desc'] ?? '',
+            'cid': v['cid'] ?? 0,
+          },
+    ];
+    return {
+      ...arc,
+      if (title != null) 'title': title,
+      if (cover != null) 'cover': cover,
+      'videos': vids,
+    };
+  }
+
+  /// 提交修改，再读一遍确认真的改了
+  static Future<void> edit(String bvid, {String? title, String? cover}) async {
+    final v = await view(bvid);
+    if (((v['videos'] as List?) ?? const []).isEmpty)
+      throw ApiError(-1, '读不到分P信息，没敢改');
+    final csrf = await BiliApi.I._csrf();
+    final r = await BiliApi.I._dio.post(
+      '$_member/x/vu/web/edit',
+      queryParameters: {'csrf': csrf},
+      data: jsonEncode({
+        ...editBody(v, title: title, cover: cover),
+        'csrf': csrf,
+      }),
+      options: Options(contentType: Headers.jsonContentType),
+    );
+    final d = BiliApi.I._json(r.data);
+    BiliApi.I._check(d);
+  }
+}
+
+/// v1.3：互动视频的一个节点：标题 + 下面的选项
+class SteinNode {
+  final int edgeId;
+  final String title;
+  final List<SteinChoice> choices;
+  const SteinNode(this.edgeId, this.title, this.choices);
+
+  static SteinNode parse(Map data) {
+    final qs =
+        (((data['edges'] as Map?) ?? const {})['questions'] as List?) ??
+        const [];
+    final out = <SteinChoice>[];
+    for (final q in qs.whereType<Map>()) {
+      for (final c in ((q['choices'] as List?) ?? const []).whereType<Map>()) {
+        final id = toInt(c['id']);
+        if (id > 0)
+          out.add(
+            SteinChoice(id, '${c['option'] ?? ''}'.trim(), toInt(c['cid'])),
+          );
+      }
+    }
+    return SteinNode(toInt(data['edge_id']), '${data['title'] ?? ''}', out);
+  }
+}
+
+class SteinChoice {
+  final int id; // 选了以后去的节点（edge_id）
+  final String option;
+  final int cid; // 那一段的视频
+  const SteinChoice(this.id, this.option, this.cid);
 }

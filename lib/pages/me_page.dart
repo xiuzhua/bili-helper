@@ -52,7 +52,8 @@ abstract class Feed {
     while (hasMore && cancelled?.call() != true) {
       await next();
       onStep?.call();
-      if (hasMore) await Future.delayed(Duration(milliseconds: 900 + rnd.nextInt(900)));
+      if (hasMore)
+        await Future.delayed(Duration(milliseconds: 900 + rnd.nextInt(900)));
     }
   }
 }
@@ -177,7 +178,17 @@ class _MePageState extends State<MePage> {
   late final Feed _likes = likeFeed(mid);
   late final Feed _posts = PosterFeed(mid);
 
-  static const _tabs = ['历史', '稍后再看', '投币', '点赞', '收藏夹', '订阅合集', '我的投稿', '已购课程', '追番'];
+  static const _tabs = [
+    '历史',
+    '稍后再看',
+    '投币',
+    '点赞',
+    '收藏夹',
+    '订阅合集',
+    '我的投稿',
+    '已购课程',
+    '追番',
+  ];
 
   @override
   void initState() {
@@ -202,11 +213,20 @@ class _MePageState extends State<MePage> {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(v, style: serifStyle(19, color: Theme.of(context).colorScheme.onSurface)),
+            child: Text(
+              v,
+              style: serifStyle(
+                19,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
           ),
           Text(
             t,
-            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 11),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 11,
+            ),
           ),
         ],
       ),
@@ -259,13 +279,18 @@ class _MePageState extends State<MePage> {
                               nav.uname,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: serifStyle(22, color: Theme.of(context).colorScheme.onSurface),
+                              style: serifStyle(
+                                22,
+                                color: Theme.of(context).colorScheme.onSurface,
+                              ),
                             ),
                             Text(
                               'LV${nav.level} · UID ${nav.mid}',
                               maxLines: 1,
                               style: TextStyle(
-                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
                                 fontSize: 12,
                               ),
                             ),
@@ -299,12 +324,23 @@ class _MePageState extends State<MePage> {
                   tabAlignment: TabAlignment.start,
                   dividerColor: Colors.transparent,
                   labelColor: Theme.of(context).colorScheme.onSurface,
-                  unselectedLabelColor: Theme.of(context).colorScheme.onSurfaceVariant,
-                  labelStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                  unselectedLabelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                  unselectedLabelColor: Theme.of(
+                    context,
+                  ).colorScheme.onSurfaceVariant,
+                  labelStyle: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  unselectedLabelStyle: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                  ),
                   indicatorSize: TabBarIndicatorSize.tab,
                   splashBorderRadius: BorderRadius.circular(999),
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 6,
+                  ),
                   labelPadding: const EdgeInsets.symmetric(horizontal: 14),
                   indicator: BoxDecoration(
                     color: Theme.of(context).colorScheme.secondaryContainer,
@@ -322,9 +358,24 @@ class _MePageState extends State<MePage> {
                         showUp: true,
                         empty: '还没有观看记录（或者历史记录被关掉了）',
                       ),
-                      FeedView(feed: _toView, myMid: mid, showUp: true, empty: '稍后再看是空的'),
-                      FeedView(feed: _coins, myMid: mid, showUp: true, empty: '最近没有投过币'),
-                      FeedView(feed: _likes, myMid: mid, showUp: true, empty: '最近没有点过赞'),
+                      FeedView(
+                        feed: _toView,
+                        myMid: mid,
+                        showUp: true,
+                        empty: '稍后再看是空的',
+                      ),
+                      FeedView(
+                        feed: _coins,
+                        myMid: mid,
+                        showUp: true,
+                        empty: '最近没有投过币',
+                      ),
+                      FeedView(
+                        feed: _likes,
+                        myMid: mid,
+                        showUp: true,
+                        empty: '最近没有点过赞',
+                      ),
                       FolderTab(mid: mid, collected: false),
                       FolderTab(mid: mid, collected: true),
                       FeedView(feed: _posts, myMid: mid, empty: '还没有投稿'),
@@ -343,6 +394,20 @@ class _MePageState extends State<MePage> {
 }
 
 // ======================= 视频列表（多选 + 一键下载） =======================
+
+/// v1.3：列表里每个 UP 主有几个视频，多的在前
+List<(String, int)> upCounts(List<VideoItem> items) {
+  final m = <String, int>{};
+  for (final v in items) {
+    if (v.upName.isEmpty) continue;
+    m[v.upName] = (m[v.upName] ?? 0) + 1;
+  }
+  final out = [for (final e in m.entries) (e.key, e.value)];
+  out.sort(
+    (a, b) => b.$2 != a.$2 ? b.$2.compareTo(a.$2) : a.$1.compareTo(b.$1),
+  );
+  return out;
+}
 
 class FeedView extends StatefulWidget {
   final Feed feed;
@@ -367,7 +432,8 @@ class FeedView extends StatefulWidget {
   State<FeedView> createState() => _FeedViewState();
 }
 
-class _FeedViewState extends State<FeedView> with AutomaticKeepAliveClientMixin {
+class _FeedViewState extends State<FeedView>
+    with AutomaticKeepAliveClientMixin {
   final Set<int> _sel = {};
   final _scroll = ScrollController();
   bool _loading = false;
@@ -376,6 +442,11 @@ class _FeedViewState extends State<FeedView> with AutomaticKeepAliveClientMixin 
 
   Feed get _feed => widget.feed;
   List<VideoItem> get _items => _feed.items;
+
+  /// v1.3：按 UP 主分组看（null = 全部）
+  String? _up;
+  List<VideoItem> get _shown =>
+      _up == null ? _items : _items.where((v) => v.upName == _up).toList();
   List<VideoItem> get _picked => tagGroup(
     _items.where((v) => _sel.contains(v.aid)).toList(),
     widget.group,
@@ -389,7 +460,8 @@ class _FeedViewState extends State<FeedView> with AutomaticKeepAliveClientMixin 
   void initState() {
     super.initState();
     _scroll.addListener(() {
-      if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 400) _more();
+      if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 400)
+        _more();
     });
     if (_items.isEmpty) afterRouteIn(context, _more);
   }
@@ -433,7 +505,7 @@ class _FeedViewState extends State<FeedView> with AutomaticKeepAliveClientMixin 
         if (mounted) setState(() => _loadingAll = false);
       }
     }
-    if (mounted) setState(() => _sel.addAll(_items.map((v) => v.aid)));
+    if (mounted) setState(() => _sel.addAll(_shown.map((v) => v.aid)));
   }
 
   void _done(String s) {
@@ -486,7 +558,8 @@ class _FeedViewState extends State<FeedView> with AutomaticKeepAliveClientMixin 
       if (!selecting && total != null) '已加载 ${_items.length}',
       if (_feed.note.isNotEmpty) _feed.note,
       if (_loadingAll) '· 正在加载全部…',
-      if (!_loadingAll && !selecting && _items.isNotEmpty) '· 点选多个，长按预览 / 分享 / 挑分P',
+      if (!_loadingAll && !selecting && _items.isNotEmpty)
+        '· 点选多个，长按预览 / 分享 / 挑分P',
     ].join('　');
     final Widget body;
     if (_items.isEmpty && (_loading || _loadingAll)) {
@@ -501,7 +574,9 @@ class _FeedViewState extends State<FeedView> with AutomaticKeepAliveClientMixin 
               child: Text(
                 _err.isNotEmpty ? _err : widget.empty,
                 textAlign: TextAlign.center,
-                style: TextStyle(color: _err.isNotEmpty ? cs.error : cs.onSurfaceVariant),
+                style: TextStyle(
+                  color: _err.isNotEmpty ? cs.error : cs.onSurfaceVariant,
+                ),
               ),
             ),
           ],
@@ -514,13 +589,43 @@ class _FeedViewState extends State<FeedView> with AutomaticKeepAliveClientMixin 
           controller: _scroll,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
+            if (widget.showUp && upCounts(_items).length > 1)
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: 48,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: ChoiceChip(
+                          label: const Text('全部 UP'),
+                          selected: _up == null,
+                          onSelected: (_) => setState(() => _up = null),
+                        ),
+                      ),
+                      for (final (name, n) in upCounts(_items).take(30))
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ChoiceChip(
+                            label: Text('$name $n'),
+                            selected: _up == name,
+                            onSelected: (_) =>
+                                setState(() => _up = _up == name ? null : name),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
               sliver: SliverGrid.builder(
                 gridDelegate: videoGridDelegate(context),
-                itemCount: _items.length,
+                itemCount: _shown.length,
                 itemBuilder: (_, i) {
-                  final v = _items[i];
+                  final v = _shown[i];
                   final on = _sel.contains(v.aid);
                   return StaggerIn(
                     index: i < 8 ? i : i % 2,
@@ -528,7 +633,9 @@ class _FeedViewState extends State<FeedView> with AutomaticKeepAliveClientMixin 
                       v,
                       showUp: widget.showUp,
                       selected: on,
-                      onTap: () => setState(() => on ? _sel.remove(v.aid) : _sel.add(v.aid)),
+                      onTap: () => setState(
+                        () => on ? _sel.remove(v.aid) : _sel.add(v.aid),
+                      ),
                       onLongPress: () => videoMenu(context, v, widget.myMid),
                     ),
                   );
@@ -543,9 +650,17 @@ class _FeedViewState extends State<FeedView> with AutomaticKeepAliveClientMixin 
                 ),
               ),
             SliverToBoxAdapter(
-              child: listFooter(context, loading: _loading, end: !_feed.hasMore),
+              child: listFooter(
+                context,
+                loading: _loading,
+                end: !_feed.hasMore,
+              ),
             ),
-            SliverToBoxAdapter(child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 96)),
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: MediaQuery.paddingOf(context).bottom + 96,
+              ),
+            ),
           ],
         ),
       );
@@ -572,7 +687,9 @@ class _FeedViewState extends State<FeedView> with AutomaticKeepAliveClientMixin 
                   TextButton.icon(
                     icon: const Icon(Icons.select_all, size: 18),
                     label: Text(
-                      _items.isNotEmpty && _sel.length == _items.length && !_feed.hasMore
+                      _items.isNotEmpty &&
+                              _sel.length == _items.length &&
+                              !_feed.hasMore
                           ? '全不选'
                           : '全选',
                     ),
@@ -623,7 +740,8 @@ class FolderTab extends StatefulWidget {
   State<FolderTab> createState() => _FolderTabState();
 }
 
-class _FolderTabState extends State<FolderTab> with AutomaticKeepAliveClientMixin {
+class _FolderTabState extends State<FolderTab>
+    with AutomaticKeepAliveClientMixin {
   final List<FavFolder> _list = [];
   bool _loading = false;
   bool _more = true;
@@ -693,7 +811,8 @@ class _FolderTabState extends State<FolderTab> with AutomaticKeepAliveClientMixi
   Widget build(BuildContext context) {
     super.build(context);
     final cs = Theme.of(context).colorScheme;
-    if (_list.isEmpty && _loading) return const Center(child: CircularProgressIndicator());
+    if (_list.isEmpty && _loading)
+      return const Center(child: CircularProgressIndicator());
     return RefreshIndicator(
       onRefresh: () => _load(reset: true),
       child: NotificationListener<ScrollNotification>(
@@ -703,7 +822,12 @@ class _FolderTabState extends State<FolderTab> with AutomaticKeepAliveClientMixi
         },
         child: ListView.builder(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(14, 8, 14, MediaQuery.paddingOf(context).bottom + 24),
+          padding: EdgeInsets.fromLTRB(
+            14,
+            8,
+            14,
+            MediaQuery.paddingOf(context).bottom + 24,
+          ),
           itemCount: _list.length + 1,
           itemBuilder: (context, i) {
             if (i == _list.length) {
@@ -757,12 +881,17 @@ class _FolderTabState extends State<FolderTab> with AutomaticKeepAliveClientMixi
                       width: 102,
                       height: 64,
                       child: url.isEmpty
-                          ? Container(color: bg, child: const Icon(Icons.folder_outlined))
+                          ? Container(
+                              color: bg,
+                              child: const Icon(Icons.folder_outlined),
+                            )
                           : Image.network(
                               url,
                               fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) =>
-                                  Container(color: bg, child: const Icon(Icons.folder_outlined)),
+                              errorBuilder: (_, _, _) => Container(
+                                color: bg,
+                                child: const Icon(Icons.folder_outlined),
+                              ),
                             ),
                     ),
                   ),
@@ -777,7 +906,10 @@ class _FolderTabState extends State<FolderTab> with AutomaticKeepAliveClientMixi
                       f.title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -788,7 +920,10 @@ class _FolderTabState extends State<FolderTab> with AutomaticKeepAliveClientMixi
                       ].join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: cs.onSurfaceVariant,
+                      ),
                     ),
                   ],
                 ),
@@ -797,7 +932,11 @@ class _FolderTabState extends State<FolderTab> with AutomaticKeepAliveClientMixi
                 width: 64,
                 child: IconButton(
                   tooltip: '一键下载整个${f.isSeason ? '合集' : '收藏夹'}',
-                  icon: Icon(Icons.download_for_offline_outlined, color: cs.primary, size: 28),
+                  icon: Icon(
+                    Icons.download_for_offline_outlined,
+                    color: cs.primary,
+                    size: 28,
+                  ),
                   onPressed: () => _downloadAll(f),
                 ),
               ),
@@ -843,13 +982,20 @@ class _FolderPageState extends State<FolderPage> {
                       : Image.network(
                           url,
                           fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => const Icon(Icons.folder_outlined),
+                          errorBuilder: (_, _, _) =>
+                              const Icon(Icons.folder_outlined),
                         ),
                 ),
               ),
             ),
             const SizedBox(width: 10),
-            Expanded(child: Text(f.title, maxLines: 1, overflow: TextOverflow.ellipsis)),
+            Expanded(
+              child: Text(
+                f.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           ],
         ),
       ),
@@ -866,12 +1012,19 @@ class _FolderPageState extends State<FolderPage> {
 }
 
 /// 弹个进度框把整个列表翻完；取消返回 null
-Future<List<VideoItem>?> loadAllWithDialog(BuildContext context, Feed feed, String title) async {
+Future<List<VideoItem>?> loadAllWithDialog(
+  BuildContext context,
+  Feed feed,
+  String title,
+) async {
   var cancelled = false;
   final n = ValueNotifier<int>(0);
   Object? err;
   final done = feed
-      .all(cancelled: () => cancelled, onStep: () => n.value = feed.items.length)
+      .all(
+        cancelled: () => cancelled,
+        onStep: () => n.value = feed.items.length,
+      )
       .catchError((Object e) {
         err = e;
       });

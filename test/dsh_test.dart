@@ -30,7 +30,10 @@ void main() {
     expect(hub.npm, 'dsh-plugin');
     expect(hub.installCommand, 'dsh plugin --profile web add dsh-plugin');
     final wb = ps.firstWhere((p) => p.slug == 'dsh-bili-workbench');
-    expect(wb.installCommand, contains('github:Userluckytian/dsh-bili-workbench'));
+    expect(
+      wb.installCommand,
+      contains('github:Userluckytian/dsh-bili-workbench'),
+    );
     expect(wb.repoUrl, 'https://github.com/Userluckytian/dsh-bili-workbench');
     expect(ps.firstWhere((p) => p.slug == 'long-form').stars, 5);
     expect(
@@ -42,8 +45,12 @@ void main() {
   test('搜索 / 筛选 / 排序', () {
     final ps = Dsh.parse(_catalog);
     expect(Dsh.search(ps, '').first.slug, 'dsh-plugin'); // Star 最多
-    expect(Dsh.search(ps, '', DshFilter.bili).map((p) => p.slug), ['dsh-bili-workbench']);
-    expect(Dsh.search(ps, '', DshFilter.bridge).map((p) => p.slug), ['dsh-mcp-bridge']);
+    expect(Dsh.search(ps, '', DshFilter.bili).map((p) => p.slug), [
+      'dsh-bili-workbench',
+    ]);
+    expect(Dsh.search(ps, '', DshFilter.bridge).map((p) => p.slug), [
+      'dsh-mcp-bridge',
+    ]);
     expect(Dsh.search(ps, 'MCP server').map((p) => p.slug), ['dsh-mcp-bridge']);
     expect(Dsh.describe(Dsh.search(ps, 'bili')), contains('电脑安装'));
     expect(Dsh.describe(const []), contains('没搜到'));
@@ -64,7 +71,14 @@ void main() {
       expect(Dsh.blockedTool(n, ''), isTrue, reason: n);
     }
     expect(Dsh.blockedTool('auto_task', '给视频点赞并投币'), isTrue);
-    for (final n in ['dsh_read', 'dsh_glob', 'dsh_grep', 'dsh_web_search', 'chat', 'format']) {
+    for (final n in [
+      'dsh_read',
+      'dsh_glob',
+      'dsh_grep',
+      'dsh_web_search',
+      'chat',
+      'format',
+    ]) {
       expect(Dsh.blockedTool(n, ''), isFalse, reason: n);
     }
     expect(Dsh.blockedTool('summarize', '总结评论区的主要观点'), isFalse);
@@ -72,9 +86,15 @@ void main() {
 
   test('电脑地址补全', () {
     expect(Dsh.bridgeUrl('192.168.1.5'), 'http://192.168.1.5:3080/mcp');
-    expect(Dsh.bridgeUrl('192.168.1.5:4000', path: 'x'), 'http://192.168.1.5:4000/x');
+    expect(
+      Dsh.bridgeUrl('192.168.1.5:4000', path: 'x'),
+      'http://192.168.1.5:4000/x',
+    );
     expect(Dsh.bridgeUrl('https://pc.local/mcp'), 'https://pc.local:3080/mcp');
-    expect(Dsh.bridgeUrl('http://10.0.0.2:3080/custom'), 'http://10.0.0.2:3080/custom');
+    expect(
+      Dsh.bridgeUrl('http://10.0.0.2:3080/custom'),
+      'http://10.0.0.2:3080/custom',
+    );
     expect(Dsh.bridgeUrl('  '), '');
   });
 
@@ -102,7 +122,12 @@ void main() {
           case 'tools/list':
             result = {
               'tools': [
-                for (final n in ['dsh_read', 'dsh_web_search', 'dsh_bili_like', 'dsh_send_dm'])
+                for (final n in [
+                  'dsh_read',
+                  'dsh_web_search',
+                  'dsh_bili_like',
+                  'dsh_send_dm',
+                ])
                   {
                     'name': n,
                     'description': n,
@@ -122,7 +147,9 @@ void main() {
           ..set('Mcp-Session-Id', 's1');
         req.response.statusCode = id == null ? 202 : 200;
         if (id != null)
-          req.response.write(jsonEncode({'jsonrpc': '2.0', 'id': id, 'result': result}));
+          req.response.write(
+            jsonEncode({'jsonrpc': '2.0', 'id': id, 'result': result}),
+          );
         await req.response.close();
       });
     });
@@ -133,7 +160,11 @@ void main() {
     });
 
     test('拉工具时去掉点赞 / 私信类，AI 只看得到剩下的', () async {
-      final s = McpServer(id: 'd1', name: 'DSH（电脑）', url: 'http://127.0.0.1:${srv.port}/mcp');
+      final s = McpServer(
+        id: 'd1',
+        name: 'DSH（电脑）',
+        url: 'http://127.0.0.1:${srv.port}/mcp',
+      );
       Mcp.servers.add(s);
       expect(await Mcp.refresh(s), 2);
       expect(s.src, 'dsh');
@@ -143,7 +174,10 @@ void main() {
       expect(names.any((n) => n.contains('like') || n.contains('dm')), isFalse);
       final hit = Mcp.find(names.first)!;
       expect(await Mcp.call(hit.$1, hit.$2, {}), 'ok dsh_read');
-      expect(calls, containsAllInOrder(['initialize', 'tools/list', 'tools/call']));
+      expect(
+        calls,
+        containsAllInOrder(['initialize', 'tools/list', 'tools/call']),
+      );
       // 存盘再读回来，标记还在
       Mcp.load();
       expect(Mcp.servers.single.src, 'dsh');

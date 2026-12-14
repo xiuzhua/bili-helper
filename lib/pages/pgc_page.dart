@@ -17,7 +17,8 @@ class PgcFollowTab extends StatefulWidget {
   State<PgcFollowTab> createState() => _PgcFollowTabState();
 }
 
-class _PgcFollowTabState extends State<PgcFollowTab> with AutomaticKeepAliveClientMixin {
+class _PgcFollowTabState extends State<PgcFollowTab>
+    with AutomaticKeepAliveClientMixin {
   int _type = 1; // 1 追番 2 追剧
   final List<PgcSeason> _list = [];
   int _pn = 0;
@@ -50,7 +51,11 @@ class _PgcFollowTabState extends State<PgcFollowTab> with AutomaticKeepAliveClie
       _err = '';
     });
     try {
-      final (got, total) = await BiliApi.I.pgcFollow(widget.mid, _type, _pn + 1);
+      final (got, total) = await BiliApi.I.pgcFollow(
+        widget.mid,
+        _type,
+        _pn + 1,
+      );
       _pn++;
       final seen = _list.map((c) => c.seasonId).toSet();
       _list.addAll(got.where((c) => seen.add(c.seasonId)));
@@ -124,7 +129,9 @@ class _PgcFollowTabState extends State<PgcFollowTab> with AutomaticKeepAliveClie
               itemBuilder: (_, i) {
                 if (i == _list.length) {
                   if (!_end && !_loading) {
-                    WidgetsBinding.instance.addPostFrameCallback((_) => _more());
+                    WidgetsBinding.instance.addPostFrameCallback(
+                      (_) => _more(),
+                    );
                   }
                   return listFooter(context, loading: _loading, end: _end);
                 }
@@ -132,7 +139,11 @@ class _PgcFollowTabState extends State<PgcFollowTab> with AutomaticKeepAliveClie
                 return Card(
                   child: ListTile(
                     leading: _thumb(s.cover),
-                    title: Text(s.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    title: Text(
+                      s.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     subtitle: Text(
                       [
                         if (s.typeName.isNotEmpty) s.typeName,
@@ -146,7 +157,8 @@ class _PgcFollowTabState extends State<PgcFollowTab> with AutomaticKeepAliveClie
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (_) => PgcPage(seasonId: s.seasonId, title: s.title),
+                        builder: (_) =>
+                            PgcPage(seasonId: s.seasonId, title: s.title),
                       ),
                     ),
                   ),
@@ -179,11 +191,19 @@ Future<void> openPgcByLink(BuildContext context) async {
       content: TextField(
         controller: c,
         autofocus: true,
-        decoration: const InputDecoration(hintText: '比如 bilibili.com/bangumi/play/ep12345'),
+        decoration: const InputDecoration(
+          hintText: '比如 bilibili.com/bangumi/play/ep12345',
+        ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('打开')),
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, c.text),
+          child: const Text('打开'),
+        ),
       ],
     ),
   );
@@ -192,7 +212,9 @@ Future<void> openPgcByLink(BuildContext context) async {
   var t = text;
   if (!pgcIdsOfAny(t)) {
     // b23.tv 短链先跳一下
-    final m = RegExp(r'https?://(b23\.tv|bili2233\.cn)/[A-Za-z0-9]+').firstMatch(t);
+    final m = RegExp(
+      r'https?://(b23\.tv|bili2233\.cn)/[A-Za-z0-9]+',
+    ).firstMatch(t);
     if (m != null) {
       try {
         t = await BiliApi.I.resolveShort(m[0]!);
@@ -223,7 +245,10 @@ Widget _thumb(String url) {
       width: 45,
       height: 60,
       child: u.isEmpty
-          ? const ColoredBox(color: Colors.black12, child: Icon(Icons.live_tv_outlined))
+          ? const ColoredBox(
+              color: Colors.black12,
+              child: Icon(Icons.live_tv_outlined),
+            )
           : Image.network(
               u,
               fit: BoxFit.cover,
@@ -265,10 +290,14 @@ class _PgcPageState extends State<PgcPage> {
       _err = '';
     });
     try {
-      final (s, eps) = await BiliApi.I.pgcSeason(seasonId: widget.seasonId, epId: widget.epId);
+      final (s, eps) = await BiliApi.I.pgcSeason(
+        seasonId: widget.seasonId,
+        epId: widget.epId,
+      );
       _s = s;
       _eps = eps;
-      if (widget.epId > 0 && _why(eps.where((e) => e.epId == widget.epId).firstOrNull) == null) {
+      if (widget.epId > 0 &&
+          _why(eps.where((e) => e.epId == widget.epId).firstOrNull) == null) {
         _sel.add(widget.epId);
       }
     } on ApiError catch (e) {
@@ -279,7 +308,8 @@ class _PgcPageState extends State<PgcPage> {
     if (mounted) setState(() => _loading = false);
   }
 
-  String? _why(PgcEp? e) => e == null ? '' : pgcBlockReason(e, vip: _vip, loggedIn: _loggedIn);
+  String? _why(PgcEp? e) =>
+      e == null ? '' : pgcBlockReason(e, vip: _vip, loggedIn: _loggedIn);
 
   List<PgcEp> get _ok => _eps.where((e) => _why(e) == null).toList();
 
@@ -335,8 +365,9 @@ class _PgcPageState extends State<PgcPage> {
         actions: [
           if (ok.isNotEmpty)
             TextButton(
-              onPressed: () =>
-                  setState(() => all ? _sel.clear() : _sel.addAll(ok.map((e) => e.epId))),
+              onPressed: () => setState(
+                () => all ? _sel.clear() : _sel.addAll(ok.map((e) => e.epId)),
+              ),
               child: Text(all ? '全不选' : '全选'),
             ),
         ],
@@ -364,7 +395,11 @@ class _PgcPageState extends State<PgcPage> {
                       '只能下你这个账号本来就能看的集：免费集都能下，会员集要你登录的是大会员。'
                       '要单独付费、有版权加密（DRM）、地区限制的集不下载。'
                       '${blocked > 0 ? '\n这部有 $blocked 集现在下不了，已经灰掉。' : ''}',
-                      style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5, height: 1.5),
+                      style: TextStyle(
+                        color: cs.onSurfaceVariant,
+                        fontSize: 12.5,
+                        height: 1.5,
+                      ),
                     ),
                   );
                 }
@@ -374,10 +409,15 @@ class _PgcPageState extends State<PgcPage> {
                 return CheckboxListTile(
                   value: on,
                   onChanged: why == null
-                      ? (_) => setState(() => on ? _sel.remove(e.epId) : _sel.add(e.epId))
+                      ? (_) => setState(
+                          () => on ? _sel.remove(e.epId) : _sel.add(e.epId),
+                        )
                       : null,
                   title: Text(
-                    [if (e.section.isNotEmpty) '【${e.section}】', e.display].join(),
+                    [
+                      if (e.section.isNotEmpty) '【${e.section}】',
+                      e.display,
+                    ].join(),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),

@@ -32,15 +32,23 @@ void main() {
   group('Toy 作品地址', () {
     test('只认 bilibili.com/toy/<slug>/', () {
       expect(
-        toyPageUri('https://www.bilibili.com/toy/Dagou-Tap/index.html')?.toString(),
+        toyPageUri(
+          'https://www.bilibili.com/toy/Dagou-Tap/index.html',
+        )?.toString(),
         'https://www.bilibili.com/toy/Dagou-Tap/index.html',
       );
-      expect(toyPageUri('//www.bilibili.com/toy/hsrex/')?.host, 'www.bilibili.com');
+      expect(
+        toyPageUri('//www.bilibili.com/toy/hsrex/')?.host,
+        'www.bilibili.com',
+      );
       expect(
         toyPageUri('http://bilibili.com/toy/a_b.c/index.html')?.toString(),
         'https://www.bilibili.com/toy/a_b.c/index.html',
       );
-      expect(toyPageUri('https://www.bilibili.com/toy/x/index.html#y')?.hasFragment, isFalse);
+      expect(
+        toyPageUri('https://www.bilibili.com/toy/x/index.html#y')?.hasFragment,
+        isFalse,
+      );
     });
     test('别的网站、别的路径、平台页、怪 slug 都不要', () {
       for (final s in [
@@ -73,13 +81,18 @@ void main() {
       expect(w.versions, 11);
     });
     test('缺字段不崩；地址不对的整条丢掉', () {
-      final w = ToyWork.fromJson({'url': 'https://www.bilibili.com/toy/x/index.html'})!;
+      final w = ToyWork.fromJson({
+        'url': 'https://www.bilibili.com/toy/x/index.html',
+      })!;
       expect(w.title, '');
       expect(w.author, '');
       expect(w.poster, '');
       expect(w.dynamicUrl, '');
       expect(w.categoryName, '其他');
-      expect(ToyWork.fromJson(_item('x', url: 'https://example.com/x')), isNull);
+      expect(
+        ToyWork.fromJson(_item('x', url: 'https://example.com/x')),
+        isNull,
+      );
       expect(
         ToyWork.fromJson({
           ..._item('x'),
@@ -93,7 +106,12 @@ void main() {
       final l = ToyList.parse({
         'edition_no': 9,
         'published_at': 1761436800,
-        'items': [_item('a'), _item('b'), _item('a'), _item('x', url: 'https://evil.com/')],
+        'items': [
+          _item('a'),
+          _item('b'),
+          _item('a'),
+          _item('x', url: 'https://evil.com/'),
+        ],
       }, listKey: 'items');
       expect(l.items.map((w) => w.slug), ['a', 'b']); // 去重、丢掉外站
       expect(l.label, '第 9 期');
@@ -106,7 +124,10 @@ void main() {
       });
       expect(l.items.length, 1);
       expect(l.total, 321);
-      expect(ToyList.parse({'show_date': '2026-12-12', 'list': null}).label, '2026-12-12');
+      expect(
+        ToyList.parse({'show_date': '2026-12-12', 'list': null}).label,
+        '2026-12-12',
+      );
       expect(ToyList.parse(const {}).items, isEmpty);
     });
     test('游玩次数', () {
@@ -118,13 +139,22 @@ void main() {
 
   group('WebView 里的跳转', () {
     test('Toy 页、沙箱、登录留在里面', () {
-      expect(toyNavFor('https://www.bilibili.com/toy/b/index.html'), ToyNav.allow);
-      expect(toyNavFor('https://www.bilibilitoy.com/toy/b/index.html'), ToyNav.allow);
+      expect(
+        toyNavFor('https://www.bilibili.com/toy/b/index.html'),
+        ToyNav.allow,
+      );
+      expect(
+        toyNavFor('https://www.bilibilitoy.com/toy/b/index.html'),
+        ToyNav.allow,
+      );
       expect(toyNavFor('https://passport.bilibili.com/login'), ToyNav.allow);
       expect(toyNavFor('about:blank'), ToyNav.allow);
     });
     test('B站 别的页面交给 B站 App（先问）', () {
-      expect(toyNavFor('https://www.bilibili.com/video/BV1xx411c7mD'), ToyNav.external);
+      expect(
+        toyNavFor('https://www.bilibili.com/video/BV1xx411c7mD'),
+        ToyNav.external,
+      );
       expect(toyNavFor('https://space.bilibili.com/2'), ToyNav.external);
       expect(toyNavFor('https://m.bilibili.com/opus/1'), ToyNav.external);
       expect(toyNavFor('https://b23.tv/abc'), ToyNav.external);
@@ -187,7 +217,12 @@ void main() {
 
     testWidgets('Toy 广场页：不联网也能打开、切分类不崩', (t) async {
       await phone(t);
-      await t.pumpWidget(MaterialApp(theme: appTheme(Brightness.light), home: const ToyHubPage()));
+      await t.pumpWidget(
+        MaterialApp(
+          theme: appTheme(Brightness.light),
+          home: const ToyHubPage(),
+        ),
+      );
       await t.pump(const Duration(milliseconds: 500));
       expect(find.text('B站 Toy 小游戏'), findsOneWidget);
       expect(find.text('本周必玩'), findsOneWidget);

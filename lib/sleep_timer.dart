@@ -29,7 +29,8 @@ class SleepTimer extends ChangeNotifier {
     return d.isNegative ? Duration.zero : d;
   }
 
-  void register(String key, Future<void> Function() stop) => _stoppers[key] = stop;
+  void register(String key, Future<void> Function() stop) =>
+      _stoppers[key] = stop;
   void unregister(String key) => _stoppers.remove(key);
 
   /// [minutes] 分钟后全部暂停

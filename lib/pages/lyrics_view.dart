@@ -59,7 +59,11 @@ class _LyricsViewState extends State<LyricsView> {
     final fs = await FilePicker.pickFiles(dialogTitle: '选歌词文件（.lrc / .srt）');
     if (fs.isEmpty) return;
     try {
-      final n = await Lyrics.import(widget.entry, await fs.first.readAsBytes(), fs.first.name);
+      final n = await Lyrics.import(
+        widget.entry,
+        await fs.first.readAsBytes(),
+        fs.first.name,
+      );
       if (mounted) toast(context, '导入了 $n 句');
       await _load();
     } on FormatException catch (e) {
@@ -72,8 +76,15 @@ class _LyricsViewState extends State<LyricsView> {
   void _follow(int i) {
     if (i == _cur || !_sc.hasClients) return;
     _cur = i;
-    final target = (i * _row - _row * 2).clamp(0.0, _sc.position.maxScrollExtent);
-    _sc.animateTo(target, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    final target = (i * _row - _row * 2).clamp(
+      0.0,
+      _sc.position.maxScrollExtent,
+    );
+    _sc.animateTo(
+      target,
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+    );
   }
 
   @override
@@ -125,7 +136,9 @@ class _LyricsViewState extends State<LyricsView> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: k == i ? 16 : 14,
-                        fontWeight: k == i ? FontWeight.w600 : FontWeight.normal,
+                        fontWeight: k == i
+                            ? FontWeight.w600
+                            : FontWeight.normal,
                         color: k == i ? cs.primary : cs.onSurfaceVariant,
                       ),
                     ),

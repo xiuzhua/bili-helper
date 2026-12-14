@@ -122,7 +122,9 @@ class AudioHub {
         title: e.title,
         artist: e.artist.isEmpty ? null : e.artist,
         album: 'B站小助手',
-        artUri: e.cover.startsWith('http') ? Uri.tryParse(httpsUrl(e.cover)) : null,
+        artUri: e.cover.startsWith('http')
+            ? Uri.tryParse(httpsUrl(e.cover))
+            : null,
       );
       if (e.path.isNotEmpty) {
         sources.add(AudioSource.file(e.path, tag: tag));
@@ -130,12 +132,19 @@ class AudioHub {
         final urls = await BiliApi.I.audioUrls(e.bvid, e.cid);
         if (urls.isEmpty) throw ApiError(-1, '这个视频没有音轨');
         sources.add(
-          AudioSource.uri(Uri.parse(urls.first), headers: BiliApi.playHeaders(e.bvid), tag: tag),
+          AudioSource.uri(
+            Uri.parse(urls.first),
+            headers: BiliApi.playHeaders(e.bvid),
+            tag: tag,
+          ),
         );
       }
     }
     queue = List.unmodifiable(items);
-    await player.setAudioSources(sources, initialIndex: start.clamp(0, items.length - 1));
+    await player.setAudioSources(
+      sources,
+      initialIndex: start.clamp(0, items.length - 1),
+    );
     unawaited(player.play());
   }
 

@@ -107,7 +107,14 @@ List<Dm> parseDmSeg(Uint8List data) {
 
 Dm? _elem(Uint8List data) {
   final r = _Pb(data);
-  var id = 0, progress = 0, mode = 1, size = 25, color = 0xffffff, ctime = 0, weight = 0, pool = 0;
+  var id = 0,
+      progress = 0,
+      mode = 1,
+      size = 25,
+      color = 0xffffff,
+      ctime = 0,
+      weight = 0,
+      pool = 0;
   var hash = '', content = '', idStr = '';
   while (!r.done) {
     final key = r.varint();
@@ -165,26 +172,28 @@ Dm? _elem(Uint8List data) {
 
 final _dTag = RegExp(r'<d\s+p="([^"]*)"\s*>([\s\S]*?)</d>');
 
-String _unescape(String s) =>
-    s.replaceAllMapped(RegExp(r'&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);'), (m) {
-      final e = m[1]!;
-      switch (e) {
-        case 'amp':
-          return '&';
-        case 'lt':
-          return '<';
-        case 'gt':
-          return '>';
-        case 'quot':
-          return '"';
-        case 'apos':
-          return "'";
-      }
-      final n = e.startsWith('#x')
-          ? int.tryParse(e.substring(2), radix: 16)
-          : int.tryParse(e.substring(1));
-      return n == null || n <= 0 || n > 0x10ffff ? '' : String.fromCharCode(n);
-    });
+String _unescape(String s) => s.replaceAllMapped(
+  RegExp(r'&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);'),
+  (m) {
+    final e = m[1]!;
+    switch (e) {
+      case 'amp':
+        return '&';
+      case 'lt':
+        return '<';
+      case 'gt':
+        return '>';
+      case 'quot':
+        return '"';
+      case 'apos':
+        return "'";
+    }
+    final n = e.startsWith('#x')
+        ? int.tryParse(e.substring(2), radix: 16)
+        : int.tryParse(e.substring(1));
+    return n == null || n <= 0 || n > 0x10ffff ? '' : String.fromCharCode(n);
+  },
+);
 
 /// 解析 B站 弹幕 XML：&lt;d p="时间,模式,字号,颜色,发送时间,弹幕池,用户哈希,id,权重"&gt;内容&lt;/d&gt;
 List<Dm> parseDmXml(String xml) {
@@ -318,7 +327,11 @@ class _Lane {
 }
 
 /// 弹幕 → ASS 字幕全文
-String dmToAss(List<Dm> input, {AssOpts o = const AssOpts(), String title = ''}) {
+String dmToAss(
+  List<Dm> input, {
+  AssOpts o = const AssOpts(),
+  String title = '',
+}) {
   final list = input.where((d) => d.isText && d.text.trim().isNotEmpty).toList()
     ..sort((a, b) => a.t.compareTo(b.t));
   final sw = o.width.toDouble(), sh = o.height.toDouble();
@@ -329,7 +342,10 @@ String dmToAss(List<Dm> input, {AssOpts o = const AssOpts(), String title = ''})
   final scroll = List.generate(rowsScroll, (_) => _Lane());
   final top = List.generate(rowsFixed, (_) => _Lane());
   final bottom = List.generate(rowsFixed, (_) => _Lane());
-  final alpha = ((1 - o.opacity.clamp(0.0, 1.0)) * 255).round().toRadixString(16).padLeft(2, '0');
+  final alpha = ((1 - o.opacity.clamp(0.0, 1.0)) * 255)
+      .round()
+      .toRadixString(16)
+      .padLeft(2, '0');
 
   final b = StringBuffer()
     ..writeln('[Script Info]')
@@ -353,7 +369,9 @@ String dmToAss(List<Dm> input, {AssOpts o = const AssOpts(), String title = ''})
     )
     ..writeln()
     ..writeln('[Events]')
-    ..writeln('Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text');
+    ..writeln(
+      'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+    );
 
   int pickFixed(List<_Lane> lanes, double t) {
     for (var i = 0; i < lanes.length; i++) {
@@ -421,7 +439,9 @@ String dmToAss(List<Dm> input, {AssOpts o = const AssOpts(), String title = ''})
       final pos = d.isTop
           ? '\\an8\\pos(${(sw / 2).round()},${(lane * laneH).round()})'
           : '\\an2\\pos(${(sw / 2).round()},${(sh - lane * laneH).round()})';
-      b.writeln('Dialogue: 3,${assTime(d.t)},${assTime(end)},Danmaku,,0,0,0,,{$pos$style}$text');
+      b.writeln(
+        'Dialogue: 3,${assTime(d.t)},${assTime(end)},Danmaku,,0,0,0,,{$pos$style}$text',
+      );
     }
   }
   return b.toString();

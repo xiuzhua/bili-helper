@@ -21,7 +21,10 @@ class SleepButton extends StatelessWidget {
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(t.label.replaceAll(' 后停', ''), style: const TextStyle(fontSize: 12)),
+            Text(
+              t.label.replaceAll(' 后停', ''),
+              style: const TextStyle(fontSize: 12),
+            ),
             icon,
           ],
         );
@@ -93,7 +96,10 @@ Future<void> showSleepSheet(BuildContext context) async {
           decoration: const InputDecoration(suffixText: '分钟'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, int.tryParse(c.text.trim())),
             child: const Text('好'),

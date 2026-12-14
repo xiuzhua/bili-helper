@@ -19,7 +19,10 @@ Future<void> openEpisodes(BuildContext context, VideoItem v, int myMid) async {
   VideoDetail? d;
   String err = '';
   try {
-    d = await BiliApi.I.videoDetail(bvid: v.bvid, aid: v.bvid.isEmpty ? v.aid : 0);
+    d = await BiliApi.I.videoDetail(
+      bvid: v.bvid,
+      aid: v.bvid.isEmpty ? v.aid : 0,
+    );
   } on ApiError catch (e) {
     err = e.isRiskControl ? '被 B站风控了（${e.code}），过一会儿再试' : '读取失败：${e.message}';
   } catch (e) {
@@ -32,10 +35,16 @@ Future<void> openEpisodes(BuildContext context, VideoItem v, int myMid) async {
     return;
   }
   if (!got.inSeason && !got.multiPart) {
-    messenger.showSnackBar(const SnackBar(content: Text('这个视频只有 1 P，也不在合集里，直接勾选就行')));
+    messenger.showSnackBar(
+      const SnackBar(content: Text('这个视频只有 1 P，也不在合集里，直接勾选就行')),
+    );
     return;
   }
-  nav.push(MaterialPageRoute(builder: (_) => EpisodesPage(detail: got, myMid: myMid)));
+  nav.push(
+    MaterialPageRoute(
+      builder: (_) => EpisodesPage(detail: got, myMid: myMid),
+    ),
+  );
 }
 
 /// 选集：合集里挑几个视频 / 多 P 视频挑几个分P，再点赞、投币、@、下载
@@ -78,11 +87,15 @@ class _EpisodesPageState extends State<EpisodesPage> {
       );
     }
     if (_selPart.isEmpty) return const [];
-    final cids = [for (final p in d.pages) if (_selPart.contains(p.cid)) p.cid];
+    final cids = [
+      for (final p in d.pages)
+        if (_selPart.contains(p.cid)) p.cid,
+    ];
     return [d.video.withCids(cids)];
   }
 
-  bool _match(String title) => _filter.isEmpty || title.toLowerCase().contains(_filter.toLowerCase());
+  bool _match(String title) =>
+      _filter.isEmpty || title.toLowerCase().contains(_filter.toLowerCase());
 
   // ---------------- 批量勾选 ----------------
   void _selectVisible(bool on) {
@@ -93,7 +106,8 @@ class _EpisodesPageState extends State<EpisodesPage> {
         }
       } else {
         for (final p in d.pages) {
-          if (_match(p.title)) on ? _selPart.add(p.cid) : _selPart.remove(p.cid);
+          if (_match(p.title))
+            on ? _selPart.add(p.cid) : _selPart.remove(p.cid);
         }
       }
     });
@@ -109,7 +123,9 @@ class _EpisodesPageState extends State<EpisodesPage> {
       } else {
         for (final p in d.pages) {
           if (!_match(p.title)) continue;
-          _selPart.contains(p.cid) ? _selPart.remove(p.cid) : _selPart.add(p.cid);
+          _selPart.contains(p.cid)
+              ? _selPart.remove(p.cid)
+              : _selPart.add(p.cid);
         }
       }
     });
@@ -124,12 +140,12 @@ class _EpisodesPageState extends State<EpisodesPage> {
 
   // ---------------- 操作 ----------------
   void _clearSel() => setState(() {
-        if (_tab == _Tab.season) {
-          _selEp.clear();
-        } else {
-          _selPart.clear();
-        }
-      });
+    if (_tab == _Tab.season) {
+      _selEp.clear();
+    } else {
+      _selPart.clear();
+    }
+  });
 
   void _done(String s) {
     _clearSel();
@@ -157,7 +173,11 @@ class _EpisodesPageState extends State<EpisodesPage> {
   Future<void> _at() async {
     final vs = _picked;
     if (vs.isEmpty) return;
-    final n = await atFlow(context, vs.map((v) => v.withCids(const [])).toList(), widget.myMid);
+    final n = await atFlow(
+      context,
+      vs.map((v) => v.withCids(const [])).toList(),
+      widget.myMid,
+    );
     if (n == null || !mounted) return;
     _done('已排队 $n 条评论，会慢慢发，去「任务」页看进度');
   }
@@ -174,67 +194,78 @@ class _EpisodesPageState extends State<EpisodesPage> {
             ? IconButton(icon: const Icon(Icons.close), onPressed: _clearSel)
             : null,
       ),
-      body: Column(children: [
-        HintBar(
-          _tab == _Tab.season
-              ? '合集「${d.seasonTitle.isEmpty ? '未命名' : d.seasonTitle}」共 $total 个视频'
-              : '「${d.video.title}」共 $total P',
-        ),
-        if (both)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-            child: SegmentedButton<_Tab>(
-              segments: [
-                ButtonSegment(
+      body: Column(
+        children: [
+          HintBar(
+            _tab == _Tab.season
+                ? '合集「${d.seasonTitle.isEmpty ? '未命名' : d.seasonTitle}」共 $total 个视频'
+                : '「${d.video.title}」共 $total P',
+          ),
+          if (both)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              child: SegmentedButton<_Tab>(
+                segments: [
+                  ButtonSegment(
                     value: _Tab.season,
                     icon: const Icon(Icons.video_library_outlined),
-                    label: Text('合集 ${d.episodes.length}')),
-                ButtonSegment(
+                    label: Text('合集 ${d.episodes.length}'),
+                  ),
+                  ButtonSegment(
                     value: _Tab.parts,
                     icon: const Icon(Icons.view_list_outlined),
-                    label: Text('本视频分P ${d.pages.length}')),
-              ],
-              selected: {_tab},
-              showSelectedIcon: false,
-              onSelectionChanged: (s) => setState(() => _tab = s.first),
-            ),
-          ),
-        if (total > 12)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-            child: TextField(
-              controller: _kw,
-              decoration: InputDecoration(
-                hintText: '按标题筛选，比如：第3集 / 下',
-                isDense: true,
-                prefixIcon: const Icon(Icons.filter_list),
-                suffixIcon: _filter.isEmpty
-                    ? null
-                    : IconButton(
-                        icon: const Icon(Icons.clear),
-                        onPressed: () => setState(() {
-                          _kw.clear();
-                          _filter = '';
-                        }),
-                      ),
+                    label: Text('本视频分P ${d.pages.length}'),
+                  ),
+                ],
+                selected: {_tab},
+                showSelectedIcon: false,
+                onSelectionChanged: (s) => setState(() => _tab = s.first),
               ),
-              onChanged: (s) => setState(() => _filter = s.trim()),
+            ),
+          if (total > 12)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              child: TextField(
+                controller: _kw,
+                decoration: InputDecoration(
+                  hintText: '按标题筛选，比如：第3集 / 下',
+                  isDense: true,
+                  prefixIcon: const Icon(Icons.filter_list),
+                  suffixIcon: _filter.isEmpty
+                      ? null
+                      : IconButton(
+                          icon: const Icon(Icons.clear),
+                          onPressed: () => setState(() {
+                            _kw.clear();
+                            _filter = '';
+                          }),
+                        ),
+                ),
+                onChanged: (s) => setState(() => _filter = s.trim()),
+              ),
+            ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: Row(
+              children: [
+                _chip(
+                  _filter.isEmpty ? '全选' : '全选筛出的',
+                  () => _selectVisible(true),
+                ),
+                _chip('全不选', () => _selectVisible(false)),
+                _chip('反选', _invert),
+                if (_tab == _Tab.season &&
+                    _curIdx >= 0 &&
+                    _curIdx < d.episodes.length - 1)
+                  _chip('这集之后的', _afterCurrent),
+              ],
             ),
           ),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-          child: Row(children: [
-            _chip(_filter.isEmpty ? '全选' : '全选筛出的', () => _selectVisible(true)),
-            _chip('全不选', () => _selectVisible(false)),
-            _chip('反选', _invert),
-            if (_tab == _Tab.season && _curIdx >= 0 && _curIdx < d.episodes.length - 1)
-              _chip('这集之后的', _afterCurrent),
-          ]),
-        ),
-        const Divider(height: 1),
-        Expanded(child: _tab == _Tab.season ? _seasonList() : _partList()),
-      ]),
+          const Divider(height: 1),
+          Expanded(child: _tab == _Tab.season ? _seasonList() : _partList()),
+        ],
+      ),
       bottomNavigationBar: _count > 0
           ? SelectionBar(
               onAct: _act,
@@ -247,9 +278,9 @@ class _EpisodesPageState extends State<EpisodesPage> {
   }
 
   Widget _chip(String t, VoidCallback f) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: ActionChip(label: Text(t), onPressed: f),
-      );
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    child: ActionChip(label: Text(t), onPressed: f),
+  );
 
   Widget _seasonList() {
     final items = [
@@ -270,29 +301,33 @@ class _EpisodesPageState extends State<EpisodesPage> {
         final tile = VideoTile(
           e,
           selected: on,
-          extra: [
-            '第 ${i + 1} 个',
-            if (e.aid == d.video.aid) '当前',
-          ].join(' · '),
-          onTap: () => setState(() => on ? _selEp.remove(e.aid) : _selEp.add(e.aid)),
+          extra: ['第 ${i + 1} 个', if (e.aid == d.video.aid) '当前'].join(' · '),
+          onTap: () =>
+              setState(() => on ? _selEp.remove(e.aid) : _selEp.add(e.aid)),
         );
         // 合集分了小节（「正片」「番外」之类）就加个小标题
         final multiSec = d.episodeSections.toSet().length > 1;
         if (!multiSec || sec == prevSec || sec.isEmpty) return tile;
-        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-            child: Text(sec, style: Theme.of(context).textTheme.titleSmall),
-          ),
-          tile,
-        ]);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+              child: Text(sec, style: Theme.of(context).textTheme.titleSmall),
+            ),
+            tile,
+          ],
+        );
       },
     );
   }
 
   Widget _partList() {
     final cs = Theme.of(context).colorScheme;
-    final items = [for (final p in d.pages) if (_match(p.title)) p];
+    final items = [
+      for (final p in d.pages)
+        if (_match(p.title)) p,
+    ];
     if (items.isEmpty) return const Center(child: Text('没有匹配的分P'));
     return ListView.builder(
       itemCount: items.length,
@@ -305,13 +340,19 @@ class _EpisodesPageState extends State<EpisodesPage> {
           secondary: CircleAvatar(
             radius: 18,
             backgroundColor: cs.secondaryContainer,
-            child: Text('P${p.page}',
-                style: TextStyle(fontSize: 12, color: cs.onSecondaryContainer)),
+            child: Text(
+              'P${p.page}',
+              style: TextStyle(fontSize: 12, color: cs.onSecondaryContainer),
+            ),
           ),
-          title: Text(p.title.isEmpty ? 'P${p.page}' : p.title,
-              maxLines: 2, overflow: TextOverflow.ellipsis),
+          title: Text(
+            p.title.isEmpty ? 'P${p.page}' : p.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
           subtitle: p.duration.isEmpty ? null : Text(p.duration),
-          onChanged: (_) => setState(() => on ? _selPart.remove(p.cid) : _selPart.add(p.cid)),
+          onChanged: (_) =>
+              setState(() => on ? _selPart.remove(p.cid) : _selPart.add(p.cid)),
         );
       },
     );

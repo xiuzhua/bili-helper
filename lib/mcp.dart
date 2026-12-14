@@ -53,7 +53,8 @@ class McpServer {
     if (perm != 'ask') 'pm': perm,
     if (ro.isNotEmpty) 'ro': ro,
     't': [
-      for (final t in tools) {'n': t.name, 'd': t.desc, 'p': t.props, 'r': t.required},
+      for (final t in tools)
+        {'n': t.name, 'd': t.desc, 'p': t.props, 'r': t.required},
     ],
   };
 
@@ -147,7 +148,11 @@ const mcpMarket = <McpPreset>[
     keyHint: '粘贴魔搭给的地址 https://mcp.api-inference.modelscope.net/…/mcp',
     help: 'modelscope.cn/mcp → 选插件 → 右侧「服务配置」→ 连接 → 复制 URL',
   ),
-  McpPreset('DeepWiki', '问任意 GitHub 开源仓库怎么用（海外服务，可能慢）', 'https://mcp.deepwiki.com/mcp'),
+  McpPreset(
+    'DeepWiki',
+    '问任意 GitHub 开源仓库怎么用（海外服务，可能慢）',
+    'https://mcp.deepwiki.com/mcp',
+  ),
 ];
 
 class Mcp {
@@ -174,10 +179,13 @@ class Mcp {
     } catch (_) {}
   }
 
-  static Future<void> save() =>
-      Store.I.setStr('mcpServers', jsonEncode(servers.map((e) => e.toJson()).toList()));
+  static Future<void> save() => Store.I.setStr(
+    'mcpServers',
+    jsonEncode(servers.map((e) => e.toJson()).toList()),
+  );
 
-  static String newId() => DateTime.now().millisecondsSinceEpoch.toRadixString(36).substring(3);
+  static String newId() =>
+      DateTime.now().millisecondsSinceEpoch.toRadixString(36).substring(3);
 
   /// 'Authorization: Bearer x' 一行一个 → Map
   static Map<String, String> parseHeaders(String s) => {
@@ -226,7 +234,8 @@ class Mcp {
         if (!line.startsWith('data:')) continue;
         try {
           final j = jsonDecode(line.substring(5).trim());
-          if (j is Map && (j.containsKey('result') || j.containsKey('error'))) msg = j;
+          if (j is Map && (j.containsKey('result') || j.containsKey('error')))
+            msg = j;
         } catch (_) {}
       }
     } else {
@@ -235,10 +244,12 @@ class Mcp {
     }
     if (msg == null) throw ApiError(-1, '插件返回看不懂');
     final err = msg['error'];
-    if (err != null) throw ApiError(-1, err is Map ? '${err['message'] ?? err}' : '$err');
+    if (err != null)
+      throw ApiError(-1, err is Map ? '${err['message'] ?? err}' : '$err');
     final res = msg['result'];
     // 有的服务（如高德）Key 不对时直接回 {status:0, info:...}
-    if (res == null && msg['info'] != null) throw ApiError(-1, '${msg['info']}');
+    if (res == null && msg['info'] != null)
+      throw ApiError(-1, '${msg['info']}');
     return res;
   }
 
@@ -268,7 +279,8 @@ class Mcp {
     final ro = <String>[];
     for (final t in ((res is Map ? res['tools'] : null) as List?) ?? const []) {
       if (t is! Map) continue;
-      if ((t['annotations'] as Map?)?['readOnlyHint'] == true) ro.add('${t['name']}');
+      if ((t['annotations'] as Map?)?['readOnlyHint'] == true)
+        ro.add('${t['name']}');
       final sch = (t['inputSchema'] as Map?) ?? const {};
       var d = '${t['description'] ?? ''}'.trim();
       if (d.length > 300) d = '${d.substring(0, 300)}…'; // 省 token
@@ -282,7 +294,8 @@ class Mcp {
       );
     }
     // DSH 的工具里按约定不接点赞 / 投币 / 评论 / @ / 私信类
-    if (s.src == 'dsh' || Dsh.looksDsh(_srvName[s.id] ?? '', out.map((t) => t.name))) {
+    if (s.src == 'dsh' ||
+        Dsh.looksDsh(_srvName[s.id] ?? '', out.map((t) => t.name))) {
       s.src = 'dsh';
       s.blocked = [
         for (final t in out)
@@ -306,7 +319,8 @@ class Mcp {
 
   /// 旧版存下来的 DSH 工具没过滤过，这里再拦一道
   static bool _ok(McpServer s, AiTool t) =>
-      !((s.src == 'dsh' || t.name.startsWith('dsh_')) && Dsh.blockedTool(t.name, t.desc));
+      !((s.src == 'dsh' || t.name.startsWith('dsh_')) &&
+          Dsh.blockedTool(t.name, t.desc));
 
   /// 权限：禁用的一个都不给；只读的只给标了只读的
   static bool allowed(McpServer s, String tool) => switch (s.perm) {
@@ -318,7 +332,12 @@ class Mcp {
   static List<AiTool> aiTools() => [
     for (final s in servers.where((e) => e.on))
       for (final t in s.tools.where((t) => _ok(s, t) && allowed(s, t.name)))
-        AiTool(_expose(s, t.name), '[插件·${s.name}] ${t.desc}', t.props, t.required),
+        AiTool(
+          _expose(s, t.name),
+          '[插件·${s.name}] ${t.desc}',
+          t.props,
+          t.required,
+        ),
   ];
 
   static (McpServer, String)? find(String exposed) {
@@ -330,7 +349,11 @@ class Mcp {
     return null;
   }
 
-  static Future<String> call(McpServer s, String tool, Map<String, dynamic> args) async {
+  static Future<String> call(
+    McpServer s,
+    String tool,
+    Map<String, dynamic> args,
+  ) async {
     Future<dynamic> go() async {
       await _init(s);
       return _rpc(s, 'tools/call', {'name': tool, 'arguments': args});
@@ -357,6 +380,8 @@ class Mcp {
     if (buf.isEmpty && res['structuredContent'] != null)
       buf.write(jsonEncode(res['structuredContent']));
     final out = buf.toString().trim();
-    return res['isError'] == true ? '插件报错：$out' : (out.isEmpty ? '（插件没返回内容）' : out);
+    return res['isError'] == true
+        ? '插件报错：$out'
+        : (out.isEmpty ? '（插件没返回内容）' : out);
   }
 }

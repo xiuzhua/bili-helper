@@ -1,23 +1,30 @@
 // v1.3.0：打开视频前先看 AI 总结。先用 B站 官方的；没有时可以让自己配置的 AI 读字幕总结。
+import 'dart:io';
+
+import 'package:dio/dio.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:flutter/material.dart';
 
 import '../ai.dart';
 import '../ai_text.dart';
 import '../api.dart';
 import '../media.dart';
+import '../store.dart';
+import '../widgets.dart';
 import 'player_page.dart';
 
-Future<void> showAiSummary(BuildContext context, VideoItem v) => showModalBottomSheet<void>(
-  context: context,
-  isScrollControlled: true,
-  showDragHandle: true,
-  builder: (ctx) => DraggableScrollableSheet(
-    expand: false,
-    initialChildSize: 0.6,
-    maxChildSize: 0.92,
-    builder: (ctx, sc) => _SummaryView(video: v, scroll: sc),
-  ),
-);
+Future<void> showAiSummary(BuildContext context, VideoItem v) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.6,
+        maxChildSize: 0.92,
+        builder: (ctx, sc) => _SummaryView(video: v, scroll: sc),
+      ),
+    );
 
 class _SummaryView extends StatefulWidget {
   final VideoItem video;
@@ -47,15 +54,26 @@ class _SummaryViewState extends State<_SummaryView> {
     return pages.first.$1;
   }
 
+  String _live = ''; // 你的 AI 正在写的字
+  CancelToken? _cancel;
+
+  @override
+  void dispose() {
+    _cancel?.cancel();
+    super.dispose();
+  }
+
   Future<void> _load() async {
     final v = widget.video;
+    setState(() {
+      _loading = true;
+      _err = '';
+    });
     try {
-      _cid = await _cidOf();
+      if (_cid == 0) _cid = await _cidOf();
       _s = await BiliApi.I.aiConclusion(v.bvid, _cid, v.upMid);
-    } on ApiError catch (e) {
-      _err = e.isRiskControl ? '被 B站风控了（${e.code}），过一会儿再试' : '拿不到总结：${e.message}';
     } catch (e) {
-      _err = '网络错误：$e';
+      _err = '拿不到 B站的总结：${friendly(e)}';
     }
     if (mounted) setState(() => _loading = false);
   }
@@ -64,29 +82,89 @@ class _SummaryViewState extends State<_SummaryView> {
     setState(() {
       _loading = true;
       _err = '';
+      _live = '';
     });
+    _cancel?.cancel();
+    final cancel = _cancel = CancelToken();
     try {
       final v = widget.video;
-      final tracks = await BiliApi.I.subtitles(v.bvid, _cid);
-      final lines = tracks.isEmpty
+      if (_cid == 0) _cid = await _cidOf();
+      final t = pickSubTrack(await BiliApi.I.subtitles(v.bvid, _cid));
+      final lines = t == null
           ? const <SubLine>[]
-          : await BiliApi.I.subtitleBody(tracks.first.url);
-      _s = await summarizeWithMyAi(v.title, lines);
+          : await BiliApi.I.subtitleBody(t.url);
+      final stream = Store.I.flag('aiStream', true);
+      _s = await summarizeWithMyAi(
+        v.title,
+        lines,
+        cancel: cancel,
+        onText: !stream
+            ? null
+            : (soFar) {
+                if (!mounted) return;
+                setState(() {
+                  _loading = false;
+                  _live = soFar;
+                });
+              },
+      );
     } catch (e) {
-      _err = '你的 AI 没总结成：$e';
+      if (cancel.isCancelled) return;
+      _err = '你的 AI 没总结成：${friendly(e)}';
     }
-    if (mounted) setState(() => _loading = false);
+    if (mounted) {
+      setState(() {
+        _loading = false;
+        _live = '';
+      });
+    }
   }
 
   void _jump(int sec) {
-    Navigator.pop(context);
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => PlayerPage.online(widget.video.withCids([_cid]), start: sec),
-      ),
+    // 先拿到 Navigator 再关面板，关了以后 context 就不能用了
+    final nav = Navigator.of(context);
+    final v = widget.video.withCids([_cid]);
+    nav.pop();
+    nav.push(
+      MaterialPageRoute(builder: (_) => PlayerPage.online(v, start: sec)),
     );
   }
+
+  /// v1.3：把总结写成 txt，用系统分享发出去
+  Future<void> _share(dynamic s) async {
+    final b = StringBuffer('${widget.video.title}\n${widget.video.bvid}\n\n');
+    if ('${s.summary}'.isNotEmpty) b.writeln(s.summary);
+    for (final o in s.outline) {
+      b.writeln('\n${clock(Duration(seconds: o.at))}  ${o.title}');
+      for (final p in o.points) {
+        b.writeln('  ${clock(Duration(seconds: p.at))}  ${p.text}');
+      }
+    }
+    try {
+      final dir = await getTemporaryDirectory();
+      final f = File('${dir.path}/AI总结_${widget.video.bvid}.txt');
+      await f.writeAsString(b.toString());
+      if (mounted) await shareFiles(context, [f.path]);
+    } catch (_) {}
+  }
+
+  Widget _retry(bool mineOk, ColorScheme cs) => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      OutlinedButton.icon(
+        icon: const Icon(Icons.refresh_rounded),
+        label: const Text('再试一次'),
+        onPressed: _load,
+      ),
+      if (mineOk)
+        FilledButton.icon(
+          icon: const Icon(Icons.auto_awesome_outlined),
+          label: const Text('用我的 AI 读字幕总结'),
+          onPressed: _mine,
+        ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -97,7 +175,10 @@ class _SummaryViewState extends State<_SummaryView> {
       controller: widget.scroll,
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
       children: [
-        Text(widget.video.title, style: Theme.of(context).textTheme.titleMedium),
+        Text(
+          widget.video.title,
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
         const SizedBox(height: 4),
         Text(
           s?.mine == true ? '由你配置的 AI 读字幕生成，可能有错' : 'B站 AI 总结',
@@ -109,30 +190,33 @@ class _SummaryViewState extends State<_SummaryView> {
             padding: EdgeInsets.all(24),
             child: Center(child: CircularProgressIndicator()),
           )
-        else if (_err.isNotEmpty)
-          Text(_err)
-        else if (s != null && !s.ok) ...[
+        else if (_live.isNotEmpty)
+          SelectableText(_live, style: const TextStyle(height: 1.6))
+        else if (_err.isNotEmpty) ...[
+          Text(_err),
+          const SizedBox(height: 12),
+          _retry(mineOk, cs),
+        ] else if (s != null && !s.ok) ...[
           Text(s.why),
           const SizedBox(height: 12),
           if (mineOk)
-            FilledButton.icon(
-              icon: const Icon(Icons.auto_awesome_outlined),
-              label: const Text('用我的 AI 读字幕总结'),
-              onPressed: _mine,
-            )
+            _retry(true, cs)
           else
             Text(
               '在设置 → AI 助手里配好模型后，可以让你自己的 AI 读字幕来总结。',
               style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5),
             ),
         ] else if (s != null) ...[
-          if (s.summary.isNotEmpty) SelectableText(s.summary, style: const TextStyle(height: 1.6)),
+          if (s.summary.isNotEmpty)
+            SelectableText(s.summary, style: const TextStyle(height: 1.6)),
           for (final o in s.outline) ...[
             const SizedBox(height: 14),
             InkWell(
               onTap: () => _jump(o.at),
               child: Text(
-                o.points.isEmpty ? '${clock(Duration(seconds: o.at))}  ${o.title}' : o.title,
+                o.points.isEmpty
+                    ? '${clock(Duration(seconds: o.at))}  ${o.title}'
+                    : o.title,
                 style: Theme.of(context).textTheme.titleSmall,
               ),
             ),
@@ -146,7 +230,10 @@ class _SummaryViewState extends State<_SummaryView> {
                     children: [
                       Text(
                         clock(Duration(seconds: p.at)),
-                        style: TextStyle(color: cs.primary, fontFeatures: const []),
+                        style: TextStyle(
+                          color: cs.primary,
+                          fontFeatures: const [],
+                        ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(child: Text(p.text)),
@@ -156,7 +243,21 @@ class _SummaryViewState extends State<_SummaryView> {
               ),
           ],
           const SizedBox(height: 12),
-          Text('点时间可以从那里开始在线预览', style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '点时间可以从那里开始在线预览',
+                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () => _share(s),
+                icon: const Icon(Icons.share, size: 18),
+                label: const Text('分享'),
+              ),
+            ],
+          ),
         ],
       ],
     );

@@ -196,7 +196,10 @@ class Native {
   /// 返回 null = 启动成功，否则是原因（比如 App 在后台、没通知权限也会照常跑但看不到进度）
   static Future<String?> svcStart(String title, String text) async {
     try {
-      final r = await _c.invokeMethod<String>('svcStart', {'title': title, 'text': text});
+      final r = await _c.invokeMethod<String>('svcStart', {
+        'title': title,
+        'text': text,
+      });
       return (r == null || r.isEmpty) ? null : r;
     } catch (e) {
       return '$e';
@@ -206,7 +209,11 @@ class Native {
   /// pct：0~100，-1 = 不确定进度
   static Future<void> svcUpdate(String title, String text, int pct) async {
     try {
-      await _c.invokeMethod('svcUpdate', {'title': title, 'text': text, 'pct': pct});
+      await _c.invokeMethod('svcUpdate', {
+        'title': title,
+        'text': text,
+        'pct': pct,
+      });
     } catch (_) {}
   }
 
@@ -217,9 +224,17 @@ class Native {
   }
 
   /// 下载完成 / 失败的通知；path 非空时点通知直接打开文件
-  static Future<void> notifyResult(String title, String text, [String path = '']) async {
+  static Future<void> notifyResult(
+    String title,
+    String text, [
+    String path = '',
+  ]) async {
     try {
-      await _c.invokeMethod('notifyResult', {'title': title, 'text': text, 'path': path});
+      await _c.invokeMethod('notifyResult', {
+        'title': title,
+        'text': text,
+        'path': path,
+      });
     } catch (_) {}
   }
 
@@ -280,17 +295,23 @@ class Native {
   }
 
   /// 入参出参都是 base64；失败抛异常
-  static Future<String> encrypt(String b64) async =>
-      Plat.desktop ? Win.encrypt(b64) : (await _c.invokeMethod<String>('encrypt', {'data': b64}))!;
+  static Future<String> encrypt(String b64) async => Plat.desktop
+      ? Win.encrypt(b64)
+      : (await _c.invokeMethod<String>('encrypt', {'data': b64}))!;
 
-  static Future<String> decrypt(String b64) async =>
-      Plat.desktop ? Win.decrypt(b64) : (await _c.invokeMethod<String>('decrypt', {'data': b64}))!;
+  static Future<String> decrypt(String b64) async => Plat.desktop
+      ? Win.decrypt(b64)
+      : (await _c.invokeMethod<String>('decrypt', {'data': b64}))!;
 
   // ---------- 解码能力 ----------
   static final Map<String, Map<String, bool>> _caps = {};
 
   /// 这台手机在 w×h@fps 下能解哪些编码：avc / hevc / av1（含软解），avcHw / hevcHw / av1Hw（仅硬解）
-  static Future<Map<String, bool>> codecs({int w = 1920, int h = 1080, double fps = 30}) async {
+  static Future<Map<String, bool>> codecs({
+    int w = 1920,
+    int h = 1080,
+    double fps = 30,
+  }) async {
     final k = '${w}x$h@$fps';
     final c = _caps[k];
     if (c != null) return c;
@@ -307,7 +328,11 @@ class Native {
     }
     try {
       final m =
-          await _c.invokeMapMethod<String, dynamic>('codecs', {'w': w, 'h': h, 'fps': fps}) ??
+          await _c.invokeMapMethod<String, dynamic>('codecs', {
+            'w': w,
+            'h': h,
+            'fps': fps,
+          }) ??
           const {};
       return _caps[k] = {for (final e in m.entries) e.key: e.value == true};
     } catch (_) {

@@ -29,7 +29,9 @@ enum _Src { rcmd, hot, search }
 
 class _DiscoverTabState extends State<DiscoverTab> {
   _Src _src = _Src.rcmd;
-  final Map<_Src, List<VideoItem>> _lists = {for (final s in _Src.values) s: []};
+  final Map<_Src, List<VideoItem>> _lists = {
+    for (final s in _Src.values) s: [],
+  };
   final Map<_Src, int> _page = {for (final s in _Src.values) s: 0};
   final Map<_Src, bool> _end = {for (final s in _Src.values) s: false};
   final Map<int, VideoItem> _sel = {};
@@ -47,16 +49,23 @@ class _DiscoverTabState extends State<DiscoverTab> {
     minPlay: Store.I.dfMinPlay,
     block: Store.I.dfBlock,
     order: Store.I.dfOrder,
+    days: Store.I.integer('dfDays', 0),
   );
 
   /// 筛选后真正显示的
-  List<VideoItem> get _shown => _filter.apply(_items);
+  List<VideoItem> get _shown {
+    final no = Store.I.notInterested; // v1.3：点过「不感兴趣」的不再显示
+    return _filter.apply(
+      no.isEmpty ? _items : _items.where((v) => !no.contains(v.bvid)).toList(),
+    );
+  }
 
   @override
   void initState() {
     super.initState();
     _scroll.addListener(() {
-      if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 400) _more();
+      if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 400)
+        _more();
     });
     _more();
     DiscoverTab.wantSearch.addListener(_onWantSearch);
@@ -193,7 +202,9 @@ class _DiscoverTabState extends State<DiscoverTab> {
         padding: const EdgeInsets.only(right: 8),
         child: Material(
           color: on ? cs.onSurface : glassFill(context, 0.9),
-          shape: StadiumBorder(side: BorderSide(color: on ? cs.onSurface : glassEdge(context))),
+          shape: StadiumBorder(
+            side: BorderSide(color: on ? cs.onSurface : glassEdge(context)),
+          ),
           child: InkWell(
             customBorder: const StadiumBorder(),
             onTap: () => _switch(s),
@@ -202,7 +213,11 @@ class _DiscoverTabState extends State<DiscoverTab> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(i, size: 16, color: on ? cs.surface : cs.onSurfaceVariant),
+                  Icon(
+                    i,
+                    size: 16,
+                    color: on ? cs.surface : cs.onSurfaceVariant,
+                  ),
                   const SizedBox(width: 4),
                   Text(
                     t,
@@ -255,12 +270,22 @@ class _DiscoverTabState extends State<DiscoverTab> {
                 children: [
                   tab(_Src.rcmd, '推荐', Icons.auto_awesome),
                   tab(_Src.hot, '热门', Icons.local_fire_department),
-                  tab(_Src.search, _keyword.isEmpty ? '搜索' : '搜「$_keyword」', Icons.search),
+                  tab(
+                    _Src.search,
+                    _keyword.isEmpty ? '搜索' : '搜「$_keyword」',
+                    Icons.search,
+                  ),
                   // v1.5.0：B站 Toy 小游戏 / 测试，单独一页
                   ActionChip(
-                    avatar: Icon(Icons.videogame_asset_outlined, size: 16, color: cs.primary),
+                    avatar: Icon(
+                      Icons.videogame_asset_outlined,
+                      size: 16,
+                      color: cs.primary,
+                    ),
                     label: const Text('Toy 小游戏'),
-                    shape: StadiumBorder(side: BorderSide(color: glassEdge(context))),
+                    shape: StadiumBorder(
+                      side: BorderSide(color: glassEdge(context)),
+                    ),
                     onPressed: () => Navigator.push(
                       context,
                       MaterialPageRoute(builder: (_) => const ToyHubPage()),
@@ -280,12 +305,19 @@ class _DiscoverTabState extends State<DiscoverTab> {
                     : '已加载 ${_items.length} 个 · 点一下选中，长按预览 / 听 / 分享 / 选集',
                 actions: [
                   if (selecting)
-                    TextButton(onPressed: () => setState(_sel.clear), child: const Text('清空'))
+                    TextButton(
+                      onPressed: () => setState(_sel.clear),
+                      child: const Text('清空'),
+                    )
                   else
                     TextButton(
                       onPressed: shown.isEmpty
                           ? null
-                          : () => setState(() => _sel.addAll({for (final v in shown) v.aid: v})),
+                          : () => setState(
+                              () => _sel.addAll({
+                                for (final v in shown) v.aid: v,
+                              }),
+                            ),
                       child: const Text('全选已加载'),
                     ),
                   IconButton(
@@ -341,17 +373,27 @@ class _DiscoverTabState extends State<DiscoverTab> {
                                   v,
                                   showUp: true,
                                   selected: on,
-                                  onTap: () =>
-                                      setState(() => on ? _sel.remove(v.aid) : _sel[v.aid] = v),
-                                  onLongPress: () => videoMenu(context, v, widget.myMid),
+                                  onTap: () => setState(
+                                    () => on
+                                        ? _sel.remove(v.aid)
+                                        : _sel[v.aid] = v,
+                                  ),
+                                  onLongPress: () =>
+                                      videoMenu(context, v, widget.myMid),
                                 );
                               },
                             ),
                           ),
                           SliverToBoxAdapter(
-                            child: listFooter(context, loading: _loading, end: _end[_src]!),
+                            child: listFooter(
+                              context,
+                              loading: _loading,
+                              end: _end[_src]!,
+                            ),
                           ),
-                          SliverToBoxAdapter(child: SizedBox(height: bottom + 16)),
+                          SliverToBoxAdapter(
+                            child: SizedBox(height: bottom + 16),
+                          ),
                         ],
                       ),
                     ),
@@ -360,7 +402,12 @@ class _DiscoverTabState extends State<DiscoverTab> {
         ),
       ),
       bottomNavigationBar: selecting
-          ? SelectionBar(onAct: _act, onDownload: _download, onAt: _at, count: _sel.length)
+          ? SelectionBar(
+              onAct: _act,
+              onDownload: _download,
+              onAt: _at,
+              count: _sel.length,
+            )
           : null,
     );
   }
@@ -392,7 +439,12 @@ class _DiscoverFilterSheetState extends State<DiscoverFilterSheet> {
   Widget build(BuildContext context) {
     final st = Store.I;
     return Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        0,
+        16,
+        16 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
       child: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -423,6 +475,22 @@ class _DiscoverFilterSheetState extends State<DiscoverFilterSheet> {
                     label: Text(e.value),
                     selected: st.dfMinPlay == e.key,
                     onSelected: (_) => setState(() => st.dfMinPlay = e.key),
+                  ),
+              ],
+            ),
+            _title('发布时间'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final e in DiscoverFilter.dayLabels.entries)
+                  ChoiceChip(
+                    label: Text(e.value),
+                    selected: st.integer('dfDays', 0) == e.key,
+                    onSelected: (_) async {
+                      await st.setInteger('dfDays', e.key);
+                      setState(() {});
+                    },
                   ),
               ],
             ),
@@ -458,6 +526,7 @@ class _DiscoverFilterSheetState extends State<DiscoverFilterSheet> {
                   st.dfDur = 0;
                   st.dfMinPlay = 0;
                   st.dfOrder = '';
+                  st.setInteger('dfDays', 0);
                   _block.clear();
                   st.dfBlock = '';
                   setState(() {});

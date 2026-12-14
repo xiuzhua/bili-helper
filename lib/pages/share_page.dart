@@ -26,7 +26,8 @@ class _SharePageState extends State<SharePage> {
   final List<String> _errs = [];
   bool _loading = true;
 
-  List<VideoItem> get _picked => _videos.where((v) => _sel.contains(v.aid)).toList();
+  List<VideoItem> get _picked =>
+      _videos.where((v) => _sel.contains(v.aid)).toList();
 
   @override
   void initState() {
@@ -130,7 +131,11 @@ class _SharePageState extends State<SharePage> {
                 Expanded(
                   child: Text(
                     '$t\n点这里挑其中几个下载',
-                    style: TextStyle(color: cs.onSecondaryContainer, fontSize: 13, height: 1.4),
+                    style: TextStyle(
+                      color: cs.onSecondaryContainer,
+                      fontSize: 13,
+                      height: 1.4,
+                    ),
                   ),
                 ),
                 Icon(Icons.chevron_right, color: cs.onSecondaryContainer),
@@ -207,10 +212,13 @@ class _SharePageState extends State<SharePage> {
               v,
               showUp: true,
               selected: _sel.contains(v.aid),
-              onTap: () =>
-                  setState(() => _sel.contains(v.aid) ? _sel.remove(v.aid) : _sel.add(v.aid)),
+              onTap: () => setState(
+                () =>
+                    _sel.contains(v.aid) ? _sel.remove(v.aid) : _sel.add(v.aid),
+              ),
             ),
-            if (_details[v.aid] case final d? when d.inSeason || d.multiPart) _epBar(d),
+            if (_details[v.aid] case final d? when d.inSeason || d.multiPart)
+              _epBar(d),
           ],
           for (final e in _errs)
             Padding(
@@ -221,7 +229,12 @@ class _SharePageState extends State<SharePage> {
       ),
       bottomNavigationBar: _sel.isEmpty
           ? null
-          : SelectionBar(onAct: _act, onDownload: _download, onAt: _at, count: _sel.length),
+          : SelectionBar(
+              onAct: _act,
+              onDownload: _download,
+              onAt: _at,
+              count: _sel.length,
+            ),
     );
   }
 }

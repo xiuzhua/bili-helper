@@ -14,7 +14,12 @@ class UpsTab extends StatefulWidget {
   final int myMid;
   final VoidCallback onGoTasks;
   final VoidCallback? onSettings;
-  const UpsTab({super.key, required this.myMid, required this.onGoTasks, this.onSettings});
+  const UpsTab({
+    super.key,
+    required this.myMid,
+    required this.onGoTasks,
+    this.onSettings,
+  });
   @override
   State<UpsTab> createState() => _UpsTabState();
 }
@@ -43,7 +48,10 @@ class _UpsTabState extends State<UpsTab> {
       vs = await b.collect(ups);
     } on ApiError catch (e) {
       if (mounted) {
-        toast(context, e.isRiskControl ? '收集时被 B站风控了（${e.code}），过一阵再试' : '收集失败：$e');
+        toast(
+          context,
+          e.isRiskControl ? '收集时被 B站风控了（${e.code}），过一阵再试' : '收集失败：$e',
+        );
       }
       return;
     } catch (e) {
@@ -56,7 +64,8 @@ class _UpsTabState extends State<UpsTab> {
       return;
     }
     final who = ups.length == 1 ? '「${ups.first.name}」' : '${ups.length} 位 UP';
-    if (!await confirmBatch(context, vs.length, kinds, extra: '范围：$who 的全部投稿。')) return;
+    if (!await confirmBatch(context, vs.length, kinds, extra: '范围：$who 的全部投稿。'))
+      return;
     final n = b.addAll(vs, kinds) + faces;
     if (mounted) toast(context, '已加入 $n 个任务', goTasks: widget.onGoTasks);
   }
@@ -90,7 +99,9 @@ class _UpsTabState extends State<UpsTab> {
             ListTile(
               leading: const Icon(Icons.download),
               title: const Text('全部下载…'),
-              subtitle: Text('视频（${qnLabel(Store.I.dlQn)}）/ MP3 / 封面 / UP 头像，可多选'),
+              subtitle: Text(
+                '视频（${qnLabel(Store.I.dlQn)}）/ MP3 / 封面 / UP 头像，可多选',
+              ),
               onTap: () => Navigator.pop(ctx, 'dl'),
             ),
             const SizedBox(height: 8),
@@ -144,7 +155,9 @@ class _UpsTabState extends State<UpsTab> {
                 stubGradient: LinearGradient(
                   colors: [context.tint.indigoLight, context.tint.indigo],
                 ),
-                onTap: ups.isEmpty || busy ? null : () => _askKind(ups, '${ups.length} 位 UP 的全部视频'),
+                onTap: ups.isEmpty || busy
+                    ? null
+                    : () => _askKind(ups, '${ups.length} 位 UP 的全部视频'),
                 // 字号调大时跟着长高，不写死高度
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(minHeight: 104),
@@ -160,7 +173,10 @@ class _UpsTabState extends State<UpsTab> {
                               children: [
                                 Text(
                                   '一键处理全部',
-                                  style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: cs.onSurfaceVariant,
+                                  ),
                                 ),
                                 const SizedBox(height: 2),
                                 BigNum(ups.length, suffix: ' 位 UP', size: 30),
@@ -169,7 +185,10 @@ class _UpsTabState extends State<UpsTab> {
                                   '全部点赞 / 投币 / 下载，一次排进队列',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: cs.onSurfaceVariant,
+                                  ),
                                 ),
                               ],
                             ),
@@ -181,7 +200,9 @@ class _UpsTabState extends State<UpsTab> {
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Icon(
-                                busy ? Icons.hourglass_top_rounded : Icons.bolt_rounded,
+                                busy
+                                    ? Icons.hourglass_top_rounded
+                                    : Icons.bolt_rounded,
                                 size: 34,
                                 color: Colors.white,
                               ),
@@ -214,8 +235,16 @@ class _UpsTabState extends State<UpsTab> {
                         child: CircularProgressIndicator(strokeWidth: 2.5),
                       ),
                       const SizedBox(width: 12),
-                      Expanded(child: Text(collecting, style: const TextStyle(fontSize: 13))),
-                      TextButton(onPressed: Batch.I.stopCollect, child: const Text('停止')),
+                      Expanded(
+                        child: Text(
+                          collecting,
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: Batch.I.stopCollect,
+                        child: const Text('停止'),
+                      ),
                     ],
                   ),
                 ),
@@ -223,7 +252,10 @@ class _UpsTabState extends State<UpsTab> {
               if (ups.isEmpty)
                 GlassCard(
                   onTap: _pickUps,
-                  padding: const EdgeInsets.symmetric(vertical: 36, horizontal: 16),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 36,
+                    horizontal: 16,
+                  ),
                   child: Column(
                     children: [
                       Icon(Icons.people_outline, size: 56, color: cs.outline),
@@ -239,12 +271,18 @@ class _UpsTabState extends State<UpsTab> {
                     children: [
                       const Text(
                         'UP 列表',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                       const Spacer(),
                       Text(
                         '点进去多选视频 · 右边「…」单独处理',
-                        style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: cs.onSurfaceVariant,
+                        ),
                       ),
                     ],
                   ),
@@ -257,7 +295,8 @@ class _UpsTabState extends State<UpsTab> {
                       onTap: () => Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => VideosPage(up: u, myMid: widget.myMid),
+                          builder: (_) =>
+                              VideosPage(up: u, myMid: widget.myMid),
                         ),
                       ),
                       child: ConstrainedBox(
@@ -292,7 +331,8 @@ class _UpsTabState extends State<UpsTab> {
                                         : Pill(
                                             '点赞 + 投币',
                                             color: context.tint.terracotta,
-                                            icon: Icons.monetization_on_outlined,
+                                            icon:
+                                                Icons.monetization_on_outlined,
                                           ),
                                   ],
                                 ),
@@ -302,7 +342,9 @@ class _UpsTabState extends State<UpsTab> {
                                 child: IconButton(
                                   tooltip: '一键处理',
                                   icon: const Icon(Icons.more_horiz),
-                                  onPressed: busy ? null : () => _askKind([u], '「${u.name}」的全部视频'),
+                                  onPressed: busy
+                                      ? null
+                                      : () => _askKind([u], '「${u.name}」的全部视频'),
                                 ),
                               ),
                             ],

@@ -9,7 +9,8 @@ class ShareTarget {
   const ShareTarget(this.kind, this.value);
 
   @override
-  bool operator ==(Object other) => other is ShareTarget && other.kind == kind && other.value == value;
+  bool operator ==(Object other) =>
+      other is ShareTarget && other.kind == kind && other.value == value;
 
   @override
   int get hashCode => Object.hash(kind, value);
@@ -20,16 +21,32 @@ class ShareTarget {
 
 // BV 号：BV1 + 9 位 base58（不含 0 O I l）
 final _bv = RegExp(r'BV1[1-9A-HJ-NP-Za-km-z]{9}');
-final _av = RegExp(r'(?<![A-Za-z0-9])av(\d{1,12})(?![0-9])', caseSensitive: false);
+final _av = RegExp(
+  r'(?<![A-Za-z0-9])av(\d{1,12})(?![0-9])',
+  caseSensitive: false,
+);
 final _short = RegExp(
-    r'(?:https?://)?(?:b23\.tv|bili2233\.cn|bili22\.cn|bili23\.cn|bili33\.cn)/[A-Za-z0-9]+',
-    caseSensitive: false);
-final _space = RegExp(r'(?:space\.bilibili\.com/|m\.bilibili\.com/space/)(\d+)');
+  r'(?:https?://)?(?:b23\.tv|bili2233\.cn|bili22\.cn|bili23\.cn|bili33\.cn)/[A-Za-z0-9]+',
+  caseSensitive: false,
+);
+final _space = RegExp(
+  r'(?:space\.bilibili\.com/|m\.bilibili\.com/space/)(\d+)',
+);
 
 /// 短链的域名
 bool isShortHost(String url) {
-  final h = Uri.tryParse(url.startsWith('http') ? url : 'https://$url')?.host.toLowerCase() ?? '';
-  return const {'b23.tv', 'bili2233.cn', 'bili22.cn', 'bili23.cn', 'bili33.cn'}.contains(h);
+  final h =
+      Uri.tryParse(
+        url.startsWith('http') ? url : 'https://$url',
+      )?.host.toLowerCase() ??
+      '';
+  return const {
+    'b23.tv',
+    'bili2233.cn',
+    'bili22.cn',
+    'bili23.cn',
+    'bili33.cn',
+  }.contains(h);
 }
 
 /// 按出现顺序列出文字里的所有目标（去重）
@@ -39,7 +56,13 @@ List<ShareTarget> parseShare(String text) {
     final url = m[0]!;
     // b23.tv/BV1xxx 这种短链本身就带 BV 号，下面的 BV 规则会认出来，不用再跳转
     if (_bv.hasMatch(url)) continue;
-    hits.add((m.start, ShareTarget(ShareKind.short, url.startsWith('http') ? url : 'https://$url')));
+    hits.add((
+      m.start,
+      ShareTarget(
+        ShareKind.short,
+        url.startsWith('http') ? url : 'https://$url',
+      ),
+    ));
   }
   for (final m in _bv.allMatches(text)) {
     hits.add((m.start, ShareTarget(ShareKind.bv, m[0]!)));

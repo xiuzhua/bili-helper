@@ -18,19 +18,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-VideoItem _v({String title = '标题', String up = 'UP', String dur = '12:34', String play = ''}) =>
-    VideoItem(
-      aid: 1,
-      bvid: 'BV1xx',
-      title: title,
-      upMid: 2,
-      upName: up,
-      pubTs: 1700000000,
-      duration: dur,
-      play: play,
-    );
+VideoItem _v({
+  String title = '标题',
+  String up = 'UP',
+  String dur = '12:34',
+  String play = '',
+}) => VideoItem(
+  aid: 1,
+  bvid: 'BV1xx',
+  title: title,
+  upMid: 2,
+  upName: up,
+  pubTs: 1700000000,
+  duration: dur,
+  play: play,
+);
 
-Widget _app(Widget child) => MaterialApp(theme: appTheme(Brightness.light), home: child);
+Widget _app(Widget child) =>
+    MaterialApp(theme: appTheme(Brightness.light), home: child);
 
 Future<void> _phone(WidgetTester t, {double w = 360, double h = 780}) async {
   t.view.physicalSize = Size(w * 3, h * 3);
@@ -85,7 +90,10 @@ void main() {
       expect(b, containsAllInOrder(['-ac', '1']));
       expect(b, containsAllInOrder(['-ss', '100.000']));
       expect(b, contains('-write_xing'));
-      expect(m4aArgs('a.m4a', 'b.m4a', const {}), containsAllInOrder(['-c:a', 'copy']));
+      expect(
+        m4aArgs('a.m4a', 'b.m4a', const {}),
+        containsAllInOrder(['-c:a', 'copy']),
+      );
     });
 
     test('进度文字：百分比、剩余时间、倍速', () {
@@ -118,10 +126,17 @@ void main() {
         _v(title: '长讲座', up: '营销号', dur: '1:30:00', play: '15万'),
       ];
       expect(const DiscoverFilter().apply(vs).length, 4);
-      expect(const DiscoverFilter(dur: 1).apply(vs).map((v) => v.title), ['短视频']);
-      expect(const DiscoverFilter(dur: 4).apply(vs).map((v) => v.title), ['长讲座']);
+      expect(const DiscoverFilter(dur: 1).apply(vs).map((v) => v.title), [
+        '短视频',
+      ]);
+      expect(const DiscoverFilter(dur: 4).apply(vs).map((v) => v.title), [
+        '长讲座',
+      ]);
       expect(const DiscoverFilter(minPlay: 100000).apply(vs).length, 3);
-      expect(const DiscoverFilter(block: '广告，营销号').apply(vs).map((v) => v.title), ['短视频', '中视频']);
+      expect(
+        const DiscoverFilter(block: '广告，营销号').apply(vs).map((v) => v.title),
+        ['短视频', '中视频'],
+      );
     });
 
     testWidgets('发现页能打开筛选面板，改了就有小红点', (t) async {
@@ -135,6 +150,7 @@ void main() {
       expect(Store.I.dfDur, 1);
       await t.enterText(find.byKey(const ValueKey('dfBlock')), '广告');
       expect(Store.I.dfBlock, '广告');
+      await t.ensureVisible(find.text('全部清掉')); // v1.3：多了「发布时间」，面板变长了
       await t.tap(find.text('全部清掉'));
       await t.pump();
       expect(Store.I.dfDur, 0);
@@ -149,7 +165,10 @@ void main() {
             id: 'x',
             name: '测试',
             url: 'http://127.0.0.1:1/mcp',
-            tools: const [AiTool('read_it', '读', {}), AiTool('write_it', '写', {})],
+            tools: const [
+              AiTool('read_it', '读', {}),
+              AiTool('write_it', '写', {}),
+            ],
           )
           ..perm = perm
           ..ro = ['read_it'];
@@ -172,7 +191,8 @@ void main() {
 
   group('字体', () {
     test('只认 TTF / OTF / 字体集合', () {
-      Uint8List h(List<int> b) => Uint8List.fromList([...b, ...List.filled(12, 0)]);
+      Uint8List h(List<int> b) =>
+          Uint8List.fromList([...b, ...List.filled(12, 0)]);
       expect(AppFont.looksLikeFont(h([0, 1, 0, 0])), isTrue);
       expect(AppFont.looksLikeFont(h('OTTO'.codeUnits)), isTrue);
       expect(AppFont.looksLikeFont(h('ttcf'.codeUnits)), isTrue);
@@ -182,7 +202,9 @@ void main() {
 
     testWidgets('外观页有「自定义字体」', (t) async {
       await _phone(t, h: 3000);
-      await t.pumpWidget(_app(const SettingsCategoryPage(cat: SettingsCat.look)));
+      await t.pumpWidget(
+        _app(const SettingsCategoryPage(cat: SettingsCat.look)),
+      );
       await t.pumpAndSettle();
       expect(find.byKey(const ValueKey('fontEntry')), findsOneWidget);
       expect(find.text('恢复默认字体'), findsNothing);
@@ -204,7 +226,9 @@ void main() {
     });
 
     test('导出的日志把登录信息打码', () async {
-      await Store.I.addLog('请求带了 SESSDATA=abcdef123456%2C99 和 bili_jct=0123456789abcdef');
+      await Store.I.addLog(
+        '请求带了 SESSDATA=abcdef123456%2C99 和 bili_jct=0123456789abcdef',
+      );
       final s = await exportText();
       expect(s, isNot(contains('abcdef123456')));
       expect(s, isNot(contains('0123456789abcdef')));
@@ -236,7 +260,14 @@ void main() {
 
     test('课程课时包成视频：按课程分文件夹、按课时编号', () {
       const c = Course(seasonId: 9, title: '某门课', total: 12);
-      const e = CourseEp(epId: 77, aid: 5, cid: 6, index: 3, title: '第三讲', durSec: 600);
+      const e = CourseEp(
+        epId: 77,
+        aid: 5,
+        cid: 6,
+        index: 3,
+        title: '第三讲',
+        durSec: 600,
+      );
       final v = VideoItem.courseOf(c, e);
       expect(v.isCourse, isTrue);
       expect(v.courseEp, 77);

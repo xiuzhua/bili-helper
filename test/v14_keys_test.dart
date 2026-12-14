@@ -21,9 +21,15 @@ void main() {
 
   test('快进快退不越界', () {
     const total = Duration(seconds: 20);
-    expect(PlayerKeys.seek(const Duration(seconds: 2), total, false), Duration.zero);
+    expect(
+      PlayerKeys.seek(const Duration(seconds: 2), total, false),
+      Duration.zero,
+    );
     expect(PlayerKeys.seek(const Duration(seconds: 18), total, true), total);
-    expect(PlayerKeys.seek(const Duration(seconds: 10), total, true), const Duration(seconds: 15));
+    expect(
+      PlayerKeys.seek(const Duration(seconds: 10), total, true),
+      const Duration(seconds: 15),
+    );
   });
 
   test('音量和倍速', () {
@@ -43,6 +49,9 @@ void main() {
     final taken = {'/d/a.mp4', '/d/a (2).mp4'};
     expect(Batch.uniquePath('/d', 'a.mp4', taken.contains), '/d/a (3).mp4');
     expect(Batch.uniquePath('/d', 'b.mp4', taken.contains), '/d/b.mp4');
-    expect(Batch.uniquePath('/d', 'noext', {'/d/noext'}.contains), '/d/noext (2)');
+    expect(
+      Batch.uniquePath('/d', 'noext', {'/d/noext'}.contains),
+      '/d/noext (2)',
+    );
   });
 }
