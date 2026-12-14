@@ -139,11 +139,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - uses: subosito/flutter-action@v2.23.0
-        with:
-          channel: stable
-          flutter-version: 3.50.2
-          cache: true
+      # subosito/flutter-action 在现在的 Windows 机器上会调用不存在的 unzip，这里改成自己下载解压
+      - name: 安装 Flutter 3.50.2
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\flutter.zip"
+          Invoke-WebRequest -Uri "https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_3.50.2-stable.zip" -OutFile $zip
+          tar -xf $zip -C $env:RUNNER_TEMP
+          Add-Content $env:GITHUB_PATH "$env:RUNNER_TEMP\flutter\bin"
+          & "$env:RUNNER_TEMP\flutter\bin\flutter.bat" --version
 
       - name: 生成 Windows 工程（仓库里只放 Dart 源码）
         shell: bash
