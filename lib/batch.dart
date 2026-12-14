@@ -220,7 +220,7 @@ class Batch extends ChangeNotifier {
       if (await Permission.notification.isDenied) await Permission.notification.request();
     } catch (_) {}
     if (!_svcOn) return;
-    final err = await Native.svcStart('B站小助手', '准备中…');
+    final err = await Native.svcStart('喵载', '准备中…');
     if (err != null) await Store.I.addLog('后台服务没启动（下载照常，切后台可能被系统停掉）：$err');
     _svcTimer?.cancel();
     _svcTimer = Timer.periodic(const Duration(seconds: 1), (_) => _svcPing());

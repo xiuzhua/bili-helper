@@ -1,4 +1,4 @@
-# B站小助手（bili-helper）
+# 喵载（MiaoLoad，仓库名 bili-helper）
 
 安卓小工具：小号扫码登录 → 选关注的 UP → 自动点赞 / 投币最新视频；支持高清视频、MP3、封面、头像多选批量下载，发现页推荐、@ 名单批量评论，下载好的文件可在 App 内打开 / 分享。
 
@@ -8,7 +8,7 @@
 
 到 [Releases](../../releases) 下载最新的 `bili-helper-vX.Y.Z.apk`。各版本签名相同，可以直接覆盖安装。
 
-**电脑版（测试，v1.4.0 起）**：Windows 10 / 11（64 位）。打了版本标签的在 Releases 里下 `bili-helper-vX.Y.Z-windows-x64.zip`；测试包在 Actions 最新一次运行的 `bili-helper-windows-…` 里，解压后双击 `bili_helper.exe`。不登录也能用；不支持 Windows 7 / 8（Flutter 3.20 起不再支持）。
+**电脑版（测试，v1.2.0 起）**：Windows 10 / 11（64 位）。打了版本标签的在 Releases 里下 `bili-helper-vX.Y.Z-windows-x64.zip`；测试包在 Actions 最新一次运行的 `bili-helper-windows-…` 里，解压后双击 `bili_helper.exe`。不登录也能用；不支持 Windows 7 / 8（Flutter 3.20 起不再支持）。
 
 | 版本 | 主要内容 |
 |:--|:--|

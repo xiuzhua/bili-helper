@@ -215,7 +215,7 @@ Map<String, dynamic> buildBackup(Map<String, Object> raw, {DateTime? at}) {
 Map<String, Object> parseBackup(String text) {
   final d = jsonDecode(text);
   if (d is! Map || d['app'] != 'bili-helper' || d['kind'] != 'settings') {
-    throw const FormatException('这不是 B站小助手的设置备份');
+    throw const FormatException('这不是 喵载 的设置备份');
   }
   final out = <String, Object>{};
   for (final e in (d['items'] as List?) ?? const []) {

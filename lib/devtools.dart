@@ -125,7 +125,7 @@ String bytesText(int b) {
 Future<String> exportText() async {
   final crashes = await CrashLog.entries();
   final b = StringBuffer()
-    ..writeln('B站小助手 v$appVersion 日志（已打码：Cookie、签名、令牌等都换成 ***）')
+    ..writeln('喵载 v$appVersion 日志（已打码：Cookie、签名、令牌等都换成 ***）')
     ..writeln('导出时间 ${DateTime.now().toIso8601String().substring(0, 19)}')
     ..writeln()
     ..writeln('== 操作日志 ==');

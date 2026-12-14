@@ -333,7 +333,7 @@ String dmToAss(List<Dm> input, {AssOpts o = const AssOpts(), String title = ''})
 
   final b = StringBuffer()
     ..writeln('[Script Info]')
-    ..writeln('; 由 B站小助手 从 B站 弹幕生成')
+    ..writeln('; 由 喵载 从 B站 弹幕生成')
     ..writeln('Title: ${title.isEmpty ? 'Danmaku' : assText(title)}')
     ..writeln('ScriptType: v4.00+')
     ..writeln('WrapStyle: 2')

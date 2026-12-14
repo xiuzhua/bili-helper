@@ -65,7 +65,7 @@ class BiliHelperApp extends StatelessWidget {
     return ListenableBuilder(
       listenable: t,
       builder: (context, home) => MaterialApp(
-        title: 'B站小助手',
+        title: '喵载',
         navigatorKey: appNav,
         builder: (context, child) => Listener(
           onPointerDown: (e) {
@@ -500,7 +500,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             children: [
               Flexible(
                 child: Text(
-                  _ai ? (AiAgent.I.cur?.title ?? 'AI 助手') : 'B站小助手',
+                  _ai ? (AiAgent.I.cur?.title ?? 'AI 助手') : '喵载',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -761,7 +761,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 18, 24, 14),
-            child: Text('B站小助手', style: serifStyle(24, color: cs.onSurface)),
+            child: Text('喵载', style: serifStyle(24, color: cs.onSurface)),
           ),
           // 「新对话」那颗按钮：AI 模式开新对话，普通模式去搜视频
           Padding(
@@ -993,7 +993,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         ),
                         const SizedBox(height: 10),
                         const Text(
-                          'B站小助手',
+                          '喵载',
                           style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                         ),
                         const SizedBox(height: 26),

@@ -212,7 +212,7 @@ class ShareCard extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        '${videoLink(video)}\n来自 B站小助手',
+                        '${videoLink(video)}\n来自 喵载',
                         style: TextStyle(fontSize: 11, color: sub, height: 1.5),
                       ),
                     ),

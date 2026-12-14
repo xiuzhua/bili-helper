@@ -9,7 +9,7 @@ import 'episodes_page.dart';
 import 'pgc_page.dart';
 import 'videos_page.dart';
 
-/// 从 B站 App / 浏览器「分享 → B站小助手」进来：认出里面的视频 / UP 主，直接下载、点赞、投币、@。
+/// 从 B站 App / 浏览器「分享 → 喵载」进来：认出里面的视频 / UP 主，直接下载、点赞、投币、@。
 /// 分享入口的做法参考 link-downloader（GPL-3.0）的 ACTION_SEND 处理。
 class SharePage extends StatefulWidget {
   final String text;

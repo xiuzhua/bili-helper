@@ -1160,7 +1160,7 @@ class _BatteryTileState extends State<_BatteryTile> with WidgetsBindingObserver 
                     final r = await Native.requestBattery();
                     if (!mounted) return;
                     if (r == 'list') {
-                      _snack('在列表里找到「B站小助手」，改成「不优化 / 允许」');
+                      _snack('在列表里找到「喵载」，改成「不优化 / 允许」');
                     } else if (r != null) {
                       _snack('打不开系统设置：$r');
                     }

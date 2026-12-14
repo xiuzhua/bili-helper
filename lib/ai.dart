@@ -1045,7 +1045,7 @@ class AiAgent extends ChangeNotifier {
 
   String _system() {
     final now = DateTime.now();
-    return '''你是「B站小助手」App 里的 AI 助理，运行在用户手机上，用工具帮用户操作 B站${userName.isEmpty ? '' : '（当前登录账号：$userName）'}。
+    return '''你是「喵载」App 里的 AI 助理，运行在用户手机上，用工具帮用户操作 B站${userName.isEmpty ? '' : '（当前登录账号：$userName）'}。
 规则：
 1. 需要信息就调用工具，不要编造 BV 号、mid、视频内容。用户说 UP 名字时先 find_up；有多个同名候选就选粉丝最像本人的第一个，并在回答里说明。
 2. 对某 UP 的全部 / 最新 N 个视频批量操作时，直接用 up_mid（+ limit），不要逐个列 BV 号。

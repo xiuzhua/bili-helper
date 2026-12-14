@@ -106,7 +106,7 @@ s = s.replace(act, act2, 1)
 if 'android.intent.action.SEND' not in s:
     share = (
         '\n            <!-- 在 B站 App 里点「分享」可以直接选本应用 -->\n'
-        '            <intent-filter android:label="B站小助手下载 / @">\n'
+        '            <intent-filter android:label="喵载下载 / @">\n'
         '                <action android:name="android.intent.action.SEND"/>\n'
         '                <category android:name="android.intent.category.DEFAULT"/>\n'
         '                <data android:mimeType="text/plain"/>\n'

@@ -25,7 +25,7 @@ class Win {
     await windowManager.ensureInitialized();
     await windowManager.waitUntilReadyToShow(
       const WindowOptions(
-        title: 'B站小助手',
+        title: '喵载',
         size: Size(1180, 760),
         minimumSize: minSize,
         center: true,
