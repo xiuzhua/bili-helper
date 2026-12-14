@@ -1,7 +1,8 @@
 .dart_tool/
 .packages
 build/
-android/
+/android/
+!branding/android/
 ios/
 *.jks
 *.keystore
