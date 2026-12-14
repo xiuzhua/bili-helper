@@ -1,0 +1,732 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:video_player/video_player.dart';
+
+import '../api.dart';
+import '../cast.dart';
+import '../media.dart';
+import '../native.dart';
+import '../plat.dart';
+import '../player_keys.dart';
+import '../win.dart';
+import '../sleep_timer.dart';
+import '../store.dart';
+import '../widgets.dart';
+import 'audio_page.dart';
+import 'cast_sheet.dart';
+import 'sleep_sheet.dart';
+
+/// v1.2.0：App 内看视频。两种来源：
+///  - 本地文件（下载好的 MP4 / MKV）
+///  - 在线预览：下载前先看一眼，用 B站 html5 档（音画合一的 MP4），可换清晰度和分P
+class PlayerPage extends StatefulWidget {
+  final String path; // 本地文件
+  final VideoItem? video; // 在线预览
+  final String title;
+
+  /// v1.3.0：从第几秒开始放（AI 总结里点时间跳过来）
+  final int start;
+  const PlayerPage.file(this.path, {super.key, this.title = '', this.start = 0}) : video = null;
+  const PlayerPage.online(VideoItem this.video, {super.key, this.start = 0})
+    : path = '',
+      title = '';
+
+  @override
+  State<PlayerPage> createState() => _PlayerPageState();
+}
+
+class _PlayerPageState extends State<PlayerPage> {
+  VideoPlayerController? _c;
+  String _err = '';
+  bool _loading = true;
+  bool _chrome = true; // 显示控制条
+  Timer? _hide;
+
+  // 在线预览才有
+  List<VideoPart> _pages = const [];
+  int _cid = 0;
+  PreviewSrc? _src;
+  int _qn = 64;
+
+  bool get _online => widget.video != null;
+  String get _title =>
+      _online ? widget.video!.title : (widget.title.isEmpty ? fileName(widget.path) : widget.title);
+
+  bool _firstOpen = true;
+  bool _endSent = false; // 「播完这一个就停」只报一次
+  bool _armed = false; // 按 Home 自动进小窗
+  bool _pipOk = false;
+  String _hint = '';
+  Timer? _hintT;
+
+  void _say(String t) {
+    _hintT?.cancel();
+    setState(() => _hint = t);
+    _hintT = Timer(const Duration(milliseconds: 900), () {
+      if (mounted) setState(() => _hint = '');
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    SleepTimer.I.register('video', () async => _c?.pause());
+    Native.pipSupported().then((v) {
+      if (mounted) setState(() => _pipOk = v);
+    });
+    _start();
+  }
+
+  @override
+  void dispose() {
+    _hintT?.cancel();
+    SleepTimer.I.unregister('video');
+    if (_armed) Native.pipArm(false);
+    if (Native.inPip.value) Native.pipExit(); // 电脑版：关掉播放页时窗口还原
+    _hide?.cancel();
+    _c?.dispose();
+    SystemChrome.setPreferredOrientations([]);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    super.dispose();
+  }
+
+  Future<void> _start() async {
+    try {
+      if (_online) {
+        final v = widget.video!;
+        if (_pages.isEmpty) {
+          final d = await BiliApi.I.videoDetail(bvid: v.bvid, aid: v.bvid.isEmpty ? v.aid : 0);
+          _pages = d.pages;
+          _cid = v.cids.isNotEmpty ? v.cids.first : (_pages.isEmpty ? 0 : _pages.first.cid);
+        }
+        if (_cid == 0) throw ApiError(-1, '没拿到分P信息');
+        final src = await BiliApi.I.previewSrc(v.bvid, _cid, qn: _qn);
+        _src = src;
+        _qn = src.qn;
+        Object? last;
+        for (final u in src.urls) {
+          try {
+            await _open(
+              VideoPlayerController.networkUrl(
+                Uri.parse(u),
+                httpHeaders: BiliApi.playHeaders(v.bvid),
+              ),
+            );
+            return;
+          } catch (e) {
+            last = e; // 主地址不行换备用
+          }
+        }
+        throw last ?? ApiError(-1, '没有能放的地址');
+      } else {
+        if (!await File(widget.path).exists()) throw ApiError(-1, '文件已经不在了');
+        await _open(VideoPlayerController.file(File(widget.path)));
+      }
+    } on ApiError catch (e) {
+      _fail(e.message);
+    } catch (e) {
+      _fail(_online ? '放不了：$e\n（登录过期或网络不好时常见，可以先下载再看）' : '放不了：$e\n（可以在「更多」里用其它 App 打开）');
+    }
+  }
+
+  Future<void> _open(VideoPlayerController c) async {
+    final old = _c;
+    final pos = old?.value.position;
+    await c.initialize();
+    if (pos != null && pos > Duration.zero) {
+      await c.seekTo(pos);
+    } else if (_firstOpen && widget.start > 0) {
+      await c.seekTo(Duration(seconds: widget.start));
+    }
+    _firstOpen = false;
+    c.addListener(_onTick);
+    await c.play();
+    if (!mounted) {
+      await c.dispose();
+      return;
+    }
+    setState(() {
+      _c = c;
+      _loading = false;
+      _err = '';
+    });
+    await old?.dispose();
+    _autoHide();
+  }
+
+  void _fail(String m) {
+    if (mounted) {
+      setState(() {
+        _err = m;
+        _loading = false;
+      });
+    }
+  }
+
+  void _onTick() {
+    final v = _c?.value;
+    if (v != null && v.isInitialized) {
+      // 定时关闭「播完这一个就停」
+      final ended = v.duration > Duration.zero && v.position >= v.duration && !v.isPlaying;
+      if (ended && !_endSent) {
+        _endSent = true;
+        SleepTimer.I.itemEnded();
+      } else if (!ended) {
+        _endSent = false;
+      }
+      // 正在放时按 Home 自动进小窗（设置里可关）
+      final want = _pipOk && v.isPlaying && Store.I.flag('pipAuto', true);
+      if (want != _armed) {
+        _armed = want;
+        final (w, h) = _ratio(v);
+        Native.pipArm(want, w: w, h: h);
+      }
+    }
+    if (mounted) setState(() {});
+  }
+
+  (int, int) _ratio(VideoPlayerValue v) {
+    final s = v.size;
+    if (s.width <= 0 || s.height <= 0) return (16, 9);
+    return (s.width.round(), s.height.round());
+  }
+
+  Future<void> _pip() async {
+    final c = _c;
+    if (c == null) return;
+    final (w, h) = _ratio(c.value);
+    if (!await Native.pipEnter(w, h) && mounted) {
+      toast(context, Plat.desktop ? '缩不成小窗，再试一次' : '这台手机不支持画中画，或者在系统设置里关掉了');
+    }
+  }
+
+  Future<void> _cast() async {
+    final CastSource src;
+    if (_online) {
+      final s = _src;
+      if (s == null || s.urls.isEmpty) {
+        toast(context, '还没拿到视频地址，等加载好再投');
+        return;
+      }
+      src = CastSource.remote(s.urls, BiliApi.playHeaders(widget.video!.bvid));
+    } else {
+      src = CastSource.file(widget.path, mime: mimeOfVideo(widget.path));
+    }
+    await _c?.pause();
+    if (!mounted) return;
+    await showCastSheet(context, _title, src);
+  }
+
+  void _autoHide() {
+    _hide?.cancel();
+    _hide = Timer(const Duration(seconds: 3), () {
+      if (mounted && (_c?.value.isPlaying ?? false)) setState(() => _chrome = false);
+    });
+  }
+
+  Future<void> _reload({int? qn, int? cid}) async {
+    setState(() {
+      _loading = true;
+      if (qn != null) _qn = qn;
+      if (cid != null) {
+        _cid = cid;
+        _c?.removeListener(_onTick);
+      }
+    });
+    if (cid != null) {
+      final old = _c;
+      _c = null;
+      await old?.dispose();
+    }
+    await _start();
+  }
+
+  Future<void> _download() async {
+    final v = widget.video!;
+    final n = await downloadFlow(context, [
+      _pages.length > 1 ? v.withCids([_cid]) : v,
+    ]);
+    if (n == null || !mounted) return;
+    toast(context, '已加入 $n 个下载任务');
+  }
+
+  Future<void> _fullscreen() async {
+    final c = _c;
+    if (c == null) return;
+    if (Plat.desktop) {
+      // v1.4.0 电脑版：先铺满窗口，里面再按 F / F11 铺满整个屏幕
+      await Navigator.push(
+        context,
+        PageRouteBuilder(opaque: true, pageBuilder: (_, _, _) => _FullScreen(controller: c)),
+      );
+      await Win.screenFull(false);
+      return;
+    }
+    final land = c.value.aspectRatio > 1;
+    if (land) {
+      await SystemChrome.setPreferredOrientations([
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+    }
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    if (!mounted) return;
+    await Navigator.push(
+      context,
+      PageRouteBuilder(opaque: true, pageBuilder: (_, _, _) => _FullScreen(controller: c)),
+    );
+    await SystemChrome.setPreferredOrientations([]);
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: Native.inPip,
+      builder: (context, pip, _) {
+        final c = _c;
+        // 小窗里只画视频
+        if (pip && c != null && c.value.isInitialized) {
+          final video = ColoredBox(
+            color: Colors.black,
+            child: Center(
+              child: AspectRatio(aspectRatio: c.value.aspectRatio, child: VideoPlayer(c)),
+            ),
+          );
+          if (!Plat.desktop) return video;
+          // v1.4 电脑版小窗：按住拖动窗口，双击或点右上角还原，点一下暂停 / 继续
+          return Material(
+            color: Colors.black,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: GestureDetector(
+                    onPanStart: (_) => Win.drag(),
+                    onDoubleTap: Native.pipExit,
+                    onTap: () => c.value.isPlaying ? c.pause() : c.play(),
+                    child: video,
+                  ),
+                ),
+                Positioned(
+                  top: 4,
+                  right: 4,
+                  child: IconButton.filledTonal(
+                    tooltip: '还原窗口',
+                    iconSize: 18,
+                    icon: const Icon(Icons.open_in_full_rounded),
+                    onPressed: Native.pipExit,
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+        return _page(context);
+      },
+    );
+  }
+
+  Widget _page(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final c = _c;
+    final src = _src;
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (_, e) => _playerKey(c, e, onFull: _fullscreen, say: _say),
+      child: _scaffold(context, cs, c, src),
+    );
+  }
+
+  Widget _scaffold(
+    BuildContext context,
+    ColorScheme cs,
+    VideoPlayerController? c,
+    PreviewSrc? src,
+  ) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        actions: [
+          IconButton(tooltip: '投屏', icon: const Icon(Icons.cast_rounded), onPressed: _cast),
+          if (_pipOk && c != null)
+            IconButton(
+              tooltip: '小窗播放',
+              icon: const Icon(Icons.picture_in_picture_alt_rounded),
+              onPressed: _pip,
+            ),
+          const SleepButton(),
+          if (_online && src != null && src.accept.length > 1)
+            PopupMenuButton<int>(
+              tooltip: '清晰度',
+              icon: const Icon(Icons.hd_outlined),
+              initialValue: _qn,
+              onSelected: (q) => _reload(qn: q),
+              itemBuilder: (_) => [
+                for (final (q, name) in src.accept) PopupMenuItem(value: q, child: Text(name)),
+              ],
+            ),
+          if (!_online)
+            IconButton(
+              tooltip: '用其它 App 打开',
+              icon: const Icon(Icons.open_in_new),
+              onPressed: () => openFileExternal(context, widget.path),
+            ),
+        ],
+      ),
+      body: ListView(
+        children: [
+          AspectRatio(
+            aspectRatio: c != null && c.value.isInitialized && c.value.aspectRatio > 0
+                ? c.value.aspectRatio.clamp(0.5, 2.4)
+                : 16 / 9,
+            child: Container(
+              color: Colors.black,
+              child: _err.isNotEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Text(
+                          _err,
+                          style: const TextStyle(color: Colors.white70),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    )
+                  : (_loading || c == null)
+                  ? const Center(child: CircularProgressIndicator())
+                  : GestureDetector(
+                      onTap: () {
+                        setState(() => _chrome = !_chrome);
+                        _autoHide();
+                      },
+                      onDoubleTap: () => c.value.isPlaying ? c.pause() : c.play(),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Center(
+                            child: AspectRatio(
+                              aspectRatio: c.value.aspectRatio,
+                              child: VideoPlayer(c),
+                            ),
+                          ),
+                          if (_chrome) _Controls(controller: c, onFull: _fullscreen),
+                          _Hint(_hint),
+                        ],
+                      ),
+                    ),
+            ),
+          ),
+          if (_online) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+              child: Text(
+                '在线预览 · ${src == null ? '' : qnLabel(src.qn)}'
+                '${_pages.length > 1 ? ' · 共 ${_pages.length} P' : ''}\n'
+                '预览用的是网页小窗那档画质；正式下载按设置里的清晰度来。',
+                style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5, height: 1.5),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      icon: const Icon(Icons.download_rounded),
+                      label: Text(_pages.length > 1 ? '下载这一P' : '下载'),
+                      onPressed: _download,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.headphones_rounded),
+                      label: const Text('只听声音'),
+                      onPressed: () async {
+                        await _c?.pause();
+                        final v = widget.video!;
+                        try {
+                          await AudioHub.I.play([
+                            AudioEntry(
+                              id: '${v.bvid}_$_cid',
+                              title: v.title,
+                              artist: v.upName,
+                              cover: v.cover,
+                              bvid: v.bvid,
+                              cid: _cid,
+                            ),
+                          ]);
+                          if (context.mounted) openAudioPage(context);
+                        } catch (e) {
+                          if (context.mounted) toast(context, '放不了：$e');
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (_pages.length > 1)
+              for (final p in _pages)
+                ListTile(
+                  dense: true,
+                  selected: p.cid == _cid,
+                  leading: Text('P${p.page}'),
+                  title: Text(
+                    p.title.isEmpty ? 'P${p.page}' : p.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: Text(p.duration),
+                  onTap: p.cid == _cid ? null : () => _reload(cid: p.cid),
+                ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// 播放 / 暂停 + 进度条 + 全屏
+class _Controls extends StatelessWidget {
+  final VideoPlayerController controller;
+  final VoidCallback? onFull;
+  const _Controls({required this.controller, this.onFull});
+
+  @override
+  Widget build(BuildContext context) {
+    final v = controller.value;
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Colors.transparent, Colors.black54],
+          stops: [0.6, 1],
+        ),
+      ),
+      child: Stack(
+        children: [
+          Center(
+            child: IconButton(
+              iconSize: 56,
+              color: Colors.white,
+              icon: Icon(v.isPlaying ? Icons.pause_circle_filled : Icons.play_circle_filled),
+              onPressed: () => v.isPlaying ? controller.pause() : controller.play(),
+            ),
+          ),
+          Positioned(
+            left: 8,
+            right: 0,
+            bottom: 0,
+            child: Row(
+              children: [
+                Text(
+                  '${clock(v.position)} / ${clock(v.duration)}',
+                  style: const TextStyle(color: Colors.white, fontSize: 12),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: VideoProgressIndicator(
+                    controller,
+                    allowScrubbing: true,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                ),
+                if (onFull != null)
+                  IconButton(
+                    color: Colors.white,
+                    tooltip: '全屏',
+                    icon: const Icon(Icons.fullscreen),
+                    onPressed: onFull,
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// v1.4.0：播放器快捷键。返回 handled 就不再往外传（免得空格去点按钮）
+KeyEventResult _playerKey(
+  VideoPlayerController? c,
+  KeyEvent e, {
+  VoidCallback? onFull,
+  VoidCallback? onExit,
+  ValueChanged<String>? say,
+}) {
+  if (c == null || !c.value.isInitialized) return KeyEventResult.ignored;
+  final a = PlayerKeys.of(e.logicalKey);
+  if (a == null) return KeyEventResult.ignored;
+  if (e is KeyUpEvent) return KeyEventResult.handled;
+  if (e is KeyRepeatEvent && !PlayerKeys.repeats(a)) return KeyEventResult.handled;
+  final v = c.value;
+  switch (a) {
+    case KeyAct.toggle:
+      v.isPlaying ? c.pause() : c.play();
+    case KeyAct.back || KeyAct.fwd:
+      c.seekTo(PlayerKeys.seek(v.position, v.duration, a == KeyAct.fwd));
+    case KeyAct.volUp || KeyAct.volDown:
+      final nv = PlayerKeys.vol(v.volume, a == KeyAct.volUp);
+      c.setVolume(nv);
+      say?.call('音量 ${(nv * 100).round()}%');
+    case KeyAct.mute:
+      c.setVolume(v.volume > 0 ? 0 : 1);
+      say?.call(v.volume > 0 ? '已静音' : '取消静音');
+    case KeyAct.faster || KeyAct.slower:
+      final sp = PlayerKeys.speed(v.playbackSpeed, a == KeyAct.faster);
+      c.setPlaybackSpeed(sp);
+      say?.call('${sp}x 倍速');
+    case KeyAct.full:
+      if (onFull == null) return KeyEventResult.ignored;
+      onFull();
+    case KeyAct.exitFull:
+      if (onExit == null) return KeyEventResult.ignored;
+      onExit();
+  }
+  return KeyEventResult.handled;
+}
+
+/// 快捷键提示：屏幕中间闪一下
+class _Hint extends StatelessWidget {
+  final String text;
+  const _Hint(this.text);
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: AnimatedOpacity(
+      opacity: text.isEmpty ? 0 : 1,
+      duration: const Duration(milliseconds: 200),
+      child: Center(
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(8)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Text(text, style: const TextStyle(color: Colors.white, fontSize: 15)),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _FullScreen extends StatefulWidget {
+  final VideoPlayerController controller;
+  const _FullScreen({required this.controller});
+  @override
+  State<_FullScreen> createState() => _FullScreenState();
+}
+
+class _FullScreenState extends State<_FullScreen> {
+  bool _chrome = true;
+  bool _screen = false; // 电脑版：铺满整个屏幕
+  String _hint = '';
+  Timer? _hintT;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_tick);
+  }
+
+  @override
+  void dispose() {
+    _hintT?.cancel();
+    widget.controller.removeListener(_tick);
+    super.dispose();
+  }
+
+  void _tick() {
+    if (mounted) setState(() {});
+  }
+
+  void _say(String t) {
+    _hintT?.cancel();
+    setState(() => _hint = t);
+    _hintT = Timer(const Duration(milliseconds: 900), () {
+      if (mounted) setState(() => _hint = '');
+    });
+  }
+
+  Future<void> _toggleScreen() async {
+    if (!Plat.desktop) return;
+    final on = await Win.screenFull(!_screen);
+    if (mounted) setState(() => _screen = on);
+  }
+
+  Future<void> _exit() async {
+    if (_screen) {
+      await _toggleScreen();
+      return;
+    }
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.controller;
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (_, e) =>
+          _playerKey(c, e, onFull: Plat.desktop ? _toggleScreen : null, onExit: _exit, say: _say),
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: GestureDetector(
+          onTap: () => setState(() => _chrome = !_chrome),
+          onDoubleTap: () => c.value.isPlaying ? c.pause() : c.play(),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Center(
+                child: AspectRatio(aspectRatio: c.value.aspectRatio, child: VideoPlayer(c)),
+              ),
+              if (_chrome) _Controls(controller: c),
+              if (_chrome)
+                Positioned(
+                  top: 8,
+                  left: 8,
+                  child: SafeArea(
+                    child: IconButton(
+                      color: Colors.white,
+                      tooltip: '退出全屏（Esc）',
+                      icon: const Icon(Icons.fullscreen_exit),
+                      onPressed: _exit,
+                    ),
+                  ),
+                ),
+              if (_chrome && Plat.desktop)
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: IconButton(
+                    color: Colors.white,
+                    tooltip: _screen ? '退回窗口（F）' : '铺满屏幕（F）',
+                    icon: Icon(
+                      _screen ? Icons.close_fullscreen_rounded : Icons.open_in_full_rounded,
+                    ),
+                    onPressed: _toggleScreen,
+                  ),
+                ),
+              if (_chrome && Plat.desktop)
+                const Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 64,
+                  child: Text(
+                    PlayerKeys.help,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white54, fontSize: 12),
+                  ),
+                ),
+              _Hint(_hint),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

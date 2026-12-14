@@ -23,6 +23,12 @@ class McpServer {
   List<AiTool> tools;
   String src; // 'dsh' = 电脑上 DeepSeek Harness 经 MCP 桥暴露的工具
   List<String> blocked; // 按约定没交给 AI 的工具名
+
+  /// v1.2.0 插件权限：ask 每次问（默认）/ read 只读（只给标了只读的工具，不用问）/ off 禁用
+  String perm;
+
+  /// 服务器标了 readOnlyHint 的工具名（「只读」模式只放这些）
+  List<String> ro;
   McpServer({
     required this.id,
     required this.name,
@@ -32,6 +38,8 @@ class McpServer {
     this.tools = const [],
     this.src = '',
     this.blocked = const [],
+    this.perm = 'ask',
+    this.ro = const [],
   });
 
   Map<String, dynamic> toJson() => {
@@ -42,6 +50,8 @@ class McpServer {
     'on': on,
     if (src.isNotEmpty) 's': src,
     if (blocked.isNotEmpty) 'x': blocked,
+    if (perm != 'ask') 'pm': perm,
+    if (ro.isNotEmpty) 'ro': ro,
     't': [
       for (final t in tools) {'n': t.name, 'd': t.desc, 'p': t.props, 'r': t.required},
     ],
@@ -55,6 +65,8 @@ class McpServer {
     on: j['on'] != false,
     src: '${j['s'] ?? ''}',
     blocked: [for (final x in (j['x'] as List?) ?? const []) '$x'],
+    perm: McpPerm.of('${j['pm'] ?? 'ask'}'),
+    ro: [for (final x in (j['ro'] as List?) ?? const []) '$x'],
     tools: [
       for (final t in (j['t'] as List?) ?? const [])
         AiTool(
@@ -65,6 +77,17 @@ class McpServer {
         ),
     ],
   );
+}
+
+/// 插件权限（v1.2.0）
+class McpPerm {
+  static const labels = {'ask': '每次问', 'read': '只读', 'off': '禁用'};
+  static const help = {
+    'ask': 'AI 每次调用这个插件的工具都先弹确认',
+    'read': '只给插件标了「只读」的工具，调用不用问；其它工具 AI 看不到',
+    'off': 'AI 用不了这个插件的任何工具',
+  };
+  static String of(String v) => labels.containsKey(v) ? v : 'ask';
 }
 
 /// 插件市场条目：{key} 会替换成用户填的 Key
@@ -242,8 +265,10 @@ class Mcp {
     await _init(s);
     final res = await _rpc(s, 'tools/list', {});
     final out = <AiTool>[];
+    final ro = <String>[];
     for (final t in ((res is Map ? res['tools'] : null) as List?) ?? const []) {
       if (t is! Map) continue;
+      if ((t['annotations'] as Map?)?['readOnlyHint'] == true) ro.add('${t['name']}');
       final sch = (t['inputSchema'] as Map?) ?? const {};
       var d = '${t['description'] ?? ''}'.trim();
       if (d.length > 300) d = '${d.substring(0, 300)}…'; // 省 token
@@ -268,6 +293,7 @@ class Mcp {
       s.blocked = const [];
     }
     s.tools = out;
+    s.ro = ro;
     await save();
     return out.length;
   }
@@ -282,15 +308,22 @@ class Mcp {
   static bool _ok(McpServer s, AiTool t) =>
       !((s.src == 'dsh' || t.name.startsWith('dsh_')) && Dsh.blockedTool(t.name, t.desc));
 
+  /// 权限：禁用的一个都不给；只读的只给标了只读的
+  static bool allowed(McpServer s, String tool) => switch (s.perm) {
+    'off' => false,
+    'read' => s.ro.contains(tool),
+    _ => true,
+  };
+
   static List<AiTool> aiTools() => [
     for (final s in servers.where((e) => e.on))
-      for (final t in s.tools.where((t) => _ok(s, t)))
+      for (final t in s.tools.where((t) => _ok(s, t) && allowed(s, t.name)))
         AiTool(_expose(s, t.name), '[插件·${s.name}] ${t.desc}', t.props, t.required),
   ];
 
   static (McpServer, String)? find(String exposed) {
     for (final s in servers.where((e) => e.on)) {
-      for (final t in s.tools.where((t) => _ok(s, t))) {
+      for (final t in s.tools.where((t) => _ok(s, t) && allowed(s, t.name))) {
         if (_expose(s, t.name) == exposed) return (s, t.name);
       }
     }

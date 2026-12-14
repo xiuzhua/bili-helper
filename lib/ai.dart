@@ -11,6 +11,7 @@ import 'batch.dart';
 import 'dsh.dart';
 import 'mcp.dart';
 import 'native.dart';
+import 'plat.dart';
 import 'runner.dart';
 import 'store.dart';
 import 'subs.dart';
@@ -1044,7 +1045,7 @@ class AiAgent extends ChangeNotifier {
 
   String _system() {
     final now = DateTime.now();
-    return '''你是「B站小助手」App 里的 AI 助理，运行在用户手机上，用工具帮用户操作 B站${userName.isEmpty ? '' : '（当前登录账号：$userName）'}。
+    return '''你是「喵载」App 里的 AI 助理，运行在用户手机上，用工具帮用户操作 B站${userName.isEmpty ? '' : '（当前登录账号：$userName）'}。
 规则：
 1. 需要信息就调用工具，不要编造 BV 号、mid、视频内容。用户说 UP 名字时先 find_up；有多个同名候选就选粉丝最像本人的第一个，并在回答里说明。
 2. 对某 UP 的全部 / 最新 N 个视频批量操作时，直接用 up_mid（+ limit），不要逐个列 BV 号。
@@ -1141,7 +1142,12 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
     _cancel = CancelToken();
     _status('思考中…');
     try {
-      final tools = [...aiTools, ...Mcp.aiTools()];
+      final tools = [
+        // v1.4：电脑版不给 AI 批量互动类工具
+        for (final t in aiTools)
+          if (!Plat.desktop || !Plat.desktopSkipTools.contains(t.name)) t,
+        ...Mcp.aiTools(),
+      ];
       for (var round = 0; round < 12 && !_stop; round++) {
         try {
           await _compress(c);
@@ -1243,6 +1249,9 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
   Future<String> _run(AiCall k) async {
     final a = k.args;
     final api = BiliApi.I;
+    if (Plat.desktop && Plat.desktopSkipTools.contains(k.name)) {
+      return '电脑版不带这个功能（批量点赞 / 投币 / 巡检 / 私信 / @），请用手机版';
+    }
     switch (k.name) {
       case 'find_up':
         final name = '${a['name'] ?? ''}'.trim().toLowerCase();
@@ -1720,6 +1729,15 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
     }
     // ---------------- 插件 ----------------
     if (Mcp.find(k.name) case (final s, final t)?) {
+      if (s.perm != 'read' || !s.ro.contains(t)) {
+        final args = const JsonEncoder.withIndent(' ').convert(a);
+        if (!await _confirm(
+          '让插件「${s.name}」执行 $t',
+          '${args.length > 600 ? '${args.substring(0, 600)}…' : args}\n\n插件权限可在 AI 设置 → 插件里改',
+        )) {
+          return '用户取消了';
+        }
+      }
       _status('调用插件「${s.name}」…');
       final out = await Mcp.call(s, t, a);
       return out.length > 12000 ? '${out.substring(0, 12000)}…（太长已截断）' : out;

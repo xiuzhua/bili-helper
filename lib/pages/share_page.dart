@@ -6,9 +6,10 @@ import '../share_parse.dart';
 import '../widgets.dart';
 import 'at_page.dart';
 import 'episodes_page.dart';
+import 'pgc_page.dart';
 import 'videos_page.dart';
 
-/// 从 B站 App / 浏览器「分享 → B站小助手」进来：认出里面的视频 / UP 主，直接下载、点赞、投币、@。
+/// 从 B站 App / 浏览器「分享 → 喵载」进来：认出里面的视频 / UP 主，直接下载、点赞、投币、@。
 /// 分享入口的做法参考 link-downloader（GPL-3.0）的 ACTION_SEND 处理。
 class SharePage extends StatefulWidget {
   final String text;
@@ -36,6 +37,7 @@ class _SharePageState extends State<SharePage> {
   Future<void> _load() async {
     final api = BiliApi.I;
     var targets = parseShare(widget.text);
+    var pgc = pgcIdsOf(widget.text); // v1.3.0：番剧链接（ep / ss）
     // 短链先跳转一下，拿到真正的地址再认一遍
     final expanded = <ShareTarget>[];
     for (final t in targets) {
@@ -46,7 +48,8 @@ class _SharePageState extends State<SharePage> {
       try {
         final real = await api.resolveShort(t.value);
         final again = parseShare(real).where((x) => x.kind != ShareKind.short);
-        if (again.isEmpty) _errs.add('短链没认出来：$real');
+        pgc ??= pgcIdsOf(real);
+        if (again.isEmpty && pgcIdsOf(real) == null) _errs.add('短链没认出来：$real');
         expanded.addAll(again);
       } catch (e) {
         _errs.add('短链打不开：${t.value}（$e）');
@@ -74,6 +77,15 @@ class _SharePageState extends State<SharePage> {
       if (mounted) setState(() {});
     }
     if (mounted) setState(() => _loading = false);
+    if (pgc != null && _videos.isEmpty && _ups.isEmpty && mounted) {
+      final ids = pgc;
+      await Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => PgcPage(seasonId: ids.ss, epId: ids.ep),
+        ),
+      );
+    }
   }
 
   void _add(VideoDetail d) {
@@ -87,13 +99,18 @@ class _SharePageState extends State<SharePage> {
   final Map<int, VideoDetail> _details = {};
 
   void _openEp(VideoDetail d) => Navigator.push(
-      context, MaterialPageRoute(builder: (_) => EpisodesPage(detail: d, myMid: widget.myMid)));
+    context,
+    MaterialPageRoute(
+      builder: (_) => EpisodesPage(detail: d, myMid: widget.myMid),
+    ),
+  );
 
   /// 视频下面那条「在合集里 / 有好几 P → 选集」
   Widget _epBar(VideoDetail d) {
     final cs = Theme.of(context).colorScheme;
     final t = [
-      if (d.inSeason) '合集「${d.seasonTitle.isEmpty ? '未命名' : d.seasonTitle}」共 ${d.episodes.length} 个',
+      if (d.inSeason)
+        '合集「${d.seasonTitle.isEmpty ? '未命名' : d.seasonTitle}」共 ${d.episodes.length} 个',
       if (d.multiPart) '本视频共 ${d.pages.length} P',
     ].join(' · ');
     return Padding(
@@ -106,15 +123,19 @@ class _SharePageState extends State<SharePage> {
           onTap: () => _openEp(d),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-            child: Row(children: [
-              Icon(Icons.playlist_add_check, color: cs.onSecondaryContainer),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text('$t\n点这里挑其中几个下载',
-                    style: TextStyle(color: cs.onSecondaryContainer, fontSize: 13, height: 1.4)),
-              ),
-              Icon(Icons.chevron_right, color: cs.onSecondaryContainer),
-            ]),
+            child: Row(
+              children: [
+                Icon(Icons.playlist_add_check, color: cs.onSecondaryContainer),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '$t\n点这里挑其中几个下载',
+                    style: TextStyle(color: cs.onSecondaryContainer, fontSize: 13, height: 1.4),
+                  ),
+                ),
+                Icon(Icons.chevron_right, color: cs.onSecondaryContainer),
+              ],
+            ),
           ),
         ),
       ),
@@ -154,40 +175,50 @@ class _SharePageState extends State<SharePage> {
     final empty = !_loading && _videos.isEmpty && _ups.isEmpty;
     return Scaffold(
       appBar: AppBar(title: const Text('分享进来的链接')),
-      body: ListView(children: [
-        HintBar(widget.text.trim()),
-        if (_loading) const LinearProgressIndicator(),
-        if (empty)
-          const Padding(
-            padding: EdgeInsets.all(32),
-            child: Text('这段文字里没找到 B站 视频或 UP 主链接\n'
+      body: ListView(
+        children: [
+          HintBar(widget.text.trim()),
+          if (_loading) const LinearProgressIndicator(),
+          if (empty)
+            const Padding(
+              padding: EdgeInsets.all(32),
+              child: Text(
+                '这段文字里没找到 B站 视频或 UP 主链接\n'
                 '支持：b23.tv 短链、BV 号、av 号、space.bilibili.com 空间链接',
-                textAlign: TextAlign.center, style: TextStyle(height: 1.6)),
-          ),
-        for (final u in _ups)
-          ListTile(
-            leading: Avatar(u.face, r: 20),
-            title: Text(u.name),
-            subtitle: Text('UP 主 · UID ${u.mid} · 点一下看全部投稿'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.pushReplacement(context,
-                MaterialPageRoute(builder: (_) => VideosPage(up: u, myMid: widget.myMid))),
-          ),
-        for (final v in _videos) ...[
-          VideoTile(
-            v,
-            showUp: true,
-            selected: _sel.contains(v.aid),
-            onTap: () => setState(() => _sel.contains(v.aid) ? _sel.remove(v.aid) : _sel.add(v.aid)),
-          ),
-          if (_details[v.aid] case final d? when d.inSeason || d.multiPart) _epBar(d),
+                textAlign: TextAlign.center,
+                style: TextStyle(height: 1.6),
+              ),
+            ),
+          for (final u in _ups)
+            ListTile(
+              leading: Avatar(u.face, r: 20),
+              title: Text(u.name),
+              subtitle: Text('UP 主 · UID ${u.mid} · 点一下看全部投稿'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => VideosPage(up: u, myMid: widget.myMid),
+                ),
+              ),
+            ),
+          for (final v in _videos) ...[
+            VideoTile(
+              v,
+              showUp: true,
+              selected: _sel.contains(v.aid),
+              onTap: () =>
+                  setState(() => _sel.contains(v.aid) ? _sel.remove(v.aid) : _sel.add(v.aid)),
+            ),
+            if (_details[v.aid] case final d? when d.inSeason || d.multiPart) _epBar(d),
+          ],
+          for (final e in _errs)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+              child: Text(e, style: TextStyle(color: cs.error, fontSize: 12)),
+            ),
         ],
-        for (final e in _errs)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
-            child: Text(e, style: TextStyle(color: cs.error, fontSize: 12)),
-          ),
-      ]),
+      ),
       bottomNavigationBar: _sel.isEmpty
           ? null
           : SelectionBar(onAct: _act, onDownload: _download, onAt: _at, count: _sel.length),

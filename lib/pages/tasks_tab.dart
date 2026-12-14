@@ -116,6 +116,14 @@ class TasksTab extends StatelessWidget {
                 ),
                 _act(
                   context,
+                  Icons.restart_alt_rounded,
+                  '失败的全部重下',
+                  b.jobs.any((j) => j.kind.isDownload && j.state == JobState.failed)
+                      ? b.redownloadFailed
+                      : null,
+                ),
+                _act(
+                  context,
                   Icons.cleaning_services_outlined,
                   '清除已结束',
                   ended.isNotEmpty ? b.clearFinished : null,

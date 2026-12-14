@@ -5,6 +5,11 @@ package com.xiuzhu.bili_helper
 //      后台下载前台服务、登录信息加密、解码能力检测、电池优化引导、接收别的 App 分享过来的链接、壁纸主色
 
 import android.annotation.SuppressLint
+import android.app.PictureInPictureParams
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.net.wifi.WifiManager
+import android.util.Rational
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
@@ -19,7 +24,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
-import io.flutter.embedding.android.FlutterActivity
+import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
@@ -41,7 +46,8 @@ fun mimeOfPath(path: String): String {
     }
 }
 
-class MainActivity : FlutterActivity() {
+// v1.2.0：继承 AudioServiceActivity（它本身就是 FlutterActivity），App 内听音频才能在后台和通知栏里控制
+class MainActivity : AudioServiceActivity() {
     private var channel: MethodChannel? = null
     private var pendingShare: String? = null
     private val worker = Executors.newSingleThreadExecutor()
@@ -155,6 +161,21 @@ class MainActivity : FlutterActivity() {
                     "requestBattery" -> result.success(requestBattery())
                     "appSettings" -> result.success(appSettings())
                     "openLink" -> result.success(openLink(call.argument<String>("url") ?: ""))
+                    // v1.3.0：画中画 / 投屏找设备
+                    "pipSupported" -> result.success(pipSupported())
+                    "pipEnter" -> result.success(
+                        pipEnter(call.argument<Int>("w") ?: 16, call.argument<Int>("h") ?: 9)
+                    )
+                    "pipArm" -> {
+                        pipArmed = call.argument<Boolean>("on") ?: false
+                        pipW = call.argument<Int>("w") ?: 16
+                        pipH = call.argument<Int>("h") ?: 9
+                        result.success(null)
+                    }
+                    "multicastLock" -> {
+                        multicast(call.argument<Boolean>("on") ?: false)
+                        result.success(null)
+                    }
 
                     // ---- 登录信息加密 ----
                     "secureOk" -> bg(result) { SecureStore.selfTest() }
@@ -193,7 +214,60 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    // ---------------- v1.3.0：画中画 ----------------
+    private var pipArmed = false
+    private var pipW = 16
+    private var pipH = 9
+    private var mcLock: WifiManager.MulticastLock? = null
+
+    private fun pipSupported(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    private fun pipEnter(w: Int, h: Int): Boolean {
+        if (!pipSupported()) return false
+        // 安卓限制小窗宽高比在 1:2.39 到 2.39:1 之间
+        var ww = w.coerceAtLeast(1)
+        var hh = h.coerceAtLeast(1)
+        if (ww * 100 > hh * 239) ww = hh * 239 / 100
+        if (hh * 100 > ww * 239) hh = ww * 239 / 100
+        return try {
+            enterPictureInPictureMode(
+                PictureInPictureParams.Builder().setAspectRatio(Rational(ww, hh)).build()
+            )
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (pipArmed) pipEnter(pipW, pipH)
+    }
+
+    override fun onPictureInPictureModeChanged(inPip: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(inPip, newConfig)
+        channel?.invokeMethod("pip", inPip)
+    }
+
+    /** 安卓默认丢掉局域网多播包，找投屏设备时临时打开 */
+    private fun multicast(on: Boolean) {
+        try {
+            if (on) {
+                if (mcLock == null) {
+                    val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+                    mcLock = wm.createMulticastLock("bili_helper_dlna").apply { setReferenceCounted(false) }
+                }
+                mcLock?.acquire()
+            } else {
+                mcLock?.release()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     override fun onDestroy() {
+        multicast(false)
         channel = null
         super.onDestroy()
     }

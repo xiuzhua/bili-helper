@@ -4,15 +4,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../ai.dart';
+import '../app_font.dart';
 import '../api.dart';
 import '../batch.dart';
+import '../ff.dart';
+import '../plat.dart';
 import '../native.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../theme_ctl.dart';
 import '../version.dart';
 import 'ai_chat_page.dart';
+import 'backup_page.dart';
 import 'cache_page.dart';
+import 'dev_page.dart';
 import 'subs_page.dart';
 import 'theme_page.dart';
 
@@ -26,7 +31,7 @@ enum SettingsCat {
   ai('AI 助手', Icons.auto_awesome_outlined, '模型、插件、对话模式'),
   download('下载', Icons.download_outlined, '画质、格式、弹幕、目录、加速'),
   auto('自动化', Icons.autorenew_rounded, '自动点赞投币、巡检、操作间隔'),
-  tools('订阅与工具', Icons.subscriptions_outlined, '订阅 UP 主、合并 B站 缓存、剪贴板'),
+  tools('订阅与工具', Icons.subscriptions_outlined, '订阅 UP 主、小窗、备份恢复、合并缓存'),
   background('后台与通知', Icons.notifications_none_rounded, '下载完通知、电池优化、自启动'),
   device('本机与账号', Icons.phone_android_rounded, '本机信息、登录信息、退出登录');
 
@@ -447,15 +452,54 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
     ),
   );
 
-  Widget aboutLine() => Padding(
-    padding: const EdgeInsets.all(16),
-    child: Text(
-      '开源小工具（GPL-3.0）· 仅调用 B站 网页接口 · v$appVersion',
-      key: const ValueKey('aboutLine'),
-      textAlign: TextAlign.center,
-      style: Theme.of(context).textTheme.bodySmall,
+  int _taps = 0;
+
+  /// v1.2.0：版本号点 7 次打开开发者选项（和安卓系统一样）
+  void _tapVersion() {
+    if (st.devMode) {
+      _snack('开发者选项已经打开了，在「本机与账号」最下面');
+      return;
+    }
+    _taps++;
+    if (_taps >= 7) {
+      _taps = 0;
+      setState(() => st.devMode = true);
+      _snack('开发者选项已打开，在「本机与账号」最下面');
+    } else if (_taps >= 4) {
+      _snack('再点 ${7 - _taps} 次打开开发者选项');
+    }
+  }
+
+  Widget aboutLine() => InkWell(
+    onTap: _tapVersion,
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Text(
+        '开源小工具（GPL-3.0）· 仅调用 B站 网页接口 · v$appVersion',
+        key: const ValueKey('aboutLine'),
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
     ),
   );
+
+  Future<void> _pickFont() async {
+    final fs = await FilePicker.pickFiles(dialogTitle: '选字体文件（.ttf / .otf）');
+    if (fs.isEmpty || !mounted) return;
+    final f = fs.first;
+    final low = f.name.toLowerCase();
+    if (!low.endsWith('.ttf') && !low.endsWith('.otf')) {
+      _snack('要选 .ttf / .otf 字体文件');
+      return;
+    }
+    try {
+      final name = await AppFont.install(await f.readAsBytes(), f.name);
+      if (mounted) setState(() {});
+      _snack('已换成「$name」');
+    } catch (e) {
+      _snack('换不了：$e');
+    }
+  }
 
   // ---------------- 动作 ----------------
 
@@ -466,8 +510,9 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
 
   Future<void> _pickDir() async {
     // ignore: deprecated_member_use
-    final dir = await FilePicker.getDirectoryPath(dialogTitle: '选下载目录');
-    if (dir == null || dir.isEmpty || !mounted) return;
+    final raw = await FilePicker.getDirectoryPath(dialogTitle: '选下载目录');
+    if (raw == null || raw.isEmpty || !mounted) return;
+    final dir = Plat.norm(raw);
     if (dir.startsWith('content://')) {
       _snack('这个位置拿不到真实路径（比如 SD 卡 / 云盘），换个手机内部存储的文件夹吧');
       return;
@@ -475,11 +520,26 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
     final ok = await Batch.ensureWritable(dir);
     if (!mounted) return;
     if (!ok) {
-      _snack('没有写入权限：请在系统设置里给本 App「所有文件访问」权限后再选一次');
+      _snack(Plat.desktop ? '这个文件夹写不进去（可能是系统文件夹或只读），换一个吧' : '没有写入权限：请在系统设置里给本 App「所有文件访问」权限后再选一次');
       return;
     }
     setState(() => st.dlDir = dir);
     _snack('以后下载都存到：$dir');
+  }
+
+  /// v1.4 电脑版：手动选 ffmpeg.exe
+  Future<void> _pickFfmpeg() async {
+    final fs = await FilePicker.pickFiles(dialogTitle: '选 ffmpeg.exe');
+    if (fs.isEmpty || !mounted) return;
+    final p = fs.first.path;
+    if (p == null || !p.toLowerCase().endsWith('ffmpeg.exe')) {
+      _snack('要选名字叫 ffmpeg.exe 的文件');
+      return;
+    }
+    await st.setStr(Ff.prefKey, p);
+    await Ff.exe(fresh: true);
+    if (mounted) setState(() {});
+    _snack('以后用这个 ffmpeg：$p');
   }
 
   void _snack(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
@@ -557,6 +617,32 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         keys: '外观 配色 颜色 深色 暗色 夜间 纯黑 壁纸取色',
         key: const ValueKey('themeEntry'),
       ),
+    ]),
+    // v1.2.0：自定义字体（字体文件只留在这台手机上）
+    SettingGroup('字体', [
+      _link(
+        Icons.font_download_outlined,
+        '自定义字体',
+        st.fontName.isEmpty || AppFont.family.isEmpty
+            ? '默认：Noto Serif + 思源宋体。点这里从手机里选 .ttf / .otf，整个 App 都换'
+            : '正在用「${st.fontName}」· 点这里换一个',
+        _pickFont,
+        keys: '字体 字形 宋体 ttf otf',
+        key: const ValueKey('fontEntry'),
+      ),
+      if (AppFont.family.isNotEmpty)
+        SettingItem(
+          '恢复默认字体',
+          ListTile(
+            leading: const Icon(Icons.restart_alt_rounded),
+            title: const Text('恢复默认字体'),
+            subtitle: const Text('删掉复制进来的字体文件，换回 Noto Serif + 思源宋体'),
+            onTap: () async {
+              await AppFont.reset();
+              if (mounted) setState(() {});
+            },
+          ),
+        ),
     ]),
   ];
 
@@ -675,6 +761,35 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
           256: '256k',
           320: '320k 最好',
         }, (v) => st.mp3Kbps = v),
+        // v1.2.0：转码提速
+        _dropdown<String>('只要音频时存成', 'M4A 不转码最快，但老 MP3 机可能放不了', st.audioFmt, const {
+          'mp3': 'MP3（要转码）',
+          'm4a': 'M4A（不转码）',
+        }, (v) => st.audioFmt = v),
+        if (st.audioFmt == 'mp3') ...[
+          _switch(
+            '快速转 MP3',
+            '编码算法降一档，快不少，听感几乎没差',
+            st.mp3Fast,
+            (v) => st.mp3Fast = v,
+            keys: '转码 加速',
+          ),
+          _switch(
+            '长音频分段并行转',
+            '10 分钟以上切成几段同时转，多核手机快 2～4 倍；接缝处可能有极短停顿',
+            st.mp3Parallel,
+            (v) => st.mp3Parallel = v,
+            keys: '转码 加速 多线程',
+          ),
+          _switch(
+            '保持原采样率',
+            '不转成 44.1kHz，省一道运算；极老的 MP3 机可能不认 48kHz',
+            st.mp3KeepRate,
+            (v) => st.mp3KeepRate = v,
+            keys: '转码 加速',
+          ),
+          _switch('单声道', '讲课 / 有声书够用，转得更快、文件小一半', st.mp3Mono, (v) => st.mp3Mono = v, keys: '转码 加速'),
+        ],
         _switch('多 P 视频全部下载', '关掉就只下 P1', st.dlAllParts, (v) => st.dlAllParts = v, keys: '分P'),
         _chips(
           Icons.subtitles_outlined,
@@ -685,6 +800,28 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
           (s) => st.subFormats = s,
         ),
         _switch('没有人工字幕时用 AI 字幕', 'B站 自动生成的字幕，偶尔有错字', st.subUseAi, (v) => st.subUseAi = v),
+        _switch(
+          '双语字幕',
+          '下载的字幕一句里放两种语言（上原文、下另一种），B站 有第二种语言时直接用',
+          st.subBilingual,
+          (v) => st.subBilingual = v,
+          keys: '中英 对照 翻译 英文',
+        ),
+        if (st.subBilingual) ...[
+          _dropdown<String>('第二种语言', '和主字幕配对的语言', st.subSecondLang, const {
+            'auto': '自动（中文配英文）',
+            'en': '英文',
+            'zh': '中文',
+            'ja': '日文',
+          }, (v) => st.subSecondLang = v),
+          _switch(
+            '没有时用 AI 翻译',
+            AiConfig.current.ready ? '用你在 AI 助手里配置的模型翻，会花你自己的额度' : '要先在「AI 助手」里配好模型',
+            st.subAiTranslate,
+            (v) => st.subAiTranslate = v,
+            enabled: AiConfig.current.ready,
+          ),
+        ],
         _link(Icons.help_outline, '画质 / 格式怎么选？', '编码、清晰度、音轨、MP3 的区别', _formatHelp),
       ]),
       SettingGroup('封装 / 媒体库', [
@@ -770,7 +907,9 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
             title: const Text('下载目录'),
             subtitle: Text(
               st.dlDir.isEmpty
-                  ? '默认：视频 → Movies/${Batch.album}，MP3 → Music/${Batch.album}，图片 → Pictures/${Batch.album}（相册 / 音乐 App 都能看到）'
+                  ? Plat.desktop
+                        ? '默认：「下载\\${Batch.album}」里的 视频 / 音乐 / 封面… 文件夹'
+                        : '默认：视频 → Movies/${Batch.album}，MP3 → Music/${Batch.album}，图片 → Pictures/${Batch.album}（相册 / 音乐 App 都能看到）'
                   : st.dlDir,
             ),
             trailing: Row(
@@ -788,6 +927,33 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
             onTap: _pickDir,
           ),
         ),
+        if (Plat.desktop)
+          SettingItem(
+            'ffmpeg 合并 转码 电脑版',
+            ListTile(
+              title: const Text('ffmpeg.exe（合并音视频、转 MP3 用）'),
+              subtitle: FutureBuilder<String?>(
+                future: Ff.exe(),
+                builder: (context, s) => Text(
+                  s.connectionState != ConnectionState.done
+                      ? '查找中…'
+                      : (s.data ?? '没找到：下载包里的 ffmpeg 文件夹被删了？点这里选一下 ffmpeg.exe'),
+                ),
+              ),
+              trailing: st.str(Ff.prefKey).isEmpty
+                  ? const Icon(Icons.folder_open)
+                  : IconButton(
+                      tooltip: '用自带的',
+                      icon: const Icon(Icons.restart_alt),
+                      onPressed: () async {
+                        await st.drop(Ff.prefKey);
+                        await Ff.exe(fresh: true);
+                        if (mounted) setState(() {});
+                      },
+                    ),
+              onTap: _pickFfmpeg,
+            ),
+          ),
         _switch('已存在就跳过', '目录里已有同名文件时不重复下载', st.dlSkipExist, (v) => st.dlSkipExist = v),
         if (st.dlDir.isNotEmpty)
           _switch('按类型分文件夹', '视频 / 音乐 / 封面 / 头像 各放一个子文件夹', st.dlSubDirs, (v) => st.dlSubDirs = v),
@@ -846,7 +1012,24 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         keys: '新投稿 自动下载 追更',
       ),
     ]),
+    SettingGroup('播放', [
+      _switch(
+        '按 Home 键自动小窗',
+        '在 App 里看视频时切出去，自动变成画中画小窗（系统要支持）',
+        st.flag('pipAuto', true),
+        (v) => st.setFlag('pipAuto', v),
+        icon: Icons.picture_in_picture_alt_outlined,
+        keys: '画中画 小窗 悬浮',
+      ),
+    ]),
     SettingGroup('工具', [
+      _link(
+        Icons.settings_backup_restore_rounded,
+        '备份与恢复',
+        '设置导出到文件或 WebDAV，换手机导回去（不含登录和 Key）',
+        () => _push(const BackupPage()),
+        keys: '导出 导入 换手机 迁移 WebDAV 坚果云 网盘',
+      ),
       _link(
         Icons.merge_type,
         '合并 B站 缓存',
@@ -869,9 +1052,10 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
     SettingGroup('通知', [
       _switch('下载完发通知', '全部下完弹一条通知，只下了一个时点通知能直接打开', st.dlNotify, (v) => st.dlNotify = v),
     ]),
-    const SettingGroup('后台运行', [
-      SettingItem('电池优化 后台 被杀 锁屏 应用详情 启动管理 自启动 华为 小米 OPPO', _BatteryTile()),
-    ]),
+    if (!Plat.desktop)
+      const SettingGroup('后台运行', [
+        SettingItem('电池优化 后台 被杀 锁屏 应用详情 启动管理 自启动 华为 小米 OPPO', _BatteryTile()),
+      ]),
   ];
 
   List<SettingGroup> _device() => [
@@ -884,7 +1068,9 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
           title: const Text('登录信息存储'),
           subtitle: Text(
             BiliApi.I.cookieEncrypted
-                ? '已用系统密钥库（Android Keystore）加密保存，换手机 / 拷文件也拿不走'
+                ? Plat.desktop
+                      ? '已用 Windows 数据保护（DPAPI）按你的 Windows 账号加密，拷到别的电脑解不开'
+                      : '已用系统密钥库（Android Keystore）加密保存，换手机 / 拷文件也拿不走'
                 : '这台手机的系统密钥库不可用，登录信息按普通文件保存（只有本 App 能读）',
           ),
         ),
@@ -901,6 +1087,17 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         ),
       ),
     ]),
+    if (st.devMode)
+      SettingGroup('开发者', [
+        _link(
+          Icons.developer_mode_outlined,
+          '开发者选项',
+          '日志（打码）、崩溃记录、缓存大小和清理',
+          () => _push(const DevPage()),
+          keys: '日志 崩溃 缓存 清理 调试',
+          key: const ValueKey('devEntry'),
+        ),
+      ]),
   ];
 }
 
@@ -963,7 +1160,7 @@ class _BatteryTileState extends State<_BatteryTile> with WidgetsBindingObserver 
                     final r = await Native.requestBattery();
                     if (!mounted) return;
                     if (r == 'list') {
-                      _snack('在列表里找到「B站小助手」，改成「不优化 / 允许」');
+                      _snack('在列表里找到「喵载」，改成「不优化 / 允许」');
                     } else if (r != null) {
                       _snack('打不开系统设置：$r');
                     }
@@ -1033,6 +1230,17 @@ class _DeviceTile extends StatelessWidget {
         final d = snap.data;
         if (d == null) {
           return const ListTile(title: Text('读取中…'));
+        }
+        if (d.desktop) {
+          return ListTile(
+            leading: const Icon(Icons.desktop_windows_outlined),
+            title: const Text('本机信息'),
+            subtitle: Text(
+              '${d.release}\n电脑版：下载默认存到「下载\\${Batch.album}」，合并 / 转 MP3 用自带的 ffmpeg',
+              style: const TextStyle(height: 1.5),
+            ),
+            isThreeLine: true,
+          );
         }
         final lines = <String>[];
         final sys = d.harmony.isNotEmpty ? '${d.harmony}（兼容安卓 ${d.release}）' : '安卓 ${d.release}';

@@ -1,4 +1,4 @@
-name: 编译 APK
+name: 编译 APK（安卓 + Windows 测试版）
 
 on:
   push:
@@ -43,7 +43,7 @@ jobs:
           s = p.read_text(encoding='utf-8')
           if 'android.permission.INTERNET' not in s:
               s = re.sub(r'(<manifest[^>]*>)', r'\1\n    <uses-permission android:name="android.permission.INTERNET"/>', s, count=1)
-          s = re.sub(r'android:label="[^"]*"', 'android:label="B站小助手"', s, count=1)
+          s = re.sub(r'android:label="[^"]*"', 'android:label="喵载"', s, count=1)
           # 下载存到 Movies / Music / Pictures：Android 9 及以下要存储权限，Android 10 要 legacy 存储
           if 'WRITE_EXTERNAL_STORAGE' not in s:
               s = re.sub(r'(<manifest[^>]*>)', r'\1\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>', s, count=1)
@@ -75,6 +75,12 @@ jobs:
 
       - name: 接入原生代码（打开 / 分享文件、FileProvider）
         run: python3 android_src/patch.py
+
+      - name: 换上喵载图标（branding/android/res → 安卓工程）
+        run: |
+          cp -r branding/android/res/. android/app/src/main/res/
+          grep -q 'android:roundIcon' android/app/src/main/AndroidManifest.xml || sed -i 's#android:icon="@mipmap/ic_launcher"#android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"#' android/app/src/main/AndroidManifest.xml
+          grep -n 'android:icon\|android:roundIcon\|android:label' android/app/src/main/AndroidManifest.xml
 
       - name: 拉依赖
         run: flutter pub get
@@ -125,3 +131,83 @@ jobs:
           else
             gh release create "$TAG" "out/bili-helper-$TAG.apk" --title "$TAG" --notes-file "$NOTES" --latest
           fi
+
+  # v1.4.0：Windows 电脑版测试包（Windows 10 / 11，64 位）。和上面的安卓编译互不影响，不用签名密钥
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      # subosito/flutter-action 在现在的 Windows 机器上会调用不存在的 unzip，这里改成自己下载解压
+      - name: 安装 Flutter 3.50.2
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\flutter.zip"
+          Invoke-WebRequest -Uri "https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_3.50.2-stable.zip" -OutFile $zip
+          tar -xf $zip -C $env:RUNNER_TEMP
+          Add-Content $env:GITHUB_PATH "$env:RUNNER_TEMP\flutter\bin"
+          & "$env:RUNNER_TEMP\flutter\bin\flutter.bat" --version
+
+      - name: 生成 Windows 工程（仓库里只放 Dart 源码）
+        shell: bash
+        run: |
+          flutter --version
+          flutter create --platforms=windows --org com.xiuzhu --project-name bili_helper .
+          rm -f test/widget_test.dart
+
+      - name: 换上喵载图标和窗口标题
+        shell: bash
+        run: |
+          cp branding/windows/app_icon.ico windows/runner/resources/app_icon.ico
+          sed -i 's#L"bili_helper"#L"\\u55b5\\u8f7d"#' windows/runner/main.cpp
+          grep -n 'window.Create' windows/runner/main.cpp
+
+      - name: 拉依赖
+        run: flutter pub get
+
+      # 测试在安卓那个 job 里跑过（Linux）；这里只确认能编出来
+      - name: 编译
+        run: flutter build windows --release --build-number=${{ github.run_number }}
+
+      # 合并音视频 / 转 MP3 用的 ffmpeg（GPL 版，BtbN/FFmpeg-Builds），放到 ffmpeg\ 文件夹
+      # Flutter 程序要的 VC++ 运行库一起放进去，没装过运行库的电脑也能直接打开
+      - name: 打包
+        shell: pwsh
+        run: |
+          $rel = "build\windows\x64\runner\Release"
+          Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip" -OutFile "$env:RUNNER_TEMP\ff.zip"
+          Expand-Archive "$env:RUNNER_TEMP\ff.zip" -DestinationPath "$env:RUNNER_TEMP\ff"
+          $ffdir = Get-ChildItem "$env:RUNNER_TEMP\ff" -Directory | Select-Object -First 1
+          New-Item -ItemType Directory -Force "$rel\ffmpeg" | Out-Null
+          Copy-Item "$($ffdir.FullName)\bin\ffmpeg.exe" "$rel\ffmpeg\"
+          Copy-Item "$($ffdir.FullName)\LICENSE.txt" "$rel\ffmpeg\LICENSE.txt"
+          Set-Content -Encoding utf8 "$rel\ffmpeg\README.txt" "FFmpeg (GPL), built by BtbN: https://github.com/BtbN/FFmpeg-Builds  Source: https://ffmpeg.org/download.html"
+          foreach ($d in "msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll") {
+            Copy-Item "C:\Windows\System32\$d" "$rel\"
+          }
+          & "$rel\ffmpeg\ffmpeg.exe" -hide_banner -version | Select-Object -First 1
+          New-Item -ItemType Directory -Force out | Out-Null
+          Compress-Archive -Path "$rel\*" -DestinationPath "out\bili-helper-windows-x64-${{ github.run_number }}.zip"
+          Get-ChildItem out
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: bili-helper-windows-${{ github.run_number }}
+          path: out/*.zip
+          retention-days: 7
+
+      # 推 v* 标签时把 Windows 包也挂到 Release 上（Release 由安卓那边建，这里最多等 30 分钟）
+      - name: 上传到 Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          for i in $(seq 1 60); do
+            gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1 && break
+            sleep 30
+          done
+          cp out/*.zip "out/bili-helper-$TAG-windows-x64.zip"
+          gh release upload "$TAG" "out/bili-helper-$TAG-windows-x64.zip" --clobber --repo "${{ github.repository }}"

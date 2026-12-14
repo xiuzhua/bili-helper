@@ -5,7 +5,7 @@ import '../batch.dart';
 import '../ui.dart' show afterRouteIn;
 import '../widgets.dart';
 import 'at_page.dart';
-import 'episodes_page.dart';
+import 'video_menu.dart';
 
 /// 某个 UP 的全部投稿：可多选，批量点赞 / 投币 / 下载（视频、MP3、封面）/ @
 class VideosPage extends StatefulWidget {
@@ -165,7 +165,7 @@ class _VideosPageState extends State<VideosPage> {
               if (total != null) '已加载 ${_items.length}',
               if (_pager.usingFallback) '（空间接口被拦，改用动态列表，可能缺少很老的视频）',
               if (_loadingAll) '· 正在加载全部…',
-              if (!_loadingAll && _items.isNotEmpty) '· 长按视频可挑合集 / 分P',
+              if (!_loadingAll && _items.isNotEmpty) '· 长按视频可预览 / 分享 / 挑分P',
             ].join('　'),
           ),
           if (_err.isNotEmpty)
@@ -194,7 +194,7 @@ class _VideosPageState extends State<VideosPage> {
                               selected: on,
                               onTap: () =>
                                   setState(() => on ? _sel.remove(v.aid) : _sel.add(v.aid)),
-                              onLongPress: () => openEpisodes(context, v, widget.myMid),
+                              onLongPress: () => videoMenu(context, v, widget.myMid),
                             );
                           },
                         ),

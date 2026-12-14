@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../batch.dart';
+import '../plat.dart';
 import '../store.dart';
 import '../ui.dart';
 import '../widgets.dart';
@@ -72,18 +73,20 @@ class _UpsTabState extends State<UpsTab> {
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(title, style: Theme.of(ctx).textTheme.titleMedium),
             ),
-            ListTile(
-              leading: const Icon(Icons.thumb_up_alt_outlined),
-              title: const Text('全部点赞'),
-              subtitle: const Text('已经赞过的会自动跳过'),
-              onTap: () => Navigator.pop(ctx, 'like'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.monetization_on_outlined),
-              title: const Text('全部投币'),
-              subtitle: const Text('按设置里的「每个视频投几个」，硬币用完自动停'),
-              onTap: () => Navigator.pop(ctx, 'coin'),
-            ),
+            if (!Plat.desktop) ...[
+              ListTile(
+                leading: const Icon(Icons.thumb_up_alt_outlined),
+                title: const Text('全部点赞'),
+                subtitle: const Text('已经赞过的会自动跳过'),
+                onTap: () => Navigator.pop(ctx, 'like'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.monetization_on_outlined),
+                title: const Text('全部投币'),
+                subtitle: const Text('按设置里的「每个视频投几个」，硬币用完自动停'),
+                onTap: () => Navigator.pop(ctx, 'coin'),
+              ),
+            ],
             ListTile(
               leading: const Icon(Icons.download),
               title: const Text('全部下载…'),

@@ -109,7 +109,7 @@ void main() {
     await t.pump(const Duration(milliseconds: 500));
     expect(find.text('历史'), findsOneWidget);
     expect(find.text('12.3万'), findsOneWidget);
-    for (final tab in ['稍后再看', '投币', '点赞', '收藏夹', '订阅合集', '我的投稿']) {
+    for (final tab in ['稍后再看', '投币', '点赞', '收藏夹', '订阅合集', '我的投稿', '已购课程']) {
       // 底部操作栏里也有「点赞」「投币」，只点顶上 TabBar 里的
       await t.tap(find.descendant(of: find.byType(TabBar), matching: find.text(tab)));
       await t.pump(const Duration(milliseconds: 600));

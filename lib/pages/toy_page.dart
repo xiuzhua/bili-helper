@@ -3,6 +3,8 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../native.dart';
+import '../plat.dart';
 import '../toy.dart';
 import '../ui.dart';
 import '../widgets.dart';
@@ -132,8 +134,16 @@ class _ToyHubPageState extends State<ToyHubPage> {
     _more(reset: true);
   }
 
-  void _open(ToyWork w) =>
-      Navigator.push(context, MaterialPageRoute(builder: (_) => ToyPlayPage(work: w)));
+  Future<void> _open(ToyWork w) async {
+    // v1.4 电脑版：没有内置网页，交给默认浏览器
+    if (Plat.desktop) {
+      final err = await Native.openLink(w.url);
+      if (mounted) toast(context, err ?? '已在浏览器里打开');
+      return;
+    }
+    if (!mounted) return;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => ToyPlayPage(work: w)));
+  }
 
   @override
   Widget build(BuildContext context) {

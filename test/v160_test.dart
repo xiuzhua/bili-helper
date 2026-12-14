@@ -1,4 +1,4 @@
-// v1.1.0：设置拆成「设置中心」（搜索 + 7 个分类页）；版本号只写一处
+// v1.6.0：设置拆成「设置中心」（搜索 + 7 个分类页）；版本号只写一处
 import 'dart:io';
 
 import 'package:bili_helper/batch.dart';
@@ -23,7 +23,7 @@ Future<void> _phone(WidgetTester t, {double w = 360, double h = 780}) async {
   addTearDown(t.view.reset);
 }
 
-/// 原来一长页里的每一项，拆完以后都还要找得到
+/// 原来一长页里的每一项（v1.5.2），拆完以后都还要找得到
 const _oldTitles = [
   '主题风格',
   'AI 模型',

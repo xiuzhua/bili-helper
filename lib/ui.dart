@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'app_font.dart';
 import 'theme.dart';
 
 export 'theme.dart';
@@ -48,9 +49,14 @@ class Pal {
 const serif = 'BiliSerif';
 const serifFallback = ['BiliSerifCJK'];
 
+/// v1.2.0：用户自选了字体就整个 App 都用它，缺的字再找默认字体
+String get titleFont => AppFont.family.isEmpty ? serif : AppFont.family;
+List<String> get titleFallback =>
+    AppFont.family.isEmpty ? serifFallback : const [serif, ...serifFallback];
+
 TextStyle serifStyle(double size, {Color? color, double height = 1.25}) => TextStyle(
-  fontFamily: serif,
-  fontFamilyFallback: serifFallback,
+  fontFamily: titleFont,
+  fontFamilyFallback: titleFallback,
   fontSize: size,
   fontWeight: FontWeight.w400, // 字体只有 Regular，别要粗体，否则会被硬加粗发糊
   height: height,
@@ -77,10 +83,12 @@ ThemeData appTheme(Brightness b, {ThemePrefs prefs = const ThemePrefs(), Color? 
     highlightColor: text.withValues(alpha: 0.04),
     dividerColor: line,
     extensions: [l.tints],
+    fontFamily: AppFont.family.isEmpty ? null : AppFont.family,
+    fontFamilyFallback: AppFont.family.isEmpty ? null : titleFallback,
   );
   TextStyle? sf(TextStyle? s) => s?.copyWith(
-    fontFamily: serif,
-    fontFamilyFallback: serifFallback,
+    fontFamily: titleFont,
+    fontFamilyFallback: titleFallback,
     fontWeight: FontWeight.w400,
   );
   final tt = base.textTheme;
