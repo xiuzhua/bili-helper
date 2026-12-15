@@ -10,6 +10,7 @@ import '../ai_home.dart';
 import '../ai_img.dart';
 import '../batch.dart';
 import '../mcp.dart';
+import 'image_viewer.dart';
 import '../store.dart';
 import '../ui.dart';
 import '../widgets.dart';
@@ -637,19 +638,23 @@ class _AiChatViewState extends State<AiChatView> {
                         spacing: 6,
                         runSpacing: 6,
                         children: [
-                          for (final p in m.imgs)
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
-                              child: Image.file(
-                                File(p),
-                                width: 96,
-                                height: 96,
-                                fit: BoxFit.cover,
-                                cacheWidth: 240,
-                                errorBuilder: (_, _, _) => const SizedBox(
+                          for (final (k, p) in m.imgs.indexed)
+                            GestureDetector(
+                              // v1.4：点开全屏看，能放大、左右滑、存相册
+                              onTap: () => openImages(context, m.imgs, k),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: Image.file(
+                                  File(p),
                                   width: 96,
                                   height: 96,
-                                  child: Icon(Icons.broken_image_outlined),
+                                  fit: BoxFit.cover,
+                                  cacheWidth: 240,
+                                  errorBuilder: (_, _, _) => const SizedBox(
+                                    width: 96,
+                                    height: 96,
+                                    child: Icon(Icons.broken_image_outlined),
+                                  ),
                                 ),
                               ),
                             ),

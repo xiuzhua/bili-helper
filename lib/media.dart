@@ -87,7 +87,9 @@ class AudioHub {
 
   /// v1.3.0：播放器建好时接上定时关闭（到点暂停；「播完这一个」时自动切到下一首就停）
   AudioPlayer _make() {
-    final p = AudioPlayer();
+    // v1.4：安卓上让 ExoPlayer 自己带请求头。默认走 127.0.0.1 的本机代理，
+    // 安卓 9+ 没开明文流量会被拦，报「(0) Source error」。电脑版没这个限制，照旧
+    final p = AudioPlayer(useProxyForRequestHeaders: Plat.desktop);
     SleepTimer.I.register('audio', () async => p.pause());
     p.positionDiscontinuityStream.listen((e) async {
       if (e.reason == PositionDiscontinuityReason.autoAdvance &&
@@ -121,7 +123,7 @@ class AudioHub {
         id: e.id,
         title: e.title,
         artist: e.artist.isEmpty ? null : e.artist,
-        album: 'B站小助手',
+        album: '喵载',
         artUri: e.cover.startsWith('http')
             ? Uri.tryParse(httpsUrl(e.cover))
             : null,
@@ -129,29 +131,67 @@ class AudioHub {
       if (e.path.isNotEmpty) {
         sources.add(AudioSource.file(e.path, tag: tag));
       } else {
-        final urls = await BiliApi.I.audioUrls(e.bvid, e.cid);
+        final urls = sortCdn(await BiliApi.I.audioUrls(e.bvid, e.cid));
         if (urls.isEmpty) throw ApiError(-1, '这个视频没有音轨');
-        sources.add(
-          AudioSource.uri(
-            Uri.parse(urls.first),
-            headers: BiliApi.playHeaders(e.bvid),
-            tag: tag,
-          ),
-        );
+        _alt[sources.length] = urls.skip(1).toList();
+        sources.add(_online(urls.first, e.bvid, tag));
       }
     }
     queue = List.unmodifiable(items);
-    await player.setAudioSources(
-      sources,
-      initialIndex: start.clamp(0, items.length - 1),
-    );
+    final at = start.clamp(0, items.length - 1);
+    // v1.4：主地址放不了就换备用地址再试（B站 每条音轨一般给 1～3 个 CDN）
+    for (var tries = 0; ; tries++) {
+      try {
+        await player.setAudioSources(sources, initialIndex: at);
+        break;
+      } on PlayerException {
+        final alt = _alt[at];
+        final e = items[at];
+        if (alt == null || alt.isEmpty || tries >= 3) rethrow;
+        sources[at] = _online(
+          alt.removeAt(0),
+          e.bvid,
+          (sources[at] as UriAudioSource).tag,
+        );
+      }
+    }
+    _alt.clear();
     unawaited(player.play());
   }
+
+  final Map<int, List<String>> _alt = {};
+
+  UriAudioSource _online(String url, String bvid, Object? tag) =>
+      AudioSource.uri(
+        Uri.parse(url),
+        headers: BiliApi.playHeaders(bvid),
+        tag: tag,
+      );
 
   Future<void> stop() async {
     await _p?.stop();
     queue = const [];
   }
+}
+
+/// v1.4：B站 给的地址里，xxx.mcdn.bilivideo.cn 这类 PCDN（常带 :8082 端口）经常连不上，
+/// 放到最后；upos / cn- 开头的正规 CDN 排前面。顺序以外不改地址
+List<String> sortCdn(List<String> urls) {
+  int rank(String u) {
+    final h = Uri.tryParse(u)?.host ?? '';
+    if (h.contains('mcdn.bilivideo') || h.contains('szbdyd.com')) return 2;
+    if (h.startsWith('upos-') || h.startsWith('cn-')) return 0;
+    return 1;
+  }
+
+  final l = [...urls];
+  // 稳定排序：同一档保持 B站 给的顺序
+  final idx = {for (var i = 0; i < l.length; i++) l[i]: i};
+  l.sort((a, b) {
+    final r = rank(a).compareTo(rank(b));
+    return r != 0 ? r : idx[a]!.compareTo(idx[b]!);
+  });
+  return l;
 }
 
 String httpsUrl(String u) =>

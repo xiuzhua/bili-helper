@@ -60,6 +60,23 @@ class Cmt {
   );
 }
 
+/// v1.4：一页评论里点赞最多的 [n] 条（置顶的也算，按赞数排），给 AI 看视频时一起参考
+List<Cmt> topLiked(List<Cmt> l, [int n = 5]) {
+  final seen = <int>{};
+  final u = [
+    for (final c in l)
+      if (seen.add(c.rpid)) c,
+  ]..sort((a, b) => b.like.compareTo(a.like));
+  return u.take(n).toList();
+}
+
+/// 热评的简短文字：「1. 名字（👍123）：内容」，每条最多 200 字
+String topCmtsText(List<Cmt> l) => [
+  for (final (i, c) in l.indexed)
+    '${i + 1}. ${c.uname}（${c.like} 赞）：'
+        '${c.text.length > 200 ? '${c.text.substring(0, 200)}…' : c.text}',
+].join('\n');
+
 /// 给 AI 看的文字：#rpid 名字（赞）：内容，楼中楼缩进
 String cmtsForAi(List<Cmt> l, {int maxChars = 30000}) {
   final b = StringBuffer();

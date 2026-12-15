@@ -878,7 +878,7 @@ final aiTools = <AiTool>[
   ),
   const AiTool(
     'watch_video',
-    '「看」一个视频：按时间均匀抽几张截图（带时间点）连同字幕一起给你看。用户想知道画面内容、'
+    '「看」一个视频：按时间均匀抽几张截图（带时间点）连同字幕、点赞最多的 5 条热评一起给你看。用户想知道画面内容、'
         '视频里出现了什么、没有字幕的视频讲了什么时用。需要当前模型能看图片',
     {
       'bvid': {'type': 'string'},
@@ -2231,7 +2231,7 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
         final ok = await _confirm(
           '看视频截图',
           '「${v.title}」\n抽 $n 张截图（每 4 张拼成一张，共 ${(n + 3) ~/ 4} 张图，约 ${(n + 3) ~/ 4 * 60} KB），'
-              '加上字幕一起发给模型。\n每张图大约消耗几百到一千多 token；模型要支持看图。',
+              '加上字幕和点赞最多的 5 条热评一起发给模型。\n每张图大约消耗几百到一千多 token；模型要支持看图。',
         );
         if (!ok) return '用户没同意看截图';
         _status('抽截图…');
@@ -2253,6 +2253,28 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
           }
         } catch (_) {
           buf.writeln('字幕没读到，只能看截图。');
+        }
+        // v1.4：顺带读第一页热评，挑点赞最多的 5 条一起给模型（只多一次请求）
+        _status('读热评…');
+        try {
+          final (l, _, _, all) = parseCmtPage(
+            await api.replyMainRaw(v.aid, ''),
+          );
+          final top = topLiked(l);
+          for (final c in top) {
+            _cmts[c.rpid] = (v, c);
+          }
+          buf.writeln(
+            top.isEmpty
+                ? '评论区：还没有评论，或者评论区关了。'
+                : '评论区共约 $all 条，点赞最多的 ${top.length} 条：\n${topCmtsText(top)}',
+          );
+        } on ApiError catch (e) {
+          buf.writeln(
+            '评论区没读到：${e.isRiskControl ? '被 B站 风控拦了' : e.message}（${e.code}）。',
+          );
+        } catch (e) {
+          buf.writeln('评论区没读到：$e');
         }
         _rc?.extra.add(
           AiMsg(

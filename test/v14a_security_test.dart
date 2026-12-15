@@ -5,8 +5,10 @@ import 'dart:io';
 
 import 'package:bili_helper/api.dart';
 import 'package:bili_helper/backup.dart';
+import 'package:bili_helper/comments.dart';
 import 'package:bili_helper/lan_sync.dart';
 import 'package:bili_helper/mcp.dart';
+import 'package:bili_helper/media.dart';
 import 'package:bili_helper/store.dart';
 import 'package:bili_helper/wipe.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -159,5 +161,46 @@ void main() {
     expect(d.existsSync(), isTrue);
     expect(d.listSync(), isEmpty);
     await d.delete();
+  });
+
+  test('音频地址：PCDN 放最后，同档保持原顺序', () {
+    expect(
+      sortCdn([
+        'https://xy1x2x3x4xy.mcdn.bilivideo.cn:8082/a.m4s',
+        'https://cn-gdfs-ct-01-02.bilivideo.com/a.m4s',
+        'https://upos-sz-mirrorcos.bilivideo.com/a.m4s',
+      ]),
+      [
+        'https://cn-gdfs-ct-01-02.bilivideo.com/a.m4s',
+        'https://upos-sz-mirrorcos.bilivideo.com/a.m4s',
+        'https://xy1x2x3x4xy.mcdn.bilivideo.cn:8082/a.m4s',
+      ],
+    );
+  });
+
+  test('热评：按点赞取前 5，去重，太长截断', () {
+    Cmt c(int id, int like, [String t = 'x']) => Cmt(
+      rpid: id,
+      root: 0,
+      parent: 0,
+      mid: 1,
+      uname: 'u$id',
+      text: t,
+      like: like,
+    );
+    final l = [
+      c(1, 3),
+      c(2, 99),
+      c(2, 99),
+      c(3, 50),
+      c(4, 1),
+      c(5, 7),
+      c(6, 8),
+      c(7, 2, 'a' * 300),
+    ];
+    final top = topLiked(l);
+    expect(top.map((e) => e.rpid), [2, 3, 6, 5, 1]);
+    expect(topCmtsText(top).split('\n').first, '1. u2（99 赞）：x');
+    expect(topCmtsText([c(7, 2, 'a' * 300)]), endsWith('…'));
   });
 }
