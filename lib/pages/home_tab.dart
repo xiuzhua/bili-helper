@@ -13,6 +13,7 @@ import 'at_lists_page.dart';
 import 'downloads_page.dart';
 import 'login_warn.dart';
 import 'me_page.dart';
+import 'music_page.dart';
 import 'notebook_page.dart';
 
 extension _OrElse on String {
@@ -104,6 +105,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
               sub:
                   '周${wk[now.weekday - 1]} · ${now.month}月${now.day}日 · ${_names[_card]}',
               actions: [
+                GlassButton(
+                  icon: Icons.library_music_outlined,
+                  tooltip: '听歌区',
+                  onTap: () => openMusic(context),
+                ),
                 GlassButton(
                   icon: Icons.school_outlined,
                   tooltip: '学习',

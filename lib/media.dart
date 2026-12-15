@@ -3,6 +3,7 @@
 //  - 音频：just_audio + just_audio_background，切到后台、锁屏也接着放，通知栏能控制
 //  - v1.4 电脑版：video_player_win / just_audio_windows（都用 Windows 自带的 Media Foundation 解码）
 import 'dart:async';
+import 'dart:io';
 
 import 'package:just_audio/just_audio.dart';
 import 'third_party/just_audio_bg.dart';
@@ -105,8 +106,32 @@ class AudioHub {
     p.processingStateStream.listen((s) {
       if (s == ProcessingState.completed) SleepTimer.I.itemEnded();
     });
+    // v1.4-D：听歌记录。一首放过一半或 60 秒算听了一次；单曲循环每圈各算一次
+    p.positionDiscontinuityStream.listen((e) {
+      if (e.reason == PositionDiscontinuityReason.autoAdvance) _gen++;
+    });
+    p.currentIndexStream.listen((_) => _gen++);
+    p.positionStream.listen((pos) {
+      final e = current;
+      if (e == null || onPlayed == null) return;
+      final key = '$_gen:${p.currentIndex}';
+      if (key == _counted) return;
+      final dur = p.duration;
+      final half = dur == null || dur == Duration.zero ? null : dur ~/ 2;
+      if (pos >= const Duration(seconds: 60) || (half != null && pos >= half)) {
+        _counted = key;
+        try {
+          onPlayed!(e);
+        } catch (_) {}
+      }
+    });
     return p;
   }
+
+  /// 听完一首时调（main() 里接到听歌区的记录上）
+  static void Function(AudioEntry e)? onPlayed;
+  int _gen = 0;
+  String _counted = '';
 
   List<AudioEntry> queue = const [];
 
@@ -121,8 +146,32 @@ class AudioHub {
   Future<void> play(List<AudioEntry> items, {int start = 0}) async {
     if (items.isEmpty) return;
     _fill.clear();
+    _gen++;
+    // v1.4-D：在线的先一起拿地址（4 个一组），歌单里在线歌多时不用一首首等
+    final pre = <int, List<String>>{};
+    final need = [
+      for (var i = 0; i < items.length; i++)
+        if (items[i].path.isEmpty) i,
+    ];
+    for (var k = 0; k < need.length; k += 4) {
+      await Future.wait([
+        for (final i in need.skip(k).take(4))
+          () async {
+            final e = items[i];
+            if (await AudioCache.hit(e.bvid, e.cid) != null) return;
+            try {
+              pre[i] = sortCdn(await BiliApi.I.audioUrls(e.bvid, e.cid));
+            } catch (_) {}
+          }(),
+      ]);
+    }
     final sources = <AudioSource>[];
-    for (final e in items) {
+    // v1.4-D：一串里有几首放不了（在线的没音轨、本地文件被删了）就跳过，不让整串都放不了
+    final kept = <AudioEntry>[];
+    var at = 0, skipped = 0;
+    for (var i = 0; i < items.length; i++) {
+      final e = items[i];
+      if (i == start) at = kept.length;
       final tag = MediaItem(
         id: e.id,
         title: e.title,
@@ -132,25 +181,44 @@ class AudioHub {
             ? Uri.tryParse(httpsUrl(e.cover))
             : null,
       );
-      final cached = e.path.isEmpty
-          ? await AudioCache.hit(e.bvid, e.cid)
-          : null;
-      if (e.path.isNotEmpty || cached != null) {
-        sources.add(AudioSource.file(cached?.path ?? e.path, tag: tag));
-      } else {
-        final urls = sortCdn(await BiliApi.I.audioUrls(e.bvid, e.cid));
-        if (urls.isEmpty) throw ApiError(-1, '这个视频没有音轨');
-        _alt[sources.length] = urls.skip(1).toList();
-        sources.add(_online(urls.first, e.bvid, tag));
-        // v1.4：边听边存，下次再听直接放本地
-        _fill.add(
-          () =>
-              AudioCache.fill(e.bvid, e.cid, urls, BiliApi.playHeaders(e.bvid)),
-        );
+      try {
+        final cached = e.path.isEmpty
+            ? await AudioCache.hit(e.bvid, e.cid)
+            : null;
+        if (e.path.isNotEmpty || cached != null) {
+          final f = cached?.path ?? e.path;
+          if (items.length > 1 && !File(f).existsSync()) {
+            throw ApiError(-1, '文件不在了');
+          }
+          sources.add(AudioSource.file(f, tag: tag));
+        } else {
+          final urls =
+              pre[i] ?? sortCdn(await BiliApi.I.audioUrls(e.bvid, e.cid));
+          if (urls.isEmpty) throw ApiError(-1, '这个视频没有音轨');
+          _alt[sources.length] = urls.skip(1).toList();
+          sources.add(_online(urls.first, e.bvid, tag));
+          // v1.4：边听边存，下次再听直接放本地
+          _fill.add(
+            () => AudioCache.fill(
+              e.bvid,
+              e.cid,
+              urls,
+              BiliApi.playHeaders(e.bvid),
+            ),
+          );
+        }
+        kept.add(e);
+      } catch (err) {
+        if (items.length == 1) rethrow;
+        skipped++;
+        await Store.I.addLog('播放列表跳过《${e.title}》：$err');
       }
     }
+    if (kept.isEmpty) throw ApiError(-1, '这一串都放不了');
+    lastSkipped = skipped;
+    items = kept;
     queue = List.unmodifiable(items);
-    final at = start.clamp(0, items.length - 1);
+    at = at.clamp(0, items.length - 1);
     // v1.4：主地址放不了就换备用地址再试（B站 每条音轨一般给 1～3 个 CDN）
     for (var tries = 0; ; tries++) {
       try {
@@ -174,6 +242,9 @@ class AudioHub {
     }
     _fill.clear();
   }
+
+  /// 上次 play() 跳过了几首放不了的
+  int lastSkipped = 0;
 
   final Map<int, List<String>> _alt = {};
   final List<Future<void> Function()> _fill = [];

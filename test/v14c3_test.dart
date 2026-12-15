@@ -7,8 +7,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-VideoItem vid(String bv, String t, {String dur = '10:00'}) =>
-    VideoItem(aid: 1, bvid: bv, title: t, upMid: 0, upName: 'UP', pubTs: 0, duration: dur);
+VideoItem vid(String bv, String t, {String dur = '10:00'}) => VideoItem(
+  aid: 1,
+  bvid: bv,
+  title: t,
+  upMid: 0,
+  upName: 'UP',
+  pubTs: 0,
+  duration: dur,
+);
 
 void main() {
   setUpAll(() async {
@@ -23,10 +30,16 @@ void main() {
   });
 
   test('笔记本：新建去重、上限、存取、删除', () async {
-    final nb = await Notebooks.create('力学', [vid('BV1', 'a'), vid('BV1', 'a'), vid('BV2', 'b', dur: '5:00')]);
+    final nb = await Notebooks.create('力学', [
+      vid('BV1', 'a'),
+      vid('BV1', 'a'),
+      vid('BV2', 'b', dur: '5:00'),
+    ]);
     expect(nb.srcs.length, 2);
     expect(nb.totalSec, 900);
-    final big = await Notebooks.create('大', [for (var i = 0; i < 70; i++) vid('BV$i', '$i')]);
+    final big = await Notebooks.create('大', [
+      for (var i = 0; i < 70; i++) vid('BV$i', '$i'),
+    ]);
     expect(big.srcs.length, Notebooks.maxSrcs);
     nb.name = '力学 2';
     nb.planMin = 30;
@@ -46,11 +59,18 @@ void main() {
     final day0 = DateTime(2026, 12, 1, 20);
     await Review.setLearned(nb, nb.srcs[0], true, now: day0);
     expect(Review.due([nb], now: DateTime(2026, 12, 1)), isEmpty);
-    expect(Review.due([nb], now: DateTime(2026, 12, 2, 9)).single.$2.bvid, 'BV1');
+    expect(
+      Review.due([nb], now: DateTime(2026, 12, 2, 9)).single.$2.bvid,
+      'BV1',
+    );
     await Review.done(nb, nb.srcs[0]);
     expect(Review.nextDue(nb.learned['BV1']!, 1), DateTime(2026, 12, 3));
     expect(Review.due([nb], now: DateTime(2026, 12, 2)), isEmpty);
-    expect(Review.due([nb], now: DateTime(2026, 12, 10)).length, 1, reason: '过期没复习的还在');
+    expect(
+      Review.due([nb], now: DateTime(2026, 12, 10)).length,
+      1,
+      reason: '过期没复习的还在',
+    );
     expect(Review.nextDue(0, Review.gaps.length), isNull);
     await Review.setLearned(nb, nb.srcs[0], false);
     expect(Review.due([nb], now: DateTime(2026, 12, 10)), isEmpty);
@@ -74,14 +94,30 @@ void main() {
     final last = p.last;
     expect(last.learn, isEmpty);
     expect(last.day, DateTime(2026, 12, 15 + 3 + 15));
-    expect(makePlan(srcs, DateTime(2026, 1, 1), 30, skip: {for (final s in srcs) s.bvid}), isEmpty);
+    expect(
+      makePlan(
+        srcs,
+        DateTime(2026, 1, 1),
+        30,
+        skip: {for (final s in srcs) s.bvid},
+      ),
+      isEmpty,
+    );
   });
 
   test('检索：切块、关键词、越相关越靠前', () {
     final l0 = [
-      for (var i = 0; i < 6; i++) (from: i * 40.0, to: i * 40.0 + 40, text: i == 3 ? '牛顿第二定律 F=ma 加速度和合外力成正比' : '今天天气不错我们聊点别的'),
+      for (var i = 0; i < 6; i++)
+        (
+          from: i * 40.0,
+          to: i * 40.0 + 40,
+          text: i == 3 ? '牛顿第二定律 F=ma 加速度和合外力成正比' : '今天天气不错我们聊点别的',
+        ),
     ];
-    final l1 = [(from: 0.0, to: 30.0, text: '动量守恒定律在碰撞问题里用'), (from: 30.0, to: 60.0, text: '加速度的方向和合外力一样')];
+    final l1 = [
+      (from: 0.0, to: 30.0, text: '动量守恒定律在碰撞问题里用'),
+      (from: 30.0, to: 60.0, text: '加速度的方向和合外力一样'),
+    ];
     final c = [...chunksOf(0, l0), ...chunksOf(1, l1)];
     expect(chunksOf(0, l0).length, 2);
     expect(grams('牛顿F=ma'), containsAll(['牛顿', 'f=ma']));
@@ -94,9 +130,15 @@ void main() {
   });
 
   test('资料：放得下全放，放不下用要点 + 片段', () {
-    final nb = Notebook('n', '物理', const [NbSrc('BV1', '牛顿'), NbSrc('BV2', '没字幕')]);
+    final nb = Notebook('n', '物理', const [
+      NbSrc('BV1', '牛顿'),
+      NbSrc('BV2', '没字幕'),
+    ]);
     final lines = [
-      [(from: 0.0, to: 5.0, text: '惯性定律'), (from: 65.0, to: 70.0, text: '加速度定律')],
+      [
+        (from: 0.0, to: 5.0, text: '惯性定律'),
+        (from: 65.0, to: 70.0, text: '加速度定律'),
+      ],
       <({double from, double to, String text})>[],
     ];
     final d = NbData(nb, lines, ['[00:00] 惯性', '']);
@@ -112,7 +154,9 @@ void main() {
   });
 
   test('记忆卡片解析和引用格式', () {
-    final c = parseCards('```json\n[{"q":"F=ma 的 a","a":"加速度","at":"V2 03:21"},{"q":"","a":"x"},{"q":"无出处","a":"有"}]\n```');
+    final c = parseCards(
+      '```json\n[{"q":"F=ma 的 a","a":"加速度","at":"V2 03:21"},{"q":"","a":"x"},{"q":"无出处","a":"有"}]\n```',
+    );
     expect(c.length, 2);
     expect(c[0].v, 2);
     expect(c[0].at, 201);
@@ -142,11 +186,22 @@ void main() {
   testWidgets('笔记本里的出处能点；学习首页空的时候有说明', (t) async {
     (int, int)? hit;
     await t.pumpWidget(
-      MaterialApp(home: Scaffold(body: MdView('惯性 [V2 03:21] 和 [00:05]', onCite: (v, s) => hit = (v, s)))),
+      MaterialApp(
+        home: Scaffold(
+          body: MdView(
+            '惯性 [V2 03:21] 和 [00:05]',
+            onCite: (v, s) => hit = (v, s),
+          ),
+        ),
+      ),
     );
     await t.tap(find.text('▶ V2 03:21'));
     expect(hit, (2, 201));
-    expect(find.textContaining('[00:05]', findRichText: true), findsOneWidget, reason: '没给 onTime 时普通时间点不变成按钮');
+    expect(
+      find.textContaining('[00:05]', findRichText: true),
+      findsOneWidget,
+      reason: '没给 onTime 时普通时间点不变成按钮',
+    );
     await t.pumpWidget(const MaterialApp(home: NotebooksPage()));
     expect(find.textContaining('还没有笔记本'), findsOneWidget);
     expect(find.text('今天没有要复习的'), findsOneWidget);

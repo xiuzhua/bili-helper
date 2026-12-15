@@ -4,6 +4,7 @@ import 'package:just_audio/just_audio.dart';
 import '../media.dart';
 import '../ui.dart';
 import 'lyrics_view.dart';
+import 'music_page.dart';
 import 'sleep_sheet.dart';
 import '../catfood.dart';
 
@@ -72,7 +73,7 @@ class AudioPage extends StatelessWidget {
                   ),
                 ),
               if (cur != null) ...[
-                const SizedBox(height: 8),
+                NowPlayingActions(cur, key: ValueKey(cur.id)),
                 LyricsView(entry: cur, player: p),
               ],
               const SizedBox(height: 12),

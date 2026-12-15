@@ -38,7 +38,12 @@ void main() {
       final t = DateTime(2026, 12, 15, 9);
       await AiUsage.add('m1', inTok: 100, outTok: 20, at: t);
       await AiUsage.add('m1', inText: '你好世界', outText: 'hello', at: t);
-      await AiUsage.add('m2', inTok: 1, outTok: 1, at: t.subtract(const Duration(days: 1)));
+      await AiUsage.add(
+        'm2',
+        inTok: 1,
+        outTok: 1,
+        at: t.subtract(const Duration(days: 1)),
+      );
       final d = AiUsage.ofDay(t);
       expect(d['m1']!.calls, 2);
       expect(d['m1']!.est, 1);
@@ -54,7 +59,12 @@ void main() {
     test('只留最近 120 天', () async {
       final t = DateTime(2026, 1, 1);
       for (var i = 0; i < 125; i++) {
-        await AiUsage.add('m', inTok: 1, outTok: 1, at: t.add(Duration(days: i)));
+        await AiUsage.add(
+          'm',
+          inTok: 1,
+          outTok: 1,
+          at: t.add(Duration(days: i)),
+        );
       }
       expect(AiUsage.load().length, AiUsage.keepDays);
     });
@@ -62,11 +72,17 @@ void main() {
     test('流式输出里的用量也能拿到', () {
       final o = AiStreamAcc(false);
       o.feed('data: {"choices":[{"delta":{"content":"hi"}}]}');
-      o.feed('data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":3}}');
+      o.feed(
+        'data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":3}}',
+      );
       expect((o.reply().inTok, o.reply().outTok), (12, 3));
       final a = AiStreamAcc(true);
-      a.feed('data: {"type":"message_start","message":{"usage":{"input_tokens":30,"output_tokens":1}}}');
-      a.feed('data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"x"}}');
+      a.feed(
+        'data: {"type":"message_start","message":{"usage":{"input_tokens":30,"output_tokens":1}}}',
+      );
+      a.feed(
+        'data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"x"}}',
+      );
       a.feed('data: {"type":"message_delta","usage":{"output_tokens":9}}');
       expect((a.reply().inTok, a.reply().outTok), (30, 9));
     });
@@ -74,14 +90,24 @@ void main() {
 
   group('C1 模型分工 / 计划 / 重试', () {
     test('小活模型：空着就是自己，填了只换模型名', () {
-      final c = AiConfig(base: 'b', key: 'k', model: 'big', models: ['x'], effort: 'high');
+      final c = AiConfig(
+        base: 'b',
+        key: 'k',
+        model: 'big',
+        models: ['x'],
+        effort: 'high',
+      );
       expect(identical(c.light, c), isTrue);
       c.fastModel = 'small';
       expect(c.light.model, 'small');
       expect(c.light.key, 'k');
       expect(c.light.effort, 'high');
       expect(c.model, 'big');
-      final z = AiConfig(provider: AiProvider.azure, deployment: 'd1', fastModel: 'd2');
+      final z = AiConfig(
+        provider: AiProvider.azure,
+        deployment: 'd1',
+        fastModel: 'd2',
+      );
       expect(z.light.deployment, 'd2');
     });
 
@@ -89,9 +115,18 @@ void main() {
       expect(planWorthy(const AiCall('1', 'like', {})), isTrue);
       expect(planWorthy(const AiCall('1', 'download', {})), isTrue);
       expect(planWorthy(const AiCall('1', 'search_videos', {})), isFalse);
-      expect(planWorthy(const AiCall('1', 'queue', {'action': 'status'})), isFalse);
-      expect(planWorthy(const AiCall('1', 'queue', {'action': 'clear'})), isTrue);
-      expect(planWorthy(const AiCall('1', 'subs', {'action': 'list'})), isFalse);
+      expect(
+        planWorthy(const AiCall('1', 'queue', {'action': 'status'})),
+        isFalse,
+      );
+      expect(
+        planWorthy(const AiCall('1', 'queue', {'action': 'clear'})),
+        isTrue,
+      );
+      expect(
+        planWorthy(const AiCall('1', 'subs', {'action': 'list'})),
+        isFalse,
+      );
       expect(planWorthy(const AiCall('1', 'subs', {'action': 'add'})), isTrue);
     });
 
@@ -108,16 +143,24 @@ void main() {
           req.response.write('{"error":{"message":"busy"}}');
         } else {
           req.response.headers.contentType = ContentType.json;
-          req.response.write(jsonEncode({
-            'choices': [
-              {'message': {'content': 'ok'}},
-            ],
-            'usage': {'prompt_tokens': 5, 'completion_tokens': 2},
-          }));
+          req.response.write(
+            jsonEncode({
+              'choices': [
+                {
+                  'message': {'content': 'ok'},
+                },
+              ],
+              'usage': {'prompt_tokens': 5, 'completion_tokens': 2},
+            }),
+          );
         }
         await req.response.close();
       });
-      final c = AiConfig(base: 'http://127.0.0.1:${srv.port}/v1', key: 'k', model: 'm');
+      final c = AiConfig(
+        base: 'http://127.0.0.1:${srv.port}/v1',
+        key: 'k',
+        model: 'm',
+      );
       final r = await AiClient(c).chatFull('s', [AiMsg('user', 'u')], const []);
       await srv.close(force: true);
       expect(r.text, 'ok');
@@ -191,10 +234,18 @@ void main() {
 
     test('读 App 写的 nfo 和元数据', () {
       final x = buildNfo(
-        const NfoInfo(title: '标题 & 1', bvid: 'BV1xx411c7mD', upName: 'UP<主>', cover: 'https://i0.hdslb.com/a.jpg'),
+        const NfoInfo(
+          title: '标题 & 1',
+          bvid: 'BV1xx411c7mD',
+          upName: 'UP<主>',
+          cover: 'https://i0.hdslb.com/a.jpg',
+        ),
       );
       final m = DlRecover.fromNfo(x);
-      expect((m.title, m.up, m.bvid, m.cover), ('标题 & 1', 'UP<主>', 'BV1xx411c7mD', 'https://i0.hdslb.com/a.jpg'));
+      expect(
+        (m.title, m.up, m.bvid, m.cover),
+        ('标题 & 1', 'UP<主>', 'BV1xx411c7mD', 'https://i0.hdslb.com/a.jpg'),
+      );
       final t = DlRecover.fromTags({
         'title': '歌',
         'artist': '唱的人',
@@ -224,14 +275,23 @@ void main() {
       final now = DateTime(2026, 12, 15);
       final rs = DlRecover.build(
         [
-          FoundFile('/d/视频/A - 旧.mp4', 10, now.subtract(const Duration(days: 2))),
+          FoundFile(
+            '/d/视频/A - 旧.mp4',
+            10,
+            now.subtract(const Duration(days: 2)),
+          ),
           FoundFile('/d/视频/B - 新.mp4', 10, now),
           FoundFile('/d/视频/B - 新.nfo', 10, now),
           FoundFile('/d/视频/已有.mp4', 10, now),
           FoundFile('/d/视频/空.mp4', 0, now),
         ],
         known: {'/d/视频/已有.mp4'},
-        metaOf: {'/d/视频/B - 新.mp4': const FoundMeta(title: '真标题', bvid: 'BV1xx411c7mD')},
+        metaOf: {
+          '/d/视频/B - 新.mp4': const FoundMeta(
+            title: '真标题',
+            bvid: 'BV1xx411c7mD',
+          ),
+        },
       );
       expect(rs.length, 2);
       expect(rs.first.title, '真标题');

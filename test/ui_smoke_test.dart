@@ -331,7 +331,11 @@ void main() {
     await t.pump(const Duration(milliseconds: 300));
     await t.tap(find.text('Azure OpenAI'));
     await t.pump(const Duration(milliseconds: 300));
-    await t.scrollUntilVisible(find.text('api-version'), 200, scrollable: _vScroll());
+    await t.scrollUntilVisible(
+      find.text('api-version'),
+      200,
+      scrollable: _vScroll(),
+    );
     expect(find.text('api-version'), findsOneWidget);
     expect(find.text('小活用的部署名（可空）'), findsOneWidget);
   });

@@ -30,6 +30,7 @@ import 'theme_page.dart';
 import '../catfood.dart';
 import '../audio_cache.dart';
 import '../dl_recover.dart';
+import 'music_page.dart';
 import 'notebook_page.dart';
 
 // v1.6.0：设置从一长页拆成「设置中心」：顶上搜索框 + 7 个分类，各分类一页。
@@ -849,6 +850,13 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         (v) => st.aiMode = v,
         icon: Icons.chat_bubble_outline,
         enabled: AiConfig.current.ready,
+      ),
+      _link(
+        Icons.library_music_outlined,
+        '听歌区',
+        '歌单、自动合集、AI 按心情挑歌',
+        () => _push(const MusicHomePage()),
+        keys: '听歌 音乐 歌单 合集 MP3 喜欢 随机 循环',
       ),
       _link(
         Icons.school_outlined,

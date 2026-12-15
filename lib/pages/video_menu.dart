@@ -10,6 +10,7 @@ import 'audio_page.dart';
 import 'comments_page.dart';
 import 'edit_my_video_page.dart';
 import 'episodes_page.dart';
+import 'music_page.dart';
 import 'player_page.dart';
 import 'share_card_page.dart';
 import 'stein_page.dart';
@@ -170,6 +171,18 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
             onTap: () async {
               Navigator.pop(ctx);
               await listenOnline(context, v);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.playlist_add_rounded),
+            title: const Text('加到歌单'),
+            subtitle: const Text('在线的歌也能放进听歌区的歌单'),
+            onTap: () async {
+              Navigator.pop(ctx);
+              final s = await songOfVideo(context, v);
+              if (s != null && context.mounted) {
+                await addToPlaylistSheet(context, [s]);
+              }
             },
           ),
           ListTile(

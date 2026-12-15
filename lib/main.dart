@@ -14,10 +14,11 @@ import 'api.dart';
 import 'app_font.dart';
 import 'batch.dart';
 import 'dl_recover.dart';
+import 'media.dart';
+import 'music.dart';
 import 'notebook.dart';
 import 'devtools.dart';
 import 'mcp.dart';
-import 'media.dart';
 import 'native.dart';
 import 'pages/ai_chat_page.dart';
 import 'pages/discover_tab.dart';
@@ -69,6 +70,7 @@ Future<void> main() async {
   unawaited(DlRecover.autoOnce());
   // v1.4-C3：今天有该复习的视频就发一条通知
   unawaited(Future.delayed(const Duration(seconds: 8), Review.remindOnce));
+  AudioHub.onPlayed = (e) => unawaited(Music.I.played(Music.idOf(e)));
 }
 
 /// v1.4.0：鼠标侧键「后退」= 返回上一页

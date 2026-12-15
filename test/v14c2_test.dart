@@ -96,7 +96,8 @@ void main() {
 
   test('弹幕高能时刻：找最密的几段，相邻的合并，带样本', () {
     final dms = <Dm>[
-      for (var i = 0; i < 40; i++) Dm(t: 100 + i * 0.2, text: i.isEven ? '哈哈哈' : '前方高能'),
+      for (var i = 0; i < 40; i++)
+        Dm(t: 100 + i * 0.2, text: i.isEven ? '哈哈哈' : '前方高能'),
       for (var i = 0; i < 25; i++) Dm(t: 400 + i * 0.3, text: '懂了'),
       for (var i = 0; i < 600; i += 20) Dm(t: i.toDouble(), text: '路过'),
       const Dm(t: 101, text: '字幕池的不算', pool: 1),
@@ -150,7 +151,9 @@ void main() {
   });
 
   test('字幕存取', () {
-    final l = <({double from, double to, String text})>[(from: 1.0, to: 2.0, text: 'a')];
+    final l = <({double from, double to, String text})>[
+      (from: 1.0, to: 2.0, text: 'a'),
+    ];
     final back = Study.linesFromJson(Study.linesToJson(l));
     expect(back.single.text, 'a');
     expect(back.single.to, 2.0);
@@ -161,7 +164,9 @@ void main() {
     int? hit;
     await t.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: MdView('## 知识点\n- 惯性 [01:05] 很重要', onTime: (s) => hit = s)),
+        home: Scaffold(
+          body: MdView('## 知识点\n- 惯性 [01:05] 很重要', onTime: (s) => hit = s),
+        ),
       ),
     );
     await t.tap(find.text('▶ 01:05'));
