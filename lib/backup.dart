@@ -88,7 +88,6 @@ const backupKeys = <String>{
   'batchGapSec',
   'atGapSec',
   'atTemplate',
-  'atSkipConfirm',
   'ups', 'noCoin', 'atLists',
   // 订阅与工具
   'subs', 'subsOn', 'subsKind', 'subsGapH', 'subsBlock', 'clipDetect',
@@ -184,7 +183,6 @@ const backupTypes = <String, String>{
   'batchGapSec': 'i',
   'atGapSec': 'i',
   'atTemplate': 's',
-  'atSkipConfirm': 'b',
   'ups': 'l',
   'noCoin': 'l',
   'atLists': 'l',
@@ -204,13 +202,90 @@ bool backupKeep(String k) => backupKeys.contains(k) || k.startsWith('fold_');
 String? backupTypeOf(String k) =>
     backupTypes[k] ?? (k.startsWith('fold_') ? 'b' : null);
 
-/// 插件配置里的请求头（常有 Token）去掉再备份
+/// v1.4：敏感设置。别人给的备份 / 局域网另一台设备改了这些，可能把 AI Key 引到别的服务器、
+/// 自动花硬币、把文件存到奇怪的地方。导入时默认不动，用户在确认框里单独勾了才写
+const backupSensitive = <String>{
+  'aiProv',
+  'aiBase',
+  'mcpServers',
+  'autoLike',
+  'autoCoin',
+  'coinPerDay',
+  'coinPerVideo',
+  'dlDir',
+  'readOnly',
+};
+
+/// 导入前给用户看的一项改动
+class BackupChange {
+  final String key;
+  final Object? from;
+  final Object to;
+  const BackupChange(this.key, this.from, this.to);
+  bool get sensitive => backupSensitive.contains(key);
+}
+
+/// 备份 [incoming] 和现在的设置 [current] 比，只列出真的会变的
+List<BackupChange> backupDiff(
+  Map<String, Object> incoming,
+  Map<String, Object> current,
+) => [
+  for (final e in incoming.entries)
+    if ('${current[e.key]}' != '${e.value}')
+      BackupChange(e.key, current[e.key], e.value),
+]..sort((a, b) => (a.sensitive == b.sensitive ? 0 : (a.sensitive ? -1 : 1)));
+
+/// 敏感设置的中文名（确认框里用）
+String backupLabel(String k) => switch (k) {
+  'aiProv' => 'AI 服务商',
+  'aiBase' => 'AI 服务地址',
+  'mcpServers' => 'AI 插件',
+  'autoLike' => '自动点赞',
+  'autoCoin' => '自动投币',
+  'coinPerDay' => '每天投币上限',
+  'coinPerVideo' => '每个视频投几个币',
+  'dlDir' => '下载目录',
+  'readOnly' => '只读模式',
+  _ => k,
+};
+
+/// v1.4：插件地址里像 Key 的部分：查询参数（?ak= / ?key=），或者一段很长的随机串（魔搭把 Token 放在路径里）
+final _tokenSeg = RegExp(r'^[A-Za-z0-9_\-]{24,}$');
+
+bool mcpUrlSecret(String url) {
+  final u = Uri.tryParse(url);
+  if (u == null) return false;
+  return u.hasQuery || u.pathSegments.any(_tokenSeg.hasMatch);
+}
+
+/// 去掉插件地址里的 Key（查询参数和长随机串路径段），备份 / 同步时用
+String mcpUrlNoSecret(String url) {
+  final u = Uri.tryParse(url);
+  if (u == null || !mcpUrlSecret(url)) return url;
+  return Uri(
+    scheme: u.scheme,
+    host: u.host,
+    port: u.hasPort ? u.port : null,
+    pathSegments: [
+      for (final x in u.pathSegments) _tokenSeg.hasMatch(x) ? 'KEY' : x,
+    ],
+  ).toString();
+}
+
+/// 插件配置里的请求头（常有 Token）和地址里的 Key 去掉再备份
 String _stripMcpHeaders(String json) {
   try {
     final l = jsonDecode(json) as List;
     return jsonEncode([
       for (final e in l)
-        if (e is Map) {...e, 'h': <String, String>{}} else e,
+        if (e is Map)
+          {
+            ...e,
+            'h': <String, String>{},
+            'url': mcpUrlNoSecret('${e['url'] ?? ''}'),
+          }
+        else
+          e,
     ]);
   } catch (_) {
     return '[]';
@@ -287,9 +362,17 @@ class Backup {
     ),
   );
 
-  /// 导入，返回恢复了几项
-  static Future<int> importText(String text) async {
-    final m = parseBackup(text);
+  /// 导入，返回恢复了几项。[sensitive] 为 false 时敏感设置一律跳过；
+  /// 换了 AI 服务地址就把本机的 AI Key 删掉，要用户自己重新填，免得 Key 被送到别人的服务器
+  static Future<int> importText(String text, {bool sensitive = false}) async {
+    final m = parseBackup(text)
+      ..removeWhere((k, _) => !sensitive && backupSensitive.contains(k));
+    final oldBase = Store.I.str('aiBase').trim();
+    final newBase = m['aiBase'];
+    if (newBase is String && newBase.trim() != oldBase) {
+      await Store.I.drop('aiKey');
+      await Store.I.drop('aiKeyEnc');
+    }
     for (final e in m.entries) {
       await Store.I.rawSet(e.key, e.value);
     }
@@ -373,7 +456,8 @@ class Backup {
     if (c < 200 || c >= 300) throw StateError(_davErr(c));
   }
 
-  static Future<int> davRestore() async {
+  /// v1.4：只下载，导入交给确认框（要先给用户看改了什么）
+  static Future<String> davFetch() async {
     if (!davUrl.startsWith('http')) throw StateError('先填 WebDAV 地址');
     final r = await Dio().get<String>(
       davFileUrl(davUrl),
@@ -381,6 +465,6 @@ class Backup {
     );
     final c = r.statusCode ?? 0;
     if (c < 200 || c >= 300) throw StateError(_davErr(c));
-    return importText(r.data ?? '');
+    return r.data ?? '';
   }
 }

@@ -72,7 +72,7 @@ void main() {
     expect(back.backup, '{"x":1}');
     expect(back.handoff!['sec'], 30);
     expect(() => LanPayload.decode('{"app":"other"}'), throwsFormatException);
-    expect(newPairCode(), matches(RegExp(r'^\d{6}$')));
+    expect(newPairCode(), matches(RegExp(r'^[A-HJ-NP-Z2-9]{8}$')));
     expect(isLanHostForTest('192.168.1.5'), isTrue);
     expect(isLanHostForTest('10.0.0.2'), isTrue);
     expect(isLanHostForTest('172.20.1.1'), isTrue);
@@ -85,26 +85,33 @@ void main() {
     await s.start();
     try {
       await expectLater(
-        lanFetch('192.168.0.1:1', '000000'),
+        lanFetch('192.168.0.1:1', 'AAAAAAAA'),
         throwsA(anything),
       ); // 不通的地址
       expect(s.port, greaterThan(0));
-      expect(s.code.length, 6);
+      expect(s.code.length, 8);
       Future<(int, String)> get(String code) async {
         final c = HttpClient();
         final rq = await c.getUrl(
-          Uri.parse('http://127.0.0.1:${s.port}/miaozai?code=$code'),
+          Uri.parse('http://127.0.0.1:${s.port}/miaozai'),
         );
+        rq.headers.set('x-miaozai-code', code);
         final rs = await rq.close();
         final body = await rs.transform(utf8.decoder).join();
         c.close();
         return (rs.statusCode, body);
       }
 
-      expect((await get('999999x')).$1, 403);
-      final (st, body) = await get(s.code);
+      expect((await get('AAAAAAAA')).$1, 403);
+      final code = s.code;
+      final (st, body) = await get(code.toLowerCase()); // 大小写都认
       expect(st, 200);
-      expect(LanPayload.decode(body).backup, contains('{'));
+      expect(body, isNot(contains('backup'))); // 线上是密文
+      expect(LanPayload.decode(lanOpen(body, code)).backup, contains('{'));
+      expect(() => lanOpen(body, 'BBBBBBBB'), throwsFormatException);
+      // 用一次就作废：要么 403，要么服务已经停了连不上
+      final again = await get(code).then((r) => r.$1).catchError((_) => -1);
+      expect(again, isNot(200));
     } finally {
       await s.stop();
     }

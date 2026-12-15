@@ -2,7 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
-import '../backup.dart';
+import 'import_confirm.dart';
 import '../lan_sync.dart';
 import 'player_page.dart';
 
@@ -67,25 +67,8 @@ class _LanPageState extends State<LanPage> {
   Future<void> _applySettings() async {
     final g = _got;
     if (g == null) return;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('用对方的设置覆盖这台？'),
-        content: const Text('和「从备份恢复」一样，会覆盖这台的设置；登录信息不会动。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(c, false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('覆盖'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    final n = await Backup.importText(g.backup);
+    final n = await confirmAndImport(context, g.backup);
+    if (n == null) return;
     if (mounted) {
       ScaffoldMessenger.of(
         context,
@@ -150,7 +133,7 @@ class _LanPageState extends State<LanPage> {
               style: const TextStyle(fontSize: 22, letterSpacing: 4),
             ),
             Text(
-              '页面开着才能连，10 分钟后自动停',
+              '对方拿到一次就自动停；页面开着才能连，10 分钟后也会停',
               style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
             ),
             if (_event.isNotEmpty) Text(_event),
@@ -172,8 +155,8 @@ class _LanPageState extends State<LanPage> {
           ),
           TextField(
             controller: _code,
-            keyboardType: TextInputType.number,
-            maxLength: 6,
+            textCapitalization: TextCapitalization.characters,
+            maxLength: 8,
             decoration: const InputDecoration(labelText: '配对码'),
           ),
           FilledButton(

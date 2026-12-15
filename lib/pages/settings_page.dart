@@ -18,6 +18,8 @@ import '../store.dart';
 import '../theme.dart';
 import '../theme_ctl.dart';
 import '../version.dart';
+import '../wipe.dart';
+import '../accounts.dart' show appReboot;
 import 'ai_chat_page.dart';
 import 'backup_page.dart';
 import 'cache_page.dart';
@@ -704,30 +706,57 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
     );
   }
 
+  Future<bool> _sure(String title, String body, String yes) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(title),
+          content: Text(body),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: Colors.red),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(yes),
+            ),
+          ],
+        ),
+      ) ==
+      true;
+
+  /// v1.4：只退出登录。这份登录在 B站 服务器上也会失效；设置、AI、记录都留着
   Future<void> _logout() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('确定退出？'),
-        content: const Text('会清掉登录状态、选好的 UP 和日志，累计统计保留。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('退出'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true) return;
+    if (!await _sure(
+      '确定退出登录？',
+      '这台设备上的登录会在 B站 那边一起失效。设置、AI 对话和下载记录都保留。',
+      '退出',
+    )) {
+      return;
+    }
     Batch.I.cancelAll();
     await BiliApi.I.logout();
     await st.clearAll();
     // 回到主页（主页发现没登录会显示扫码页）
     if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+  }
+
+  /// v1.4：清空全部数据（退出登录 + 删掉 App 里存的一切，下载好的文件不删）
+  Future<void> _wipe() async {
+    if (!await _sure(
+      '清空全部数据？',
+      '会退出登录，并删掉：所有设置、存着的其他账号、AI Key、AI 对话和记忆、插件、WebDAV、'
+          '下载和观看记录、草稿、缓存。\n\n已经下载到手机 / 电脑里的视频和音乐不会删。删了找不回来。',
+      '全部删掉',
+    )) {
+      return;
+    }
+    await wipeAllData();
+    if (!mounted) return;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    appReboot?.call();
   }
 
   // ---------------- 每个分类有哪些项 ----------------
@@ -1368,12 +1397,23 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         keys: '多账号 小号',
       ),
       SettingItem(
-        '退出登录并清空数据 注销 账号',
+        '退出登录 注销 账号',
         ListTile(
           key: const ValueKey('logout'),
           leading: const Icon(Icons.logout, color: Colors.red),
-          title: const Text('退出登录并清空数据', style: TextStyle(color: Colors.red)),
+          title: const Text('退出登录', style: TextStyle(color: Colors.red)),
+          subtitle: const Text('B站 那边的登录也一起失效，设置都留着'),
           onTap: _logout,
+        ),
+      ),
+      SettingItem(
+        '清空全部数据 删除 重置 隐私',
+        ListTile(
+          key: const ValueKey('wipe'),
+          leading: const Icon(Icons.delete_forever_outlined, color: Colors.red),
+          title: const Text('清空全部数据', style: TextStyle(color: Colors.red)),
+          subtitle: const Text('退出登录并删掉 App 里存的一切，下载好的文件不删'),
+          onTap: _wipe,
         ),
       ),
     ]),

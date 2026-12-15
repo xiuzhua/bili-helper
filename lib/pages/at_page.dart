@@ -60,7 +60,6 @@ Future<int?> atFlow(
 Future<bool> _confirm(BuildContext context, int videoCount, AtList l) async {
   final st = Store.I;
   final total = Batch.atCount(videoCount, l.ups.length, l.group);
-  if (st.atSkipConfirm && total <= 20) return true;
   final texts = l.text.split('\n').where((s) => s.trim().isNotEmpty).toList();
   final ok = await showDialog<bool>(
     context: context,
@@ -125,9 +124,7 @@ class _ListSheet extends StatelessWidget {
             Text(
               lists.isEmpty
                   ? '还没有名单。先「临时选人」，勾上「顺便存成名单」，下次就能一点即发'
-                  : Store.I.atSkipConfirm
-                  ? '点名单直接发（已开免确认）'
-                  : '点一个名单就发',
+                  : '点一个名单，确认后发',
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 16),

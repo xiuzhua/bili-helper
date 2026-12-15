@@ -60,6 +60,7 @@ Future<void> main() async {
     MaterialPageRoute(builder: (_) => PlayerPage.online(v, start: start)),
   );
   Mcp.load();
+  await Mcp.loadSecrets();
   await Batch.I.restore(); // 上次没下完的下载恢复成「已暂停」
   runApp(const BiliHelperApp());
 }
@@ -348,9 +349,45 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       onProgress: (s) {
         if (mounted) setState(() => _status = s);
       },
+      confirm: _confirmPatrol,
     );
     await _refreshNav();
     if (mounted) setState(() => _status = r);
+  }
+
+  /// v1.4：巡检先列清单，你点「同意」才点赞 / 投币
+  Future<bool> _confirmPatrol(List<String> plan) async {
+    if (!mounted) return false;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('巡检找到 ${plan.length} 个视频要处理'),
+        content: SizedBox(
+          width: 460,
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              for (final l in plan)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Text(l),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('这次不要'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('同意'),
+          ),
+        ],
+      ),
+    );
+    return ok == true;
   }
 
   Future<void> _openSettings() async {

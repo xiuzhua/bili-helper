@@ -77,7 +77,6 @@ class _AtListsPageState extends State<AtListsPage> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final st = Store.I;
     return Scaffold(
       appBar: AppBar(title: const Text('@ 名单')),
       body: ListView(
@@ -90,16 +89,8 @@ class _AtListsPageState extends State<AtListsPage> {
             ).textTheme.bodyMedium?.copyWith(height: 1.5),
           ),
           const SizedBox(height: 8),
-          Card(
-            margin: EdgeInsets.zero,
-            child: SwitchListTile(
-              title: const Text('点名单直接发，不再确认'),
-              subtitle: const Text('一次 20 条以内才免确认，再多还是会问一下'),
-              value: st.atSkipConfirm,
-              onChanged: (v) => setState(() => st.atSkipConfirm = v),
-            ),
-          ),
-          const SizedBox(height: 16),
+          // v1.4：去掉了「不再确认」开关，发评论每次都要你点确定
+          const SizedBox(height: 8),
           if (_lists.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 40),

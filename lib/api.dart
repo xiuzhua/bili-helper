@@ -22,6 +22,14 @@ import 'store.dart';
 import 'usage.dart';
 import 'wbi.dart';
 
+/// v1.4：B站 偶尔回 code 0 但 data 是 null / 不是对象（风控、接口改版）。
+/// 以前硬转换直接崩，现在报一个看得懂的错
+Map<String, dynamic> dataOf(Map d) {
+  final v = d['data'];
+  if (v is Map) return v.cast<String, dynamic>();
+  throw ApiError(-1, 'B站 这次没返回内容，稍后再试');
+}
+
 class ApiError implements Exception {
   final int code;
   final String message;
@@ -926,7 +934,7 @@ class BiliApi {
       'qrcode_key': key,
     });
     _check(d);
-    final data = d['data'] as Map<String, dynamic>;
+    final data = dataOf(d);
     final code = toInt(data['code']);
     if (code == 0) await _saveCookiesFromUrl('${data['url'] ?? ''}');
     return code;
@@ -962,7 +970,24 @@ class BiliApi {
     }
   }
 
-  Future<void> logout() async => _jar.deleteAll();
+  /// v1.4：退出登录。[server] 为 true 时先请求 B站 让这份登录在服务器上失效
+  /// （拷走的 Cookie 也跟着作废），失败也照样删本机 Cookie。
+  /// 切换账号时要留着旧账号的登录，所以传 false。
+  Future<void> logout({bool server = true}) async {
+    if (server) {
+      try {
+        final csrf = await _csrf();
+        await _dio.post(
+          '$_passport/login/exit/v2',
+          data: {'biliCSRF': csrf},
+          options: Options(contentType: Headers.formUrlEncodedContentType),
+        );
+      } catch (_) {
+        // 没网 / 已经失效：只删本机
+      }
+    }
+    await _jar.deleteAll();
+  }
 
   /// v1.3：多账号切换用。只是把当前登录 Cookie 存一份 / 换回去，不在账号之间做任何操作
   Future<List<String>> snapshotCookies() async {
@@ -1070,7 +1095,7 @@ class BiliApi {
     );
     final d = _json(r.data);
     _check(d);
-    final data = d['data'] as Map<String, dynamic>;
+    final data = dataOf(d);
     return DailyReward(
       data['login'] == true,
       data['watch'] == true,
@@ -1083,7 +1108,7 @@ class BiliApi {
   Future<(int, int, bool)> videoView(int aid) async {
     final d = await _get('$_api/x/web-interface/view', {'aid': aid});
     _check(d);
-    final data = d['data'] as Map<String, dynamic>;
+    final data = dataOf(d);
     return (
       toInt(data['cid']),
       toInt(data['duration']),
@@ -1178,7 +1203,7 @@ class BiliApi {
     });
     if (toInt(d['code']) == 4101132) return (<DynPost>[], '', false);
     _check(d);
-    final data = d['data'] as Map<String, dynamic>;
+    final data = dataOf(d);
     final out = <DynPost>[];
     for (final it in (data['items'] as List?) ?? const []) {
       final m = it['modules'];
@@ -1477,7 +1502,7 @@ class BiliApi {
     });
     if (toInt(d['code']) == 4101132) return (<VideoItem>[], '', false); // 没有数据
     _check(d);
-    final data = d['data'] as Map<String, dynamic>;
+    final data = dataOf(d);
     final out = <VideoItem>[];
     for (final it in (data['items'] as List?) ?? const []) {
       final m = it['modules'];
@@ -1586,7 +1611,7 @@ class BiliApi {
     );
     final d = _json(r.data);
     _check(d);
-    final data = d['data'] as Map<String, dynamic>;
+    final data = dataOf(d);
     final out = <VideoItem>[];
     for (final e in (data['list']?['vlist'] as List?) ?? const []) {
       final aid = toInt(e['aid']);
@@ -1614,7 +1639,7 @@ class BiliApi {
   Future<List<(int, String)>> videoPages(int aid) async {
     final d = await _get('$_api/x/web-interface/view', {'aid': aid});
     _check(d);
-    final data = d['data'] as Map<String, dynamic>;
+    final data = dataOf(d);
     final pages = (data['pages'] as List?) ?? const [];
     final out = <(int, String)>[
       for (final p in pages) (toInt(p['cid']), '${p['part'] ?? ''}'),
@@ -1801,12 +1826,7 @@ class BiliApi {
     final d = _json(r.data);
     if (toInt(d['code']) == 87008) throw ApiError(87008, '充电专属视频，没充电下不了');
     _check(d);
-    return pickFromPlayData(
-      d['data'] as Map<String, dynamic>,
-      qn,
-      codec: codec,
-      hiRes: hiRes,
-    );
+    return pickFromPlayData(dataOf(d), qn, codec: codec, hiRes: hiRes);
   }
 
   /// 只要音轨（给 MP3 用）
@@ -1836,7 +1856,7 @@ class BiliApi {
     final d = _json(r.data);
     if (toInt(d['code']) == 87008) throw ApiError(87008, '充电专属视频，没充电看不了');
     _check(d);
-    final data = d['data'] as Map<String, dynamic>;
+    final data = dataOf(d);
     final durl = ((data['durl'] as List?) ?? const [])
         .whereType<Map>()
         .toList();
@@ -2268,7 +2288,7 @@ class BiliApi {
       'aid': aid,
     });
     _check(d);
-    final data = d['data'] as Map<String, dynamic>;
+    final data = dataOf(d);
     return (data['like'] == true, toInt(data['coin']));
   }
 

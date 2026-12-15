@@ -1660,6 +1660,21 @@ class AiAgent extends ChangeNotifier {
   final Map<int, List<VideoItem>> _upAll = {};
   final Map<int, ReplyNotice> _notices = {};
 
+  /// v1.4「清空全部数据」：停掉所有对话，内存里的对话和缓存也清掉（不再写回存储）
+  void forgetAll() {
+    for (final r in runs.values.toList()) {
+      _stopRun(r);
+    }
+    runs.clear();
+    chats.clear();
+    cur = null;
+    _vids.clear();
+    _upAll.clear();
+    _notices.clear();
+    userMid = 0;
+    notifyListeners();
+  }
+
   Future<void> load() async {
     chats.clear();
     try {
@@ -2511,13 +2526,16 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
             '完成 ${cnt(JobState.done)}，失败 ${cnt(JobState.failed)}，暂停 ${cnt(JobState.paused)}。';
 
       case 'patrol':
-        if (!await _confirm(
-          '巡检一次',
-          '按设置给关注的 UP 最新视频点赞${Store.I.autoCoin ? ' / 投币' : ''}',
-        )) {
-          return '用户取消了';
-        }
-        return await Runner.runOnce(onProgress: _status);
+        // v1.4：先列清单，用户看过同意了才点赞 / 投币
+        return await Runner.runOnce(
+          onProgress: _status,
+          confirm: (plan) => _confirm(
+            '巡检：要处理这 ${plan.length} 个视频',
+            plan.length > 30
+                ? '${plan.take(30).join('\n')}\n…还有 ${plan.length - 30} 个'
+                : plan.join('\n'),
+          ),
+        );
 
       // ---------------- 私信 ----------------
       case 'dm_sessions':
@@ -2841,7 +2859,7 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
     }
     // ---------------- 插件 ----------------
     if (Mcp.find(k.name) case (final s, final t)?) {
-      if (s.perm != 'read' || !s.ro.contains(t)) {
+      if (!Mcp.trustedRead(s, t)) {
         final args = const JsonEncoder.withIndent(' ').convert(a);
         if (!await _confirm(
           '让插件「${s.name}」执行 $t',

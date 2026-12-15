@@ -5,6 +5,10 @@ on:
     branches: [main]
     tags: ['v*']
     paths-ignore: ['docs/**', 'tools/**', 'README.md']
+  # v1.4：合并前先跑测试和代码检查；PR 构建不签名、不碰密钥、不发 Release
+  pull_request:
+    branches: [main]
+    paths-ignore: ['docs/**', 'tools/**', 'README.md']
   workflow_dispatch:
 
 permissions:
@@ -89,10 +93,14 @@ jobs:
       - name: 离线测试
         run: flutter test test/
 
+      - name: 代码检查
+        run: flutter analyze --no-fatal-infos
+
       - name: 编译
         run: flutter build apk --release --build-number=${{ github.run_number }} --target-platform android-arm,android-arm64
 
       - name: 用固定签名重新签名
+        if: github.event_name != 'pull_request'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -116,6 +124,7 @@ jobs:
           ls -la out
 
       - uses: actions/upload-artifact@v7.0.2
+        if: github.event_name != 'pull_request'
         with:
           name: bili-helper-${{ github.run_number }}
           path: out/*.apk

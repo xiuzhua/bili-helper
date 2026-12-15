@@ -102,7 +102,7 @@ class Store {
   set aiMode(bool v) => setFlag('aiMode', v);
 
   // ---------- 设置 ----------
-  bool get autoLike => _p.getBool('autoLike') ?? true;
+  bool get autoLike => _p.getBool('autoLike') ?? false; // v1.4：默认关
   set autoLike(bool v) => _p.setBool('autoLike', v);
 
   bool get autoCoin => _p.getBool('autoCoin') ?? false;
@@ -394,8 +394,6 @@ class Store {
   set atGapSec(int v) => _p.setInt('atGapSec', v);
 
   /// 用名单 @ 时不再弹确认框（20 条以内）
-  bool get atSkipConfirm => _p.getBool('atSkipConfirm') ?? false;
-  set atSkipConfirm(bool v) => _p.setBool('atSkipConfirm', v);
 
   /// 保存的 @ 名单
   List<AtList> get atLists {
@@ -542,6 +540,9 @@ class Store {
   }
 
   Future<void> clearLogs() => _p.remove('logs');
+
+  /// v1.4：清空全部设置和记录（「清空全部数据」用）。下载好的文件不在这里
+  Future<void> wipeAll() => _p.clear();
 
   Future<void> clearAll() async {
     for (final k in [

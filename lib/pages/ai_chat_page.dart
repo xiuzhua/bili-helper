@@ -1426,6 +1426,63 @@ class _McpPageState extends State<McpPage> {
   final Set<String> _busy = {};
   final Map<String, String> _err = {};
 
+  /// v1.4：切到「只读」时让用户亲手勾哪些工具免确认。插件说的只读不能全信，
+  /// 名字像会改东西的默认不勾。取消返回 null（不切换）
+  Future<List<String>?> _pickReadTools(McpServer s) async {
+    final ro = s.ro.where((n) => s.tools.any((t) => t.name == n)).toList();
+    final pick = <String>{
+      for (final n in ro)
+        if (s.ok.contains(n) || !Mcp.looksWrite(n)) n,
+    };
+    return showDialog<List<String>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => AlertDialog(
+          title: Text('「${s.name}」哪些工具可以不问就用？'),
+          content: SizedBox(
+            width: 420,
+            child: ro.isEmpty
+                ? const Text('这个插件没有标只读的工具。切到只读后 AI 一个都用不了。')
+                : ListView(
+                    shrinkWrap: true,
+                    children: [
+                      const Text('插件自己标了只读，但不一定可信。只勾你确定只是读数据的：'),
+                      for (final n in ro)
+                        CheckboxListTile(
+                          dense: true,
+                          value: pick.contains(n),
+                          onChanged: (v) => set(
+                            () => v == true ? pick.add(n) : pick.remove(n),
+                          ),
+                          title: Text(n),
+                          subtitle: Mcp.looksWrite(n)
+                              ? const Text(
+                                  '名字像会改东西',
+                                  style: TextStyle(color: Colors.red),
+                                )
+                              : null,
+                        ),
+                    ],
+                  ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, [
+                for (final n in ro)
+                  if (pick.contains(n)) n,
+              ]),
+              child: const Text('确定'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _refresh(McpServer s) async {
     setState(() {
       _busy.add(s.id);
@@ -1655,6 +1712,11 @@ class _McpPageState extends State<McpPage> {
                               ],
                               selected: {s.perm},
                               onSelectionChanged: (v) async {
+                                if (v.first == 'read') {
+                                  final pick = await _pickReadTools(s);
+                                  if (pick == null) return;
+                                  s.ok = pick;
+                                }
                                 setState(() => s.perm = v.first);
                                 await Mcp.save();
                               },
@@ -1665,7 +1727,7 @@ class _McpPageState extends State<McpPage> {
                       const SizedBox(height: 4),
                       Text(
                         '${McpPerm.help[s.perm]}'
-                        '${s.perm == 'read' ? '（这个插件标了只读的有 ${s.ro.length} 个）' : ''}',
+                        '${s.perm == 'read' ? '（你确认了 ${s.ok.where(s.ro.contains).length} 个）' : ''}',
                         style: sub,
                       ),
                     ],
