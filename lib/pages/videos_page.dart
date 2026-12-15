@@ -8,6 +8,7 @@ import '../widgets.dart';
 import 'at_page.dart';
 import 'video_menu.dart';
 import '../catfood.dart';
+import 'notebook_page.dart';
 
 /// 某个 UP 的全部投稿：可多选，批量点赞 / 投币 / 下载（视频、MP3、封面）/ @
 class VideosPage extends StatefulWidget {
@@ -241,6 +242,7 @@ class _VideosPageState extends State<VideosPage> {
               onAct: _act,
               onDownload: _download,
               onAt: _at,
+              onStudy: () => studyPicked(context, _picked),
               count: _sel.length,
             )
           : null,

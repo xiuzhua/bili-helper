@@ -13,6 +13,7 @@ import 'at_lists_page.dart';
 import 'downloads_page.dart';
 import 'login_warn.dart';
 import 'me_page.dart';
+import 'notebook_page.dart';
 
 extension _OrElse on String {
   String ifEmpty(String other) => isEmpty ? other : this;
@@ -103,6 +104,14 @@ class _HomeDashboardState extends State<HomeDashboard> {
               sub:
                   '周${wk[now.weekday - 1]} · ${now.month}月${now.day}日 · ${_names[_card]}',
               actions: [
+                GlassButton(
+                  icon: Icons.school_outlined,
+                  tooltip: '学习',
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const NotebooksPage()),
+                  ),
+                ),
                 GlassButton(
                   icon: Icons.person_outline_rounded,
                   tooltip: '我的主页',

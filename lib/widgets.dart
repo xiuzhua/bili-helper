@@ -430,12 +430,16 @@ class SelectionBar extends StatelessWidget {
   final void Function(JobKind) onAct;
   final VoidCallback onDownload;
   final VoidCallback? onAt;
+
+  /// v1.4-C3：勾的视频拿去学习（一个直接学，几个做成笔记本）
+  final VoidCallback? onStudy;
   final int count;
   const SelectionBar({
     super.key,
     required this.onAct,
     required this.onDownload,
     this.onAt,
+    this.onStudy,
     this.count = 0,
   });
 
@@ -511,6 +515,8 @@ class SelectionBar extends StatelessWidget {
                             () => onAct(JobKind.coin),
                           ),
                         ],
+                        if (onStudy != null)
+                          item(Icons.school_outlined, '学习', onStudy!),
                         if (onAt != null && !Plat.desktop)
                           item(Icons.alternate_email, '@ 名单', onAt!),
                       ],

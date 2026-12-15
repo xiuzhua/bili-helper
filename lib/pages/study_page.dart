@@ -12,10 +12,11 @@ import '../md_view.dart';
 import '../widgets.dart';
 import 'player_page.dart';
 
-void openStudy(BuildContext context, VideoItem v, {int cid = 0}) => Navigator.push(
-  context,
-  MaterialPageRoute(builder: (_) => StudyPage(v, cid: cid)),
-);
+void openStudy(BuildContext context, VideoItem v, {int cid = 0}) =>
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => StudyPage(v, cid: cid)),
+    );
 
 class StudyPage extends StatefulWidget {
   final VideoItem v;
@@ -73,7 +74,8 @@ class _StudyPageState extends State<StudyPage> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => PlayerPage.online(widget.v, start: sec, cid: s?.cid ?? widget.cid),
+        builder: (_) =>
+            PlayerPage.online(widget.v, start: sec, cid: s?.cid ?? widget.cid),
       ),
     );
   }
@@ -85,7 +87,11 @@ class _StudyPageState extends State<StudyPage> {
       length: tabs.length,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(widget.v.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+          title: Text(
+            widget.v.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
           actions: [
             IconButton(
               tooltip: '错题本',
@@ -98,23 +104,36 @@ class _StudyPageState extends State<StudyPage> {
           ],
           bottom: s == null || !s.ok
               ? null
-              : TabBar(isScrollable: true, tabs: [for (final t in tabs) Tab(text: t)]),
+              : TabBar(
+                  isScrollable: true,
+                  tabs: [for (final t in tabs) Tab(text: t)],
+                ),
         ),
         body: err != null
-            ? _msg(err!, retry: _load)
+            ? msgView(err!, retry: _load)
             : s == null
-            ? _busy(status)
+            ? busyView(status)
             : !s.ok
             ? _noSub(s)
             : TabBarView(
                 children: [
                   _ChaptersTab(s, jump),
                   _AskTab(s, jump),
-                  _GenTab(s, 'notes', jump, emptyHint: '把视频整理成考试能用的笔记：知识点、公式、例子、易错点、自测题'),
+                  _GenTab(
+                    s,
+                    'notes',
+                    jump,
+                    emptyHint: '把视频整理成考试能用的笔记：知识点、公式、例子、易错点、自测题',
+                  ),
                   _MindTab(s, jump),
                   _QuizTab(s, jump),
                   _TalkTab(s),
-                  _GenTab(s, 'article', jump, emptyHint: '把视频改写成一篇好读的文章，适合不方便看视频的时候'),
+                  _GenTab(
+                    s,
+                    'article',
+                    jump,
+                    emptyHint: '把视频改写成一篇好读的文章，适合不方便看视频的时候',
+                  ),
                 ],
               ),
       ),
@@ -123,7 +142,7 @@ class _StudyPageState extends State<StudyPage> {
 
   Widget _noSub(StudySrc s) {
     final can = Study.asrModel.isNotEmpty;
-    return _msg(
+    return msgView(
       can
           ? '这个视频没有字幕。可以先把音轨转成文字（用你 AI 服务的语音转文字，按时长计费），之后的功能都能用。'
           : '这个视频没有字幕。在「AI 设置」里填上语音转文字模型（如 whisper-1）后，就能先把声音转成文字再学。',
@@ -140,7 +159,7 @@ String errText(Object e) {
   return '$e';
 }
 
-Widget _busy(String s) => Center(
+Widget busyView(String s) => Center(
   child: Column(
     mainAxisSize: MainAxisSize.min,
     children: [
@@ -151,7 +170,12 @@ Widget _busy(String s) => Center(
   ),
 );
 
-Widget _msg(String s, {VoidCallback? retry, String? action, VoidCallback? onAction}) => Center(
+Widget msgView(
+  String s, {
+  VoidCallback? retry,
+  String? action,
+  VoidCallback? onAction,
+}) => Center(
   child: Padding(
     padding: const EdgeInsets.all(24),
     child: Column(
@@ -159,8 +183,10 @@ Widget _msg(String s, {VoidCallback? retry, String? action, VoidCallback? onActi
       children: [
         Text(s, textAlign: TextAlign.center),
         const SizedBox(height: 14),
-        if (retry != null) FilledButton.tonal(onPressed: retry, child: const Text('再试一次')),
-        if (onAction != null) FilledButton(onPressed: onAction, child: Text(action ?? '好')),
+        if (retry != null)
+          FilledButton.tonal(onPressed: retry, child: const Text('再试一次')),
+        if (onAction != null)
+          FilledButton(onPressed: onAction, child: Text(action ?? '好')),
       ],
     ),
   ),
@@ -219,13 +245,17 @@ mixin _Gen<T extends StatefulWidget> on State<T> {
     }
   }
 
-  Widget startView(String hint) => _msg(
+  Widget startView(String hint) => msgView(
     gerr ?? hint,
     action: gerr == null ? '生成' : '再试一次',
     onAction: gen,
   );
 
-  Widget tools(BuildContext context, {String? saveAs, String Function()? copyText}) => Wrap(
+  Widget tools(
+    BuildContext context, {
+    String? saveAs,
+    String Function()? copyText,
+  }) => Wrap(
     spacing: 8,
     children: [
       if (busy)
@@ -244,7 +274,9 @@ mixin _Gen<T extends StatefulWidget> on State<T> {
         onPressed: text.isEmpty
             ? null
             : () {
-                Clipboard.setData(ClipboardData(text: copyText?.call() ?? text));
+                Clipboard.setData(
+                  ClipboardData(text: copyText?.call() ?? text),
+                );
                 toast(context, '复制好了');
               },
         icon: const Icon(Icons.copy, size: 18),
@@ -259,7 +291,8 @@ mixin _Gen<T extends StatefulWidget> on State<T> {
                     '${gsrc.v.title} · $saveAs',
                     copyText?.call() ?? text,
                   );
-                  if (context.mounted) toast(context, p == null ? '没有存储权限，没存上' : '存到了 $p');
+                  if (context.mounted)
+                    toast(context, p == null ? '没有存储权限，没存上' : '存到了 $p');
                 },
           icon: const Icon(Icons.save_alt, size: 18),
           label: const Text('存成文件'),
@@ -280,7 +313,8 @@ class _GenTab extends StatefulWidget {
   State<_GenTab> createState() => _GenTabState();
 }
 
-class _GenTabState extends State<_GenTab> with _Gen, AutomaticKeepAliveClientMixin {
+class _GenTabState extends State<_GenTab>
+    with _Gen, AutomaticKeepAliveClientMixin {
   @override
   StudySrc get gsrc => widget.src;
   @override
@@ -297,9 +331,17 @@ class _GenTabState extends State<_GenTab> with _Gen, AutomaticKeepAliveClientMix
       children: [
         Text(gsrc.viaLabel, style: Theme.of(context).textTheme.bodySmall),
         tools(context, saveAs: kind == 'notes' ? '学习笔记' : '文章'),
-        if (gerr != null) Text(gerr!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+        if (gerr != null)
+          Text(
+            gerr!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
         MdView(text, onTime: widget.jump),
-        if (busy) const Padding(padding: EdgeInsets.all(12), child: LinearProgressIndicator()),
+        if (busy)
+          const Padding(
+            padding: EdgeInsets.all(12),
+            child: LinearProgressIndicator(),
+          ),
       ],
     );
   }
@@ -315,7 +357,8 @@ class _ChaptersTab extends StatefulWidget {
   State<_ChaptersTab> createState() => _ChaptersTabState();
 }
 
-class _ChaptersTabState extends State<_ChaptersTab> with _Gen, AutomaticKeepAliveClientMixin {
+class _ChaptersTabState extends State<_ChaptersTab>
+    with _Gen, AutomaticKeepAliveClientMixin {
   @override
   StudySrc get gsrc => widget.src;
   @override
@@ -354,7 +397,10 @@ class _ChaptersTabState extends State<_ChaptersTab> with _Gen, AutomaticKeepAliv
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ),
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: tools(context)),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: tools(context),
+        ),
         if (gerr != null)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -365,7 +411,10 @@ class _ChaptersTabState extends State<_ChaptersTab> with _Gen, AutomaticKeepAliv
           ListTile(
             leading: Text(
               mmss(c.at),
-              style: TextStyle(color: cs.primary, fontFeatures: const [FontFeature.tabularFigures()]),
+              style: TextStyle(
+                color: cs.primary,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
             title: Text(c.title),
             subtitle: c.gist.isEmpty ? null : Text(c.gist),
@@ -386,7 +435,8 @@ class _MindTab extends StatefulWidget {
   State<_MindTab> createState() => _MindTabState();
 }
 
-class _MindTabState extends State<_MindTab> with _Gen, AutomaticKeepAliveClientMixin {
+class _MindTabState extends State<_MindTab>
+    with _Gen, AutomaticKeepAliveClientMixin {
   @override
   StudySrc get gsrc => widget.src;
   @override
@@ -397,17 +447,29 @@ class _MindTabState extends State<_MindTab> with _Gen, AutomaticKeepAliveClientM
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    if (text.isEmpty && !busy) return startView('把整个视频画成一棵知识树，点开看细节，复制后能导入 XMind、幕布');
+    if (text.isEmpty && !busy)
+      return startView('把整个视频画成一棵知识树，点开看细节，复制后能导入 XMind、幕布');
     final root = parseMindmap(text);
     return ListView(
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 32),
       children: [
-        tools(context, saveAs: '思维导图', copyText: () => mindToMarkdown(parseMindmap(text))),
-        if (gerr != null) Text(gerr!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+        tools(
+          context,
+          saveAs: '思维导图',
+          copyText: () => mindToMarkdown(parseMindmap(text)),
+        ),
+        if (gerr != null)
+          Text(
+            gerr!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
         if (busy) const LinearProgressIndicator(),
         Padding(
           padding: const EdgeInsets.all(8),
-          child: Text(root.label, style: Theme.of(context).textTheme.titleLarge),
+          child: Text(
+            root.label,
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
         ),
         for (final k in root.kids) _MindTile(k, 0, widget.jump),
       ],
@@ -430,7 +492,9 @@ class _MindTile extends StatelessWidget {
         Expanded(
           child: Text(
             n.label,
-            style: depth == 0 ? const TextStyle(fontWeight: FontWeight.w600) : null,
+            style: depth == 0
+                ? const TextStyle(fontWeight: FontWeight.w600)
+                : null,
           ),
         ),
         if (at != null)
@@ -438,7 +502,10 @@ class _MindTile extends StatelessWidget {
             onTap: () => jump(at),
             child: Padding(
               padding: const EdgeInsets.all(4),
-              child: Text('▶ ${mmss(at)}', style: TextStyle(fontSize: 12, color: cs.primary)),
+              child: Text(
+                '▶ ${mmss(at)}',
+                style: TextStyle(fontSize: 12, color: cs.primary),
+              ),
             ),
           ),
       ],
@@ -476,7 +543,13 @@ class _AskTabState extends State<_AskTab> with AutomaticKeepAliveClientMixin {
   String? q;
   CancelToken? _cancel;
 
-  static const quick = ['这个视频讲了什么？', '最重要的三个点是什么？', '有哪些容易考的地方？', '用更简单的话再讲一遍', '出一道题考考我'];
+  static const quick = [
+    '这个视频讲了什么？',
+    '最重要的三个点是什么？',
+    '有哪些容易考的地方？',
+    '用更简单的话再讲一遍',
+    '出一道题考考我',
+  ];
 
   @override
   bool get wantKeepAlive => true;
@@ -547,7 +620,9 @@ class _AskTabState extends State<_AskTab> with AutomaticKeepAliveClientMixin {
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 4),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.86),
+        constraints: BoxConstraints(
+          maxWidth: MediaQuery.sizeOf(context).width * 0.86,
+        ),
         decoration: BoxDecoration(
           color: me ? cs.primaryContainer : cs.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(14),
@@ -575,9 +650,13 @@ class _AskTabState extends State<_AskTab> with AutomaticKeepAliveClientMixin {
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
                 ),
-              for (final (a, b) in qa) ...[_bubble(a, me: true), _bubble(b, me: false)],
+              for (final (a, b) in qa) ...[
+                _bubble(a, me: true),
+                _bubble(b, me: false),
+              ],
               if (q != null) _bubble(q!, me: true),
-              if (live != null) _bubble(live!.isEmpty ? '想一想…' : live!, me: false),
+              if (live != null)
+                _bubble(live!.isEmpty ? '想一想…' : live!, me: false),
               if (qa.isNotEmpty && live == null)
                 Align(
                   alignment: Alignment.centerRight,
@@ -619,13 +698,22 @@ class _AskTabState extends State<_AskTab> with AutomaticKeepAliveClientMixin {
                     maxLines: 4,
                     textInputAction: TextInputAction.send,
                     onSubmitted: _ask,
-                    decoration: const InputDecoration(hintText: '问这个视频…', border: OutlineInputBorder()),
+                    decoration: const InputDecoration(
+                      hintText: '问这个视频…',
+                      border: OutlineInputBorder(),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 6),
                 live != null
-                    ? IconButton(onPressed: () => _cancel?.cancel(), icon: const Icon(Icons.stop_circle_outlined))
-                    : IconButton(onPressed: () => _ask(_in.text), icon: const Icon(Icons.send)),
+                    ? IconButton(
+                        onPressed: () => _cancel?.cancel(),
+                        icon: const Icon(Icons.stop_circle_outlined),
+                      )
+                    : IconButton(
+                        onPressed: () => _ask(_in.text),
+                        icon: const Icon(Icons.send),
+                      ),
               ],
             ),
           ),
@@ -645,7 +733,8 @@ class _QuizTab extends StatefulWidget {
   State<_QuizTab> createState() => _QuizTabState();
 }
 
-class _QuizTabState extends State<_QuizTab> with _Gen, AutomaticKeepAliveClientMixin {
+class _QuizTabState extends State<_QuizTab>
+    with _Gen, AutomaticKeepAliveClientMixin {
   @override
   StudySrc get gsrc => widget.src;
   @override
@@ -685,11 +774,14 @@ class _QuizTabState extends State<_QuizTab> with _Gen, AutomaticKeepAliveClientM
   Widget build(BuildContext context) {
     super.build(context);
     final cs = Theme.of(context).colorScheme;
-    if (busy) return _busy('在出题…');
+    if (busy) return busyView('在出题…');
     final qs = parseQuiz(text);
     if (qs.isEmpty) return startView('根据视频出 6 道单选题，做错的自动进错题本，之后可以再练');
     final done = picks.length;
-    final right = [for (final e in picks.entries) if (qs[e.key].answer == e.value) 1].length;
+    final right = [
+      for (final e in picks.entries)
+        if (qs[e.key].answer == e.value) 1,
+    ].length;
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
       children: [
@@ -697,12 +789,20 @@ class _QuizTabState extends State<_QuizTab> with _Gen, AutomaticKeepAliveClientM
           children: [
             Expanded(
               child: Text(
-                done == qs.length ? '做完了：对了 $right / ${qs.length} 题' : '已做 $done / ${qs.length} 题',
+                done == qs.length
+                    ? '做完了：对了 $right / ${qs.length} 题'
+                    : '已做 $done / ${qs.length} 题',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             ),
-            TextButton(onPressed: () => setState(picks.clear), child: const Text('重做')),
-            TextButton(onPressed: () => gen(fresh: true), child: const Text('换一套')),
+            TextButton(
+              onPressed: () => setState(picks.clear),
+              child: const Text('重做'),
+            ),
+            TextButton(
+              onPressed: () => gen(fresh: true),
+              child: const Text('换一套'),
+            ),
           ],
         ),
         for (var i = 0; i < qs.length; i++)
@@ -716,14 +816,23 @@ class _QuizTabState extends State<_QuizTab> with _Gen, AutomaticKeepAliveClientM
                 picked: picks[i],
                 onPick: (k) {
                   setState(() => picks[i] = k);
-                  WrongBook.answered(gsrc.v.bvid, gsrc.cid, gsrc.v.title, qs[i], k == qs[i].answer);
+                  WrongBook.answered(
+                    gsrc.v.bvid,
+                    gsrc.cid,
+                    gsrc.v.title,
+                    qs[i],
+                    k == qs[i].answer,
+                  );
                 },
                 jump: widget.jump,
               ),
             ),
           ),
         if (done == qs.length && right < qs.length)
-          Text('做错的题已经放进错题本（右上角的书本），连续做对两次就算掌握。', style: TextStyle(color: cs.onSurfaceVariant)),
+          Text(
+            '做错的题已经放进错题本（右上角的书本），连续做对两次就算掌握。',
+            style: TextStyle(color: cs.onSurfaceVariant),
+          ),
       ],
     );
   }
@@ -752,8 +861,12 @@ class _QuizCard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (from != null) Text(from!, style: Theme.of(context).textTheme.bodySmall),
-        Text('$no. ${q.q}', style: const TextStyle(fontWeight: FontWeight.w600)),
+        if (from != null)
+          Text(from!, style: Theme.of(context).textTheme.bodySmall),
+        Text(
+          '$no. ${q.q}',
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
         const SizedBox(height: 6),
         for (var k = 0; k < q.options.length; k++)
           Padding(
@@ -770,14 +883,20 @@ class _QuizCard extends StatelessWidget {
                     : null,
               ),
               onPressed: p == null ? () => onPick(k) : null,
-              child: Text('${'ABCD'[k % 4]}. ${q.options[k]}', style: TextStyle(color: cs.onSurface)),
+              child: Text(
+                '${'ABCD'[k % 4]}. ${q.options[k]}',
+                style: TextStyle(color: cs.onSurface),
+              ),
             ),
           ),
         if (p != null) ...[
           const SizedBox(height: 4),
           Text(
             p == q.answer ? '对了 ✓' : '错了，正确答案是 ${'ABCD'[q.answer % 4]}',
-            style: TextStyle(color: p == q.answer ? Colors.green : cs.error, fontWeight: FontWeight.w600),
+            style: TextStyle(
+              color: p == q.answer ? Colors.green : cs.error,
+              fontWeight: FontWeight.w600,
+            ),
           ),
           if (q.explain.isNotEmpty) Text(q.explain),
           if (q.at != null && jump != null)
@@ -851,9 +970,9 @@ class _TalkTabState extends State<_TalkTab> with AutomaticKeepAliveClientMixin {
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    if (busy && text.isEmpty) return _busy(status);
+    if (busy && text.isEmpty) return busyView(status);
     if (text.isEmpty) {
-      return _msg(
+      return msgView(
         err ?? '看看评论区和弹幕在说什么：有用的补充、有人指出的错误、大家吵的点、弹幕最多的时刻',
         action: err == null ? '读一读' : '再试一次',
         onAction: _go,
@@ -906,7 +1025,7 @@ class _WrongBookPageState extends State<WrongBookPage> {
         ],
       ),
       body: all.isEmpty
-          ? _msg('还没有错题。在视频的「学习」里做测验，做错的会自动放进来，连续做对两次就算掌握。')
+          ? msgView('还没有错题。在视频的「学习」里做测验，做错的会自动放进来，连续做对两次就算掌握。')
           : ListView(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
               children: [
@@ -922,11 +1041,18 @@ class _WrongBookPageState extends State<WrongBookPage> {
                             no: i + 1,
                             q: all[i].q,
                             picked: picks[all[i].key],
-                            from: '${all[i].title} · 错过 ${all[i].wrong} 次${all[i].right > 0 ? ' · 已连对 ${all[i].right} 次' : ''}',
+                            from:
+                                '${all[i].title} · 错过 ${all[i].wrong} 次${all[i].right > 0 ? ' · 已连对 ${all[i].right} 次' : ''}',
                             onPick: (k) {
                               final w = all[i];
                               setState(() => picks[w.key] = k);
-                              WrongBook.answered(w.bvid, w.cid, w.title, w.q, k == w.q.answer);
+                              WrongBook.answered(
+                                w.bvid,
+                                w.cid,
+                                w.title,
+                                w.q,
+                                k == w.q.answer,
+                              );
                             },
                             jump: (sec) => Navigator.push(
                               context,

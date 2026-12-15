@@ -22,7 +22,6 @@ import '../wipe.dart';
 import '../accounts.dart' show appReboot;
 import 'ai_chat_page.dart';
 import 'ai_usage_page.dart';
-import 'study_page.dart';
 import 'backup_page.dart';
 import 'cache_page.dart';
 import 'dev_page.dart';
@@ -31,6 +30,7 @@ import 'theme_page.dart';
 import '../catfood.dart';
 import '../audio_cache.dart';
 import '../dl_recover.dart';
+import 'notebook_page.dart';
 
 // v1.6.0：设置从一长页拆成「设置中心」：顶上搜索框 + 7 个分类，各分类一页。
 // 结构参考 Seal（设置首页按类别分组，点进二级页）。侧栏、主页都没动。
@@ -851,11 +851,19 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         enabled: AiConfig.current.ready,
       ),
       _link(
-        Icons.menu_book_outlined,
-        '错题本',
-        '视频测验做错的题，连续做对两次就算掌握',
-        () => _push(const WrongBookPage()),
-        keys: '错题 测验 复习 学习',
+        Icons.school_outlined,
+        '学习',
+        '笔记本、今天要复习的视频、错题本',
+        () => _push(const NotebooksPage()),
+        keys: '学习 笔记本 复习 错题 测验 计划',
+      ),
+      _switch(
+        '复习提醒',
+        '学完的视频按第 1、2、4、7、15 天提醒复习，每天最多一条通知',
+        st.flag('studyRemind', true),
+        (v) => st.setFlag('studyRemind', v),
+        icon: Icons.event_repeat,
+        keys: '复习 提醒 通知 遗忘曲线',
       ),
       _link(
         Icons.bar_chart_outlined,

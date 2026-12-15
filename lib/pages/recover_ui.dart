@@ -34,7 +34,8 @@ Future<int> recoverDownloads(BuildContext context) async {
     ),
   ).whenComplete(() => open = false);
   void close() {
-    if (open && context.mounted) Navigator.of(context, rootNavigator: true).pop();
+    if (open && context.mounted)
+      Navigator.of(context, rootNavigator: true).pop();
   }
 
   var r = (added: 0, seen: 0, blind: false);

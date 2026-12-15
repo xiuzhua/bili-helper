@@ -14,6 +14,7 @@ import 'pgc_page.dart';
 import 'video_menu.dart';
 import 'home_tab.dart' show squareFace, wanText;
 import '../catfood.dart';
+import 'notebook_page.dart';
 
 // ======================= 分页抽象 =======================
 
@@ -720,6 +721,7 @@ class _FeedViewState extends State<FeedView>
                   onAct: _act,
                   onDownload: _download,
                   onAt: _at,
+                  onStudy: () => studyPicked(context, _picked),
                   count: _sel.length,
                 ),
               ),
@@ -807,6 +809,17 @@ class _FolderTabState extends State<FolderTab>
       extra: '来源：${f.isSeason ? '合集' : '收藏夹'}「${f.title}」',
     );
     if (n != null && mounted) toast(context, '已加入 $n 个下载任务，去「任务」页看进度');
+  }
+
+  /// v1.4-C3：整个收藏夹 / 合集做成学习笔记本
+  Future<void> _studyAll(FavFolder f) async {
+    final vs = await loadAllWithDialog(context, folderFeed(f), f.title);
+    if (vs == null || !mounted) return;
+    if (vs.isEmpty) {
+      toast(context, '这里面没有视频');
+      return;
+    }
+    await makeNotebook(context, vs, name: f.title);
   }
 
   @override
@@ -929,6 +942,11 @@ class _FolderTabState extends State<FolderTab>
                     ),
                   ],
                 ),
+              ),
+              IconButton(
+                tooltip: '做成学习笔记本',
+                icon: Icon(Icons.school_outlined, color: cs.primary),
+                onPressed: () => _studyAll(f),
               ),
               SizedBox(
                 width: 64,

@@ -92,7 +92,10 @@ class _AiUsagePageState extends State<AiUsagePage> {
                 padding: const EdgeInsets.symmetric(vertical: 3),
                 child: Row(
                   children: [
-                    SizedBox(width: 52, child: Text(d.substring(5), style: small)),
+                    SizedBox(
+                      width: 52,
+                      child: Text(d.substring(5), style: small),
+                    ),
                     Expanded(
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(4),
@@ -114,8 +117,7 @@ class _AiUsagePageState extends State<AiUsagePage> {
                   ],
                 ),
               ),
-          if (days.every((d) => d.$2.calls == 0))
-            Text('还没用过 AI', style: small),
+          if (days.every((d) => d.$2.calls == 0)) Text('还没用过 AI', style: small),
           const SizedBox(height: 18),
           Text('按模型', style: Theme.of(context).textTheme.titleMedium),
           for (final e in models)
@@ -128,8 +130,7 @@ class _AiUsagePageState extends State<AiUsagePage> {
                 '${e.value.est > 0 ? '（${e.value.est} 次是估的）' : ''}',
               ),
             ),
-          if (anyEst)
-            Text('有的接口不报用量，这几次按字数估了个大概。', style: small),
+          if (anyEst) Text('有的接口不报用量，这几次按字数估了个大概。', style: small),
           const Divider(height: 32),
           ListTile(
             contentPadding: EdgeInsets.zero,
@@ -142,7 +143,8 @@ class _AiUsagePageState extends State<AiUsagePage> {
             ),
             trailing: TextButton(
               onPressed: () async {
-                if (!await _sure('清空 AI 结果缓存？', '以后再看这些视频的总结要重新让 AI 写。')) return;
+                if (!await _sure('清空 AI 结果缓存？', '以后再看这些视频的总结要重新让 AI 写。'))
+                  return;
                 await AiCache.clear();
                 await _loadCache();
                 if (mounted) toast(context, 'AI 缓存清空了');

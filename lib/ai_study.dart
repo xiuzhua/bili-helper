@@ -104,6 +104,7 @@ class Study {
     VideoItem v, {
     int cid = 0,
     bool asr = false,
+    bool extras = true,
     void Function(String)? onStatus,
     CancelToken? cancel,
   }) async {
@@ -111,23 +112,36 @@ class Study {
     if (cid == 0 && v.cids.isNotEmpty) cid = v.cids.first;
     if (cid == 0 || v.aid == 0) {
       // 从错题本、找回的记录等地方进来时可能缺 aid / cid
-      final d = await api.videoDetail(bvid: v.bvid, aid: v.bvid.isEmpty ? v.aid : 0);
+      final d = await api.videoDetail(
+        bvid: v.bvid,
+        aid: v.bvid.isEmpty ? v.aid : 0,
+      );
       v = d.video;
       if (cid == 0) cid = d.pages.firstOrNull?.cid ?? 0;
     }
     if (cid == 0) throw ApiError(-1, '没拿到分P信息');
     var chapters = const <Chapter>[];
     var dur = 0.0;
-    try {
-      final m = await api.videoMeta(bvid: v.bvid);
-      dur = (m.partSec[cid] ?? m.durationSec).toDouble();
-    } catch (e) {
-      DlGuard.warn('学习 读视频信息', e);
+    final id = '${v.bvid}_$cid';
+    // 读过的字幕存着（笔记本一次读几十个视频，不用每次都重新拉）
+    final sub = await AiCache.get('sub', id);
+    if (!extras && sub != null) {
+      final l = linesFromJson(sub);
+      final via = await AiCache.get('subvia', id) ?? 'sub';
+      if (l.isNotEmpty) return StudySrc(v, cid, l, via: via);
     }
-    try {
-      chapters = await api.viewPoints(v.bvid, cid, duration: dur);
-    } catch (e) {
-      DlGuard.warn('学习 读章节', e);
+    if (extras) {
+      try {
+        final m = await api.videoMeta(bvid: v.bvid);
+        dur = (m.partSec[cid] ?? m.durationSec).toDouble();
+      } catch (e) {
+        DlGuard.warn('学习 读视频信息', e);
+      }
+      try {
+        chapters = await api.viewPoints(v.bvid, cid, duration: dur);
+      } catch (e) {
+        DlGuard.warn('学习 读章节', e);
+      }
     }
     onStatus?.call('在读字幕…');
     try {
@@ -135,6 +149,8 @@ class Study {
       if (t != null) {
         final lines = await api.subtitleBody(t.url);
         if (lines.isNotEmpty) {
+          await AiCache.put('sub', id, linesToJson(lines));
+          await AiCache.put('subvia', id, t.ai ? 'ai-sub' : 'sub');
           return StudySrc(
             v,
             cid,
@@ -147,20 +163,52 @@ class Study {
       }
     } catch (e) {
       DlGuard.warn('学习 读字幕', e);
+      // 网络不好时用以前读过的
+      if (sub != null) {
+        final l = linesFromJson(sub);
+        if (l.isNotEmpty) {
+          return StudySrc(
+            v,
+            cid,
+            l,
+            via: await AiCache.get('subvia', id) ?? 'sub',
+            upChapters: chapters,
+            duration: dur,
+          );
+        }
+      }
     }
-    final id = '${v.bvid}_$cid';
     final saved = await AiCache.get('asr', id);
     if (saved != null) {
       final l = linesFromJson(saved);
       if (l.isNotEmpty) {
-        return StudySrc(v, cid, l, via: 'asr', upChapters: chapters, duration: dur);
+        return StudySrc(
+          v,
+          cid,
+          l,
+          via: 'asr',
+          upChapters: chapters,
+          duration: dur,
+        );
       }
     }
     if (asr && asrModel.isNotEmpty) {
-      final l = await Asr.transcribe(v.bvid, cid, onStatus: onStatus, cancel: cancel);
+      final l = await Asr.transcribe(
+        v.bvid,
+        cid,
+        onStatus: onStatus,
+        cancel: cancel,
+      );
       if (l.isNotEmpty) {
         await AiCache.put('asr', id, linesToJson(l));
-        return StudySrc(v, cid, l, via: 'asr', upChapters: chapters, duration: dur);
+        return StudySrc(
+          v,
+          cid,
+          l,
+          via: 'asr',
+          upChapters: chapters,
+          duration: dur,
+        );
       }
     }
     return StudySrc(v, cid, const [], upChapters: chapters, duration: dur);
@@ -240,7 +288,13 @@ class Study {
     final cli = AiClient(c);
     String text;
     if (onText == null || !Store.I.flag('aiStream', true)) {
-      final r = await cli.chatFull(sys, msgs, const [], cancel: cancel, think: false);
+      final r = await cli.chatFull(
+        sys,
+        msgs,
+        const [],
+        cancel: cancel,
+        think: false,
+      );
       text = r.text;
     } else {
       final buf = StringBuffer();
@@ -268,12 +322,8 @@ class Study {
   }
 
   /// 只读缓存（打开页面时用，不花钱）
-  static Future<String?> cached(String kind, StudySrc src) => AiCache.get(
-    kind,
-    src.id,
-    model: _cfgFor(kind).label,
-    ver: ver,
-  );
+  static Future<String?> cached(String kind, StudySrc src) =>
+      AiCache.get(kind, src.id, model: _cfgFor(kind).label, ver: ver);
 
   // ------------------------- 问答 -------------------------
 
@@ -296,10 +346,10 @@ class Study {
     final msgs = <AiMsg>[
       AiMsg('user', src.prompt()),
       AiMsg('assistant', '我读完字幕了，问吧。'),
-      for (final (a, b) in history.length > 6 ? history.sublist(history.length - 6) : history) ...[
-        AiMsg('user', a),
-        AiMsg('assistant', b),
-      ],
+      for (final (a, b)
+          in history.length > 6
+              ? history.sublist(history.length - 6)
+              : history) ...[AiMsg('user', a), AiMsg('assistant', b)],
       AiMsg('user', q),
     ];
     final buf = StringBuffer();
@@ -329,13 +379,14 @@ class Study {
     }
   }
 
-  static Future<void> saveQa(StudySrc src, List<(String, String)> h) => AiCache.put(
-    'qa',
-    src.id,
-    jsonEncode([
-      for (final (a, b) in h) [a, b],
-    ]),
-  );
+  static Future<void> saveQa(StudySrc src, List<(String, String)> h) =>
+      AiCache.put(
+        'qa',
+        src.id,
+        jsonEncode([
+          for (final (a, b) in h) [a, b],
+        ]),
+      );
 
   // ------------------------- 评论区 + 弹幕 -------------------------
 
@@ -380,7 +431,9 @@ class Study {
     final b = StringBuffer('视频：${src.v.title}\n\n热门评论：\n');
     for (final c in cmts.take(60)) {
       final t = c.text.replaceAll('\n', ' ');
-      b.writeln('- （${c.like} 赞）${t.length > 200 ? '${t.substring(0, 200)}…' : t}');
+      b.writeln(
+        '- （${c.like} 赞）${t.length > 200 ? '${t.substring(0, 200)}…' : t}',
+      );
     }
     final peaks = dmPeaks(dms, duration: src.duration);
     if (peaks.isNotEmpty) {
@@ -551,7 +604,9 @@ class QuizQ {
     }
     if (q.isEmpty || opts.length < 2 || a < 0 || a >= opts.length) return null;
     final atRaw = e['at'];
-    final at = atRaw is num ? atRaw.toInt() : secOf('${atRaw ?? ''}'.replaceAll(RegExp(r'[\[\]]'), ''));
+    final at = atRaw is num
+        ? atRaw.toInt()
+        : secOf('${atRaw ?? ''}'.replaceAll(RegExp(r'[\[\]]'), ''));
     return QuizQ(q, opts, a, '${e['explain'] ?? ''}'.trim(), at);
   }
 }
@@ -602,10 +657,11 @@ List<({int at, int count, List<String> samples})> dmPeaks(
       if (t.length > 30) continue;
       freq[t] = (freq[t] ?? 0) + 1;
     }
-    final samples = (freq.entries.toList()..sort((a, b) => b.value.compareTo(a.value)))
-        .take(4)
-        .map((x) => x.key)
-        .toList();
+    final samples =
+        (freq.entries.toList()..sort((a, b) => b.value.compareTo(a.value)))
+            .take(4)
+            .map((x) => x.key)
+            .toList();
     out.add((at: e.key * b, count: e.value.length, samples: samples));
   }
   out.sort((a, b) => a.at.compareTo(b.at));
@@ -624,7 +680,15 @@ class WrongQ {
   /// 又做错 / 做对了几次
   int wrong;
   int right;
-  WrongQ(this.bvid, this.cid, this.title, this.q, this.ts, {this.wrong = 1, this.right = 0});
+  WrongQ(
+    this.bvid,
+    this.cid,
+    this.title,
+    this.q,
+    this.ts, {
+    this.wrong = 1,
+    this.right = 0,
+  });
 
   String get key => '$bvid|${q.q}';
 
@@ -688,7 +752,10 @@ class WrongBook {
         l[i].wrong++;
         l[i].right = 0;
       } else {
-        l.insert(0, WrongQ(bvid, cid, title, q, DateTime.now().millisecondsSinceEpoch));
+        l.insert(
+          0,
+          WrongQ(bvid, cid, title, q, DateTime.now().millisecondsSinceEpoch),
+        );
       }
     } else if (i >= 0) {
       l[i].right++;
@@ -736,7 +803,9 @@ class Asr {
       return '$b/openai/deployments/${Study.asrModel}/audio/transcriptions?api-version=${c.apiVersion.trim()}';
     }
     if (b.endsWith('/chat/completions')) b = b.substring(0, b.length - 17);
-    return Uri.parse(b).path.isEmpty ? '$b/v1/audio/transcriptions' : '$b/audio/transcriptions';
+    return Uri.parse(b).path.isEmpty
+        ? '$b/v1/audio/transcriptions'
+        : '$b/audio/transcriptions';
   }
 
   /// verbose_json 的 segments → 字幕行；只有 text 时整段当一行。[offset] 秒加到每行上（切块用）
@@ -795,34 +864,56 @@ class Asr {
       if (await File(src).length() > maxBytes) {
         onStatus?.call('音轨太大，在切成几段…');
         final t = await Ff.start([
-          '-y', '-i', src, '-vn', '-c', 'copy', '-f', 'segment',
-          '-segment_time', '$chunkSec', '-reset_timestamps', '1',
+          '-y',
+          '-i',
+          src,
+          '-vn',
+          '-c',
+          'copy',
+          '-f',
+          'segment',
+          '-segment_time',
+          '$chunkSec',
+          '-reset_timestamps',
+          '1',
           '${tmp.path}/p%03d.m4a',
         ]);
         final r = await t.done;
         if (!r.ok) throw StateError('切音轨失败：${r.tail}');
-        parts = (await tmp.list().map((e) => e.path).where((p) => p.contains('/p')).toList())..sort();
+        parts =
+            (await tmp
+                  .list()
+                  .map((e) => e.path)
+                  .where((p) => p.contains('/p'))
+                  .toList())
+              ..sort();
       }
       final out = <SubLine>[];
       for (var i = 0; i < parts.length; i++) {
-        onStatus?.call(parts.length > 1 ? '在转文字… ${i + 1}/${parts.length}' : '在转文字…');
+        onStatus?.call(
+          parts.length > 1 ? '在转文字… ${i + 1}/${parts.length}' : '在转文字…',
+        );
         final form = FormData.fromMap({
           'file': await MultipartFile.fromFile(parts[i], filename: 'audio.m4a'),
           'model': Study.asrModel,
           'response_format': 'verbose_json',
         });
-        final r = await Dio(
-          BaseOptions(receiveTimeout: const Duration(minutes: 5)),
-        ).post(
-          url(c),
-          data: form,
-          cancelToken: cancel,
-          options: Options(
-            headers: {
-              if (c.provider == AiProvider.azure) 'api-key': c.key else 'Authorization': 'Bearer ${c.key}',
-            },
-          ),
-        );
+        final r =
+            await Dio(
+              BaseOptions(receiveTimeout: const Duration(minutes: 5)),
+            ).post(
+              url(c),
+              data: form,
+              cancelToken: cancel,
+              options: Options(
+                headers: {
+                  if (c.provider == AiProvider.azure)
+                    'api-key': c.key
+                  else
+                    'Authorization': 'Bearer ${c.key}',
+                },
+              ),
+            );
         out.addAll(parse(r.data, offset: i * chunkSec.toDouble()));
       }
       return out;

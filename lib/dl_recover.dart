@@ -26,13 +26,34 @@ class FoundMeta {
   final String up;
   final String bvid;
   final String cover;
-  const FoundMeta({this.title = '', this.up = '', this.bvid = '', this.cover = ''});
+  const FoundMeta({
+    this.title = '',
+    this.up = '',
+    this.bvid = '',
+    this.cover = '',
+  });
   bool get isEmpty => title.isEmpty && up.isEmpty && bvid.isEmpty;
 }
 
 class DlRecover {
-  static const _video = {'.mp4', '.mkv', '.flv', '.webm', '.mov', '.m4v', '.ts'};
-  static const _audio = {'.mp3', '.m4a', '.flac', '.opus', '.ogg', '.wav', '.aac'};
+  static const _video = {
+    '.mp4',
+    '.mkv',
+    '.flv',
+    '.webm',
+    '.mov',
+    '.m4v',
+    '.ts',
+  };
+  static const _audio = {
+    '.mp3',
+    '.m4a',
+    '.flac',
+    '.opus',
+    '.ogg',
+    '.wav',
+    '.aac',
+  };
   static const _img = {'.jpg', '.jpeg', '.png', '.webp', '.gif', '.avif'};
   static const _sub = {'.srt', '.vtt', '.lrc', '.ass', '.ssa'};
 
@@ -89,7 +110,10 @@ class DlRecover {
     n = n
         .replaceAll(RegExp(r'\s*\[BV[0-9A-Za-z]{10}\]\s*'), ' ')
         .replaceFirst(RegExp(r'^\d{2,4} - '), '')
-        .replaceFirst(RegExp(r'\.(danmaku|zh-CN|zh-Hans|en|ai-zh|[a-z]{2}(-[A-Z]{2})?)$'), '')
+        .replaceFirst(
+          RegExp(r'\.(danmaku|zh-CN|zh-Hans|en|ai-zh|[a-z]{2}(-[A-Z]{2})?)$'),
+          '',
+        )
         .trim();
     var up = '';
     if (naming == 1) {
@@ -128,7 +152,8 @@ class DlRecover {
 
   /// 读文件里写的元数据（title / artist / comment 里的视频链接）
   static FoundMeta fromTags(Map<String, String> t) {
-    final link = '${t['comment'] ?? ''} ${t['description'] ?? ''} ${t['purl'] ?? ''}';
+    final link =
+        '${t['comment'] ?? ''} ${t['description'] ?? ''} ${t['purl'] ?? ''}';
     return FoundMeta(
       title: t['title'] ?? '',
       up: t['artist'] ?? t['album_artist'] ?? '',
@@ -278,7 +303,9 @@ class DlRecover {
         } catch (_) {}
       }
       // 元数据只读视频和音频，最多 400 个，免得太慢
-      if ((k == 'video' || k == 'mp3') && n < 400 && (parts.isEmpty || parts.first.bvid.isEmpty)) {
+      if ((k == 'video' || k == 'mp3') &&
+          n < 400 &&
+          (parts.isEmpty || parts.first.bvid.isEmpty)) {
         n++;
         if (n % 20 == 0) onStatus?.call('在读文件信息… $n');
         final t = await Ff.tags(f.path);

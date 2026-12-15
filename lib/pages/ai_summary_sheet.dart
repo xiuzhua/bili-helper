@@ -258,7 +258,9 @@ class _SummaryViewState extends State<_SummaryView> {
                   final nav = Navigator.of(context);
                   final v = widget.video;
                   nav.pop();
-                  nav.push(MaterialPageRoute(builder: (_) => StudyPage(v, cid: _cid)));
+                  nav.push(
+                    MaterialPageRoute(builder: (_) => StudyPage(v, cid: _cid)),
+                  );
                 },
                 icon: const Icon(Icons.school_outlined, size: 18),
                 label: const Text('学习'),

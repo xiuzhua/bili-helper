@@ -120,9 +120,8 @@ class AiConfig {
   static bool keyLost = false;
 
   /// AI 用不了时给用户看的原因
-  static String get notReadyWhy => keyLost
-      ? '本机存的 AI Key 解不开了（换过手机、恢复过系统或清过数据），请在设置里重新填 Key'
-      : '还没配置 AI 模型';
+  static String get notReadyWhy =>
+      keyLost ? '本机存的 AI Key 解不开了（换过手机、恢复过系统或清过数据），请在设置里重新填 Key' : '还没配置 AI 模型';
 
   static Future<AiConfig> load() async {
     final st = Store.I;
@@ -417,7 +416,8 @@ class AiClient {
 
   /// v1.4-C1：限流、服务器忙、超时这类临时错误自动再试（最多 [retries] 次，等 2 秒、6 秒）
   static int retries = 2;
-  static Duration Function(int n) backoff = (n) => Duration(seconds: n == 1 ? 2 : 6);
+  static Duration Function(int n) backoff = (n) =>
+      Duration(seconds: n == 1 ? 2 : 6);
 
   static bool temporary(Object e) {
     if (e is DioException) {
@@ -429,7 +429,17 @@ class AiClient {
       }.contains(e.type);
     }
     if (e is ApiError) {
-      return const {408, 409, 425, 429, 500, 502, 503, 504, 529}.contains(e.code);
+      return const {
+        408,
+        409,
+        425,
+        429,
+        500,
+        502,
+        503,
+        504,
+        529,
+      }.contains(e.code);
     }
     return false;
   }
@@ -468,7 +478,8 @@ class AiClient {
           }
           return b.toString();
         }(),
-        outText: '${r.think}${r.text}${r.calls.map((k) => jsonEncode(k.args)).join()}',
+        outText:
+            '${r.think}${r.text}${r.calls.map((k) => jsonEncode(k.args)).join()}',
       ).catchError((_) {}),
     );
   }
@@ -900,7 +911,9 @@ class AiStreamAcc {
   _Slot _slot(int i) => _calls.putIfAbsent(i, _Slot.new);
 
   void _usage(Map j) {
-    final u = j['usage'] ?? (j['message'] is Map ? (j['message'] as Map)['usage'] : null);
+    final u =
+        j['usage'] ??
+        (j['message'] is Map ? (j['message'] as Map)['usage'] : null);
     final (i, o) = usageOf(u);
     if (i > inTok) inTok = i;
     if (o > outTok) outTok = o;
@@ -1711,7 +1724,8 @@ final aiSettings = <AiSetting>[
     'AI 对话自动压缩上下文',
     () => Store.I.flag('aiCompress', true),
     (v) => Store.I.setFlag('aiCompress', v),
-  ),  AiSetting(
+  ),
+  AiSetting(
     'aiPlan',
     'AI 一次要改好几样东西时先列计划给我看',
     () => Store.I.flag('aiPlan', true),
@@ -1988,7 +2002,10 @@ class AiAgent extends ChangeNotifier {
   /// v1.4-C1：一轮里要改两样以上东西时，先列计划让用户勾选；返回被去掉的调用 id。
   /// 每一步自己的确认（点赞、投币、下载清单等）照样会再问。
   Future<Set<String>> _plan(List<AiCall> calls) async {
-    final steps = [for (final k in calls) if (planWorthy(k)) k];
+    final steps = [
+      for (final k in calls)
+        if (planWorthy(k)) k,
+    ];
     if (steps.length < 2 || _stop || !Store.I.flag('aiPlan', true)) return {};
     final r = _rc;
     if (r == null) return {};

@@ -9,7 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'dl_guard.dart';
 
 class AiCache {
-  static const maxFiles = 800;
+  static const maxFiles = 2000;
 
   /// 测试可以换成临时目录
   static Directory? dirOverride;

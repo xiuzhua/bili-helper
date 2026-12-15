@@ -288,7 +288,9 @@ class Ff {
       if (!Plat.desktop) {
         final s = await FFprobeKit.getMediaInformation(path, 15000);
         final t = s.getMediaInformation()?.getTags() ?? const {};
-        return {for (final e in t.entries) '${e.key}'.toLowerCase(): '${e.value}'};
+        return {
+          for (final e in t.entries) '${e.key}'.toLowerCase(): '${e.value}',
+        };
       }
       final exe = await Ff.exe();
       if (exe == null) return const {};

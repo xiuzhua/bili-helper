@@ -6,13 +6,26 @@ import 'ui.dart';
 class MdView extends StatelessWidget {
   final String text;
   final void Function(int sec)? onTime;
+
+  /// v1.4-C3：笔记本里的「[V2 03:21]」出处，v 从 1 开始
+  final void Function(int v, int sec)? onCite;
   final double fontSize;
-  const MdView(this.text, {super.key, this.onTime, this.fontSize = 15});
+  const MdView(
+    this.text, {
+    super.key,
+    this.onTime,
+    this.onCite,
+    this.fontSize = 15,
+  });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final base = TextStyle(fontSize: fontSize, height: 1.6, color: cs.onSurface);
+    final base = TextStyle(
+      fontSize: fontSize,
+      height: 1.6,
+      color: cs.onSurface,
+    );
     final out = <Widget>[];
     for (final raw in text.split('\n')) {
       final line = raw.trimRight();
@@ -69,10 +82,26 @@ class MdView extends StatelessWidget {
 
   TextSpan _inline(String s, TextStyle base) {
     final spans = <InlineSpan>[];
-    final re = RegExp(r'\*\*(.+?)\*\*|`([^`]+)`|\[(\d{1,2}:\d{2}(?::\d{2})?)\]');
+    final re = RegExp(
+      r'\*\*(.+?)\*\*|`([^`]+)`|\[(\d{1,2}:\d{2}(?::\d{2})?)\]|\[V(\d{1,2})\s+(\d{1,2}:\d{2}(?::\d{2})?)\]',
+    );
     var last = 0;
     for (final m in re.allMatches(s)) {
       if (m.start > last) spans.add(TextSpan(text: s.substring(last, m.start)));
+      if (m.group(4) != null) {
+        final v = int.parse(m.group(4)!);
+        final sec = _sec(m.group(5)!);
+        spans.add(
+          onCite == null || sec == null
+              ? TextSpan(text: '[V$v ${m.group(5)}]')
+              : WidgetSpan(
+                  alignment: PlaceholderAlignment.middle,
+                  child: _TimeChip('V$v ${m.group(5)}', () => onCite!(v, sec)),
+                ),
+        );
+        last = m.end;
+        continue;
+      }
       if (m.group(3) != null) {
         final sec = _sec(m.group(3)!);
         spans.add(
@@ -107,7 +136,6 @@ class MdView extends StatelessWidget {
     return TextSpan(style: base, children: spans);
   }
 }
-
 
 int? _sec(String s) {
   final p = s.split(':').map(int.tryParse).toList();
