@@ -1341,6 +1341,14 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         icon: Icons.offline_pin_outlined,
         keys: '缓存 离线 音频 听过',
       ),
+      _switch(
+        '用流量时也边听边存',
+        '默认只在 Wi-Fi 下存，打开后用手机流量时也会多下一份',
+        st.flag('audioCacheMetered', false),
+        (v) => st.setFlag('audioCacheMetered', v),
+        icon: Icons.signal_cellular_alt,
+        keys: '缓存 流量 移动数据 音频',
+      ),
       _link(Icons.cleaning_services_outlined, '清空听过的缓存', '', () async {
         await AudioCache.clear();
         if (mounted) _snack('缓存清空了');

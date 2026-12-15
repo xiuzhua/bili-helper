@@ -154,6 +154,8 @@ jobs:
           "$ANDROID_HOME/build-tools/$BT/apksigner" verify --min-sdk-version 21 --verbose "out/bili-helper-${{ github.run_number }}.apk" | tee "$RUNNER_TEMP/sig.txt"
           grep -q "v1 scheme (JAR signing): true" "$RUNNER_TEMP/sig.txt" || { echo "缺 v1 签名"; exit 1; }
           grep -q "v2 scheme (APK Signature Scheme v2): true" "$RUNNER_TEMP/sig.txt" || { echo "缺 v2 签名"; exit 1; }
+          # v1.4-B2：v3 也看一下；缺了先只提醒不拦（老安卓不需要 v3）
+          grep -q "v3 scheme (APK Signature Scheme v3): true" "$RUNNER_TEMP/sig.txt" || echo "::warning::APK 没有 v3 签名"
           ls -la out
 
       - uses: actions/upload-artifact@v7.0.2
@@ -223,7 +225,14 @@ jobs:
         shell: pwsh
         run: |
           $rel = "build\windows\x64\runner\Release"
-          Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip" -OutFile "$env:RUNNER_TEMP\ff.zip"
+          # v1.4-B2：用 8.1 稳定分支（不再用每天变的 master），并按 BtbN 同一发布里的 checksums.sha256 核对
+          $ffzip = "ffmpeg-n8.1-latest-win64-gpl-8.1.zip"
+          $ffbase = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest"
+          Invoke-WebRequest -Uri "$ffbase/$ffzip" -OutFile "$env:RUNNER_TEMP\ff.zip"
+          Invoke-WebRequest -Uri "$ffbase/checksums.sha256" -OutFile "$env:RUNNER_TEMP\ff.sha256"
+          $want = (Select-String -Path "$env:RUNNER_TEMP\ff.sha256" -Pattern "  $ffzip$" | Select-Object -First 1).Line.Split(' ')[0]
+          $got = (Get-FileHash "$env:RUNNER_TEMP\ff.zip" -Algorithm SHA256).Hash.ToLower()
+          if (-not $want -or $got -ne $want.ToLower()) { throw "ffmpeg 下载校验失败：$got / $want" }
           Expand-Archive "$env:RUNNER_TEMP\ff.zip" -DestinationPath "$env:RUNNER_TEMP\ff"
           $ffdir = Get-ChildItem "$env:RUNNER_TEMP\ff" -Directory | Select-Object -First 1
           New-Item -ItemType Directory -Force "$rel\ffmpeg" | Out-Null

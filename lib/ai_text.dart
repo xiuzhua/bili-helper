@@ -75,7 +75,7 @@ Future<AiSummary> summarizeWithMyAi(
   CancelToken? cancel,
 }) async {
   final c = AiConfig.current;
-  if (!c.ready) return const AiSummary(ok: false, why: '还没配置 AI 模型');
+  if (!c.ready) return AiSummary(ok: false, why: AiConfig.notReadyWhy);
   if (lines.isEmpty) return const AiSummary(ok: false, why: '这个视频没有字幕，没法读');
   final msgs = [AiMsg('user', '视频标题：$title\n\n字幕：\n${subsForPrompt(lines)}')];
   final cli = AiClient(c);
@@ -144,7 +144,7 @@ Future<List<String>> translateWithMyAi(
   void Function(double)? onProgress,
 }) async {
   final c = AiConfig.current;
-  if (!c.ready) throw StateError('还没配置 AI 模型');
+  if (!c.ready) throw StateError(AiConfig.notReadyWhy);
   final out = <String>[];
   for (var i = 0; i < lines.length; i += translateBatch) {
     final part = lines.skip(i).take(translateBatch).toList();

@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:path_provider/path_provider.dart';
 
+import 'dl_guard.dart';
+import 'native.dart';
 import 'store.dart';
 
 /// v1.4：边听边存（参考 bmsc）。在线「只听声音」时，后台顺手把音轨存到 App 自己的目录，
@@ -17,6 +19,15 @@ class AudioCache {
     try {
       return Store.I.flag('audioCache', true);
     } catch (_) {
+      return false;
+    }
+  }
+
+  /// 用流量时也边听边存（默认关）
+  static bool get wifiOnlyOff {
+    try {
+      return Store.I.flag('audioCacheMetered', false);
+    } catch (e) {
       return false;
     }
   }
@@ -40,7 +51,9 @@ class AudioCache {
     if (!await f.exists() || await f.length() == 0) return null;
     try {
       await f.setLastModified(DateTime.now());
-    } catch (_) {}
+    } catch (e) {
+      DlGuard.warn('边听边存 更新时间', e);
+    }
     return f;
   }
 
@@ -54,6 +67,8 @@ class AudioCache {
     Map<String, String> headers,
   ) async {
     if (!enabled || bvid.isEmpty || urls.isEmpty) return;
+    // v1.4-B2：默认只在 Wi-Fi 下边听边存，用流量时不再多下一份（设置里可以打开）
+    if (!wifiOnlyOff && await Native.metered()) return;
     final n = name(bvid, cid);
     if (!_busy.add(n)) return;
     final d = await dir();
@@ -78,7 +93,9 @@ class AudioCache {
             await trim();
             return;
           }
-        } catch (_) {}
+        } catch (e) {
+          DlGuard.warn('边听边存', e);
+        }
       }
     } finally {
       c.close(force: true);
@@ -106,7 +123,9 @@ class AudioCache {
       try {
         await f.delete();
         total -= size;
-      } catch (_) {}
+      } catch (e) {
+        DlGuard.warn('边听边存 清理', e);
+      }
     }
   }
 
@@ -122,7 +141,9 @@ class AudioCache {
     await for (final e in (await dir()).list()) {
       try {
         await e.delete(recursive: true);
-      } catch (_) {}
+      } catch (e2) {
+        DlGuard.warn('边听边存 清空', e2);
+      }
     }
   }
 }

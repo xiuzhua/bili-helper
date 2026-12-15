@@ -1677,13 +1677,20 @@ class BiliApi {
     return SteinNode.parse((d['data'] as Map?) ?? const {});
   }
 
+  /// v1.4-B2：B站 对下架 / 风控 / 仅自己可见的视频有时回 code=0、data=null，别崩成类型错误
+  static Map viewData(Map d) {
+    final m = d['data'];
+    if (m is Map && m.isNotEmpty) return m;
+    throw ApiError(-404, '这个视频看不了：可能已删除、下架或设了仅自己可见');
+  }
+
   /// 视频详情：本身 + 分P 列表 + 所属合集（字段对照 PiliPlus models_new/video/video_detail）
   Future<VideoDetail> videoDetail({String bvid = '', int aid = 0}) async {
     final d = await _get('$_api/x/web-interface/view', {
       if (bvid.isNotEmpty) 'bvid': bvid else 'aid': aid,
     });
     _check(d);
-    final data = d['data'] as Map;
+    final data = viewData(d);
     final video = _fromArchive(data);
     final pages = <VideoPart>[
       for (final p in ((data['pages'] as List?) ?? const []).whereType<Map>())
@@ -2633,7 +2640,7 @@ class BiliApi {
       if (bvid.isNotEmpty) 'bvid': bvid else 'aid': aid,
     });
     _check(d);
-    final m = d['data'] as Map;
+    final m = viewData(d);
     final owner = (m['owner'] as Map?) ?? const {};
     final parts = <int, int>{
       for (final p in ((m['pages'] as List?) ?? const []).whereType<Map>())

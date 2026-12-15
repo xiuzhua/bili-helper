@@ -186,6 +186,16 @@ class Native {
     }
   }
 
+  /// v1.4-B2：现在是不是手机流量 / 热点这种按流量计费的网络；电脑和查不到时当不计费
+  static Future<bool> metered() async {
+    if (Plat.desktop) return false;
+    try {
+      return await _c.invokeMethod<bool>('metered') ?? false;
+    } catch (e) {
+      return false;
+    }
+  }
+
   // ---------- v1.3.0：投屏找设备要临时打开多播 ----------
   static Future<void> multicastLock(bool on) async {
     try {

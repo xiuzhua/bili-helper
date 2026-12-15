@@ -91,6 +91,14 @@ class AiConfig {
 
   static AiConfig current = AiConfig();
 
+  /// v1.4-B2：本机加密存的 AI Key 解不开了
+  static bool keyLost = false;
+
+  /// AI 用不了时给用户看的原因
+  static String get notReadyWhy => keyLost
+      ? '本机存的 AI Key 解不开了（换过手机、恢复过系统或清过数据），请在设置里重新填 Key'
+      : '还没配置 AI 模型';
+
   static Future<AiConfig> load() async {
     final st = Store.I;
     final c = AiConfig(
@@ -113,7 +121,12 @@ class AiConfig {
     if (enc.isNotEmpty) {
       try {
         k = utf8.decode(base64.decode(await Native.decrypt(enc)));
-      } catch (_) {}
+        keyLost = false;
+      } catch (e) {
+        // v1.4-B2：解不开（换过手机、恢复过系统、清过数据）时说清楚，别让人以为是 Key 填错了
+        keyLost = true;
+        await st.addLog('AI Key 解不开了，需要重新填：$e');
+      }
     }
     c.key = k;
     return current = c;

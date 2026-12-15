@@ -1,6 +1,5 @@
 // v1.3：发给 AI 的图片。选好后缩到长边 1568 像素、转 JPEG（省流量、省 token），存在 App 自己的目录里。
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
