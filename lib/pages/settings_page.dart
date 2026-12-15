@@ -30,6 +30,7 @@ import 'theme_page.dart';
 import '../catfood.dart';
 import '../audio_cache.dart';
 import '../dl_recover.dart';
+import 'assist_page.dart';
 import 'music_page.dart';
 import 'notebook_page.dart';
 
@@ -850,6 +851,13 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         (v) => st.aiMode = v,
         icon: Icons.chat_bubble_outline,
         enabled: AiConfig.current.ready,
+      ),
+      _link(
+        Icons.auto_awesome_outlined,
+        'AI 工具箱',
+        '深度调研、按意思搜下过的、关注更新摘要',
+        () => _push(const AssistHubPage()),
+        keys: 'AI 调研 报告 搜索 已下载 关注 摘要 更新 定时',
       ),
       _link(
         Icons.library_music_outlined,

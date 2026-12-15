@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import '../dl_tools.dart';
 import '../store.dart';
 import '../widgets.dart';
+import 'assist_page.dart';
 import 'recover_ui.dart';
 import '../catfood.dart';
 
@@ -222,6 +223,15 @@ class _DownloadsPageState extends State<DownloadsPage> {
             TextButton(
               onPressed: _cleanMissing,
               child: Text('清理失效 ${_missing.length}'),
+            ),
+          if (!selecting && list.isNotEmpty)
+            IconButton(
+              tooltip: '按意思搜',
+              icon: const Icon(Icons.search_rounded),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const LocalSearchPage()),
+              ),
             ),
           if (!selecting)
             IconButton(

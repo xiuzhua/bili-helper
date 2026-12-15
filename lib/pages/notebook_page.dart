@@ -10,6 +10,7 @@ import '../api.dart';
 import '../md_view.dart';
 import '../notebook.dart';
 import '../widgets.dart';
+import 'assist_page.dart';
 import 'player_page.dart';
 import 'study_page.dart';
 
@@ -83,7 +84,22 @@ class _NotebooksPageState extends State<NotebooksPage> {
     final due = Review.due(nbs);
     final wrong = WrongBook.all().length;
     return Scaffold(
-      appBar: AppBar(title: const Text('学习')),
+      appBar: AppBar(
+        title: const Text('学习'),
+        actions: [
+          TextButton.icon(
+            icon: const Icon(Icons.travel_explore_rounded),
+            label: const Text('深度调研'),
+            onPressed: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const ResearchPage()),
+              );
+              if (mounted) setState(() {});
+            },
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
         children: [
@@ -198,7 +214,10 @@ class _NotebooksPageState extends State<NotebooksPage> {
 
 class NotebookPage extends StatefulWidget {
   final Notebook nb;
-  const NotebookPage(this.nb, {super.key});
+
+  /// 打开时在哪个标签（0 视频、1 问答、2 指南、3 卡片、4 计划）
+  final int tab;
+  const NotebookPage(this.nb, {super.key, this.tab = 0});
   @override
   State<NotebookPage> createState() => _NotebookPageState();
 }
@@ -255,6 +274,7 @@ class _NotebookPageState extends State<NotebookPage> {
   Widget build(BuildContext context) {
     final d = data;
     return DefaultTabController(
+      initialIndex: widget.tab,
       length: 5,
       child: Scaffold(
         appBar: AppBar(
@@ -578,7 +598,12 @@ class _NbDocsState extends State<_NbDocs> with AutomaticKeepAliveClientMixin {
   String? err;
   CancelToken? _cancel;
 
-  static const names = {'guide': '学习指南', 'faq': '常见问题', 'compare': '比较这几个视频'};
+  static const names = {
+    'guide': '学习指南',
+    'faq': '常见问题',
+    'compare': '比较这几个视频',
+    'report': '调研报告',
+  };
 
   @override
   bool get wantKeepAlive => true;
@@ -586,6 +611,7 @@ class _NbDocsState extends State<_NbDocs> with AutomaticKeepAliveClientMixin {
   @override
   void initState() {
     super.initState();
+    if (widget.d.nb.name.startsWith('调研：')) kind = 'report';
     for (final k in names.keys) {
       Nb.cached(k, widget.d.nb).then((t) {
         if (t != null && mounted) setState(() => texts[k] = t);

@@ -14,6 +14,7 @@ import '../media.dart';
 import '../music.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import 'assist_page.dart';
 import 'audio_page.dart';
 import 'study_page.dart' show errText, msgView;
 
@@ -566,6 +567,14 @@ class _MusicHomePageState extends State<MusicHomePage> {
       appBar: AppBar(
         title: const Text('听歌区'),
         actions: [
+          IconButton(
+            tooltip: '按意思搜下过的',
+            icon: const Icon(Icons.search_rounded),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const LocalSearchPage()),
+            ),
+          ),
           IconButton(
             tooltip: '刷新曲库',
             icon: const Icon(Icons.refresh_rounded),

@@ -1497,7 +1497,8 @@ class BiliApi {
     String offset,
   ) async {
     final d = await _get('$_api/x/polymer/web-dynamic/v1/feed/all', {
-      'host_mid': mid,
+      // v1.4-C4：mid <= 0 = 我关注的所有人的视频动态
+      if (mid > 0) 'host_mid': mid else 'type': 'video',
       'features': 'itemOpusStyle',
       if (offset.isNotEmpty) 'offset': offset,
     });

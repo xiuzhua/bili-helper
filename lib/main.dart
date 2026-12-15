@@ -14,6 +14,7 @@ import 'api.dart';
 import 'app_font.dart';
 import 'batch.dart';
 import 'dl_recover.dart';
+import 'pages/assist_page.dart';
 import 'media.dart';
 import 'music.dart';
 import 'notebook.dart';
@@ -286,10 +287,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// App 开着时按「定时巡检」间隔自动跑（安卓不允许普通 App 后台常驻，所以只在前台有效）
   void _setupPoll() {
     // v1.3：按时刻定时（每分钟看一眼到点没）
-    _schedTimer ??= Timer.periodic(
-      const Duration(minutes: 1),
-      (_) => _schedIfDue(),
-    );
+    _schedTimer ??= Timer.periodic(const Duration(minutes: 1), (_) {
+      _schedIfDue();
+      if (_foreground && _nav?.isLogin == true) digestIfDue();
+    });
     final m = Store.I.pollMin;
     if (m == _pollMin && (_poll != null || m <= 0)) return;
     _poll?.cancel();
@@ -722,6 +723,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               onTap: () => Navigator.pop(ctx, 'dl'),
             ),
             ListTile(
+              leading: const Icon(Icons.auto_awesome_outlined),
+              title: const Text('AI 工具箱（调研、搜下过的、关注摘要）'),
+              onTap: () => Navigator.pop(ctx, 'assist'),
+            ),
+            ListTile(
               leading: const Icon(Icons.swap_horiz_rounded),
               title: Text(_ai ? '切回普通模式' : '切到 AI 模式'),
               onTap: () => Navigator.pop(ctx, 'mode'),
@@ -740,6 +746,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         DiscoverTab.wantSearch.value++;
       case 'ups':
         setState(() => _tab = 1);
+      case 'assist':
+        openAssist(context);
       case 'dl':
         Navigator.push(
           context,

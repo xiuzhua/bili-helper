@@ -6,12 +6,16 @@ import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import 'ai_assist.dart';
 import 'ai_img.dart';
 import 'ai_usage.dart';
 import 'api.dart';
 import 'batch.dart';
 import 'dsh.dart';
 import 'mcp.dart';
+import 'media.dart';
+import 'music.dart';
+import 'notebook.dart';
 import 'native.dart';
 import 'plat.dart';
 import 'runner.dart';
@@ -1335,6 +1339,60 @@ final aiTools = <AiTool>[
       },
     },
   ),
+  // ---------------- v1.4-C4：听歌、学习、调研 ----------------
+  const AiTool('music_library', '看听歌区：曲库有几首、自动合集和歌单的名字与首数', {}),
+  const AiTool(
+    'music_play',
+    '在 App 里放歌：按歌单 / 合集的名字放，或者按心情、场景让 AI 从曲库和歌单里挑（mood）。会直接开始播放',
+    {
+      'name': {
+        'type': 'string',
+        'description': '歌单或合集的名字，比如「我喜欢」「最近下载」「学习时听」「今日推荐」；和 mood 二选一',
+      },
+      'mood': {'type': 'string', 'description': '想听的心情或场景，比如「写作业听的纯音乐」'},
+      'mode': {
+        'type': 'string',
+        'enum': ['order', 'loopAll', 'loopOne', 'shuffle'],
+        'description': '播放方式；不填 = 用上次的',
+      },
+    },
+  ),
+  const AiTool(
+    'add_to_playlist',
+    '把视频（当在线的歌）加到听歌区的歌单；没有这个名字的歌单就新建一个',
+    {
+      'playlist': {'type': 'string', 'description': '歌单名字'},
+      ..._vidTargets,
+    },
+    ['playlist'],
+  ),
+  const AiTool(
+    'search_downloads',
+    '按意思在已下载里找（歌、视频、字幕等），返回标题、类型、UP、文件名',
+    {
+      'query': {'type': 'string', 'description': '要找什么，比如「放松的歌」「讲导数的」'},
+    },
+    ['query'],
+  ),
+  const AiTool(
+    'make_notebook',
+    '把几个视频做成学习笔记本（能跨视频问答带出处、排学习计划、复习提醒），用户在「学习」里打开',
+    {
+      'name': {'type': 'string', 'description': '笔记本名字'},
+      ..._vidTargets,
+    },
+    ['name'],
+  ),
+  const AiTool(
+    'research',
+    '深度调研：拆搜索词搜 B站、挑有字幕的视频做成笔记本、写带出处的调研报告（要一两分钟）。报告全文会返回',
+    {
+      'topic': {'type': 'string', 'description': '调研题目'},
+      'n': {'type': 'integer', 'description': '读几个视频，4～8，默认 6'},
+    },
+    ['topic'],
+  ),
+  const AiTool('up_digest', '做一次「关注更新摘要」：关注的人上次之后新发的视频，每个读字幕写几句话', {}),
 ];
 
 // ----------------------------- 可被 AI 读写的设置 -----------------------------
@@ -1777,6 +1835,13 @@ String toolLabel(AiCall c) {
     'manage_ups' => '调整关注的 UP',
     'queue' => '任务队列：${a['action'] ?? ''}',
     'dsh_plugins' => '搜 Dsh 插件：${a['keyword'] ?? '全部'}',
+    'music_library' => '看听歌区',
+    'music_play' => '放歌：${a['name'] ?? a['mood'] ?? ''}',
+    'add_to_playlist' => '加到歌单「${a['playlist'] ?? ''}」',
+    'search_downloads' => '搜下过的：${a['query'] ?? ''}',
+    'make_notebook' => '做学习笔记本「${a['name'] ?? ''}」',
+    'research' => '深度调研：${a['topic'] ?? ''}',
+    'up_digest' => '关注更新摘要',
     'subs' => switch ('${a['action']}') {
       'add' => '订阅 UP（${(a['mids'] as List?)?.length ?? 0} 位）',
       'remove' => '取消订阅（${(a['mids'] as List?)?.length ?? 0} 位）',
@@ -3121,6 +3186,104 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
         if (js.isEmpty) return '队列是空的';
         return '${b.actPaused ? '（点赞 / 评论类因风控暂停中）\n' : ''}'
             '${js.reversed.take(30).map((j) => '${j.kind.label} | ${j.state.name}${j.msg.isEmpty ? '' : '（${j.msg}）'} | ${j.v.title}').join('\n')}';
+
+      // ---------------- v1.4-C4 ----------------
+      case 'music_library':
+        final lib = Music.I.library();
+        final mixes = Music.I.autoMixes(lib);
+        final pls = Music.I.playlists;
+        return '曲库 ${lib.length} 首。\n自动合集：${mixes.map((m) => '${m.name}（${m.songs.length}）').join('、')}\n'
+            '歌单：${pls.isEmpty ? '还没有' : pls.map((p) => '${p.name}（${p.songs.length}）').join('、')}';
+
+      case 'music_play':
+        final lib = Music.I.library();
+        final mode = PlayMode.values
+            .where((m) => m.name == '${a['mode']}')
+            .firstOrNull;
+        final name = '${a['name'] ?? ''}'.trim();
+        final mood = '${a['mood'] ?? ''}'.trim();
+        if (name.isNotEmpty) {
+          final pl = Music.I.playlists.where((p) => p.name == name).firstOrNull;
+          final mix = Music.I
+              .autoMixes(lib)
+              .where((m) => m.name == name)
+              .firstOrNull;
+          final songs =
+              pl?.sorted(Music.I.plays) ?? mix?.songs ?? const <Song>[];
+          if (songs.isEmpty)
+            return '没有叫「$name」的歌单或合集（或者是空的），先用 music_library 看看有哪些';
+          await Music.I.play(songs, mode: mode);
+          return '开始放「$name」，${songs.length} 首${AudioHub.I.lastSkipped > 0 ? '（跳过了 ${AudioHub.I.lastSkipped} 首放不了的）' : ''}';
+        }
+        if (mood.isEmpty) return '要说歌单名字（name）或想听什么（mood）';
+        final pool = <String, Song>{for (final x in lib) x.id: x};
+        for (final p in Music.I.playlists) {
+          for (final x in p.songs) {
+            pool.putIfAbsent(x.id, () => x);
+          }
+        }
+        _status('挑歌…');
+        final (pn, songs, why) = await Music.I.aiPick(
+          pool.values.toList(),
+          mood,
+        );
+        await Music.I.play(songs, mode: mode);
+        return '挑了 ${songs.length} 首，正在放「$pn」：$why\n${songs.take(20).map((x) => x.title).join('、')}\n'
+            '想留着的话，用户可以在听歌区说同样的话，挑出来后点「存成歌单」';
+
+      case 'add_to_playlist':
+        final plName = '${a['playlist'] ?? ''}'.trim();
+        if (plName.isEmpty) return '歌单名字是空的';
+        var vs = await _targets(a);
+        if (vs.isEmpty) return '没有视频';
+        if (vs.length > 50) vs = vs.sublist(0, 50);
+        final songs = <Song>[];
+        for (final v in vs) {
+          var cid = v.cids.isEmpty ? 0 : v.cids.first;
+          if (cid == 0) {
+            try {
+              final pages = await api.videoPages(v.aid);
+              if (pages.isNotEmpty) cid = pages.first.$1;
+            } on ApiError catch (e) {
+              if (e.isRiskControl) rethrow;
+            }
+          }
+          if (cid > 0) songs.add(Song.ofVideo(v, cid: cid));
+        }
+        final pl = Music.I.playlists.where((p) => p.name == plName).firstOrNull;
+        if (pl == null) {
+          await Music.I.createPlaylist(plName, songs: songs);
+          return '新建了歌单「$plName」，放进 ${songs.length} 首';
+        }
+        final n = await Music.I.addTo(pl.id, songs);
+        return '加到「$plName」$n 首（重复的跳过了）';
+
+      case 'search_downloads':
+        _status('在已下载里找…');
+        final (hits, more) = await LocalSearch.search('${a['query'] ?? ''}');
+        if (hits.isEmpty)
+          return '已下载里没找到${more.isEmpty ? '' : '（还试了：${more.join('、')}）'}';
+        return '找到 ${hits.length} 条${more.isEmpty ? '' : '（还试了：${more.join('、')}）'}：\n'
+            '${hits.take(20).map((h) => '${h.rec.kindLabel} | ${h.rec.title} | ${h.rec.upName} | ${h.path.split('/').last}').join('\n')}';
+
+      case 'make_notebook':
+        var vs = await _targets(a);
+        if (vs.isEmpty) return '没有视频';
+        final nb = await Notebooks.create('${a['name'] ?? '笔记本'}'.trim(), vs);
+        return '建好了学习笔记本「${nb.name}」，${nb.srcs.length} 个视频。用户在 首页 → 学习 里打开，能跨视频问答、做学习指南和计划';
+
+      case 'research':
+        final want = toInt(a['n']);
+        final r = await Research.run(
+          '${a['topic'] ?? ''}',
+          n: want == 0 ? 6 : want.clamp(4, 8),
+          onStep: _status,
+        );
+        return '做好了，笔记本「${r.nb.name}」（${r.nb.srcs.length} 个视频）在「学习」里，报告也存在笔记本的「指南 → 调研报告」。\n\n${r.report}';
+
+      case 'up_digest':
+        final (md, items) = await UpDigest.run(onStep: _status);
+        return items.isEmpty ? '上次之后关注的人没有发新视频' : md;
     }
     // ---------------- Dsh 插件库 ----------------
     if (k.name == 'dsh_plugins') {
