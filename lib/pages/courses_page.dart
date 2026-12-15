@@ -6,6 +6,7 @@ import '../api.dart';
 import '../batch.dart';
 import '../transcode.dart';
 import '../widgets.dart';
+import '../catfood.dart';
 
 /// 「我的」页里的「已购课程」栏
 class CoursesTab extends StatefulWidget {
@@ -64,8 +65,9 @@ class _CoursesTabState extends State<CoursesTab>
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: _loading
-              ? const CircularProgressIndicator()
-              : Text(
+              ? const CatLoading()
+              : CatText(
+                  sticker: _err.isNotEmpty ? 'shy' : 'sleep',
                   _err.isNotEmpty ? _err : '还没有买过课程\n（这里只显示你这个账号买过的 B站 课堂课程）',
                   textAlign: TextAlign.center,
                 ),

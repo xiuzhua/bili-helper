@@ -5,6 +5,7 @@ import '../media.dart';
 import '../ui.dart';
 import 'lyrics_view.dart';
 import 'sleep_sheet.dart';
+import '../catfood.dart';
 
 /// 打开「正在听」页
 void openAudioPage(BuildContext context) => Navigator.push(
@@ -37,11 +38,15 @@ class AudioPage extends StatelessWidget {
                   child: cur == null || cur.cover.isEmpty
                       ? Container(
                           color: cs.surfaceContainerHighest,
-                          child: Icon(
-                            Icons.headphones_rounded,
-                            size: 72,
-                            color: cs.onSurfaceVariant,
-                          ),
+                          child: CatFood.on
+                              ? const Center(
+                                  child: CatSticker('audio', size: 150),
+                                )
+                              : Icon(
+                                  Icons.headphones_rounded,
+                                  size: 72,
+                                  color: cs.onSurfaceVariant,
+                                ),
                         )
                       : Image.network(
                           httpsUrl(cur.cover),

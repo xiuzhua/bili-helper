@@ -26,6 +26,7 @@ import 'cache_page.dart';
 import 'dev_page.dart';
 import 'subs_page.dart';
 import 'theme_page.dart';
+import '../catfood.dart';
 
 // v1.6.0：设置从一长页拆成「设置中心」：顶上搜索框 + 7 个分类，各分类一页。
 // 结构参考 Seal（设置首页按类别分组，点进二级页）。侧栏、主页都没动。
@@ -781,6 +782,16 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         () => _push(const ThemePage()),
         keys: '外观 配色 颜色 深色 暗色 夜间 纯黑 壁纸取色',
         key: const ValueKey('themeEntry'),
+      ),
+    ]),
+    SettingGroup('猫粮模式', [
+      _switch(
+        '猫粮模式',
+        '界面换成猫娘贴纸和口吻，AI 也会发表情包',
+        CatFood.on,
+        (v) => CatFood.on = v,
+        icon: Icons.pets_rounded,
+        keys: '猫娘 表情包 贴纸 看板娘',
       ),
     ]),
     // v1.2.0：自定义字体（字体文件只留在这台手机上）

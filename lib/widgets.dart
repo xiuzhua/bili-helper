@@ -10,6 +10,7 @@ import 'pages/audio_page.dart';
 import 'pages/player_page.dart';
 import 'store.dart';
 import 'ui.dart';
+import 'catfood.dart';
 
 const biliPink = Color(0xFFFB7299);
 
@@ -413,9 +414,9 @@ Widget listFooter(
   padding: const EdgeInsets.all(16),
   child: Center(
     child: loading
-        ? const CircularProgressIndicator()
+        ? const CatLoading()
         : Text(
-            end ? '到底啦' : '上滑加载更多',
+            CatFood.say(end ? '到底啦' : '上滑加载更多'),
             style: TextStyle(
               fontSize: 12,
               color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -839,7 +840,15 @@ Future<int?> dynImgFlow(BuildContext context, UpInfo up) async {
 void toast(BuildContext context, String s, {VoidCallback? goTasks}) {
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
-      content: Text(s),
+      content: !CatFood.on
+          ? Text(s)
+          : Row(
+              children: [
+                CatSticker(CatFood.pickFor(s), size: 40),
+                const SizedBox(width: 10),
+                Expanded(child: Text(CatFood.say(s))),
+              ],
+            ),
       duration: const Duration(seconds: 2),
       action: goTasks == null
           ? null

@@ -19,6 +19,7 @@ import '../widgets.dart';
 import 'audio_page.dart';
 import 'cast_sheet.dart';
 import 'sleep_sheet.dart';
+import '../catfood.dart';
 
 /// v1.2.0：App 内看视频。两种来源：
 ///  - 本地文件（下载好的 MP4 / MKV）
@@ -502,8 +503,10 @@ class _PlayerPageState extends State<PlayerPage> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: OutlinedButton.icon(
-                      icon: const Icon(Icons.headphones_rounded),
-                      label: const Text('只听声音'),
+                      icon: CatFood.on
+                          ? const CatSticker('audio', size: 28)
+                          : const Icon(Icons.headphones_rounded),
+                      label: Text(CatFood.on ? '只听声音喵' : '只听声音'),
                       onPressed: () async {
                         await _c?.pause();
                         final v = widget.video!;

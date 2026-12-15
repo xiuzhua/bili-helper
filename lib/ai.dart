@@ -19,6 +19,7 @@ import 'subs.dart';
 import 'ai_text.dart';
 import 'comments.dart';
 import 'video_eye.dart';
+import 'catfood.dart';
 
 // =====================================================================
 // AI 助手：全在手机上跑，App 直接请求用户自己填的模型接口，不经过任何中转服务器。
@@ -1837,7 +1838,7 @@ class AiAgent extends ChangeNotifier {
 8. 设置 / 自动轮询（pollMin、autoGapMin）/ 下载规格（dlQn、dlCodec、mp3Kbps、字幕格式…）先 get_settings 再 set_setting。
 9. 用户问「你能做什么 / 有哪些功能」时，按类别完整列出你的全部工具能力（含插件），不要只挑几个。
 App 功能一览：首页概览（等级、硬币、每日任务、巡检）、UP 主批量处理（点赞 / 投币 / 下载 / @ / 动态原图）、发现（推荐 / 热门 / 搜索）、任务队列、我的主页（历史 / 投币 / 点赞 / 收藏 / 合集）、已下载、B站 分享链接直达、设置。${Mcp.servers.any((s) => s.on && s.tools.isNotEmpty) ? '\n已接入插件：${Mcp.servers.where((s) => s.on && s.tools.isNotEmpty).map((s) => s.name).join('、')}（工具名以 mcp_ 开头）。' : ''}
-今天是 ${now.year}-${now.month}-${now.day}。$mem''';
+今天是 ${now.year}-${now.month}-${now.day}。$mem${CatFood.on ? CatFood.aiPersona : ''}''';
   }
 
   static int _size(AiMsg m) =>

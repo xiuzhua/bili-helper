@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../store.dart';
 import '../comments.dart';
+import '../catfood.dart';
 
 class CommentsPage extends StatefulWidget {
   const CommentsPage({super.key, required this.video});
@@ -316,7 +317,11 @@ class _CommentsPageState extends State<CommentsPage> {
                 else if (_end)
                   Padding(
                     padding: const EdgeInsets.all(20),
-                    child: Center(child: Text(_list.isEmpty ? '还没有评论' : '到底啦')),
+                    child: Center(
+                      child: _list.isEmpty
+                          ? const CatText('还没有评论')
+                          : Text(CatFood.say('到底啦')),
+                    ),
                   ),
               ],
             ),

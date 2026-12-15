@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import '../dl_tools.dart';
 import '../store.dart';
 import '../widgets.dart';
+import '../catfood.dart';
 
 /// 「已下载」：所有下好的视频 / MP3 / 封面 / 头像。
 /// 点一下打开；长按进入多选，可以一起分享 / 删除
@@ -261,16 +262,19 @@ class _DownloadsPageState extends State<DownloadsPage> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          Icons.folder_off_outlined,
-                          size: 64,
-                          color: cs.outline,
-                        ),
-                        const SizedBox(height: 12),
-                        const Text(
+                        if (!CatFood.on) ...[
+                          Icon(
+                            Icons.folder_off_outlined,
+                            size: 64,
+                            color: cs.outline,
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+                        const CatText(
                           '还没有下载记录\n（v0.4.0 之前下的文件不在这里，去相册 / 文件管理找）',
                           textAlign: TextAlign.center,
                           style: TextStyle(height: 1.6),
+                          sticker: 'inbox',
                         ),
                       ],
                     ),

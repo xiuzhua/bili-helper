@@ -13,6 +13,7 @@ import 'courses_page.dart';
 import 'pgc_page.dart';
 import 'video_menu.dart';
 import 'home_tab.dart' show squareFace, wanText;
+import '../catfood.dart';
 
 // ======================= 分页抽象 =======================
 
@@ -563,7 +564,7 @@ class _FeedViewState extends State<FeedView>
     ].join('　');
     final Widget body;
     if (_items.isEmpty && (_loading || _loadingAll)) {
-      body = const Center(child: CircularProgressIndicator());
+      body = const Center(child: CatLoading());
     } else if (_items.isEmpty) {
       body = RefreshIndicator(
         onRefresh: _reload,
@@ -571,7 +572,8 @@ class _FeedViewState extends State<FeedView>
           children: [
             const SizedBox(height: 120),
             Center(
-              child: Text(
+              child: CatText(
+                sticker: _err.isNotEmpty ? 'shy' : 'sleep',
                 _err.isNotEmpty ? _err : widget.empty,
                 textAlign: TextAlign.center,
                 style: TextStyle(

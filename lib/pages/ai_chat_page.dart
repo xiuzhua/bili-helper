@@ -15,6 +15,7 @@ import '../store.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'dsh_page.dart';
+import '../catfood.dart';
 
 /// AI 模式的主页：Claude 手机端那样的对话页（消息流 + 底部输入框）
 class AiChatView extends StatefulWidget {
@@ -680,8 +681,8 @@ class _AiChatViewState extends State<AiChatView> {
               // v1.3：长按弹菜单（复制全文 / 选一部分）。以前直接在气泡里拖选，
               // 多段文字 + 列表滚动时复制出来会缺字、尾巴重复好几遍
               child: GestureDetector(
-                onLongPress: () => copyMenu(context, m.text),
-                child: _Md(m.text),
+                onLongPress: () => copyMenu(context, CatFood.strip(m.text)),
+                child: _catMd(m.text),
               ),
             ),
           for (final k in m.calls)
@@ -1058,6 +1059,26 @@ class _ToolRowState extends State<_ToolRow> {
 }
 
 /// 极简 Markdown：标题 / 列表 / **粗体** / `代码`，够看就行（不引第三方包）
+/// v1.4 猫粮模式：AI 回复里的 [喵:开心] 换成贴纸；模式关着就把标记去掉
+Widget _catMd(String text) {
+  if (!CatFood.tagRe.hasMatch(text)) return _Md(text);
+  if (!CatFood.on) return _Md(CatFood.strip(text));
+  final parts = CatFood.split(text);
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      for (final p in parts)
+        if (p.sticker != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: CatSticker(p.sticker!, size: 110),
+          )
+        else if (p.text!.trim().isNotEmpty)
+          _Md(p.text!.trim()),
+    ],
+  );
+}
+
 class _Md extends StatelessWidget {
   final String text;
   const _Md(this.text);
