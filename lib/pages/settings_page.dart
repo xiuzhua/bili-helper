@@ -21,6 +21,7 @@ import '../version.dart';
 import '../wipe.dart';
 import '../accounts.dart' show appReboot;
 import 'ai_chat_page.dart';
+import 'ai_usage_page.dart';
 import 'backup_page.dart';
 import 'cache_page.dart';
 import 'dev_page.dart';
@@ -28,6 +29,7 @@ import 'subs_page.dart';
 import 'theme_page.dart';
 import '../catfood.dart';
 import '../audio_cache.dart';
+import '../dl_recover.dart';
 
 // v1.6.0：设置从一长页拆成「设置中心」：顶上搜索框 + 7 个分类，各分类一页。
 // 结构参考 Seal（设置首页按类别分组，点进二级页）。侧栏、主页都没动。
@@ -653,6 +655,11 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
     }
     setState(() => st.dlDir = dir);
     _snack('以后下载都存到：$dir');
+    // v1.4-C1：新目录里有以前下的文件就顺手找回记录
+    try {
+      final r = await DlRecover.run();
+      if (r.added > 0 && mounted) _snack('在这个目录里找回了 ${r.added} 条以前的下载记录');
+    } catch (_) {}
   }
 
   /// v1.4 电脑版：手动选 ffmpeg.exe
@@ -841,6 +848,21 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         (v) => st.aiMode = v,
         icon: Icons.chat_bubble_outline,
         enabled: AiConfig.current.ready,
+      ),
+      _link(
+        Icons.bar_chart_outlined,
+        'AI 用量和缓存',
+        '每天用了多少 token、各模型占多少；清空 AI 结果缓存',
+        () => _push(const AiUsagePage()),
+        keys: '用量 token 花费 缓存 账单',
+      ),
+      _switch(
+        '多步操作先给我看计划',
+        'AI 一次要下载、改设置、点赞等两样以上时，先列出来让你勾选',
+        st.flag('aiPlan', true),
+        (v) => st.setFlag('aiPlan', v),
+        icon: Icons.checklist_outlined,
+        keys: '计划 确认 批量',
       ),
     ]),
     const SettingGroup('插件 / 对话', [

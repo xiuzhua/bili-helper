@@ -260,6 +260,49 @@ class Ff {
     });
   }
 
+  /// v1.4-C1：从 ffmpeg -i 的输出里读容器的元数据（title / artist / comment …，只取第一段 Metadata）
+  static Map<String, String> tagsOf(String text) {
+    final out = <String, String>{};
+    var inMeta = false;
+    for (final raw in text.split('\n')) {
+      final l = raw.trimRight();
+      if (l.trim() == 'Metadata:') {
+        if (out.isNotEmpty) break;
+        inMeta = true;
+        continue;
+      }
+      if (!inMeta) continue;
+      final m = RegExp(r'^\s{4,}([A-Za-z_][\w-]*)\s*:\s?(.*)$').firstMatch(l);
+      if (m == null) {
+        if (out.isNotEmpty) break;
+        continue;
+      }
+      out.putIfAbsent(m[1]!.toLowerCase(), () => m[2]!.trim());
+    }
+    return out;
+  }
+
+  /// v1.4-C1：媒体文件里写的标题、作者、简介链接（下载时 App 自己写进去的），读不到返回空
+  static Future<Map<String, String>> tags(String path) async {
+    try {
+      if (!Plat.desktop) {
+        final s = await FFprobeKit.getMediaInformation(path, 15000);
+        final t = s.getMediaInformation()?.getTags() ?? const {};
+        return {for (final e in t.entries) '${e.key}'.toLowerCase(): '${e.value}'};
+      }
+      final exe = await Ff.exe();
+      if (exe == null) return const {};
+      final r = await Process.run(
+        exe,
+        ['-hide_banner', '-nostdin', '-i', path],
+        stderrEncoding: const Utf8Codec(allowMalformed: true),
+      ).timeout(const Duration(seconds: 15));
+      return tagsOf('${r.stderr}');
+    } catch (_) {
+      return const {};
+    }
+  }
+
   /// 媒体时长（秒），拿不到返回 null
   static Future<double?> duration(String path) async {
     try {

@@ -13,6 +13,7 @@ import 'pages/player_page.dart';
 import 'api.dart';
 import 'app_font.dart';
 import 'batch.dart';
+import 'dl_recover.dart';
 import 'devtools.dart';
 import 'mcp.dart';
 import 'media.dart';
@@ -63,6 +64,8 @@ Future<void> main() async {
   await Mcp.loadSecrets();
   await Batch.I.restore(); // 上次没下完的下载恢复成「已暂停」
   runApp(const BiliHelperApp());
+  // v1.4-C1：重装后第一次打开，已下载是空的就从下载目录悄悄找回记录（只做一次，不弹权限）
+  unawaited(DlRecover.autoOnce());
 }
 
 /// v1.4.0：鼠标侧键「后退」= 返回上一页

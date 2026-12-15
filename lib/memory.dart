@@ -155,7 +155,7 @@ class AiMemory {
         .take(60)
         .map((e) => '{"id":"${e.id}","text":${jsonEncode(e.text)}}')
         .join('\n');
-    final (reply, _) = await AiClient(AiConfig.current).chat(
+    final (reply, _) = await AiClient(AiConfig.current.light).chat(
       '你负责维护一位 B站 用户的长期记忆。根据最新一轮对话，决定要不要新增、修改或删除记忆。\n'
       '只记长期有用、关于这位用户本人的事：喜欢的内容类型、常看或关注的 UP 主（带 mid 更好）、下载习惯（清晰度、格式、要不要字幕）、'
       '称呼和说话偏好、正在做的长期事情。\n'

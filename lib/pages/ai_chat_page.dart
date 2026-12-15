@@ -1187,7 +1187,12 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
     model: AiConfig.current.model,
     deployment: AiConfig.current.deployment,
     apiVersion: AiConfig.current.apiVersion,
+    // v1.4-C1：以前这里没带上，保存设置会把「其它模型」和思考强度清掉
+    models: List.of(AiConfig.current.models),
+    effort: AiConfig.current.effort,
+    fastModel: AiConfig.current.fastModel,
   );
+  late final _fast = TextEditingController(text: _c.fastModel);
   late final _base = TextEditingController(text: _c.base);
   late final _key = TextEditingController(text: _c.key);
   late final _model = TextEditingController(text: _c.model);
@@ -1252,7 +1257,8 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
       ..key = _key.text.trim()
       ..model = _model.text.trim()
       ..deployment = _dep.text.trim()
-      ..apiVersion = _ver.text.trim();
+      ..apiVersion = _ver.text.trim()
+      ..fastModel = _fast.text.trim();
   }
 
   Future<void> _save() async {
@@ -1394,6 +1400,15 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
                 helper: '要选支持工具调用（function calling）的模型',
               ),
             ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _fast,
+            decoration: dec(
+              azure ? '小活用的部署名（可空）' : '小活用的模型（可空）',
+              hint: azure ? 'gpt-4o-mini' : 'deepseek-chat / gpt-4o-mini',
+              helper: '总结、翻译、压缩对话、记忆用它，便宜又快；空着就都用上面的模型',
+            ),
+          ),
           const SizedBox(height: 18),
           Row(
             children: [

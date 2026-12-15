@@ -443,7 +443,17 @@ class Store {
     Usage.add(bytes: bytes, files: 1);
     final h = dlHistory;
     h.insert(0, r);
-    if (h.length > 500) h.removeRange(500, h.length);
+    if (h.length > 2000) h.removeRange(2000, h.length);
+    await _saveHist();
+  }
+
+  /// v1.4-C1：从下载目录找回的记录一次加进去（不算今天的下载量）
+  Future<void> addDlRecords(List<DlRecord> rs) async {
+    final h = dlHistory;
+    final have = {for (final r in h) r.id};
+    h.addAll(rs.where((r) => have.add(r.id)));
+    h.sort((a, b) => b.ts.compareTo(a.ts));
+    if (h.length > 2000) h.removeRange(2000, h.length);
     await _saveHist();
   }
 

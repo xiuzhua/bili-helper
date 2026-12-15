@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import '../dl_tools.dart';
 import '../store.dart';
 import '../widgets.dart';
+import 'recover_ui.dart';
 import '../catfood.dart';
 
 /// 「已下载」：所有下好的视频 / MP3 / 封面 / 头像。
@@ -40,6 +41,14 @@ class _DownloadsPageState extends State<DownloadsPage> {
       if (!any) miss.add(r.id);
     }
     if (mounted) setState(() => _missing = miss);
+  }
+
+  Future<void> _recover() async {
+    final n = await recoverDownloads(context);
+    if (n > 0 && mounted) {
+      setState(() {});
+      await _check();
+    }
   }
 
   List<DlRecord> get _list =>
@@ -214,6 +223,12 @@ class _DownloadsPageState extends State<DownloadsPage> {
               onPressed: _cleanMissing,
               child: Text('清理失效 ${_missing.length}'),
             ),
+          if (!selecting)
+            IconButton(
+              tooltip: '从下载目录找回记录（重装后用）',
+              icon: const Icon(Icons.manage_search),
+              onPressed: _recover,
+            ),
           if (!selecting && list.isNotEmpty)
             IconButton(
               tooltip: '导出成表格（CSV）',
@@ -271,10 +286,16 @@ class _DownloadsPageState extends State<DownloadsPage> {
                           const SizedBox(height: 12),
                         ],
                         const CatText(
-                          '还没有下载记录\n（v0.4.0 之前下的文件不在这里，去相册 / 文件管理找）',
+                          '还没有下载记录\n重装过 App 的话，文件可能还在下载目录里',
                           textAlign: TextAlign.center,
                           style: TextStyle(height: 1.6),
                           sticker: 'inbox',
+                        ),
+                        const SizedBox(height: 12),
+                        FilledButton.tonalIcon(
+                          onPressed: _recover,
+                          icon: const Icon(Icons.manage_search),
+                          label: const Text('从下载目录找回记录'),
                         ),
                       ],
                     ),

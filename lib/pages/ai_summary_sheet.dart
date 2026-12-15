@@ -98,6 +98,7 @@ class _SummaryViewState extends State<_SummaryView> {
         v.title,
         lines,
         cancel: cancel,
+        cacheId: '${v.bvid}_$_cid',
         onText: !stream
             ? null
             : (soFar) {

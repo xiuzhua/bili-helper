@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import 'ai_img.dart';
+import 'ai_usage.dart';
 import 'api.dart';
 import 'batch.dart';
 import 'dsh.dart';
@@ -50,6 +51,10 @@ class AiConfig {
 
   /// v1.3：思考强度：'' 自动（不传）/ low / medium / high
   String effort;
+
+  /// v1.4-C1：做小活（总结、翻译、压缩上下文、记忆）用的模型；空 = 和主模型一样。
+  /// 同一个接口、同一个 Key，只换模型名（Azure 是部署名）
+  String fastModel;
   AiConfig({
     this.provider = AiProvider.openai,
     this.base = '',
@@ -59,7 +64,27 @@ class AiConfig {
     this.apiVersion = '2024-10-21',
     List<String>? models,
     this.effort = '',
+    this.fastModel = '',
   }) : models = models ?? [];
+
+  AiConfig copy({String? model, String? deployment}) => AiConfig(
+    provider: provider,
+    base: base,
+    key: key,
+    model: model ?? this.model,
+    deployment: deployment ?? this.deployment,
+    apiVersion: apiVersion,
+    models: List.of(models),
+    effort: effort,
+    fastModel: fastModel,
+  );
+
+  /// v1.4-C1：小活用的配置（没填小模型就是自己）
+  AiConfig get light {
+    final f = fastModel.trim();
+    if (f.isEmpty) return this;
+    return provider == AiProvider.azure ? copy(deployment: f) : copy(model: f);
+  }
 
   /// 可切换的全部模型（当前的在第一个，去重）
   List<String> get allModels {
@@ -115,6 +140,7 @@ class AiConfig {
           .where((e) => e.isNotEmpty)
           .toList(),
       effort: efforts.containsKey(st.str('aiEffort')) ? st.str('aiEffort') : '',
+      fastModel: st.str('aiFast'),
     );
     var k = st.str('aiKey');
     final enc = st.str('aiKeyEnc');
@@ -145,6 +171,7 @@ class AiConfig {
       models.map((e) => e.trim()).where((e) => e.isNotEmpty).join('\n'),
     );
     await st.setStr('aiEffort', effort);
+    await st.setStr('aiFast', fastModel.trim());
     var done = false;
     if (key.isNotEmpty && await Native.secureOk()) {
       try {
@@ -240,7 +267,31 @@ class AiReply {
   final List<AiCall> calls;
   final String think;
   final List<Map<String, dynamic>> raw;
-  const AiReply(this.text, this.calls, {this.think = '', this.raw = const []});
+
+  /// v1.4-C1：接口报的用量（0 = 没报）
+  final int inTok;
+  final int outTok;
+  const AiReply(
+    this.text,
+    this.calls, {
+    this.think = '',
+    this.raw = const [],
+    this.inTok = 0,
+    this.outTok = 0,
+  });
+}
+
+/// v1.4-C1：从接口返回里读用量，OpenAI 兼容和 Anthropic 都认
+(int, int) usageOf(Object? u) {
+  if (u is! Map) return (0, 0);
+  int n(Object? v) => v is num ? v.toInt() : 0;
+  final i =
+      n(u['prompt_tokens']) +
+      n(u['input_tokens']) +
+      n(u['cache_read_input_tokens']) +
+      n(u['cache_creation_input_tokens']);
+  final o = n(u['completion_tokens']) + n(u['output_tokens']);
+  return (i, o);
 }
 
 class AiChat {
@@ -364,7 +415,80 @@ class AiClient {
     return (r.text, r.calls);
   }
 
+  /// v1.4-C1：限流、服务器忙、超时这类临时错误自动再试（最多 [retries] 次，等 2 秒、6 秒）
+  static int retries = 2;
+  static Duration Function(int n) backoff = (n) => Duration(seconds: n == 1 ? 2 : 6);
+
+  static bool temporary(Object e) {
+    if (e is DioException) {
+      return const {
+        DioExceptionType.connectionTimeout,
+        DioExceptionType.receiveTimeout,
+        DioExceptionType.sendTimeout,
+        DioExceptionType.connectionError,
+      }.contains(e.type);
+    }
+    if (e is ApiError) {
+      return const {408, 409, 425, 429, 500, 502, 503, 504, 529}.contains(e.code);
+    }
+    return false;
+  }
+
+  Future<T> _retry<T>(
+    Future<T> Function() f,
+    CancelToken? cancel, {
+    bool Function()? started,
+  }) async {
+    for (var n = 0; ; n++) {
+      try {
+        return await f();
+      } catch (e) {
+        final again =
+            n < retries &&
+            temporary(e) &&
+            !(cancel?.isCancelled ?? false) &&
+            !(started?.call() ?? false);
+        if (!again) rethrow;
+        await Future.delayed(backoff(n + 1));
+        if (cancel?.isCancelled ?? false) rethrow;
+      }
+    }
+  }
+
+  void _record(String system, List<AiMsg> msgs, AiReply r) {
+    unawaited(
+      AiUsage.add(
+        c.label,
+        inTok: r.inTok,
+        outTok: r.outTok,
+        inText: () {
+          final b = StringBuffer(system);
+          for (final m in msgs) {
+            b.write(m.text);
+          }
+          return b.toString();
+        }(),
+        outText: '${r.think}${r.text}${r.calls.map((k) => jsonEncode(k.args)).join()}',
+      ).catchError((_) {}),
+    );
+  }
+
   Future<AiReply> chatFull(
+    String system,
+    List<AiMsg> msgs,
+    List<AiTool> tools, {
+    CancelToken? cancel,
+    bool think = true,
+  }) async {
+    final r = await _retry(
+      () => _chatFull(system, msgs, tools, cancel: cancel, think: think),
+      cancel,
+    );
+    _record(system, msgs, r);
+    return r;
+  }
+
+  Future<AiReply> _chatFull(
     String system,
     List<AiMsg> msgs,
     List<AiTool> tools, {
@@ -390,7 +514,41 @@ class AiClient {
   }
 
   /// v1.3：流式版，边生成边回调 [onText] / [onThink]。接口不认流式时自动退回普通请求。
+  /// v1.4-C1：还没吐出字之前遇到临时错误会自动再试；记用量
   Future<AiReply> chatStream(
+    String system,
+    List<AiMsg> msgs,
+    List<AiTool> tools, {
+    CancelToken? cancel,
+    bool think = true,
+    required void Function(String delta) onText,
+    void Function(String delta)? onThink,
+  }) async {
+    var got = false;
+    final r = await _retry(
+      () => _chatStream(
+        system,
+        msgs,
+        tools,
+        cancel: cancel,
+        think: think,
+        onText: (d) {
+          got = true;
+          onText(d);
+        },
+        onThink: (d) {
+          got = true;
+          onThink?.call(d);
+        },
+      ),
+      cancel,
+      started: () => got,
+    );
+    _record(system, msgs, r);
+    return r;
+  }
+
+  Future<AiReply> _chatStream(
     String system,
     List<AiMsg> msgs,
     List<AiTool> tools, {
@@ -420,7 +578,7 @@ class AiClient {
       // 有的中转站不认 stream 参数：退回普通请求
       if (const {400, 404, 405, 415, 422, 501}.contains(code) &&
           msg.contains('stream')) {
-        final out = await chatFull(
+        final out = await _chatFull(
           system,
           msgs,
           tools,
@@ -584,10 +742,13 @@ class AiClient {
         ),
       );
     }
+    final (ti, to) = usageOf(d['usage']);
     return AiReply(
       '${m['content'] ?? ''}'.trim(),
       calls,
       think: '${m['reasoning_content'] ?? m['reasoning'] ?? ''}'.trim(),
+      inTok: ti,
+      outTok: to,
     );
   }
 
@@ -665,11 +826,14 @@ class AiClient {
         calls.add(AiCall('${b['id']}', '${b['name']}', _args(b['input'])));
       }
     }
+    final (ti, to) = usageOf(d['usage']);
     return AiReply(
       text.toString().trim(),
       calls,
       think: think.toString().trim(),
       raw: raw,
+      inTok: ti,
+      outTok: to,
     );
   }
 
@@ -695,6 +859,10 @@ class AiStreamAcc {
   final _blocks = <int, Map<String, dynamic>>{};
   String? error;
   bool done = false;
+
+  /// v1.4-C1：流里带的用量（OpenAI 兼容最后一块的 usage；Anthropic 的 message_start / message_delta）
+  int inTok = 0;
+  int outTok = 0;
 
   /// 喂一行 SSE；返回这一行新增的文字
   String feed(String line) => feed2(line).$1;
@@ -722,6 +890,7 @@ class AiStreamAcc {
       done = true;
       return ('', '');
     }
+    _usage(j);
     final (t, th) = anth ? _anthLine(j) : _oaiLine(j);
     _text.write(t);
     _think.write(th);
@@ -729,6 +898,13 @@ class AiStreamAcc {
   }
 
   _Slot _slot(int i) => _calls.putIfAbsent(i, _Slot.new);
+
+  void _usage(Map j) {
+    final u = j['usage'] ?? (j['message'] is Map ? (j['message'] as Map)['usage'] : null);
+    final (i, o) = usageOf(u);
+    if (i > inTok) inTok = i;
+    if (o > outTok) outTok = o;
+  }
 
   (String, String) _oaiLine(Map j) {
     final ch = (j['choices'] as List?)?.firstOrNull;
@@ -814,6 +990,8 @@ class AiStreamAcc {
       calls,
       think: _think.toString().trim(),
       raw: [for (final k in bk) _blocks[k]!],
+      inTok: inTok,
+      outTok: outTok,
     );
   }
 }
@@ -1533,6 +1711,11 @@ final aiSettings = <AiSetting>[
     'AI 对话自动压缩上下文',
     () => Store.I.flag('aiCompress', true),
     (v) => Store.I.setFlag('aiCompress', v),
+  ),  AiSetting(
+    'aiPlan',
+    'AI 一次要改好几样东西时先列计划给我看',
+    () => Store.I.flag('aiPlan', true),
+    (v) => Store.I.setFlag('aiPlan', v),
   ),
 ];
 
@@ -1631,6 +1814,18 @@ const readOnlyBlocked = {
   'follow',
   'fav',
 };
+
+/// v1.4-C1：会改东西的工具。一轮里有两个以上时，先给用户看计划
+bool planWorthy(AiCall k) {
+  if (readOnlyBlocked.contains(k.name)) return true;
+  final act = '${k.args['action'] ?? ''}';
+  return switch (k.name) {
+    'download' || 'dyn_images' || 'save_note' || 'set_setting' => true,
+    'subs' => act == 'add' || act == 'remove',
+    'queue' => act.isNotEmpty && act != 'status',
+    _ => false,
+  };
+}
 
 class AiAgent extends ChangeNotifier {
   AiAgent._();
@@ -1790,6 +1985,30 @@ class AiAgent extends ChangeNotifier {
     return ok;
   }
 
+  /// v1.4-C1：一轮里要改两样以上东西时，先列计划让用户勾选；返回被去掉的调用 id。
+  /// 每一步自己的确认（点赞、投币、下载清单等）照样会再问。
+  Future<Set<String>> _plan(List<AiCall> calls) async {
+    final steps = [for (final k in calls) if (planWorthy(k)) k];
+    if (steps.length < 2 || _stop || !Store.I.flag('aiPlan', true)) return {};
+    final r = _rc;
+    if (r == null) return {};
+    final a = AiAsk(
+      '接下来要做 ${steps.length} 件事',
+      '先看一眼计划，不想做的可以去掉。每一步该确认的地方还会单独问你。',
+      items: [for (final k in steps) toolLabel(k)],
+    );
+    r.ask = a;
+    r.status = '等你看计划…';
+    notifyListeners();
+    final ok = await a.done.future;
+    r.ask = null;
+    notifyListeners();
+    return {
+      for (var i = 0; i < steps.length; i++)
+        if (!ok || !a.picked.contains(i)) steps[i].id,
+    };
+  }
+
   void _status(String s) {
     final r = _rc;
     if (r == null) return;
@@ -1889,7 +2108,7 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
       buf.writeln('${m.role}：$t${calls.isEmpty ? '' : '（调用：$calls）'}');
     }
     _status('对话太长，自动压缩上下文…');
-    final (s, _) = await AiClient(AiConfig.current).chat(
+    final (s, _) = await AiClient(AiConfig.current.light).chat(
       '你负责压缩对话记录。用简体中文写一份不超过 800 字的摘要，保留：用户的目标和偏好、'
       '已经做完的操作及结果、提到过的 UP 名字和 mid、BV 号、收藏夹 / 名单名字、未完成的事。不要客套。',
       [AiMsg('user', buf.toString())],
@@ -2000,9 +2219,12 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
           ok = true;
           break;
         }
+        final cut = await _plan(calls);
         for (final k in calls) {
           var out = '用户中止了';
-          if (!_stop) {
+          if (!_stop && cut.contains(k.id)) {
+            out = '用户在计划里去掉了这一步，不要再做';
+          } else if (!_stop) {
             _status('${toolLabel(k)}…');
             try {
               out = await _run(k);
