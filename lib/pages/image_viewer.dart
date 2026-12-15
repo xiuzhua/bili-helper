@@ -1,5 +1,5 @@
 // v1.4：对话里的图片（AI 看视频时附的截图、你发的图）点开全屏看。
-// 双指放大 / 双击放大，左右滑切换，右上角存到相册。
+// 双指放大 / 双击放大，左右滑切换，往下一拉关掉，右上角存到相册。
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -12,7 +12,7 @@ Future<void> openImages(BuildContext context, List<String> paths, int start) =>
       context,
       PageRouteBuilder(
         opaque: false,
-        barrierColor: Colors.black,
+        barrierColor: Colors.transparent, // 往下拉时能看到后面的对话
         pageBuilder: (_, _, _) => ImageViewer(paths: paths, start: start),
         transitionsBuilder: (_, a, _, child) =>
             FadeTransition(opacity: a, child: child),
@@ -33,6 +33,35 @@ class _ImageViewerState extends State<ImageViewer> {
   late int _i = widget.start;
   final _zoom = <int, TransformationController>{};
   bool _zoomed = false;
+
+  // v1.4：往下一拉就关（没放大、单指、主要往下拉时才算）
+  int _ptrs = 0;
+  Offset? _from;
+  double _drag = 0;
+  static const closeAt = 120.0;
+
+  void _down(PointerDownEvent e) {
+    _ptrs++;
+    _from = _ptrs == 1 ? e.position : null;
+  }
+
+  void _move(PointerMoveEvent e) {
+    if (_ptrs != 1 || _zoomed || _from == null) return;
+    final d = e.position - _from!;
+    final dy = d.dy > 0 && d.dy > d.dx.abs() * 1.5 ? d.dy : 0.0;
+    if (dy != _drag) setState(() => _drag = dy);
+  }
+
+  void _up(PointerEvent e) {
+    _ptrs = (_ptrs - 1).clamp(0, 10);
+    if (_ptrs > 0) return;
+    _from = null;
+    if (_drag >= closeAt) {
+      Navigator.pop(context);
+    } else if (_drag != 0) {
+      setState(() => _drag = 0);
+    }
+  }
 
   TransformationController _tc(int i) =>
       _zoom[i] ??= TransformationController();
@@ -76,8 +105,9 @@ class _ImageViewerState extends State<ImageViewer> {
   @override
   Widget build(BuildContext context) {
     final n = widget.paths.length;
+    final fade = (1 - _drag / 400).clamp(0.2, 1.0);
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: Colors.black.withValues(alpha: fade),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         foregroundColor: Colors.white,
@@ -92,42 +122,51 @@ class _ImageViewerState extends State<ImageViewer> {
         ],
       ),
       extendBodyBehindAppBar: true,
-      body: PageView.builder(
-        controller: _pc,
-        // 放大时不让左右滑，免得拖图片时翻页
-        physics: _zoomed ? const NeverScrollableScrollPhysics() : null,
-        itemCount: n,
-        onPageChanged: (i) => setState(() {
-          _i = i;
-          _zoomed = false;
-        }),
-        itemBuilder: (_, i) {
-          TapDownDetails? down;
-          return GestureDetector(
-            onDoubleTapDown: (d) => down = d,
-            onDoubleTap: () => _toggleZoom(i, down),
-            onTap: _zoomed ? null : () => Navigator.pop(context),
-            child: InteractiveViewer(
-              transformationController: _tc(i),
-              minScale: 1,
-              maxScale: 6,
-              onInteractionEnd: (_) => setState(
-                () => _zoomed = _tc(i).value.getMaxScaleOnAxis() > 1.01,
-              ),
-              child: Center(
-                child: Image.file(
-                  File(widget.paths[i]),
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) => const Icon(
-                    Icons.broken_image_outlined,
-                    color: Colors.white54,
-                    size: 64,
+      body: Listener(
+        onPointerDown: _down,
+        onPointerMove: _move,
+        onPointerUp: _up,
+        onPointerCancel: _up,
+        child: Transform.translate(
+          offset: Offset(0, _drag),
+          child: PageView.builder(
+            controller: _pc,
+            // 放大时不让左右滑，免得拖图片时翻页
+            physics: _zoomed ? const NeverScrollableScrollPhysics() : null,
+            itemCount: n,
+            onPageChanged: (i) => setState(() {
+              _i = i;
+              _zoomed = false;
+            }),
+            itemBuilder: (_, i) {
+              TapDownDetails? down;
+              return GestureDetector(
+                onDoubleTapDown: (d) => down = d,
+                onDoubleTap: () => _toggleZoom(i, down),
+                onTap: _zoomed ? null : () => Navigator.pop(context),
+                child: InteractiveViewer(
+                  transformationController: _tc(i),
+                  minScale: 1,
+                  maxScale: 6,
+                  onInteractionEnd: (_) => setState(
+                    () => _zoomed = _tc(i).value.getMaxScaleOnAxis() > 1.01,
+                  ),
+                  child: Center(
+                    child: Image.file(
+                      File(widget.paths[i]),
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) => const Icon(
+                        Icons.broken_image_outlined,
+                        color: Colors.white54,
+                        size: 64,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ),
-          );
-        },
+              );
+            },
+          ),
+        ),
       ),
     );
   }

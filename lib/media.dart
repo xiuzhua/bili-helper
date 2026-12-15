@@ -5,9 +5,10 @@
 import 'dart:async';
 
 import 'package:just_audio/just_audio.dart';
-import 'package:just_audio_background/just_audio_background.dart';
+import 'third_party/just_audio_bg.dart';
 
 import 'api.dart';
+import 'audio_cache.dart';
 import 'plat.dart';
 import 'sleep_timer.dart';
 import 'store.dart';
@@ -73,6 +74,8 @@ class AudioHub {
         androidNotificationChannelId: 'com.xiuzhu.bili_helper.audio',
         androidNotificationChannelName: '听音频',
         androidNotificationOngoing: true,
+        fastForwardInterval: const Duration(seconds: 15),
+        rewindInterval: const Duration(seconds: 15),
       );
       _bgReady = true;
     } catch (e) {
@@ -117,6 +120,7 @@ class AudioHub {
   /// 放一串（本地连播 / 在线单个）。在线的先换成真实地址，带上 B站 要的请求头
   Future<void> play(List<AudioEntry> items, {int start = 0}) async {
     if (items.isEmpty) return;
+    _fill.clear();
     final sources = <AudioSource>[];
     for (final e in items) {
       final tag = MediaItem(
@@ -128,13 +132,21 @@ class AudioHub {
             ? Uri.tryParse(httpsUrl(e.cover))
             : null,
       );
-      if (e.path.isNotEmpty) {
-        sources.add(AudioSource.file(e.path, tag: tag));
+      final cached = e.path.isEmpty
+          ? await AudioCache.hit(e.bvid, e.cid)
+          : null;
+      if (e.path.isNotEmpty || cached != null) {
+        sources.add(AudioSource.file(cached?.path ?? e.path, tag: tag));
       } else {
         final urls = sortCdn(await BiliApi.I.audioUrls(e.bvid, e.cid));
         if (urls.isEmpty) throw ApiError(-1, '这个视频没有音轨');
         _alt[sources.length] = urls.skip(1).toList();
         sources.add(_online(urls.first, e.bvid, tag));
+        // v1.4：边听边存，下次再听直接放本地
+        _fill.add(
+          () =>
+              AudioCache.fill(e.bvid, e.cid, urls, BiliApi.playHeaders(e.bvid)),
+        );
       }
     }
     queue = List.unmodifiable(items);
@@ -157,9 +169,14 @@ class AudioHub {
     }
     _alt.clear();
     unawaited(player.play());
+    for (final f in _fill) {
+      unawaited(f());
+    }
+    _fill.clear();
   }
 
   final Map<int, List<String>> _alt = {};
+  final List<Future<void> Function()> _fill = [];
 
   UriAudioSource _online(String url, String bvid, Object? tag) =>
       AudioSource.uri(

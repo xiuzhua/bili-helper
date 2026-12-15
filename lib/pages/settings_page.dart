@@ -27,6 +27,7 @@ import 'dev_page.dart';
 import 'subs_page.dart';
 import 'theme_page.dart';
 import '../catfood.dart';
+import '../audio_cache.dart';
 
 // v1.6.0：设置从一长页拆成「设置中心」：顶上搜索框 + 7 个分类，各分类一页。
 // 结构参考 Seal（设置首页按类别分组，点进二级页）。侧栏、主页都没动。
@@ -1332,6 +1333,18 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         icon: Icons.picture_in_picture_alt_outlined,
         keys: '画中画 小窗 悬浮',
       ),
+      _switch(
+        '边听边存',
+        '只听声音时顺手存一份，再听不用联网；最多占 300 MB，满了先删最久没听的',
+        st.flag('audioCache', true),
+        (v) => st.setFlag('audioCache', v),
+        icon: Icons.offline_pin_outlined,
+        keys: '缓存 离线 音频 听过',
+      ),
+      _link(Icons.cleaning_services_outlined, '清空听过的缓存', '', () async {
+        await AudioCache.clear();
+        if (mounted) _snack('缓存清空了');
+      }, keys: '缓存 清理 音频'),
     ]),
     SettingGroup('工具', [
       _link(
