@@ -89,6 +89,38 @@ jobs:
       - name: 离线测试
         run: flutter test test/
 
+      # v1.3 升级依赖后，lint 解析 webview_flutter_android 会崩（JavaDocParser NoSuchMethodError: parseDataItem）
+      # 发布构建不需要 lintVital，直接在根工程里把各模块的 lintVital* 任务关掉
+      - name: 关掉会崩的 Lint
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          groovy = """
+          subprojects {
+              tasks.configureEach { t ->
+                  if (t.name.startsWith('lintVital')) { t.enabled = false }
+              }
+          }
+          """
+          kts = """
+          subprojects {
+              tasks.configureEach {
+                  if (name.startsWith("lintVital")) { enabled = false }
+              }
+          }
+          """
+          for name, block in [('android/build.gradle', groovy), ('android/build.gradle.kts', kts)]:
+              p = pathlib.Path(name)
+              if not p.exists():
+                  continue
+              s = p.read_text(encoding='utf-8')
+              if 'lintVital' in s:
+                  print(name, 'already patched')
+                  continue
+              p.write_text(s + block, encoding='utf-8')
+              print(name, 'patched')
+          PY
+
       - name: 编译
         run: flutter build apk --release --build-number=${{ github.run_number }} --target-platform android-arm,android-arm64
 
@@ -144,11 +176,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - uses: subosito/flutter-action@v2.23.0
-        with:
-          channel: stable
-          flutter-version: 3.50.2
-          cache: true
+      # subosito/flutter-action 在现在的 Windows 机器上会调用不存在的 unzip，这里改成自己下载解压
+      - name: 安装 Flutter 3.50.2
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\flutter.zip"
+          Invoke-WebRequest -Uri "https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_3.50.2-stable.zip" -OutFile $zip
+          tar -xf $zip -C $env:RUNNER_TEMP
+          Add-Content $env:GITHUB_PATH "$env:RUNNER_TEMP\flutter\bin"
+          & "$env:RUNNER_TEMP\flutter\bin\flutter.bat" --version
 
       - name: 生成 Windows 工程（仓库里只放 Dart 源码）
         shell: bash
