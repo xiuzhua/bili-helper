@@ -31,6 +31,7 @@ import java.io.File
 class DownloadService : Service() {
     companion object {
         private const val ONGOING_ID = 1
+        private const val WAKE_MS = 30 * 60 * 1000L
         private const val CH_PROGRESS = "progress"
         private const val CH_RESULT = "result"
 
@@ -146,6 +147,7 @@ class DownloadService : Service() {
     private var wifiLocks: List<WifiManager.WifiLock> = emptyList()
     private var lastStartId = 0
     private var idle = 0
+    private var wakeAt = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -154,18 +156,25 @@ class DownloadService : Service() {
         ensureChannels(this)
         goForeground()
         running = true
-        // 锁屏后 CPU 也保持运行，下载不会被系统挂起（下完自动释放；最多 6 小时）
+        // 锁屏后 CPU 也保持运行，下载不会被系统挂起。
+        // v1.4-B：每次只拿 30 分钟，还有任务就续期（tick 里），App 卡死也不会一直占着
         wakeLock = try {
             (getSystemService(POWER_SERVICE) as PowerManager)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "bili_helper:download")
-                .apply { acquire(6 * 60 * 60 * 1000L) }
+                .apply {
+                    setReferenceCounted(false)
+                    acquire(WAKE_MS)
+                }
         } catch (_: Exception) {
             null
         }
-        // 锁屏后 Wi-Fi 也保持高性能（不进省电模式），避免后台下载被限速。LOW_LATENCY 要安卓 10+，老系统会抛异常，跳过即可
+        wakeAt = SystemClock.elapsedRealtime()
+        // 锁屏后 Wi-Fi 也保持高性能，避免后台下载被限速。
+        // v1.4-B：安卓 10+ 只用 LOW_LATENCY（HIGH_PERF 从安卓 14 起没效果）；老系统只用 HIGH_PERF
         val wifi = applicationContext.getSystemService(WIFI_SERVICE) as? WifiManager
+        val modes = if (Build.VERSION.SDK_INT >= 29) listOf(4 /* FULL_LOW_LATENCY */) else listOf(3 /* FULL_HIGH_PERF */)
         @Suppress("DEPRECATION")
-        wifiLocks = if (wifi == null) emptyList() else listOf(3 /* FULL_HIGH_PERF */, 4 /* FULL_LOW_LATENCY */).mapNotNull { mode ->
+        wifiLocks = if (wifi == null) emptyList() else modes.mapNotNull { mode ->
             try {
                 wifi.createWifiLock(mode, "bili_helper:download:$mode").apply {
                     setReferenceCounted(false)
@@ -198,6 +207,15 @@ class DownloadService : Service() {
                 }
             } else {
                 idle = 0
+                // 还在下：快到期就续 30 分钟
+                val now = SystemClock.elapsedRealtime()
+                if (now - wakeAt > WAKE_MS - 5 * 60_000L) {
+                    try {
+                        wakeLock?.acquire(WAKE_MS)
+                        wakeAt = now
+                    } catch (_: Exception) {
+                    }
+                }
             }
             handler.postDelayed(this, 1000)
         }

@@ -15,6 +15,7 @@ import 'dl_meta.dart';
 import 'ff.dart';
 import 'plat.dart';
 import 'dl_rules.dart';
+import 'dl_guard.dart';
 import 'fastdl.dart';
 import 'login_watch.dart';
 import 'native.dart';
@@ -176,6 +177,7 @@ class Batch extends ChangeNotifier {
 
   /// App 启动时调用：把上次没下完的下载恢复成「已暂停」
   Future<void> restore() async {
+    DlGuard.sink ??= (l) => unawaited(Store.I.addLog(l));
     for (final m in Store.I.pendingJobs) {
       try {
         final k = JobKind.values.byName('${m['k']}');
@@ -188,7 +190,9 @@ class Batch extends ChangeNotifier {
             ..state = JobState.paused
             ..msg = '上次没下完，点「继续」接着下',
         );
-      } catch (_) {}
+      } catch (e) {
+        DlGuard.warn('恢复上次没下完的任务', e);
+      }
     }
     notifyListeners();
     _sweepParts();
@@ -241,7 +245,9 @@ class Batch extends ChangeNotifier {
       // 安卓 13+ 发通知要权限；不给也能下载，只是看不到通知栏进度
       if (await Permission.notification.isDenied)
         await Permission.notification.request();
-    } catch (_) {}
+    } catch (e) {
+      DlGuard.warn('请求通知权限', e);
+    }
     if (!_svcOn) return;
     final err = await Native.svcStart('喵载', '准备中…');
     if (err != null) await Store.I.addLog('后台服务没启动（下载照常，切后台可能被系统停掉）：$err');
@@ -306,7 +312,9 @@ class Batch extends ChangeNotifier {
         if (f is File && f.uri.pathSegments.last.startsWith(j.partPrefix))
           await f.delete();
       }
-    } catch (_) {}
+    } catch (e) {
+      DlGuard.warn('清理过期半成品', e);
+    }
   }
 
   /// 超过 7 天没动过的半成品清掉，免得越积越多
@@ -318,7 +326,9 @@ class Batch extends ChangeNotifier {
         if (f is File && (await f.lastModified()).isBefore(old))
           await f.delete();
       }
-    } catch (_) {}
+    } catch (e) {
+      DlGuard.warn('清理过期半成品', e);
+    }
   }
 
   void _tick({bool force = false}) {
@@ -727,6 +737,7 @@ class Batch extends ChangeNotifier {
   /// 视频没了、没权限、充电专属、FFmpeg 处理失败这种重试也没用
   static bool retryable(Object e) {
     if (e is _Skip) return false;
+    if (DlGuard.isNoSpace(e)) return false; // v1.4-B：磁盘满了再试也没用
     if (e is DioException) {
       return e.type != DioExceptionType.cancel &&
           e.type != DioExceptionType.badCertificate;
@@ -1030,7 +1041,9 @@ class Batch extends ChangeNotifier {
     try {
       await File(besidePath).writeAsString(text);
       return (besidePath, '');
-    } catch (_) {}
+    } catch (e) {
+      DlGuard.warn('弹幕存到视频旁边', e);
+    }
     try {
       final dir = await fallbackDir();
       await Directory(dir).create(recursive: true);
@@ -1039,7 +1052,9 @@ class Batch extends ChangeNotifier {
       var where = dir;
       try {
         where = await prettyDir(dir);
-      } catch (_) {}
+      } catch (e) {
+        DlGuard.warn('弹幕存放位置', e);
+      }
       return (path, '弹幕放不进视频文件夹（安卓 11 起那里只收视频），改存到 $where');
     } catch (e) {
       return (null, '弹幕没存上：视频文件夹和弹幕文件夹都写不进，去系统设置给本 App 存储权限');
@@ -1091,7 +1106,9 @@ class Batch extends ChangeNotifier {
       if (!(await Permission.manageExternalStorage.isGranted)) {
         await Permission.manageExternalStorage.request(); // 会跳到系统设置页
       }
-    } catch (_) {}
+    } catch (e) {
+      DlGuard.warn('请求存储权限', e);
+    }
     return probe();
   }
 
@@ -1128,11 +1145,19 @@ class Batch extends ChangeNotifier {
         } on _Skip catch (e) {
           j.state = JobState.skipped;
           j.msg = e.why;
+        } on NoSpace catch (e) {
+          err = e;
+          j.state = j.stop ? JobState.skipped : JobState.failed;
+          j.msg = j.stop ? '已取消' : e.message;
         } on DioException catch (e) {
           err = e;
           final c = e.type == DioExceptionType.cancel || j.stop;
           j.state = c ? JobState.skipped : JobState.failed;
-          j.msg = c ? '已取消' : '下载出错：${e.message ?? e.type.name}';
+          j.msg = c
+              ? '已取消'
+              : DlGuard.isNoSpace(e)
+              ? DlGuard.noSpaceMidway().message
+              : '下载出错：${e.message ?? e.type.name}';
         } on ApiError catch (e) {
           err = e;
           j.state = j.stop ? JobState.skipped : JobState.failed;
@@ -1144,7 +1169,10 @@ class Batch extends ChangeNotifier {
         } catch (e) {
           err = e;
           j.state = j.stop ? JobState.skipped : JobState.failed;
-          j.msg = j.stop ? '已取消' : '出错：$e';
+          // v1.4-B：写盘出错（空间满、没权限）说人话，不显示一串英文
+          j.msg = j.stop
+              ? '已取消'
+              : (e is FileSystemException ? friendly(e) : '出错：$e');
         } finally {
           j.cancel = null;
           j.ffSession = null;
@@ -1296,6 +1324,7 @@ class Batch extends ChangeNotifier {
           cancel: j.cancel,
           headers: hdr,
           onProgress: prog,
+          beforeWrite: (left) => _spaceCheck(path, left),
         );
         j.dl = d;
         try {
@@ -1308,6 +1337,27 @@ class Batch extends ChangeNotifier {
       }
     }
     if (j.stop) _cancelled();
+  }
+
+  /// v1.4-B：还要写 [bytes] 字节到 [path] 所在分区，空间不够就抛 [NoSpace]
+  static Future<void> _spaceCheck(String path, int bytes) async {
+    final i = path.lastIndexOf(RegExp(r'[\\/]'));
+    final dir = i < 0 ? path : path.substring(0, i);
+    final why = DlGuard.spaceProblem(
+      need: DlGuard.need(bytes),
+      free: await Native.freeBytes(dir),
+    );
+    if (why != null) throw NoSpace(why);
+  }
+
+  /// 几个文件加起来多大（不存在的不算）
+  static Future<int> _sizeOf(Iterable<String> paths) async {
+    var n = 0;
+    for (final p in paths) {
+      final f = File(p);
+      if (await f.exists()) n += await f.length();
+    }
+    return n;
   }
 
   static Never _cancelled() => throw DioException(
@@ -1346,7 +1396,9 @@ class Batch extends ChangeNotifier {
         try {
           final f = File(p);
           if (await f.exists()) await f.delete();
-        } catch (_) {}
+        } catch (e) {
+          DlGuard.warn('清临时文件', e);
+        }
       }
     }
   }
@@ -1378,6 +1430,24 @@ class Batch extends ChangeNotifier {
     throw ApiError(r.code, 'FFmpeg 处理失败：${r.tail}');
   }
 
+  /// v1.4-B：合并完核对成品：空文件、或比画面短一截就当这次合并失败（会走「再合一次 / 重下一次」）
+  static Future<void> _checkMerged(String out, String src) async {
+    final f = File(out);
+    final size = await f.exists() ? await f.length() : 0;
+    final why = DlGuard.mergedProblem(
+      size: size,
+      outSec: size > 0 ? await Ff.duration(out) : null,
+      srcSec: size > 0 ? await Ff.duration(src) : null,
+    );
+    if (why == null) return;
+    try {
+      if (await f.exists()) await f.delete();
+    } catch (e) {
+      DlGuard.warn('删不完整的合并文件', e);
+    }
+    throw ApiError(-1, why);
+  }
+
   /// 成品交付：移到目标文件夹，记下路径，通知相册 / 音乐扫描。返回给用户看的位置说明
   Future<String> _deliver(Job j, File tmp, String name, String dir) async {
     // v1.4.0：同时下载的两个任务撞了同一个文件名时，后来的加编号，不覆盖别人刚下好的
@@ -1389,6 +1459,16 @@ class Batch extends ChangeNotifier {
       uniquePath(dir, name, (p) => mine.contains(p) || _claimed.contains(p)),
     );
     _claimed.add(target.path);
+    // v1.4-B：空文件不交出去，删掉重下
+    if (!await tmp.exists() || await tmp.length() == 0) {
+      try {
+        if (await tmp.exists()) await tmp.delete();
+      } catch (e) {
+        DlGuard.warn('删空文件', e);
+      }
+      _claimed.remove(target.path);
+      throw ApiError(-2, '生成的文件是空的，已删掉重下');
+    }
     try {
       if (await target.exists()) await target.delete();
       try {
@@ -1474,7 +1554,9 @@ class Batch extends ChangeNotifier {
         if (chapters.isNotEmpty) notes.add('${chapters.length} 个章节');
       } on ApiError catch (e) {
         if (e.isRiskControl) rethrow;
-      } catch (_) {}
+      } catch (e) {
+        DlGuard.warn('取附加内容', e);
+      }
     }
     final title = suffix.isEmpty ? j.v.title : '${j.v.title}$suffix';
     final pub = j.v.pubTs > 0
@@ -1521,7 +1603,9 @@ class Batch extends ChangeNotifier {
         if (subs.isNotEmpty) notes.add('${subs.length} 条字幕');
       } on ApiError catch (e) {
         if (e.isRiskControl) rethrow;
-      } catch (_) {}
+      } catch (e) {
+        DlGuard.warn('取附加内容', e);
+      }
     }
     if (mkv && st.mkvDanmaku) {
       try {
@@ -1542,7 +1626,9 @@ class Batch extends ChangeNotifier {
         }
       } on ApiError catch (e) {
         if (e.isRiskControl) rethrow;
-      } catch (_) {}
+      } catch (e) {
+        DlGuard.warn('取附加内容', e);
+      }
     }
     return (meta: metaPath, cover: cover, subs: subs, tmps: tmps, notes: notes);
   }
@@ -1666,7 +1752,9 @@ class Batch extends ChangeNotifier {
         );
       } on ApiError catch (e) {
         if (e.isRiskControl) rethrow;
-      } catch (_) {}
+      } catch (e) {
+        DlGuard.warn('取分P信息', e);
+      }
     }
     String? cover;
     if (st.dlCoverEmbed || st.dlNfo) cover = await _coverFile(j, tmp);
@@ -1678,7 +1766,9 @@ class Batch extends ChangeNotifier {
       for (var i = 0; i < all.length; i++) {
         pageNo[all[i].$1] = i + 1;
       }
-    } catch (_) {}
+    } catch (e) {
+      DlGuard.warn('整理分P编号', e);
+    }
     for (var i = 0; i < parts.length; i++) {
       final (cid, suffix) = parts[i];
       final stem = '$base$suffix';
@@ -1778,6 +1868,8 @@ class Batch extends ChangeNotifier {
             st.dlCoverEmbed ? cover : null,
           );
           tmps.addAll(ex.tmps);
+          // v1.4-B：合并要再写一份差不多大的文件，先看空间够不够
+          await _spaceCheck(out, await _sizeOf([vPath, aPath, cPath]));
           j.msg = '$pre合并中…';
           _tick(force: true);
           final hiName = pick.isFlac ? '无损 FLAC' : '杜比';
@@ -1810,6 +1902,7 @@ class Batch extends ChangeNotifier {
             if (j.stop) _cancelled();
             try {
               await _ffmpeg(j, muxArgs(plans[k]));
+              await _checkMerged(out, vPath);
               used = k;
               break;
             } on ApiError catch (e) {
@@ -1823,6 +1916,7 @@ class Batch extends ChangeNotifier {
             await Future.delayed(const Duration(seconds: 1));
             try {
               await _ffmpeg(j, muxArgs(plans.last));
+              await _checkMerged(out, vPath);
               used = plans.length - 1;
             } on ApiError catch (e) {
               last = e;
@@ -1959,7 +2053,9 @@ class Batch extends ChangeNotifier {
       meta = await api.videoMeta(bvid: j.v.bvid, aid: j.v.aid);
     } on ApiError catch (e) {
       if (e.isRiskControl) rethrow;
-    } catch (_) {}
+    } catch (e) {
+      DlGuard.warn('取附加内容', e);
+    }
     var saved = 0;
     var total = 0;
     var empty = 0;
@@ -2335,7 +2431,9 @@ class Batch extends ChangeNotifier {
     try {
       final d = await Ff.duration(src);
       if (d != null && d > 0) return d;
-    } catch (_) {}
+    } catch (e) {
+      DlGuard.warn('读音频时长', e);
+    }
     return durSec(j.v.duration).toDouble();
   }
 

@@ -13,6 +13,7 @@ import 'package:dio/dio.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'dl_guard.dart';
 import 'danmaku.dart';
 import 'dl_meta.dart';
 import 'native.dart';
@@ -2124,6 +2125,7 @@ class BiliApi {
         return;
       } on DioException catch (e) {
         if (e.type == DioExceptionType.cancel) rethrow;
+        if (DlGuard.isNoSpace(e)) throw DlGuard.noSpaceMidway();
         lastErr = e;
       } on ApiError catch (e) {
         lastErr = e;
@@ -2782,6 +2784,9 @@ class BiliApi {
 
 /// v1.3：把错误翻译成人话（不显示一长串 DioException）
 String friendly(Object e) {
+  if (DlGuard.isNoSpace(e)) {
+    return e is NoSpace ? e.message : DlGuard.noSpaceMidway().message;
+  }
   // v1.3：存不进去时说清楚是哪里（link-downloader v2.5.6：保存位置不可用会卡住队列）
   if (e is FileSystemException) {
     return '保存位置写不进去（没权限、被占用或空间满了）：${e.path ?? ''}';

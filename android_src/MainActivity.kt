@@ -172,6 +172,12 @@ class MainActivity : AudioServiceActivity() {
                         pipH = call.argument<Int>("h") ?: 9
                         result.success(null)
                     }
+                    // v1.4-B：下载前查剩余空间（文件夹还没建时往上找）
+                    "freeBytes" -> bg(result) {
+                        var f: File? = File(call.argument<String>("path") ?: "")
+                        while (f != null && !f.exists()) f = f.parentFile
+                        if (f == null) null else android.os.StatFs(f.path).availableBytes
+                    }
                     "multicastLock" -> {
                         multicast(call.argument<Boolean>("on") ?: false)
                         result.success(null)

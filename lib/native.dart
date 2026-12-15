@@ -175,6 +175,17 @@ class Native {
     } catch (_) {}
   }
 
+  /// v1.4-B：[path] 所在分区还剩多少字节；查不到返回 null（不拦下载）
+  static Future<int?> freeBytes(String path) async {
+    try {
+      if (Plat.desktop) return Platform.isWindows ? Win.freeBytes(path) : null;
+      final r = await _c.invokeMethod<num>('freeBytes', {'path': path});
+      return r?.toInt();
+    } catch (e) {
+      return null;
+    }
+  }
+
   // ---------- v1.3.0：投屏找设备要临时打开多播 ----------
   static Future<void> multicastLock(bool on) async {
     try {

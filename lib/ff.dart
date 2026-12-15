@@ -9,6 +9,7 @@ import 'package:ffmpeg_kit_flutter_new_audio/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/ffprobe_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/return_code.dart';
 
+import 'dl_guard.dart';
 import 'plat.dart';
 import 'store.dart';
 
@@ -34,7 +35,9 @@ class FfTask {
     _stopped = true;
     try {
       await _cancel();
-    } catch (_) {}
+    } catch (e) {
+      DlGuard.warn('停 FFmpeg', e);
+    }
   }
 }
 
@@ -47,7 +50,9 @@ class Ff {
     for (final p in running.toList()) {
       try {
         p.kill();
-      } catch (_) {}
+      } catch (e) {
+        DlGuard.warn('退出时结束 ffmpeg.exe', e);
+      }
     }
     running.clear();
   }
@@ -92,41 +97,59 @@ class Ff {
           .split(RegExp(r'[\r\n]+'))
           .firstWhere((l) => l.trim().isNotEmpty, orElse: () => '');
       if (r.exitCode == 0 && first.isNotEmpty) return _exe = first.trim();
-    } catch (_) {}
+    } catch (e) {
+      DlGuard.warn('在 PATH 里找 ffmpeg', e);
+    }
     return null;
   }
 
   /// 跑一次 FFmpeg。[args] 不含 -hide_banner / -loglevel，这里会加。
   /// [onTime]：转码进度，回调已处理到的输出时间（秒）
+  /// v1.4-B：[stall] 这么久没有任何进度 / 输出就当卡住了，停掉并报错（不算用户取消）
   static Future<FfTask> start(
     List<String> args, {
     void Function(double sec)? onTime,
-  }) => Plat.desktop ? _startExe(args, onTime) : _startKit(args, onTime);
+    Duration stall = StallWatch.defaultLimit,
+  }) => Plat.desktop
+      ? _startExe(args, onTime, stall)
+      : _startKit(args, onTime, stall);
+
+  static String stallText(Duration d) =>
+      'FFmpeg 卡住了：${d.inMinutes >= 1 ? '${d.inMinutes} 分钟' : '${d.inSeconds} 秒'}没有任何进度，已停掉';
 
   static Future<FfTask> _startKit(
     List<String> args,
     void Function(double sec)? onTime,
+    Duration stall,
   ) async {
     final finished = Completer<void>();
+    var stalled = false;
+    int? id;
+    // 看门狗：统计回调和日志回调都算「有动静」
+    final watch = StallWatch(stall, () {
+      stalled = true;
+      final i = id;
+      if (i != null) unawaited(FFmpegKit.cancel(i));
+    });
     final s = await FFmpegKit.executeWithArgumentsAsync(
-      [
-        '-hide_banner',
-        '-loglevel',
-        'error',
-        if (onTime != null) '-stats',
-        ...args,
-      ],
+      ['-hide_banner', '-loglevel', 'error', '-stats', ...args],
       (_) {
         if (!finished.isCompleted) finished.complete();
       },
-      null,
-      onTime == null ? null : (st) => onTime(st.getTime() / 1000),
+      (_) => watch.beat(),
+      (st) {
+        watch.beat();
+        onTime?.call(st.getTime() / 1000);
+      },
     );
-    final id = s.getSessionId();
+    id = s.getSessionId();
+    if (watch.fired) unawaited(FFmpegKit.cancel(id));
     var cancelled = false;
     Future<FfResult> result() async {
       await finished.future;
+      watch.close();
       final rc = await s.getReturnCode();
+      if (stalled) return FfResult(false, false, -9, stallText(stall));
       if (ReturnCode.isSuccess(rc)) return const FfResult(true, false, 0, '');
       final log = (await s.getAllLogsAsString()) ?? '';
       final tail = log
@@ -144,13 +167,16 @@ class Ff {
 
     return FfTask._(result(), () async {
       cancelled = true;
-      await FFmpegKit.cancel(id);
+      watch.close();
+      final i = id;
+      if (i != null) await FFmpegKit.cancel(i);
     });
   }
 
   static Future<FfTask> _startExe(
     List<String> args,
     void Function(double sec)? onTime,
+    Duration stall,
   ) async {
     final exe = await Ff.exe();
     if (exe == null) {
@@ -166,46 +192,70 @@ class Ff {
         () async {},
       );
     }
+    return runExe(exe, args, onTime: onTime, stall: stall);
+  }
+
+  /// 电脑版：真正去跑 ffmpeg.exe（测试里可以换成别的程序）
+  static Future<FfTask> runExe(
+    String exe,
+    List<String> args, {
+    void Function(double sec)? onTime,
+    Duration stall = StallWatch.defaultLimit,
+  }) async {
+    // v1.4-B：总是开 -progress，让看门狗能看到动静
     final p = await Process.start(exe, [
       '-hide_banner',
       '-nostdin',
       '-loglevel',
       'error',
-      if (onTime != null) ...['-nostats', '-progress', 'pipe:1'],
+      '-nostats',
+      '-progress',
+      'pipe:1',
       ...args,
     ]);
     running.add(p);
     unawaited(p.exitCode.then((_) => running.remove(p)));
-    var cancelled = false;
+    var cancelled = false, stalled = false;
+    final watch = StallWatch(stall, () {
+      stalled = true;
+      p.kill();
+    });
     final errs = <String>[];
     final outDone = p.stdout
         .transform(const Utf8Decoder(allowMalformed: true))
         .transform(const LineSplitter())
         .listen((l) {
+          watch.beat();
           final s = progressSec(l);
           if (s != null) onTime?.call(s);
         })
         .asFuture<void>()
-        .catchError((_) {});
+        .catchError((Object e) => DlGuard.warn('读 FFmpeg 输出', e));
     final errDone = p.stderr
         .transform(const Utf8Decoder(allowMalformed: true))
         .transform(const LineSplitter())
         .listen((l) {
+          watch.beat();
           if (l.trim().isEmpty) return;
           errs.add(l);
           if (errs.length > 20) errs.removeAt(0);
         })
         .asFuture<void>()
-        .catchError((_) {});
+        .catchError((Object e) => DlGuard.warn('读 FFmpeg 报错', e));
     Future<FfResult> result() async {
       final code = await p.exitCode;
+      watch.close();
       await Future.wait([outDone, errDone]);
+      if (stalled) return FfResult(false, false, -9, stallText(stall));
       if (code == 0 && !cancelled) return const FfResult(true, false, 0, '');
-      return FfResult(false, cancelled, code, errs.isEmpty ? '' : errs.last);
+      // 异常退出：给出退出码和最后一行报错
+      final tail = errs.isEmpty ? '异常退出（退出码 $code）' : errs.last;
+      return FfResult(false, cancelled, code, tail);
     }
 
     return FfTask._(result(), () async {
       cancelled = true;
+      watch.close();
       p.kill();
     });
   }

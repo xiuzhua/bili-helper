@@ -178,6 +178,40 @@ class Win {
   static Future<String> decrypt(String b64) async =>
       base64Encode(_crypt(base64Decode(b64), false));
 
+  /// v1.4-B：所在磁盘剩余空间（当前用户能用的部分），查不到返回 null
+  static int? freeBytes(String path) {
+    final kernel32 = DynamicLibrary.open('kernel32.dll');
+    final f = kernel32
+        .lookupFunction<
+          Int32 Function(
+            Pointer<Utf16>,
+            Pointer<Uint64>,
+            Pointer<Uint64>,
+            Pointer<Uint64>,
+          ),
+          int Function(
+            Pointer<Utf16>,
+            Pointer<Uint64>,
+            Pointer<Uint64>,
+            Pointer<Uint64>,
+          )
+        >('GetDiskFreeSpaceExW');
+    // 文件夹可能还没建：往上找一个存在的
+    var dir = Directory(path);
+    while (!dir.existsSync() && dir.parent.path != dir.path) {
+      dir = dir.parent;
+    }
+    final p = dir.path.toNativeUtf16();
+    final avail = calloc<Uint64>();
+    try {
+      if (f(p, avail, nullptr, nullptr) == 0) return null;
+      return avail.value;
+    } finally {
+      calloc.free(p);
+      calloc.free(avail);
+    }
+  }
+
   static Uint8List _crypt(List<int> data, bool protect) {
     final crypt32 = DynamicLibrary.open('crypt32.dll');
     final kernel32 = DynamicLibrary.open('kernel32.dll');
