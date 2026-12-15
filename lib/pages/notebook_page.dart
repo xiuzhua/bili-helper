@@ -305,7 +305,7 @@ class _NotebookPageState extends State<NotebookPage> {
                 if (t != null && t.isNotEmpty) {
                   nb.name = t;
                   await Notebooks.save(nb);
-                  setState(() {});
+                  if (context.mounted) setState(() {});
                 }
               },
             ),
@@ -425,12 +425,15 @@ class _NbAskState extends State<_NbAsk> with AutomaticKeepAliveClientMixin {
   @override
   bool get wantKeepAlive => true;
 
+  /// 以前的问答（读完才让问，免得新问的一条盖掉旧记录）
+  late final Future<void> _hist = Nb.qaHistory(widget.d.nb).then((h) {
+    if (mounted) setState(() => qa = [...h, ...qa]);
+  });
+
   @override
   void initState() {
     super.initState();
-    Nb.qaHistory(widget.d.nb).then((h) {
-      if (mounted && qa.isEmpty) setState(() => qa = h);
-    });
+    _hist.ignore();
   }
 
   @override
@@ -447,7 +450,10 @@ class _NbAskState extends State<_NbAsk> with AutomaticKeepAliveClientMixin {
 
   Future<void> _ask(String text) async {
     text = text.trim();
-    if (text.isEmpty || live != null) return;
+    try {
+      await _hist;
+    } catch (_) {}
+    if (!mounted || text.isEmpty || live != null) return;
     _in.clear();
     final c = _cancel = CancelToken();
     setState(() {

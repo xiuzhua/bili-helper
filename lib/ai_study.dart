@@ -162,6 +162,8 @@ class Study {
         }
       }
     } catch (e) {
+      // 被风控了要直接停，别当成「没字幕」一个个接着试
+      if (e is ApiError && e.isRiskControl) rethrow;
       DlGuard.warn('学习 读字幕', e);
       // 网络不好时用以前读过的
       if (sub != null) {
@@ -586,10 +588,25 @@ class QuizQ {
   };
 
   static QuizQ? fromJson(Object? e) {
+    try {
+      return _fromJson(e);
+    } catch (_) {
+      return null; // 这一题格式怪就只丢这一题
+    }
+  }
+
+  static QuizQ? _fromJson(Object? e) {
     if (e is! Map) return null;
     final q = '${e['q'] ?? e['question'] ?? ''}'.trim();
+    final raw = e['options'];
+    // AI 偶尔把选项写成 {"A": "…", "B": "…"}
+    final list = raw is List
+        ? raw
+        : raw is Map
+        ? raw.values.toList()
+        : const [];
     final opts = [
-      for (final o in (e['options'] as List?) ?? const [])
+      for (final o in list)
         '$o'.replaceFirst(RegExp(r'^[A-Da-d][.、．)）:：]\s*'), '').trim(),
     ];
     var ans = e['answer'];

@@ -499,7 +499,8 @@ class Music {
   Future<void> play(List<Song> songs, {int start = 0, PlayMode? mode}) async {
     if (songs.isEmpty) return;
     await AudioHub.I.play([for (final s in songs) s.entry], start: start);
-    await applyMode(mode ?? this.mode);
+    // 「随机放全部」这类一次性的随机不改记住的播放方式
+    await applyMode(mode ?? this.mode, save: mode == null);
   }
 
   PlayMode get mode => PlayMode.values.firstWhere(
@@ -507,8 +508,8 @@ class Music {
     orElse: () => PlayMode.order,
   );
 
-  Future<void> applyMode(PlayMode m) async {
-    await Store.I.setStr('musicMode', m.name);
+  Future<void> applyMode(PlayMode m, {bool save = true}) async {
+    if (save) await Store.I.setStr('musicMode', m.name);
     final p = AudioHub.I.player;
     try {
       await p.setShuffleModeEnabled(m == PlayMode.shuffle);

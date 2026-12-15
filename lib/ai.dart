@@ -3226,6 +3226,7 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
         final (pn, songs, why) = await Music.I.aiPick(
           pool.values.toList(),
           mood,
+          cancel: _cancel,
         );
         await Music.I.play(songs, mode: mode);
         return '挑了 ${songs.length} 首，正在放「$pn」：$why\n${songs.take(20).map((x) => x.title).join('、')}\n'
@@ -3278,11 +3279,15 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
           '${a['topic'] ?? ''}',
           n: want == 0 ? 6 : want.clamp(4, 8),
           onStep: _status,
+          cancel: _cancel,
         );
         return '做好了，笔记本「${r.nb.name}」（${r.nb.srcs.length} 个视频）在「学习」里，报告也存在笔记本的「指南 → 调研报告」。\n\n${r.report}';
 
       case 'up_digest':
-        final (md, items) = await UpDigest.run(onStep: _status);
+        final (md, items) = await UpDigest.run(
+          onStep: _status,
+          cancel: _cancel,
+        );
         return items.isEmpty ? '上次之后关注的人没有发新视频' : md;
     }
     // ---------------- Dsh 插件库 ----------------

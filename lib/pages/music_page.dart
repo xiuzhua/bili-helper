@@ -263,7 +263,13 @@ class MiniPlayer extends StatelessWidget {
   const MiniPlayer({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<int>(
+    // v1.4-D：一开始放歌就出现（以前要等页面别的地方刷新才出来）
+    valueListenable: AudioHub.I.changed,
+    builder: (context, _, _) => _bar(context),
+  );
+
+  Widget _bar(BuildContext context) {
     final hub = AudioHub.I;
     if (!hub.active) return const SizedBox.shrink();
     final p = hub.player;
@@ -414,6 +420,7 @@ class _MusicHomePageState extends State<MusicHomePage> {
   }
 
   void _load() {
+    if (!mounted) return; // 页面已经关了（保存、对话框回来时）
     final lib = Music.I.library();
     setState(() {
       _lib = lib;
@@ -848,7 +855,17 @@ Future<void> editPlaylist(BuildContext context, Playlist p) async {
                 borderRadius: BorderRadius.circular(12),
                 onTap: () async {
                   final c = await _pickCover(ctx, p);
-                  if (c != null) set(() => cover = c);
+                  if (c == null) return;
+                  // 这次对话框里先挑过一张又换了，前一张没用了
+                  final prev = cover;
+                  set(() => cover = c);
+                  if (prev != p.cover &&
+                      prev != c &&
+                      prev.contains('playlist_covers')) {
+                    try {
+                      await File(prev).delete();
+                    } catch (_) {}
+                  }
                 },
                 child: Column(
                   children: [
@@ -887,11 +904,30 @@ Future<void> editPlaylist(BuildContext context, Playlist p) async {
       ),
     ),
   );
-  if (ok != true) return;
+  // v1.4-D：自己挑的封面图，按了保存才删旧的；取消就把刚挑的删掉
+  Future<void> drop(String path) async {
+    if (path.isEmpty || path == p.cover || !path.contains('playlist_covers')) {
+      return;
+    }
+    try {
+      await File(path).delete();
+    } catch (_) {}
+  }
+
+  if (ok != true) {
+    await drop(cover);
+    return;
+  }
+  final old = p.cover;
   if (name.text.trim().isNotEmpty) p.name = name.text.trim();
   p.desc = desc.text.trim();
   p.cover = cover;
   await Music.I.savePlaylist(p);
+  if (old != cover && old.contains('playlist_covers')) {
+    try {
+      await File(old).delete();
+    } catch (_) {}
+  }
 }
 
 /// 选封面：用歌单里某首的封面，或者从相册挑一张；返回空串 = 用第一首的
@@ -957,12 +993,6 @@ Future<String?> _pickCover(BuildContext context, Playlist p) async {
       '${dir.path}/${p.id}_${DateTime.now().millisecondsSinceEpoch}.img',
     );
     await f.writeAsBytes(await files.first.xFile.readAsBytes());
-    // 旧的自选封面删掉
-    if (p.cover.startsWith(dir.path)) {
-      try {
-        await File(p.cover).delete();
-      } catch (_) {}
-    }
     return f.path;
   } catch (e) {
     if (context.mounted) toast(context, '没选成：${errText(e)}');
@@ -991,6 +1021,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
   }
 
   void _load() {
+    if (!mounted) return;
     final l = Music.I.playlists.where((x) => x.id == widget.id);
     setState(() => _p = l.isEmpty ? null : l.first);
   }

@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 import 'third_party/just_audio_bg.dart';
 
@@ -106,15 +107,17 @@ class AudioHub {
     p.processingStateStream.listen((s) {
       if (s == ProcessingState.completed) SleepTimer.I.itemEnded();
     });
-    // v1.4-D：听歌记录。一首放过一半或 60 秒算听了一次；单曲循环每圈各算一次
+    // v1.4-D：听歌记录。一首放过一半或 60 秒算听了一次；单曲循环每圈各算一次。
+    // 只在真的换歌（索引变了 / 自动放下一首）时换「圈」，换播放方式、换列表加载中都不重算
     p.positionDiscontinuityStream.listen((e) {
       if (e.reason == PositionDiscontinuityReason.autoAdvance) _gen++;
     });
-    p.currentIndexStream.listen((_) => _gen++);
+    p.currentIndexStream.distinct().listen((_) => _gen++);
     p.positionStream.listen((pos) {
+      if (_loading > 0) return;
       final e = current;
       if (e == null || onPlayed == null) return;
-      final key = '$_gen:${p.currentIndex}';
+      final key = '$_gen:${e.id}';
       if (key == _counted) return;
       final dur = p.duration;
       final half = dur == null || dur == Duration.zero ? null : dur ~/ 2;
@@ -133,7 +136,16 @@ class AudioHub {
   int _gen = 0;
   String _counted = '';
 
+  /// v1.4-D：第几次 play()。连点两个歌单时，先点的那个加载完也不会盖掉后点的
+  int _seq = 0;
+
+  /// 正在换列表（这时 queue 和播放器里的还对不上，不记听歌次数）
+  int _loading = 0;
+
   List<AudioEntry> queue = const [];
+
+  /// 队列变了（换了一串）就加一，迷你播放条之类的靠它刷新
+  final ValueNotifier<int> changed = ValueNotifier(0);
 
   AudioEntry? get current {
     final i = _p?.currentIndex;
@@ -145,8 +157,10 @@ class AudioHub {
   /// 放一串（本地连播 / 在线单个）。在线的先换成真实地址，带上 B站 要的请求头
   Future<void> play(List<AudioEntry> items, {int start = 0}) async {
     if (items.isEmpty) return;
-    _fill.clear();
-    _gen++;
+    final my = ++_seq;
+    bool stale() => my != _seq;
+    final alt = <int, List<String>>{};
+    final fill = <Future<void> Function()>[];
     // v1.4-D：在线的先一起拿地址（4 个一组），歌单里在线歌多时不用一首首等
     final pre = <int, List<String>>{};
     final need = [
@@ -164,6 +178,7 @@ class AudioHub {
             } catch (_) {}
           }(),
       ]);
+      if (stale()) return;
     }
     final sources = <AudioSource>[];
     // v1.4-D：一串里有几首放不了（在线的没音轨、本地文件被删了）就跳过，不让整串都放不了
@@ -195,10 +210,10 @@ class AudioHub {
           final urls =
               pre[i] ?? sortCdn(await BiliApi.I.audioUrls(e.bvid, e.cid));
           if (urls.isEmpty) throw ApiError(-1, '这个视频没有音轨');
-          _alt[sources.length] = urls.skip(1).toList();
+          alt[sources.length] = urls.skip(1).toList();
           sources.add(_online(urls.first, e.bvid, tag));
           // v1.4：边听边存，下次再听直接放本地
-          _fill.add(
+          fill.add(
             () => AudioCache.fill(
               e.bvid,
               e.cid,
@@ -213,41 +228,81 @@ class AudioHub {
         skipped++;
         await Store.I.addLog('播放列表跳过《${e.title}》：$err');
       }
+      if (stale()) return;
     }
     if (kept.isEmpty) throw ApiError(-1, '这一串都放不了');
-    lastSkipped = skipped;
-    items = kept;
-    queue = List.unmodifiable(items);
-    at = at.clamp(0, items.length - 1);
-    // v1.4：主地址放不了就换备用地址再试（B站 每条音轨一般给 1～3 个 CDN）
-    for (var tries = 0; ; tries++) {
-      try {
-        await player.setAudioSources(sources, initialIndex: at);
-        break;
-      } on PlayerException {
-        final alt = _alt[at];
-        final e = items[at];
-        if (alt == null || alt.isEmpty || tries >= 3) rethrow;
-        sources[at] = _online(
-          alt.removeAt(0),
-          e.bvid,
-          (sources[at] as UriAudioSource).tag,
-        );
+    at = at.clamp(0, kept.length - 1);
+    // v1.4：主地址放不了就换备用地址再试（B站 每条音轨一般给 1～3 个 CDN）。
+    // v1.4-D：一串里开头那首所有地址都不行，就跳过它放下一首
+    _loading++;
+    try {
+      for (var tries = 0; ; tries++) {
+        if (stale()) return;
+        try {
+          await player.setAudioSources(sources, initialIndex: at);
+          break;
+        } on PlayerInterruptedException {
+          if (stale()) return;
+          rethrow;
+        } on PlayerException {
+          if (stale()) return;
+          final a = alt[at];
+          if (a != null && a.isNotEmpty && tries < 3) {
+            sources[at] = _online(
+              a.removeAt(0),
+              kept[at].bvid,
+              (sources[at] as UriAudioSource).tag,
+            );
+            continue;
+          }
+          if (kept.length <= 1) rethrow;
+          await Store.I.addLog('播放列表跳过《${kept[at].title}》：放不了');
+          skipped++;
+          sources.removeAt(at);
+          kept.removeAt(at);
+          // 后面的备用地址往前挪一格
+          final moved = <int, List<String>>{
+            for (final en in alt.entries)
+              if (en.key < at)
+                en.key: en.value
+              else if (en.key > at)
+                en.key - 1: en.value,
+          };
+          alt
+            ..clear()
+            ..addAll(moved);
+          at = at.clamp(0, kept.length - 1);
+          tries = -1;
+        }
       }
+      if (stale()) return;
+      lastSkipped = skipped;
+      queue = List.unmodifiable(kept);
+      changed.value++;
+      // v1.4-D：每次换一串都回到顺序播放；听歌区自己再按它的播放方式设（Music.play），
+      // 不然在听歌区开了单曲循环，回头放视频的音轨也会一直循环
+      try {
+        await player.setShuffleModeEnabled(false);
+        await player.setLoopMode(LoopMode.off);
+      } catch (_) {}
+    } finally {
+      _loading--;
     }
-    _alt.clear();
+    _gen++; // 新的一串从头算听歌次数
     unawaited(player.play());
-    for (final f in _fill) {
-      unawaited(f());
-    }
-    _fill.clear();
+    // 边听边存一首一首来，不和正在放的抢网速，也不会一下把缓存挤爆
+    unawaited(() async {
+      for (final f in fill) {
+        if (stale()) return;
+        try {
+          await f();
+        } catch (_) {}
+      }
+    }());
   }
 
   /// 上次 play() 跳过了几首放不了的
   int lastSkipped = 0;
-
-  final Map<int, List<String>> _alt = {};
-  final List<Future<void> Function()> _fill = [];
 
   UriAudioSource _online(String url, String bvid, Object? tag) =>
       AudioSource.uri(

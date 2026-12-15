@@ -102,8 +102,11 @@ class Research {
       onStep?.call('搜「$q」');
       try {
         lists.add(await BiliApi.I.search(q, 1));
-      } on ApiError catch (e) {
-        if (e.isRiskControl) rethrow;
+      } catch (e) {
+        // 风控、取消直接停；断网之类只跳过这个词
+        if (e is ApiError && e.isRiskControl) rethrow;
+        if (cancel?.isCancelled ?? false) rethrow;
+        await Store.I.addLog('调研搜「$q」失败：$e');
       }
       await Future.delayed(const Duration(milliseconds: 600));
     }
@@ -122,18 +125,25 @@ class Research {
         } else {
           skipped++;
         }
-      } on ApiError catch (e) {
-        if (e.isRiskControl) rethrow;
+      } catch (e) {
+        if (e is ApiError && e.isRiskControl) rethrow;
+        if (cancel?.isCancelled ?? false) rethrow;
         skipped++;
       }
     }
     if (picked.isEmpty) throw StateError('搜到的视频都没有字幕，换个题目或者到笔记本里用语音转文字');
     final nb = await Notebooks.create('调研：$topic', picked);
-    onStep?.call('读 ${picked.length} 个视频的字幕');
-    final d = await Nb.load(nb, onStatus: onStep, cancel: cancel);
-    onStep?.call('写报告');
-    final report = await Nb.make('report', d, onText: onText, cancel: cancel);
-    return ResearchResult(nb, report, skipped);
+    try {
+      onStep?.call('读 ${picked.length} 个视频的字幕');
+      final d = await Nb.load(nb, onStatus: onStep, cancel: cancel);
+      onStep?.call('写报告');
+      final report = await Nb.make('report', d, onText: onText, cancel: cancel);
+      return ResearchResult(nb, report, skipped);
+    } catch (_) {
+      // 没做成就别留个半截的笔记本，重试也不会堆一串
+      await Notebooks.remove(nb.id);
+      rethrow;
+    }
   }
 }
 
@@ -249,7 +259,10 @@ class DigestItem {
 
   /// 读到字幕了吗（没有就只按标题写）
   final bool subs;
-  const DigestItem(this.v, this.brief, this.subs);
+
+  /// 这个没做成（AI 或网络出错），下次再做
+  final bool failed;
+  const DigestItem(this.v, this.brief, this.subs, {this.failed = false});
 }
 
 class UpDigest {
@@ -387,17 +400,39 @@ class UpDigest {
       onStep?.call('总结 ${i + 1}/${vs.length}：${vs[i].title}');
       try {
         out.add(await brief(vs[i], cancel: cancel));
-      } on ApiError catch (e) {
-        if (e.isRiskControl) rethrow;
-        out.add(DigestItem(vs[i], '（没读成：${e.message}）', false));
+      } catch (e) {
+        // 风控、取消直接停；AI 或网络一时出错只跳过这一个
+        if (e is ApiError && e.isRiskControl) rethrow;
+        if (cancel?.isCancelled ?? false) break;
+        out.add(
+          DigestItem(
+            vs[i],
+            '（没读成：${e is ApiError ? e.message : e}，下次再试）',
+            false,
+            failed: true,
+          ),
+        );
       }
     }
     final md = toMarkdown(out, t);
+    // 进度只挪到「都做成了」的地方：中途取消、AI 或网络出错的那几个，下次还会补上
+    final failed = [
+      for (final it in out)
+        if (it.failed) it.v.pubTs,
+    ];
+    final done = out.length;
+    final cancelled = cancel?.isCancelled ?? false;
     if (feed.isNotEmpty) {
-      await Store.I.setInteger(
-        'digestSince',
-        feed.map((v) => v.pubTs).reduce(max),
-      );
+      int next;
+      if (failed.isNotEmpty) {
+        next = failed.reduce(min) - 1;
+      } else if (cancelled && done < vs.length) {
+        // vs 是新的在前，做完的是前 done 个；没做的里最新的之前停下
+        next = vs[done].pubTs - 1;
+      } else {
+        next = feed.map((v) => v.pubTs).reduce(max);
+      }
+      if (next > since) await Store.I.setInteger('digestSince', next);
     }
     await Store.I.setStr('digestLast', md);
     await Store.I.setInteger('digestLastTs', t.millisecondsSinceEpoch);
