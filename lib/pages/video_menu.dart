@@ -5,6 +5,7 @@ import '../media.dart';
 import '../store.dart';
 import '../widgets.dart';
 import 'ai_summary_sheet.dart';
+import 'study_page.dart';
 import 'audio_page.dart';
 import 'comments_page.dart';
 import 'edit_my_video_page.dart';
@@ -50,6 +51,15 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
             onTap: () {
               Navigator.pop(ctx);
               showAiSummary(context, v);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.school_outlined),
+            title: const Text('用这个视频学习'),
+            subtitle: const Text('章节、问答、笔记、导图、测验和错题本'),
+            onTap: () {
+              Navigator.pop(ctx);
+              openStudy(context, v);
             },
           ),
           // v1.3：自己的投稿可以改标题 / 封面

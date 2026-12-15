@@ -22,6 +22,7 @@ import '../wipe.dart';
 import '../accounts.dart' show appReboot;
 import 'ai_chat_page.dart';
 import 'ai_usage_page.dart';
+import 'study_page.dart';
 import 'backup_page.dart';
 import 'cache_page.dart';
 import 'dev_page.dart';
@@ -848,6 +849,13 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         (v) => st.aiMode = v,
         icon: Icons.chat_bubble_outline,
         enabled: AiConfig.current.ready,
+      ),
+      _link(
+        Icons.menu_book_outlined,
+        '错题本',
+        '视频测验做错的题，连续做对两次就算掌握',
+        () => _push(const WrongBookPage()),
+        keys: '错题 测验 复习 学习',
       ),
       _link(
         Icons.bar_chart_outlined,

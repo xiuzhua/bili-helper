@@ -14,6 +14,7 @@ import 'image_viewer.dart';
 import '../store.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import '../md_view.dart';
 import 'dsh_page.dart';
 import '../catfood.dart';
 
@@ -1061,8 +1062,8 @@ class _ToolRowState extends State<_ToolRow> {
 /// 极简 Markdown：标题 / 列表 / **粗体** / `代码`，够看就行（不引第三方包）
 /// v1.4 猫粮模式：AI 回复里的 [喵:开心] 换成贴纸；模式关着就把标记去掉
 Widget _catMd(String text) {
-  if (!CatFood.tagRe.hasMatch(text)) return _Md(text);
-  if (!CatFood.on) return _Md(CatFood.strip(text));
+  if (!CatFood.tagRe.hasMatch(text)) return MdView(text);
+  if (!CatFood.on) return MdView(CatFood.strip(text));
   final parts = CatFood.split(text);
   return Column(
     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1074,99 +1075,9 @@ Widget _catMd(String text) {
             child: CatSticker(p.sticker!, size: 110),
           )
         else if (p.text!.trim().isNotEmpty)
-          _Md(p.text!.trim()),
+          MdView(p.text!.trim()),
     ],
   );
-}
-
-class _Md extends StatelessWidget {
-  final String text;
-  const _Md(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final base = TextStyle(fontSize: 15, height: 1.6, color: cs.onSurface);
-    final out = <Widget>[];
-    for (final raw in text.split('\n')) {
-      final line = raw.trimRight();
-      if (line.trim().isEmpty) {
-        out.add(const SizedBox(height: 6));
-        continue;
-      }
-      final h = RegExp(r'^(#{1,4})\s+(.*)$').firstMatch(line);
-      if (h != null) {
-        out.add(
-          Padding(
-            padding: const EdgeInsets.only(top: 6, bottom: 2),
-            child: Text.rich(
-              _inline(h.group(2)!, base),
-              style: serifStyle(
-                h.group(1)!.length <= 2 ? 20 : 17,
-                color: cs.onSurface,
-              ),
-            ),
-          ),
-        );
-        continue;
-      }
-      final li = RegExp(r'^(\s*)([-*•]|\d+[.、)])\s+(.*)$').firstMatch(line);
-      if (li != null) {
-        final bullet = RegExp(r'\d').hasMatch(li.group(2)!)
-            ? li.group(2)!
-            : '•';
-        out.add(
-          Padding(
-            padding: EdgeInsets.only(
-              left: 4.0 + li.group(1)!.length * 6,
-              top: 1,
-              bottom: 1,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(width: 22, child: Text(bullet, style: base)),
-                Expanded(child: Text.rich(_inline(li.group(3)!, base))),
-              ],
-            ),
-          ),
-        );
-        continue;
-      }
-      out.add(Text.rich(_inline(line, base)));
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: out,
-    );
-  }
-
-  TextSpan _inline(String s, TextStyle base) {
-    final spans = <TextSpan>[];
-    final re = RegExp(r'\*\*(.+?)\*\*|`([^`]+)`');
-    var last = 0;
-    for (final m in re.allMatches(s)) {
-      if (m.start > last) spans.add(TextSpan(text: s.substring(last, m.start)));
-      spans.add(
-        m.group(1) != null
-            ? TextSpan(
-                text: m.group(1),
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              )
-            : TextSpan(
-                text: m.group(2),
-                style: TextStyle(
-                  fontFamily: 'monospace',
-                  fontSize: 13.5,
-                  color: base.color,
-                ),
-              ),
-      );
-      last = m.end;
-    }
-    if (last < s.length) spans.add(TextSpan(text: s.substring(last)));
-    return TextSpan(style: base, children: spans);
-  }
 }
 
 // =====================================================================
@@ -1193,6 +1104,7 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
     fastModel: AiConfig.current.fastModel,
   );
   late final _fast = TextEditingController(text: _c.fastModel);
+  late final _asr = TextEditingController(text: Store.I.str('aiAsrModel', ''));
   late final _base = TextEditingController(text: _c.base);
   late final _key = TextEditingController(text: _c.key);
   late final _model = TextEditingController(text: _c.model);
@@ -1264,6 +1176,7 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
   Future<void> _save() async {
     _pull();
     await _c.save();
+    await Store.I.setStr('aiAsrModel', _asr.text.trim());
     if (!mounted) return;
     Navigator.pop(context, true);
   }
@@ -1409,6 +1322,17 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
               helper: '总结、翻译、压缩对话、记忆用它，便宜又快；空着就都用上面的模型',
             ),
           ),
+          if (_c.provider != AiProvider.anthropic) ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: _asr,
+              decoration: dec(
+                azure ? '语音转文字的部署名（可空）' : '语音转文字模型（可空）',
+                hint: 'whisper-1',
+                helper: '没字幕的视频先用它把声音转成文字，再做总结、笔记、测验',
+              ),
+            ),
+          ],
           const SizedBox(height: 18),
           Row(
             children: [

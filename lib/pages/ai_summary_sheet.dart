@@ -12,6 +12,7 @@ import '../media.dart';
 import '../store.dart';
 import '../widgets.dart';
 import 'player_page.dart';
+import 'study_page.dart';
 
 Future<void> showAiSummary(BuildContext context, VideoItem v) =>
     showModalBottomSheet<void>(
@@ -251,6 +252,16 @@ class _SummaryViewState extends State<_SummaryView> {
                   '点时间可以从那里开始在线预览',
                   style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
                 ),
+              ),
+              TextButton.icon(
+                onPressed: () {
+                  final nav = Navigator.of(context);
+                  final v = widget.video;
+                  nav.pop();
+                  nav.push(MaterialPageRoute(builder: (_) => StudyPage(v, cid: _cid)));
+                },
+                icon: const Icon(Icons.school_outlined, size: 18),
+                label: const Text('学习'),
               ),
               TextButton.icon(
                 onPressed: () => _share(s),
