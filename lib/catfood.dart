@@ -31,7 +31,7 @@ class CatFood {
   static const stickers = <String>{
     'hi', 'ok', 'shy', 'search', 'watch', 'read', 'tablet', 'download', //
     'audio', 'sign', 'heart', 'party', 'sing', 'box', 'lock', 'work', //
-    'sleep', 'inbox', 'door', 'calm', 'scope',
+    'sleep', 'inbox', 'door', 'calm', 'scope', 'done',
   };
 
   static String asset(String key) =>
@@ -53,6 +53,7 @@ class CatFood {
     '看视频': 'watch',
     '干活': 'work',
     '乖': 'calm',
+    '完成': 'done',
   };
 
   static final tagRe = RegExp(r'\[喵[:：]([^\]\s]{1,4})\]');
@@ -115,7 +116,7 @@ class CatFood {
   /// 根据提示的内容挑一张贴纸
   static String pickFor(String s) {
     if (RegExp(r'失败|出错|错误|放不了|不了|断|没网|拒绝|风控|超时').hasMatch(s)) return 'shy';
-    if (RegExp(r'下载|完成|好了|保存|已存').hasMatch(s)) return 'box';
+    if (RegExp(r'下载|完成|好了|保存|已存').hasMatch(s)) return 'done';
     if (RegExp(r'复制').hasMatch(s)) return 'ok';
     return 'hi';
   }

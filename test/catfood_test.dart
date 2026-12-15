@@ -20,7 +20,7 @@ void main() {
     expect(CatFood.say('下载完成。'), '下载完成喵。');
     expect(CatFood.say('还没有评论'), '这里空空的，还没有评论喵');
     expect(CatFood.pickFor('放不了：(0) Source error'), 'shy');
-    expect(CatFood.pickFor('已加入下载'), 'box');
+    expect(CatFood.pickFor('已加入下载'), 'done');
   });
 
   test('AI 表情标记', () {
