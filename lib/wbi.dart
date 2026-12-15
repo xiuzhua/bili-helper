@@ -11,7 +11,8 @@ const wbiMixinTab = <int>[
 final _chrFilter = RegExp(r"[!'()*]");
 
 /// img_key + sub_key（各 32 位）→ 32 位 mixin key
-String wbiMixinKey(String orig) => String.fromCharCodes(wbiMixinTab.map(orig.codeUnitAt));
+String wbiMixinKey(String orig) =>
+    String.fromCharCodes(wbiMixinTab.map(orig.codeUnitAt));
 
 /// 从 nav 接口给的图片地址里取文件名（不带扩展名）
 String wbiStem(String url) {
@@ -21,13 +22,19 @@ String wbiStem(String url) {
 }
 
 /// 给参数加上 wts 和 w_rid
-Map<String, Object> wbiSignWith(Map<String, Object> p, String mixinKey, int wts) {
+Map<String, Object> wbiSignWith(
+  Map<String, Object> p,
+  String mixinKey,
+  int wts,
+) {
   final params = Map<String, Object>.from(p);
   params['wts'] = wts;
   final keys = params.keys.toList()..sort();
   final q = keys
-      .map((k) =>
-          '${Uri.encodeComponent(k)}=${Uri.encodeComponent(params[k].toString().replaceAll(_chrFilter, ''))}')
+      .map(
+        (k) =>
+            '${Uri.encodeComponent(k)}=${Uri.encodeComponent(params[k].toString().replaceAll(_chrFilter, ''))}',
+      )
       .join('&');
   params['w_rid'] = md5.convert(utf8.encode(q + mixinKey)).toString();
   return params;

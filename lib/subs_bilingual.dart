@@ -22,9 +22,16 @@ String secondLangFor(String primaryLan, String setting) {
 }
 
 /// 在已有的字幕轨里找第二种语言（人工的优先），没有返回 null
-SubtitleTrack? findSecond(List<SubtitleTrack> tracks, SubtitleTrack primary, String want) {
-  final c = tracks.where((t) => t.url != primary.url && langKey(t.lan) == want).toList()
-    ..sort((a, b) => (a.ai ? 1 : 0).compareTo(b.ai ? 1 : 0));
+SubtitleTrack? findSecond(
+  List<SubtitleTrack> tracks,
+  SubtitleTrack primary,
+  String want,
+) {
+  final c =
+      tracks
+          .where((t) => t.url != primary.url && langKey(t.lan) == want)
+          .toList()
+        ..sort((a, b) => (a.ai ? 1 : 0).compareTo(b.ai ? 1 : 0));
   return c.isEmpty ? null : c.first;
 }
 
@@ -40,14 +47,20 @@ List<SubLine> mergeBilingual(List<SubLine> a, List<SubLine> b) {
         var best = -1;
         var bestOv = 0.0;
         for (var k = j; k < b.length && b[k].from < l.to; k++) {
-          final ov = (l.to < b[k].to ? l.to : b[k].to) - (l.from > b[k].from ? l.from : b[k].from);
+          final ov =
+              (l.to < b[k].to ? l.to : b[k].to) -
+              (l.from > b[k].from ? l.from : b[k].from);
           if (ov > bestOv) {
             bestOv = ov;
             best = k;
           }
         }
         final add = best < 0 ? '' : b[best].text.trim();
-        return (from: l.from, to: l.to, text: add.isEmpty ? l.text : '${l.text}\n$add');
+        return (
+          from: l.from,
+          to: l.to,
+          text: add.isEmpty ? l.text : '${l.text}\n$add',
+        );
       }(),
   ];
 }
@@ -58,6 +71,8 @@ List<SubLine> mergeTranslated(List<SubLine> a, List<String> tr) => [
     (
       from: a[i].from,
       to: a[i].to,
-      text: i < tr.length && tr[i].isNotEmpty ? '${a[i].text}\n${tr[i]}' : a[i].text,
+      text: i < tr.length && tr[i].isNotEmpty
+          ? '${a[i].text}\n${tr[i]}'
+          : a[i].text,
     ),
 ];

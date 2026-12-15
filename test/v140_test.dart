@@ -15,15 +15,25 @@ VideoItem _v(int aid, {int ts = 1700000000, String bvid = ''}) => VideoItem(
   pubTs: ts,
 );
 
-CacheSrc _f(String rel, {int size = 100}) =>
-    CacheSrc(rel: rel, size: size, path: '/x/$rel', open: () => const Stream.empty());
+CacheSrc _f(String rel, {int size = 100}) => CacheSrc(
+  rel: rel,
+  size: size,
+  path: '/x/$rel',
+  open: () => const Stream.empty(),
+);
 
 void main() {
   group('封面格式按文件头认', () {
     test('jpg / png / webp / gif / 认不出', () {
       expect(imageKind([0xFF, 0xD8, 0xFF, 0xE0]), 'jpg');
-      expect(imageKind([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0]), 'png');
-      expect(imageKind([...'RIFF'.codeUnits, 0, 0, 0, 0, ...'WEBP'.codeUnits]), 'webp');
+      expect(
+        imageKind([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0]),
+        'png',
+      );
+      expect(
+        imageKind([...'RIFF'.codeUnits, 0, 0, 0, 0, ...'WEBP'.codeUnits]),
+        'webp',
+      );
       expect(imageKind('GIF89a'.codeUnits), 'gif');
       expect(imageKind('<html>'.codeUnits), isNull);
       expect(imageKind(const []), isNull);
@@ -40,38 +50,59 @@ void main() {
     test('有 720P 以上却只给 480P：多半登录掉了', () {
       expect(looksLoggedOut(want: 80, got: 32, accept: acc), isTrue);
       expect(qualityNote(want: 80, got: 32, accept: acc), contains('登录可能过期'));
-      expect(qualityNote(want: 80, got: 32, accept: acc, loggedIn: false), contains('没登录'));
+      expect(
+        qualityNote(want: 80, got: 32, accept: acc, loggedIn: false),
+        contains('没登录'),
+      );
     });
     test('4K 要大会员', () {
       expect(qualityNote(want: 120, got: 80, accept: acc), contains('要大会员'));
-      expect(qualityNote(want: 120, got: 80, accept: acc, vip: true), contains('B站 没给'));
+      expect(
+        qualityNote(want: 120, got: 80, accept: acc, vip: true),
+        contains('B站 没给'),
+      );
     });
   });
 
   group('登录提醒', () {
     final now = DateTime(2026, 12, 12);
     test('没登录 / B站 说要刷新 / 已过期 / 快过期 / 没事', () {
-      expect(loginWarning(const LoginHealth(loggedIn: false), now), contains('失效'));
+      expect(
+        loginWarning(const LoginHealth(loggedIn: false), now),
+        contains('失效'),
+      );
       expect(
         loginWarning(const LoginHealth(loggedIn: true, needRefresh: true), now),
         contains('快过期'),
       );
       expect(
         loginWarning(
-          LoginHealth(loggedIn: true, expires: now.subtract(const Duration(hours: 1))),
+          LoginHealth(
+            loggedIn: true,
+            expires: now.subtract(const Duration(hours: 1)),
+          ),
           now,
         ),
         contains('已过期'),
       );
       expect(
         loginWarning(
-          LoginHealth(loggedIn: true, expires: now.add(const Duration(days: 3, hours: 1))),
+          LoginHealth(
+            loggedIn: true,
+            expires: now.add(const Duration(days: 3, hours: 1)),
+          ),
           now,
         ),
         contains('还有 3 天'),
       );
       expect(
-        loginWarning(LoginHealth(loggedIn: true, expires: now.add(const Duration(days: 30))), now),
+        loginWarning(
+          LoginHealth(
+            loggedIn: true,
+            expires: now.add(const Duration(days: 30)),
+          ),
+          now,
+        ),
         isNull,
       );
     });
@@ -111,10 +142,19 @@ void main() {
   group('订阅', () {
     final s = Sub(mid: 9, name: 'UP', since: 1000, seen: const ['BV3']);
     test('只要订阅之后发的、没下过的，从早到晚', () {
-      final latest = [_v(4, ts: 3000), _v(3, ts: 2500), _v(2, ts: 1500), _v(1, ts: 900)];
+      final latest = [
+        _v(4, ts: 3000),
+        _v(3, ts: 2500),
+        _v(2, ts: 1500),
+        _v(1, ts: 900),
+      ];
       expect(newUploads(latest, s).map((v) => v.aid), [2, 4]);
       expect(
-        newUploads([for (var i = 0; i < 20; i++) _v(100 + i, ts: 2000 + i)], s, max: 10).length,
+        newUploads(
+          [for (var i = 0; i < 20; i++) _v(100 + i, ts: 2000 + i)],
+          s,
+          max: 10,
+        ).length,
         10,
       );
     });
@@ -132,9 +172,18 @@ void main() {
     });
     test('到点才查，歇着时不查', () {
       const h = 3600000;
-      expect(subsDue(nowMs: 7 * h, lastMs: 0, gapH: 6, blockUntilMs: 0), isTrue);
-      expect(subsDue(nowMs: 7 * h, lastMs: 2 * h, gapH: 6, blockUntilMs: 0), isFalse);
-      expect(subsDue(nowMs: 9 * h, lastMs: 2 * h, gapH: 6, blockUntilMs: 10 * h), isFalse);
+      expect(
+        subsDue(nowMs: 7 * h, lastMs: 0, gapH: 6, blockUntilMs: 0),
+        isTrue,
+      );
+      expect(
+        subsDue(nowMs: 7 * h, lastMs: 2 * h, gapH: 6, blockUntilMs: 0),
+        isFalse,
+      );
+      expect(
+        subsDue(nowMs: 9 * h, lastMs: 2 * h, gapH: 6, blockUntilMs: 10 * h),
+        isFalse,
+      );
     });
     test('json 往返', () {
       final b = Sub.fromJson(s.toJson());
@@ -168,7 +217,10 @@ void main() {
           'page_data': {'page': 2, 'part': '结尾'},
         }),
       };
-      final p = planCache(files.where((f) => !f.rel.endsWith('index.json')).toList(), meta);
+      final p = planCache(
+        files.where((f) => !f.rel.endsWith('index.json')).toList(),
+        meta,
+      );
       expect(p.length, 2);
       expect(p[0].fileName, '01 - 开头.mp4');
       expect(p[0].group, '教程');
@@ -186,7 +238,11 @@ void main() {
       expect(m.season, '某番');
       expect(m.title, '第3话 重逢');
       final p = planCache(
-        [_f('s/e3/entry.json'), _f('s/e3/112/video.m4s'), _f('s/e3/112/audio.m4s')],
+        [
+          _f('s/e3/entry.json'),
+          _f('s/e3/112/video.m4s'),
+          _f('s/e3/112/audio.m4s'),
+        ],
         {'s/e3/entry.json': m},
       );
       expect(p.single.group, '某番');
@@ -209,7 +265,12 @@ void main() {
 
     test('老格式 blv 按数字顺序', () {
       final p = planCache(
-        [_f('v/entry.json'), _f('v/lua/10.blv'), _f('v/lua/2.blv'), _f('v/lua/0.blv')],
+        [
+          _f('v/entry.json'),
+          _f('v/lua/10.blv'),
+          _f('v/lua/2.blv'),
+          _f('v/lua/0.blv'),
+        ],
         {
           'v/entry.json': parseEntryJson({'title': '老视频'}),
         },
@@ -232,7 +293,12 @@ void main() {
     });
 
     test('电脑版说明文件', () {
-      final m = parseVideoInfo({'title': '第一集', 'groupTitle': '合集名', 'uname': 'UP', 'p': 1});
+      final m = parseVideoInfo({
+        'title': '第一集',
+        'groupTitle': '合集名',
+        'uname': 'UP',
+        'p': 1,
+      });
       expect((m.title, m.season, m.owner, m.page), ('第一集', '合集名', 'UP', 1));
       expect(parseVideoInfo({'title': 'a', 'groupTitle': 'a'}).season, '');
     });
@@ -259,7 +325,9 @@ void main() {
         [...'0000'.codeUnits, ...body.take(3)],
         body.skip(3).toList(),
       ]);
-      final out = await stripPcHeader(src).fold<List<int>>([], (a, b) => a..addAll(b));
+      final out = await stripPcHeader(
+        src,
+      ).fold<List<int>>([], (a, b) => a..addAll(b));
       expect(out, body);
       final plain = Uint8List.fromList(body);
       final out2 = await stripPcHeader(
@@ -276,11 +344,25 @@ void main() {
       final a = cacheMuxArgs(video: 'v', audio: 'a', out: 'o.mp4', title: 't');
       expect(
         a,
-        containsAllInOrder(['-i', 'v', '-i', 'a', '-map', '0:v:0', '-map', '1:a:0', '-c', 'copy']),
+        containsAllInOrder([
+          '-i',
+          'v',
+          '-i',
+          'a',
+          '-map',
+          '0:v:0',
+          '-map',
+          '1:a:0',
+          '-c',
+          'copy',
+        ]),
       );
       expect(a.last, 'o.mp4');
       final b = cacheMuxArgs(concatList: 'l.txt', out: 'o.mp4');
-      expect(b, containsAllInOrder(['-f', 'concat', '-safe', '0', '-i', 'l.txt']));
+      expect(
+        b,
+        containsAllInOrder(['-f', 'concat', '-safe', '0', '-i', 'l.txt']),
+      );
     });
   });
 }

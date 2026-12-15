@@ -50,7 +50,8 @@ class _ToyHubPageState extends State<ToyHubPage> {
   void initState() {
     super.initState();
     _scroll.addListener(() {
-      if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 400) _more();
+      if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 400)
+        _more();
     });
     _more();
   }
@@ -142,7 +143,10 @@ class _ToyHubPageState extends State<ToyHubPage> {
       return;
     }
     if (!mounted) return;
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => ToyPlayPage(work: w)));
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => ToyPlayPage(work: w)),
+    );
   }
 
   @override
@@ -151,12 +155,16 @@ class _ToyHubPageState extends State<ToyHubPage> {
     final bottom = MediaQuery.paddingOf(context).bottom;
     Widget chip((String, String, IconData) t) {
       final on = _tab == t.$1;
-      final text = t.$1 == 'search' && _keyword.isNotEmpty ? '搜「$_keyword」' : t.$2;
+      final text = t.$1 == 'search' && _keyword.isNotEmpty
+          ? '搜「$_keyword」'
+          : t.$2;
       return Padding(
         padding: const EdgeInsets.only(right: 8),
         child: Material(
           color: on ? cs.onSurface : glassFill(context, 0.9),
-          shape: StadiumBorder(side: BorderSide(color: on ? cs.onSurface : glassEdge(context))),
+          shape: StadiumBorder(
+            side: BorderSide(color: on ? cs.onSurface : glassEdge(context)),
+          ),
           child: InkWell(
             customBorder: const StadiumBorder(),
             onTap: () => _switch(t.$1),
@@ -165,7 +173,11 @@ class _ToyHubPageState extends State<ToyHubPage> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(t.$3, size: 16, color: on ? cs.surface : cs.onSurfaceVariant),
+                  Icon(
+                    t.$3,
+                    size: 16,
+                    color: on ? cs.surface : cs.onSurfaceVariant,
+                  ),
                   const SizedBox(width: 4),
                   Text(
                     text,
@@ -251,14 +263,22 @@ class _ToyHubPageState extends State<ToyHubPage> {
                           sliver: SliverGrid.builder(
                             gridDelegate: videoGridDelegate(context),
                             itemCount: _items.length,
-                            itemBuilder: (_, i) =>
-                                ToyCard(_items[i], onTap: () => _open(_items[i])),
+                            itemBuilder: (_, i) => ToyCard(
+                              _items[i],
+                              onTap: () => _open(_items[i]),
+                            ),
                           ),
                         ),
                         SliverToBoxAdapter(
-                          child: listFooter(context, loading: _loading, end: _end[_tab] ?? false),
+                          child: listFooter(
+                            context,
+                            loading: _loading,
+                            end: _end[_tab] ?? false,
+                          ),
                         ),
-                        SliverToBoxAdapter(child: SizedBox(height: bottom + 16)),
+                        SliverToBoxAdapter(
+                          child: SizedBox(height: bottom + 16),
+                        ),
                       ],
                     ),
                   ),
@@ -300,11 +320,16 @@ class ToyCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               ClipRRect(
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(15)),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(15),
+                ),
                 child: AspectRatio(
                   aspectRatio: 16 / 10,
                   child: w.poster.isEmpty
-                      ? Container(color: bg, child: const Icon(Icons.videogame_asset_outlined))
+                      ? Container(
+                          color: bg,
+                          child: const Icon(Icons.videogame_asset_outlined),
+                        )
                       : Image.network(
                           w.poster,
                           fit: BoxFit.cover,
@@ -322,7 +347,11 @@ class ToyCard extends StatelessWidget {
                   w.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13.5, height: 1.32, fontWeight: FontWeight.w500),
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    height: 1.32,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
               const Spacer(),

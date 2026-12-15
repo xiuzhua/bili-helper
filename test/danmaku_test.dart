@@ -16,7 +16,11 @@ List<int> _varint(int v) {
 }
 
 List<int> _vf(int field, int v) => [..._varint(field << 3), ..._varint(v)];
-List<int> _bf(int field, List<int> b) => [..._varint(field << 3 | 2), ..._varint(b.length), ...b];
+List<int> _bf(int field, List<int> b) => [
+  ..._varint(field << 3 | 2),
+  ..._varint(b.length),
+  ...b,
+];
 List<int> _sf(int field, String s) => _bf(field, utf8.encode(s));
 
 List<int> _elem({
@@ -101,7 +105,10 @@ void main() {
     final ass = dmToAss(list, title: '测试');
     expect(ass, contains('[Script Info]'));
     expect(ass, contains('PlayResX: 1920'));
-    final events = ass.split('\n').where((l) => l.startsWith('Dialogue:')).toList();
+    final events = ass
+        .split('\n')
+        .where((l) => l.startsWith('Dialogue:'))
+        .toList();
     expect(events.length, 4); // 脚本弹幕转不了
     expect(events.where((l) => l.contains(r'\move(')).length, 2);
     // 同一时刻的两条滚动弹幕不能在同一行
@@ -122,7 +129,9 @@ void main() {
       many,
       o: const AssOpts(dropOverflow: true),
     ).split('\n').where((l) => l.startsWith('Dialogue:')).length;
-    final all = dmToAss(many).split('\n').where((l) => l.startsWith('Dialogue:')).length;
+    final all = dmToAss(
+      many,
+    ).split('\n').where((l) => l.startsWith('Dialogue:')).length;
     expect(all, 200);
     expect(kept, lessThan(200));
     expect(kept, greaterThan(0));

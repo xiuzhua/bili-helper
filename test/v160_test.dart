@@ -11,11 +11,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-Widget _app(Widget child, {Brightness b = Brightness.light, AppStyle s = AppStyle.warm}) =>
-    MaterialApp(
-      theme: appTheme(b, prefs: ThemePrefs(style: s)),
-      home: child,
-    );
+Widget _app(
+  Widget child, {
+  Brightness b = Brightness.light,
+  AppStyle s = AppStyle.warm,
+}) => MaterialApp(
+  theme: appTheme(b, prefs: ThemePrefs(style: s)),
+  home: child,
+);
 
 Future<void> _phone(WidgetTester t, {double w = 360, double h = 780}) async {
   t.view.physicalSize = Size(w * 3, h * 3);

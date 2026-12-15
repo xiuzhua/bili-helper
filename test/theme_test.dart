@@ -45,12 +45,31 @@ void main() {
     for (final (s, b, black) in _combos) {
       test('${s.name} · ${b.name}${black ? ' · 纯黑' : ''}：字看得清', () {
         final l = lookOf(ThemePrefs(style: s, pureBlack: black), b);
-        expect(_contrast(l.text, l.bg), greaterThanOrEqualTo(4.5), reason: '正文 / 底色');
-        expect(_contrast(l.text, l.card), greaterThanOrEqualTo(4.5), reason: '正文 / 卡片');
-        expect(_contrast(l.accent, l.onAccent), greaterThanOrEqualTo(3.0), reason: '按钮');
-        expect(_contrast(l.sub, l.card), greaterThanOrEqualTo(3.0), reason: '副标题');
+        expect(
+          _contrast(l.text, l.bg),
+          greaterThanOrEqualTo(4.5),
+          reason: '正文 / 底色',
+        );
+        expect(
+          _contrast(l.text, l.card),
+          greaterThanOrEqualTo(4.5),
+          reason: '正文 / 卡片',
+        );
+        expect(
+          _contrast(l.accent, l.onAccent),
+          greaterThanOrEqualTo(3.0),
+          reason: '按钮',
+        );
+        expect(
+          _contrast(l.sub, l.card),
+          greaterThanOrEqualTo(3.0),
+          reason: '副标题',
+        );
         // 渐变卡片、色块上压的是白字
-        expect(_contrast(l.tints.indigo, Colors.white), greaterThanOrEqualTo(3.0));
+        expect(
+          _contrast(l.tints.indigo, Colors.white),
+          greaterThanOrEqualTo(3.0),
+        );
         final th = appTheme(
           b,
           prefs: ThemePrefs(style: s, pureBlack: black),
@@ -77,14 +96,26 @@ void main() {
 
     test('纯黑只管深色', () {
       const p = ThemePrefs(pureBlack: true);
-      expect(appTheme(Brightness.dark, prefs: p).scaffoldBackgroundColor, Colors.black);
-      expect(appTheme(Brightness.light, prefs: p).scaffoldBackgroundColor, const Color(0xFFF5F4ED));
+      expect(
+        appTheme(Brightness.dark, prefs: p).scaffoldBackgroundColor,
+        Colors.black,
+      );
+      expect(
+        appTheme(Brightness.light, prefs: p).scaffoldBackgroundColor,
+        const Color(0xFFF5F4ED),
+      );
     });
 
     test('拿不到壁纸色（安卓 7 / 8.0、部分鸿蒙）时用自选色', () {
       const seed = Color(0xFF00AEEC);
-      final a = lookOf(const ThemePrefs(style: AppStyle.wallpaper, seed: seed), Brightness.light);
-      final b = lookOf(const ThemePrefs(style: AppStyle.custom, seed: seed), Brightness.light);
+      final a = lookOf(
+        const ThemePrefs(style: AppStyle.wallpaper, seed: seed),
+        Brightness.light,
+      );
+      final b = lookOf(
+        const ThemePrefs(style: AppStyle.custom, seed: seed),
+        Brightness.light,
+      );
       expect(a.accent, b.accent);
       final c = lookOf(
         const ThemePrefs(style: AppStyle.wallpaper, seed: seed),
@@ -170,7 +201,9 @@ void main() {
 
   // 主要页面在每种风格下都要画得出来（不溢出、不崩）
   for (final (s, b, black) in _combos) {
-    testWidgets('概览 + 任务页：${s.name} · ${b.name}${black ? ' · 纯黑' : ''}', (t) async {
+    testWidgets('概览 + 任务页：${s.name} · ${b.name}${black ? ' · 纯黑' : ''}', (
+      t,
+    ) async {
       await _phone(t);
       final theme = appTheme(
         b,
@@ -181,7 +214,15 @@ void main() {
           theme: theme,
           home: Scaffold(
             body: HomeDashboard(
-              nav: NavInfo(true, 1, '秀猪', 12.5, level: 4, curExp: 100, nextExp: 200),
+              nav: NavInfo(
+                true,
+                1,
+                '秀猪',
+                12.5,
+                level: 4,
+                curExp: 100,
+                nextExp: 200,
+              ),
               reward: DailyReward(true, false, true, 20),
               status: '',
               onRefresh: () async {},

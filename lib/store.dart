@@ -1,9 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
 import 'logsafe.dart';
+import 'usage.dart';
 
 /// 本地存储：选中的 UP、已处理的视频、设置、统计、日志
 class Store {
@@ -22,7 +24,8 @@ class Store {
       _p.setStringList('ups', ups.map((u) => jsonEncode(u.toJson())).toList());
 
   /// 只点赞、不投币的 UP
-  Set<int> get noCoinMids => (_p.getStringList('noCoin') ?? const []).map(int.parse).toSet();
+  Set<int> get noCoinMids =>
+      (_p.getStringList('noCoin') ?? const []).map(int.parse).toSet();
 
   Future<void> setNoCoin(int mid, bool noCoin) async {
     final s = noCoinMids;
@@ -31,7 +34,8 @@ class Store {
   }
 
   // ---------- 已处理的视频（避免重复操作） ----------
-  Set<int> get doneAids => (_p.getStringList('done') ?? const []).map(int.parse).toSet();
+  Set<int> get doneAids =>
+      (_p.getStringList('done') ?? const []).map(int.parse).toSet();
 
   Future<void> addDone(int aid) async {
     final l = _p.getStringList('done') ?? <String>[];
@@ -67,6 +71,30 @@ class Store {
   Future<void> setStr(String k, String v) => _p.setString(k, v);
   bool flag(String k, [bool def = false]) => _p.getBool(k) ?? def;
   Future<void> setFlag(String k, bool v) => _p.setBool(k, v);
+  int integer(String k, [int def = 0]) => _p.getInt(k) ?? def;
+  Future<void> setInteger(String k, int v) => _p.setInt(k, v);
+
+  /// v1.3：只读模式：不点赞、不投币、不评论、不发私信、不改设置，只看和下载
+  bool get readOnly {
+    try {
+      return flag('readOnly', false);
+    } catch (_) {
+      return false; // 还没初始化（测试里）时当作关
+    }
+  }
+
+  /// v1.3：点了「不感兴趣」的视频（BV 号），发现页 / 搜索里不再显示
+  Set<String> get notInterested =>
+      (_p.getStringList('notInterested') ?? const []).toSet();
+  Future<void> addNotInterested(String bvid) {
+    final l = [...?_p.getStringList('notInterested'), bvid];
+    // 只留最近 2000 个
+    return _p.setStringList(
+      'notInterested',
+      l.length > 2000 ? l.sublist(l.length - 2000) : l,
+    );
+  }
+
   Future<void> drop(String k) => _p.remove(k);
 
   /// 主页模式：AI 对话（没配好模型时自动退回普通模式）
@@ -125,7 +153,8 @@ class Store {
   set dlAacCompat(bool v) => _p.setBool('dlAacCompat', v);
 
   /// 字幕导出格式：txt / md / srt 的任意组合
-  Set<String> get subFormats => (_p.getStringList('subFormats') ?? const ['txt', 'srt']).toSet();
+  Set<String> get subFormats =>
+      (_p.getStringList('subFormats') ?? const ['txt', 'srt']).toSet();
   set subFormats(Set<String> v) => _p.setStringList('subFormats', v.toList());
 
   /// 字幕：没有人工字幕时用 AI 字幕
@@ -171,7 +200,8 @@ class Store {
   // ---------- v1.2.0：转码提速 ----------
   /// 只要音频时存成什么：mp3 = 转 MP3 / m4a = 原样 AAC 不转码（最快）
   String get audioFmt => _p.getString('audioFmt') == 'm4a' ? 'm4a' : 'mp3';
-  set audioFmt(String v) => _p.setString('audioFmt', v == 'm4a' ? 'm4a' : 'mp3');
+  set audioFmt(String v) =>
+      _p.setString('audioFmt', v == 'm4a' ? 'm4a' : 'mp3');
 
   /// 快速编码（LAME -q 7）
   bool get mp3Fast => _p.getBool('mp3Fast') ?? true;
@@ -245,7 +275,8 @@ class Store {
 
   // ---------- v1.2.0：弹幕 / 封装 / 章节 / 媒体库 / 自动重试 / 剪贴板 ----------
   /// 弹幕保存格式：ass（播放器能挂）/ xml（B站 原始格式，其他弹幕工具能用）
-  Set<String> get dmFormats => (_p.getStringList('dmFormats') ?? const ['ass']).toSet();
+  Set<String> get dmFormats =>
+      (_p.getStringList('dmFormats') ?? const ['ass']).toSet();
   set dmFormats(Set<String> v) => _p.setStringList('dmFormats', v.toList());
 
   /// 单独下的弹幕放到视频旁边（同名，本地播放器自动加载）；关掉放 Documents/B站小助手/弹幕
@@ -377,8 +408,10 @@ class Store {
     return out;
   }
 
-  Future<void> setAtLists(List<AtList> l) =>
-      _p.setStringList('atLists', l.map((e) => jsonEncode(e.toJson())).toList());
+  Future<void> setAtLists(List<AtList> l) => _p.setStringList(
+    'atLists',
+    l.map((e) => jsonEncode(e.toJson())).toList(),
+  );
 
   // ---------- 下载记录（App 重开也能找到下好的文件） ----------
   List<DlRecord>? _hist;
@@ -395,13 +428,45 @@ class Store {
     return _hist = out;
   }
 
-  Future<void> _saveHist() =>
-      _p.setStringList('dlHist', dlHistory.map((r) => jsonEncode(r.toJson())).toList());
+  Future<void> _saveHist() => _p.setStringList(
+    'dlHist',
+    dlHistory.map((r) => jsonEncode(r.toJson())).toList(),
+  );
 
   Future<void> addDlRecord(DlRecord r) async {
+    // v1.3：每天用量（下载流量按文件大小算）
+    var bytes = 0;
+    for (final p in r.paths) {
+      try {
+        final f = File(p);
+        if (f.existsSync()) bytes += f.lengthSync();
+      } catch (_) {}
+    }
+    Usage.add(bytes: bytes, files: 1);
     final h = dlHistory;
     h.insert(0, r);
     if (h.length > 500) h.removeRange(500, h.length);
+    await _saveHist();
+  }
+
+  /// v1.3 批量重命名后：换掉这些记录里的文件路径
+  Future<void> setDlPaths(Map<String, List<String>> byId) async {
+    final h = dlHistory;
+    for (var i = 0; i < h.length; i++) {
+      final np = byId[h[i].id];
+      if (np == null) continue;
+      final r = h[i];
+      h[i] = DlRecord(
+        id: r.id,
+        kind: r.kind,
+        title: r.title,
+        upName: r.upName,
+        cover: r.cover,
+        label: r.label,
+        paths: np,
+        ts: r.ts,
+      );
+    }
     await _saveHist();
   }
 
@@ -437,7 +502,8 @@ class Store {
     return '${n.year}-${n.month}-${n.day}';
   }
 
-  int get coinsUsedToday => _p.getString('coinDay') == _today() ? (_p.getInt('coinUsed') ?? 0) : 0;
+  int get coinsUsedToday =>
+      _p.getString('coinDay') == _today() ? (_p.getInt('coinUsed') ?? 0) : 0;
 
   Future<void> addCoinUsed([int n = 1]) async {
     final used = coinsUsedToday + n;
@@ -467,7 +533,8 @@ class Store {
     final n = DateTime.now();
     String two(int x) => x.toString().padLeft(2, '0');
     // 写进日志前先打码（Cookie / 令牌 / 签名之类），日志可以放心复制给别人看
-    final line = '${two(n.month)}-${two(n.day)} ${two(n.hour)}:${two(n.minute)}  ${redact(s)}';
+    final line =
+        '${two(n.month)}-${two(n.day)} ${two(n.hour)}:${two(n.minute)}  ${redact(s)}';
     final l = _p.getStringList('logs') ?? <String>[];
     l.insert(0, line);
     if (l.length > 300) l.removeRange(300, l.length);
@@ -477,7 +544,14 @@ class Store {
   Future<void> clearLogs() => _p.remove('logs');
 
   Future<void> clearAll() async {
-    for (final k in ['ups', 'noCoin', 'done', 'logs', 'lastRun', 'pendingJobs']) {
+    for (final k in [
+      'ups',
+      'noCoin',
+      'done',
+      'logs',
+      'lastRun',
+      'pendingJobs',
+    ]) {
       await _p.remove(k);
     }
   }
@@ -494,7 +568,12 @@ class AtList {
   /// 评论内容，可多行（每条随机挑一行）；空 = 只发 @
   String text;
 
-  AtList({required this.name, required this.ups, this.group = 0, this.text = ''});
+  AtList({
+    required this.name,
+    required this.ups,
+    this.group = 0,
+    this.text = '',
+  });
 
   Map<String, dynamic> toJson() => {
     'name': name,
@@ -506,7 +585,8 @@ class AtList {
   factory AtList.fromJson(Map<String, dynamic> j) => AtList(
     name: '${j['name'] ?? ''}',
     ups: [
-      for (final e in (j['ups'] as List? ?? const [])) UpInfo.fromJson(e as Map<String, dynamic>),
+      for (final e in (j['ups'] as List? ?? const []))
+        UpInfo.fromJson(e as Map<String, dynamic>),
     ],
     group: toInt(j['group']),
     text: '${j['text'] ?? ''}',
@@ -514,9 +594,34 @@ class AtList {
 }
 
 /// 一条下载记录（一个任务可能有好几个文件，比如多 P）
+/// v1.3：下载记录导出成 CSV（Excel 能直接打开，带 BOM）
+String dlCsv(List<DlRecord> hist) {
+  String q(String v) => '"${v.replaceAll('"', '""')}"';
+  final b = StringBuffer('\uFEFF时间,类型,标题,UP主,规格,文件\n');
+  for (final r in hist) {
+    final t = DateTime.fromMillisecondsSinceEpoch(r.ts);
+    final ts =
+        '${t.year}-${_two(t.month)}-${_two(t.day)} ${_two(t.hour)}:${_two(t.minute)}';
+    b.writeln(
+      [
+        ts,
+        r.kind,
+        r.title,
+        r.upName,
+        r.label,
+        r.paths.join(' | '),
+      ].map(q).join(','),
+    );
+  }
+  return b.toString();
+}
+
+String _two(int n) => n.toString().padLeft(2, '0');
+
 class DlRecord {
   final String id;
-  final String kind; // video / mp3 / cover / face / subtitle / danmaku …（JobKind.name）
+  final String
+  kind; // video / mp3 / cover / face / subtitle / danmaku …（JobKind.name）
   final String title;
   final String upName;
   final String cover;

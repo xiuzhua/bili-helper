@@ -7,6 +7,8 @@ import '../share_parse.dart';
 import '../store.dart';
 import '../subs.dart';
 import '../widgets.dart';
+import 'kw_subs_page.dart';
+import 'up_rules_page.dart';
 
 /// v1.4.0：订阅 UP 主，有新投稿自动下载
 class SubsPage extends StatefulWidget {
@@ -49,11 +51,19 @@ class _SubsPageState extends State<SubsPage> {
         content: TextField(
           controller: c,
           autofocus: true,
-          decoration: const InputDecoration(hintText: 'UID，或 space.bilibili.com/… 空间链接'),
+          decoration: const InputDecoration(
+            hintText: 'UID，或 space.bilibili.com/… 空间链接',
+          ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('添加')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, c.text.trim()),
+            child: const Text('添加'),
+          ),
         ],
       ),
     );
@@ -95,7 +105,8 @@ class _SubsPageState extends State<SubsPage> {
     final picked = await Navigator.push<List<UpInfo>>(
       context,
       MaterialPageRoute(
-        builder: (_) => _PickUps(all: all, have: w.subs.map((s) => s.mid).toSet()),
+        builder: (_) =>
+            _PickUps(all: all, have: w.subs.map((s) => s.mid).toSet()),
       ),
     );
     if (picked == null) return;
@@ -107,7 +118,9 @@ class _SubsPageState extends State<SubsPage> {
 
   String _ago(int ms) {
     if (ms <= 0) return '还没有';
-    final d = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(ms));
+    final d = DateTime.now().difference(
+      DateTime.fromMillisecondsSinceEpoch(ms),
+    );
     if (d.inMinutes < 60) return '${d.inMinutes} 分钟前';
     if (d.inHours < 48) return '${d.inHours} 小时前';
     return '${d.inDays} 天前';
@@ -123,6 +136,22 @@ class _SubsPageState extends State<SubsPage> {
       appBar: AppBar(
         title: Text('订阅 UP（${subs.length}）'),
         actions: [
+          IconButton(
+            tooltip: '关键词订阅',
+            icon: const Icon(Icons.manage_search),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const KwSubsPage()),
+            ),
+          ),
+          IconButton(
+            tooltip: '按 UP 主设规则',
+            icon: const Icon(Icons.rule),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const UpRulesPage()),
+            ),
+          ),
           IconButton(
             tooltip: '用 UID / 链接添加',
             icon: const Icon(Icons.add_link),
@@ -147,7 +176,9 @@ class _SubsPageState extends State<SubsPage> {
           ListTile(
             title: const Text('多久查一次'),
             trailing: DropdownButton<int>(
-              value: const [3, 6, 12, 24].contains(st.subsGapH) ? st.subsGapH : 6,
+              value: const [3, 6, 12, 24].contains(st.subsGapH)
+                  ? st.subsGapH
+                  : 6,
               underline: const SizedBox(),
               items: const [
                 DropdownMenuItem(value: 3, child: Text('3 小时')),
@@ -204,7 +235,10 @@ class _SubsPageState extends State<SubsPage> {
           if (subs.isEmpty)
             const Padding(
               padding: EdgeInsets.all(24),
-              child: Text('还没订阅。点右下角从关注里选，或右上角填 UID / 空间链接', textAlign: TextAlign.center),
+              child: Text(
+                '还没订阅。点右下角从关注里选，或右上角填 UID / 空间链接',
+                textAlign: TextAlign.center,
+              ),
             ),
           for (final s in subs)
             ListTile(
@@ -253,8 +287,10 @@ class _PickUpsState extends State<_PickUps> {
         title: Text('选要订阅的 UP（${_picked.length}）'),
         actions: [
           TextButton(
-            onPressed: () =>
-                Navigator.pop(context, widget.all.where((u) => _picked.contains(u.mid)).toList()),
+            onPressed: () => Navigator.pop(
+              context,
+              widget.all.where((u) => _picked.contains(u.mid)).toList(),
+            ),
             child: const Text('订阅'),
           ),
         ],
@@ -280,8 +316,11 @@ class _PickUpsState extends State<_PickUps> {
                     secondary: Avatar(u.face, r: 18),
                     title: Text(u.name),
                     value: _picked.contains(u.mid),
-                    onChanged: (v) =>
-                        setState(() => v == true ? _picked.add(u.mid) : _picked.remove(u.mid)),
+                    onChanged: (v) => setState(
+                      () => v == true
+                          ? _picked.add(u.mid)
+                          : _picked.remove(u.mid),
+                    ),
                   ),
               ],
             ),

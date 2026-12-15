@@ -5,6 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'ai.dart';
+import 'memory.dart';
+import 'sched.dart';
+import 'tray.dart';
+import 'accounts.dart';
+import 'pages/player_page.dart';
 import 'api.dart';
 import 'app_font.dart';
 import 'batch.dart';
@@ -38,14 +43,22 @@ import 'widgets.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (Plat.desktop) await Win.initWindow(); // v1.4：电脑版窗口标题、大小
+  if (Plat.desktop) await DeskTray.I.init(); // v1.3：托盘图标，关窗口缩到托盘
   CrashLog.install(); // v1.2.0：没接住的错误记下来（开发者选项里看）
   await Store.I.init();
+  if (Plat.desktop) await DeskTray.I.init(); // v1.3：托盘图标，关窗口缩到托盘
   await ThemeCtl.I.load();
   await AppFont.load(); // v1.2.0：自选字体
   await AudioHub.initBackground(); // v1.2.0：后台听音频
   await BiliApi.I.init();
   await AiConfig.load();
   await AiAgent.I.load();
+  AiMemory.I.load(); // v1.3：全局记忆
+  AiAgent.I.memoryPrompt = AiMemory.I.prompt;
+  AiAgent.I.onTurnDone = AiMemory.I.learn;
+  AiAgent.I.onPlay = (v, start) => appNav.currentState?.push(
+    MaterialPageRoute(builder: (_) => PlayerPage.online(v, start: start)),
+  );
   Mcp.load();
   await Batch.I.restore(); // 上次没下完的下载恢复成「已暂停」
   runApp(const BiliHelperApp());
@@ -142,6 +155,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void dispose() {
     _poll?.cancel();
+    _schedTimer?.cancel();
     _subsTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -190,8 +204,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               },
               child: const Text('别再问'),
             ),
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('不用')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('解析')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('不用'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('解析'),
+            ),
           ],
         ),
       );
@@ -204,6 +224,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Future<void> _boot() async {
+    appReboot = () {
+      _boot();
+      if (mounted) setState(() {});
+    };
     await BiliApi.I.warmUp();
     await _refreshNav();
     _setupPoll();
@@ -252,6 +276,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   /// App 开着时按「定时巡检」间隔自动跑（安卓不允许普通 App 后台常驻，所以只在前台有效）
   void _setupPoll() {
+    // v1.3：按时刻定时（每分钟看一眼到点没）
+    _schedTimer ??= Timer.periodic(
+      const Duration(minutes: 1),
+      (_) => _schedIfDue(),
+    );
     final m = Store.I.pollMin;
     if (m == _pollMin && (_poll != null || m <= 0)) return;
     _poll?.cancel();
@@ -259,7 +288,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _pollMin = m;
     if (m <= 0) return;
     _poll = Timer.periodic(Duration(minutes: m), (_) {
-      if (!_foreground || _nav?.isLogin != true || Store.I.selectedUps.isEmpty) return;
+      if (!_foreground || _nav?.isLogin != true || Store.I.selectedUps.isEmpty)
+        return;
       _run();
     });
   }
@@ -289,7 +319,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (mounted) setState(() => _loading = false);
   }
 
+  Timer? _schedTimer;
+
+  /// v1.3：到了设定的时刻就巡检一次（当天只跑一次；错过了就等下次打开 App 补上）
+  Future<void> _schedIfDue() async {
+    if (!_foreground || _nav?.isLogin != true || Store.I.selectedUps.isEmpty)
+      return;
+    final now = DateTime.now();
+    if (!PatrolSchedule.load().due(now, Store.I.str('pollAtLast', ''))) return;
+    await Store.I.setStr('pollAtLast', PatrolSchedule.dayKey(now));
+    await _run();
+  }
+
   Future<void> _autoRunIfDue() async {
+    await _schedIfDue();
     if (_nav?.isLogin != true || Store.I.selectedUps.isEmpty) return;
     final gapMin = Store.I.autoGapMin;
     if (gapMin <= 0) return; // 0 = 关闭自动巡检
@@ -311,7 +354,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Future<void> _openSettings() async {
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsPage()));
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const SettingsPage()),
+    );
     if (!mounted) return;
     setState(() {});
     _setupPoll();
@@ -349,7 +395,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
     void goTasks() => setState(() => _tab = _tasksTab);
     // v1.4 电脑版：窗口宽于 900 时按 Claude 电脑端排：左边常驻侧栏（对话 + 功能），右边内容
-    _wide = Plat.desktop && MediaQuery.sizeOf(context).width >= 900;
+    // v1.3：按宽度排版，平板 / 折叠屏横着也用左边常驻导航
+    _wide = MediaQuery.sizeOf(context).width >= (Plat.desktop ? 900 : 840);
     final page = _mainScaffold(context, goTasks);
     if (!_wide) return page;
     return Scaffold(
@@ -361,7 +408,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             child: SizedBox(
               width: _sideOpen ? 288 : 0,
               child: _sideOpen
-                  ? ListenableBuilder(listenable: AiAgent.I, builder: (c, _) => _drawer(c))
+                  ? ListenableBuilder(
+                      listenable: AiAgent.I,
+                      builder: (c, _) => _drawer(c),
+                    )
                   : null,
             ),
           ),
@@ -378,7 +428,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       extendBody: true,
       drawer: _wide
           ? null
-          : ListenableBuilder(listenable: AiAgent.I, builder: (c, _) => _drawer(c)),
+          : ListenableBuilder(
+              listenable: AiAgent.I,
+              builder: (c, _) => _drawer(c),
+            ),
       appBar: AppBar(
         systemOverlayStyle: overlayOf(context),
         automaticallyImplyLeading: false,
@@ -451,7 +504,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ),
           TabReveal(
             active: _tab == 1,
-            child: UpsTab(myMid: _nav!.mid, onGoTasks: goTasks, onSettings: _openSettings),
+            child: UpsTab(
+              myMid: _nav!.mid,
+              onGoTasks: goTasks,
+              onSettings: _openSettings,
+            ),
           ),
           TabReveal(
             active: _tab == 2,
@@ -505,7 +562,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              Icon(Icons.expand_more_rounded, size: 20, color: cs.onSurfaceVariant),
+              Icon(
+                Icons.expand_more_rounded,
+                size: 20,
+                color: cs.onSurfaceVariant,
+              ),
             ],
           ),
         ),
@@ -526,13 +587,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _pickMode(BuildContext context) async {
     final cs = Theme.of(context).colorScheme;
     final ready = AiConfig.current.ready;
-    Widget opt(IconData i, String t, String sub, bool on, VoidCallback tap) => ListTile(
-      leading: Icon(i, color: on ? cs.primary : null),
-      title: Text(t),
-      subtitle: Text(sub),
-      trailing: on ? Icon(Icons.check_rounded, color: cs.primary) : null,
-      onTap: tap,
-    );
+    Widget opt(IconData i, String t, String sub, bool on, VoidCallback tap) =>
+        ListTile(
+          leading: Icon(i, color: on ? cs.primary : null),
+          title: Text(t),
+          subtitle: Text(sub),
+          trailing: on ? Icon(Icons.check_rounded, color: cs.primary) : null,
+          onTap: tap,
+        );
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -542,10 +604,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           children: [
             Text('主页模式', style: serifStyle(20, color: cs.onSurface)),
             const SizedBox(height: 6),
-            opt(Icons.space_dashboard_outlined, '普通模式', '概览 + 搜索框，和以前一样', !_ai, () {
-              Navigator.pop(ctx);
-              setState(() => Store.I.aiMode = false);
-            }),
+            opt(
+              Icons.space_dashboard_outlined,
+              '普通模式',
+              '概览 + 搜索框，和以前一样',
+              !_ai,
+              () {
+                Navigator.pop(ctx);
+                setState(() => Store.I.aiMode = false);
+              },
+            ),
             opt(
               Icons.auto_awesome_outlined,
               'AI 模式',
@@ -563,7 +631,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ListTile(
               leading: const Icon(Icons.tune_rounded),
               title: const Text('AI 模型设置'),
-              subtitle: const Text('OpenAI 兼容 / Azure OpenAI / Anthropic，自定义地址和 Key'),
+              subtitle: const Text(
+                'OpenAI 兼容 / Azure OpenAI / Anthropic，自定义地址和 Key',
+              ),
               onTap: () {
                 Navigator.pop(ctx);
                 _openAiSettings();
@@ -626,7 +696,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       case 'ups':
         setState(() => _tab = 1);
       case 'dl':
-        Navigator.push(context, MaterialPageRoute(builder: (_) => const DownloadsPage()));
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const DownloadsPage()),
+        );
       case 'mode':
         if (_ai) {
           setState(() => Store.I.aiMode = false);
@@ -645,8 +718,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         title: const Text('删除这个对话？'),
         content: Text(c.title),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('删除')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('删除'),
+          ),
         ],
       ),
     );
@@ -694,12 +773,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final cs = Theme.of(context).colorScheme;
     final nav = _nav!;
     final ups = Store.I.selectedUps;
-    Widget item(IconData icon, String label, VoidCallback onTap, {bool on = false, int badge = 0}) {
+    Widget item(
+      IconData icon,
+      String label,
+      VoidCallback onTap, {
+      bool on = false,
+      int badge = 0,
+    }) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1),
         child: Material(
           color: on ? cs.secondaryContainer : Colors.transparent,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
@@ -707,7 +794,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
               child: Row(
                 children: [
-                  Icon(icon, size: 21, color: on ? cs.onSurface : cs.onSurfaceVariant),
+                  Icon(
+                    icon,
+                    size: 21,
+                    color: on ? cs.onSurface : cs.onSurfaceVariant,
+                  ),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Text(
@@ -738,11 +829,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               AnimatedRotation(
                 turns: open ? 0.25 : 0,
                 duration: const Duration(milliseconds: 160),
-                child: Icon(Icons.play_arrow_rounded, size: 16, color: cs.onSurfaceVariant),
+                child: Icon(
+                  Icons.play_arrow_rounded,
+                  size: 16,
+                  color: cs.onSurfaceVariant,
+                ),
               ),
               const SizedBox(width: 6),
               Expanded(
-                child: Text(t, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
+                child: Text(
+                  t,
+                  style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
+                ),
               ),
               ?trailing,
             ],
@@ -802,7 +900,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     },
                     child: Padding(
                       padding: const EdgeInsets.all(2),
-                      child: Icon(Icons.tune_rounded, size: 16, color: cs.onSurfaceVariant),
+                      child: Icon(
+                        Icons.tune_rounded,
+                        size: 16,
+                        color: cs.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 ),
@@ -817,18 +919,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       padding: const EdgeInsets.fromLTRB(44, 4, 24, 4),
                       child: Text(
                         '还没有对话',
-                        style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: cs.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   if (ai)
                     for (final c in chats.take(30))
                       Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 1,
+                        ),
                         child: Material(
                           color: _ai && _tab == 0 && AiAgent.I.cur == c
                               ? cs.secondaryContainer
                               : Colors.transparent,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                           clipBehavior: Clip.antiAlias,
                           child: InkWell(
                             onTap: () {
@@ -838,12 +948,35 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                             },
                             onLongPress: () => _delChat(c),
                             child: Padding(
-                              padding: const EdgeInsets.fromLTRB(36, 10, 14, 10),
-                              child: Text(
-                                c.title.isEmpty ? '新对话' : c.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 14, color: cs.onSurface),
+                              padding: const EdgeInsets.fromLTRB(
+                                36,
+                                10,
+                                14,
+                                10,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      c.title.isEmpty ? '新对话' : c.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        color: cs.onSurface,
+                                      ),
+                                    ),
+                                  ),
+                                  // v1.3：后台还在想的对话
+                                  if (AiAgent.I.running(c))
+                                    const SizedBox(
+                                      width: 12,
+                                      height: 12,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 1.6,
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
                           ),
@@ -853,15 +986,31 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 // ---- 原来的功能 ----
                 group('tools', '功能'),
                 if (opened('tools')) ...[
-                  if (_ai) item(Icons.auto_awesome_outlined, 'AI 助手', () => _go(0), on: _tab == 0),
+                  if (_ai)
+                    item(
+                      Icons.auto_awesome_outlined,
+                      'AI 助手',
+                      () => _go(0),
+                      on: _tab == 0,
+                    ),
                   item(
                     Icons.space_dashboard_outlined,
                     '概览',
                     _ai ? () => _push(_overviewPage()) : () => _go(0),
                     on: !_ai && _tab == 0,
                   ),
-                  item(Icons.people_outline, 'UP 主', () => _go(1), on: _tab == 1),
-                  item(Icons.explore_outlined, '发现', () => _go(2), on: _tab == 2),
+                  item(
+                    Icons.people_outline,
+                    'UP 主',
+                    () => _go(1),
+                    on: _tab == 1,
+                  ),
+                  item(
+                    Icons.explore_outlined,
+                    '发现',
+                    () => _go(2),
+                    on: _tab == 2,
+                  ),
                   item(
                     Icons.receipt_long_outlined,
                     '任务',
@@ -874,7 +1023,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     '我的主页',
                     () => _push(MePage(nav: nav, stat: _stat)),
                   ),
-                  item(Icons.folder_special_outlined, '已下载', () => _push(const DownloadsPage())),
+                  item(
+                    Icons.folder_special_outlined,
+                    '已下载',
+                    () => _push(const DownloadsPage()),
+                  ),
                 ],
                 if (ups.isNotEmpty) group('ups', '关注的 UP'),
                 if (opened('ups'))
@@ -885,7 +1038,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         borderRadius: BorderRadius.circular(12),
                         onTap: () => _push(VideosPage(up: u, myMid: nav.mid)),
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
                           child: Row(
                             children: [
                               Avatar(u.face, r: 12),
@@ -895,7 +1051,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                   u.name,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(fontSize: 14, color: cs.onSurface),
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    color: cs.onSurface,
+                                  ),
                                 ),
                               ),
                             ],
@@ -933,7 +1092,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         ),
                         Text(
                           _guest ? '点这里扫码登录' : 'LV${nav.level}',
-                          style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: cs.onSurfaceVariant,
+                          ),
                         ),
                       ],
                     ),
@@ -954,7 +1116,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ),
     );
     // 电脑版常驻侧栏：不要抽屉的阴影和圆角，用浅一档的底色和内容分开
-    return _wide ? Material(color: cs.surfaceContainerLow, child: body) : Drawer(child: body);
+    return _wide
+        ? Material(color: cs.surfaceContainerLow, child: body)
+        : Drawer(child: body);
   }
 
   Widget _notLogged(BuildContext context) {
@@ -994,14 +1158,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                         const SizedBox(height: 10),
                         const Text(
                           '喵载',
-                          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                         const SizedBox(height: 26),
                         Text(
                           Plat.desktop ? '搜索 · 下载 · 播放' : '点赞 · 投币 · 下载',
                           style: TextStyle(
                             fontSize: 13,
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ],
@@ -1028,6 +1197,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   icon: const Icon(Icons.qr_code_scanner),
                   label: const Text('扫码登录', style: TextStyle(fontSize: 16)),
                   onPressed: _login,
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: _enterGuest,
+                  child: const Text('先不登录，随便看看'),
                 ),
                 const SizedBox(height: 8),
                 TextButton(onPressed: _enterGuest, child: const Text('先不登录，随便看看')),

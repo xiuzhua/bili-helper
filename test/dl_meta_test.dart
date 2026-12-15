@@ -48,7 +48,12 @@ void main() {
     expect(x, contains('<runtime>2</runtime>'));
     expect(x, contains('<premiered>2024-03-05</premiered>'));
     expect(x, contains('<year>2024</year>'));
-    expect(x, contains('<uniqueid type="bilibili" default="true">BV1xx411c7mD</uniqueid>'));
+    expect(
+      x,
+      contains(
+        '<uniqueid type="bilibili" default="true">BV1xx411c7mD</uniqueid>',
+      ),
+    );
     expect(x, contains('https://www.bilibili.com/video/BV1xx411c7mD?p=2'));
     expect(x, contains('<tag>b</tag>'));
     expect(x, contains('<genre>知识</genre>'));
@@ -103,7 +108,13 @@ void main() {
   });
 
   test('plain() 去掉附加内容', () {
-    const p = MuxPlan(video: 'v', out: 'o', meta: 'm', cover: 'c', subs: [MuxSub('s')]);
+    const p = MuxPlan(
+      video: 'v',
+      out: 'o',
+      meta: 'm',
+      cover: 'c',
+      subs: [MuxSub('s')],
+    );
     expect(p.hasExtras, isTrue);
     expect(p.plain().hasExtras, isFalse);
     expect(isoLang('ai-zh'), 'chi');

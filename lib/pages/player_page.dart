@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 
 import '../api.dart';
+import '../lan_sync.dart';
 import '../cast.dart';
 import '../media.dart';
 import '../native.dart';
@@ -29,10 +30,19 @@ class PlayerPage extends StatefulWidget {
 
   /// v1.3.0：从第几秒开始放（AI 总结里点时间跳过来）
   final int start;
-  const PlayerPage.file(this.path, {super.key, this.title = '', this.start = 0}) : video = null;
-  const PlayerPage.online(VideoItem this.video, {super.key, this.start = 0})
-    : path = '',
-      title = '';
+  const PlayerPage.file(this.path, {super.key, this.title = '', this.start = 0})
+    : video = null,
+      cid = 0;
+  const PlayerPage.online(
+    VideoItem this.video, {
+    super.key,
+    this.start = 0,
+    this.cid = 0,
+  }) : path = '',
+       title = '';
+
+  /// v1.3：指定放哪一段（互动视频的分支用）；0 = 默认第一P
+  final int cid;
 
   @override
   State<PlayerPage> createState() => _PlayerPageState();
@@ -52,8 +62,9 @@ class _PlayerPageState extends State<PlayerPage> {
   int _qn = 64;
 
   bool get _online => widget.video != null;
-  String get _title =>
-      _online ? widget.video!.title : (widget.title.isEmpty ? fileName(widget.path) : widget.title);
+  String get _title => _online
+      ? widget.video!.title
+      : (widget.title.isEmpty ? fileName(widget.path) : widget.title);
 
   bool _firstOpen = true;
   bool _endSent = false; // 「播完这一个就停」只报一次
@@ -82,6 +93,18 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   void dispose() {
+    // v1.3：记下最后看的视频和进度，给局域网「接着看」用
+    final v = widget.video;
+    if (v != null && _cid > 0) {
+      saveLastPlay({
+        'bvid': v.bvid,
+        'aid': v.aid,
+        'title': v.title,
+        'upName': v.upName,
+        'cid': _cid,
+        'sec': _c?.value.position.inSeconds ?? 0,
+      });
+    }
     _hintT?.cancel();
     SleepTimer.I.unregister('video');
     if (_armed) Native.pipArm(false);
@@ -98,9 +121,16 @@ class _PlayerPageState extends State<PlayerPage> {
       if (_online) {
         final v = widget.video!;
         if (_pages.isEmpty) {
-          final d = await BiliApi.I.videoDetail(bvid: v.bvid, aid: v.bvid.isEmpty ? v.aid : 0);
+          final d = await BiliApi.I.videoDetail(
+            bvid: v.bvid,
+            aid: v.bvid.isEmpty ? v.aid : 0,
+          );
           _pages = d.pages;
-          _cid = v.cids.isNotEmpty ? v.cids.first : (_pages.isEmpty ? 0 : _pages.first.cid);
+          _cid = widget.cid > 0
+              ? widget.cid
+              : v.cids.isNotEmpty
+              ? v.cids.first
+              : (_pages.isEmpty ? 0 : _pages.first.cid);
         }
         if (_cid == 0) throw ApiError(-1, '没拿到分P信息');
         final src = await BiliApi.I.previewSrc(v.bvid, _cid, qn: _qn);
@@ -128,7 +158,11 @@ class _PlayerPageState extends State<PlayerPage> {
     } on ApiError catch (e) {
       _fail(e.message);
     } catch (e) {
-      _fail(_online ? '放不了：$e\n（登录过期或网络不好时常见，可以先下载再看）' : '放不了：$e\n（可以在「更多」里用其它 App 打开）');
+      _fail(
+        _online
+            ? '放不了：$e\n（登录过期或网络不好时常见，可以先下载再看）'
+            : '放不了：$e\n（可以在「更多」里用其它 App 打开）',
+      );
     }
   }
 
@@ -170,7 +204,10 @@ class _PlayerPageState extends State<PlayerPage> {
     final v = _c?.value;
     if (v != null && v.isInitialized) {
       // 定时关闭「播完这一个就停」
-      final ended = v.duration > Duration.zero && v.position >= v.duration && !v.isPlaying;
+      final ended =
+          v.duration > Duration.zero &&
+          v.position >= v.duration &&
+          !v.isPlaying;
       if (ended && !_endSent) {
         _endSent = true;
         SleepTimer.I.itemEnded();
@@ -223,7 +260,8 @@ class _PlayerPageState extends State<PlayerPage> {
   void _autoHide() {
     _hide?.cancel();
     _hide = Timer(const Duration(seconds: 3), () {
-      if (mounted && (_c?.value.isPlaying ?? false)) setState(() => _chrome = false);
+      if (mounted && (_c?.value.isPlaying ?? false))
+        setState(() => _chrome = false);
     });
   }
 
@@ -260,7 +298,10 @@ class _PlayerPageState extends State<PlayerPage> {
       // v1.4.0 电脑版：先铺满窗口，里面再按 F / F11 铺满整个屏幕
       await Navigator.push(
         context,
-        PageRouteBuilder(opaque: true, pageBuilder: (_, _, _) => _FullScreen(controller: c)),
+        PageRouteBuilder(
+          opaque: true,
+          pageBuilder: (_, _, _) => _FullScreen(controller: c),
+        ),
       );
       await Win.screenFull(false);
       return;
@@ -276,7 +317,10 @@ class _PlayerPageState extends State<PlayerPage> {
     if (!mounted) return;
     await Navigator.push(
       context,
-      PageRouteBuilder(opaque: true, pageBuilder: (_, _, _) => _FullScreen(controller: c)),
+      PageRouteBuilder(
+        opaque: true,
+        pageBuilder: (_, _, _) => _FullScreen(controller: c),
+      ),
     );
     await SystemChrome.setPreferredOrientations([]);
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -293,7 +337,10 @@ class _PlayerPageState extends State<PlayerPage> {
           final video = ColoredBox(
             color: Colors.black,
             child: Center(
-              child: AspectRatio(aspectRatio: c.value.aspectRatio, child: VideoPlayer(c)),
+              child: AspectRatio(
+                aspectRatio: c.value.aspectRatio,
+                child: VideoPlayer(c),
+              ),
             ),
           );
           if (!Plat.desktop) return video;
@@ -350,7 +397,11 @@ class _PlayerPageState extends State<PlayerPage> {
       appBar: AppBar(
         title: Text(_title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
-          IconButton(tooltip: '投屏', icon: const Icon(Icons.cast_rounded), onPressed: _cast),
+          IconButton(
+            tooltip: '投屏',
+            icon: const Icon(Icons.cast_rounded),
+            onPressed: _cast,
+          ),
           if (_pipOk && c != null)
             IconButton(
               tooltip: '小窗播放',
@@ -365,7 +416,8 @@ class _PlayerPageState extends State<PlayerPage> {
               initialValue: _qn,
               onSelected: (q) => _reload(qn: q),
               itemBuilder: (_) => [
-                for (final (q, name) in src.accept) PopupMenuItem(value: q, child: Text(name)),
+                for (final (q, name) in src.accept)
+                  PopupMenuItem(value: q, child: Text(name)),
               ],
             ),
           if (!_online)
@@ -379,7 +431,8 @@ class _PlayerPageState extends State<PlayerPage> {
       body: ListView(
         children: [
           AspectRatio(
-            aspectRatio: c != null && c.value.isInitialized && c.value.aspectRatio > 0
+            aspectRatio:
+                c != null && c.value.isInitialized && c.value.aspectRatio > 0
                 ? c.value.aspectRatio.clamp(0.5, 2.4)
                 : 16 / 9,
             child: Container(
@@ -402,7 +455,8 @@ class _PlayerPageState extends State<PlayerPage> {
                         setState(() => _chrome = !_chrome);
                         _autoHide();
                       },
-                      onDoubleTap: () => c.value.isPlaying ? c.pause() : c.play(),
+                      onDoubleTap: () =>
+                          c.value.isPlaying ? c.pause() : c.play(),
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
@@ -412,7 +466,8 @@ class _PlayerPageState extends State<PlayerPage> {
                               child: VideoPlayer(c),
                             ),
                           ),
-                          if (_chrome) _Controls(controller: c, onFull: _fullscreen),
+                          if (_chrome)
+                            _Controls(controller: c, onFull: _fullscreen),
                           _Hint(_hint),
                         ],
                       ),
@@ -426,7 +481,11 @@ class _PlayerPageState extends State<PlayerPage> {
                 '在线预览 · ${src == null ? '' : qnLabel(src.qn)}'
                 '${_pages.length > 1 ? ' · 共 ${_pages.length} P' : ''}\n'
                 '预览用的是网页小窗那档画质；正式下载按设置里的清晰度来。',
-                style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5, height: 1.5),
+                style: TextStyle(
+                  color: cs.onSurfaceVariant,
+                  fontSize: 12.5,
+                  height: 1.5,
+                ),
               ),
             ),
             Padding(
@@ -514,8 +573,13 @@ class _Controls extends StatelessWidget {
             child: IconButton(
               iconSize: 56,
               color: Colors.white,
-              icon: Icon(v.isPlaying ? Icons.pause_circle_filled : Icons.play_circle_filled),
-              onPressed: () => v.isPlaying ? controller.pause() : controller.play(),
+              icon: Icon(
+                v.isPlaying
+                    ? Icons.pause_circle_filled
+                    : Icons.play_circle_filled,
+              ),
+              onPressed: () =>
+                  v.isPlaying ? controller.pause() : controller.play(),
             ),
           ),
           Positioned(
@@ -564,7 +628,8 @@ KeyEventResult _playerKey(
   final a = PlayerKeys.of(e.logicalKey);
   if (a == null) return KeyEventResult.ignored;
   if (e is KeyUpEvent) return KeyEventResult.handled;
-  if (e is KeyRepeatEvent && !PlayerKeys.repeats(a)) return KeyEventResult.handled;
+  if (e is KeyRepeatEvent && !PlayerKeys.repeats(a))
+    return KeyEventResult.handled;
   final v = c.value;
   switch (a) {
     case KeyAct.toggle:
@@ -603,10 +668,16 @@ class _Hint extends StatelessWidget {
       duration: const Duration(milliseconds: 200),
       child: Center(
         child: DecoratedBox(
-          decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(8)),
+          decoration: BoxDecoration(
+            color: Colors.black54,
+            borderRadius: BorderRadius.circular(8),
+          ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            child: Text(text, style: const TextStyle(color: Colors.white, fontSize: 15)),
+            child: Text(
+              text,
+              style: const TextStyle(color: Colors.white, fontSize: 15),
+            ),
           ),
         ),
       ),
@@ -671,8 +742,13 @@ class _FullScreenState extends State<_FullScreen> {
     final c = widget.controller;
     return Focus(
       autofocus: true,
-      onKeyEvent: (_, e) =>
-          _playerKey(c, e, onFull: Plat.desktop ? _toggleScreen : null, onExit: _exit, say: _say),
+      onKeyEvent: (_, e) => _playerKey(
+        c,
+        e,
+        onFull: Plat.desktop ? _toggleScreen : null,
+        onExit: _exit,
+        say: _say,
+      ),
       child: Scaffold(
         backgroundColor: Colors.black,
         body: GestureDetector(
@@ -682,7 +758,10 @@ class _FullScreenState extends State<_FullScreen> {
             fit: StackFit.expand,
             children: [
               Center(
-                child: AspectRatio(aspectRatio: c.value.aspectRatio, child: VideoPlayer(c)),
+                child: AspectRatio(
+                  aspectRatio: c.value.aspectRatio,
+                  child: VideoPlayer(c),
+                ),
               ),
               if (_chrome) _Controls(controller: c),
               if (_chrome)
@@ -706,7 +785,9 @@ class _FullScreenState extends State<_FullScreen> {
                     color: Colors.white,
                     tooltip: _screen ? '退回窗口（F）' : '铺满屏幕（F）',
                     icon: Icon(
-                      _screen ? Icons.close_fullscreen_rounded : Icons.open_in_full_rounded,
+                      _screen
+                          ? Icons.close_fullscreen_rounded
+                          : Icons.open_in_full_rounded,
                     ),
                     onPressed: _toggleScreen,
                   ),

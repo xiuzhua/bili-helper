@@ -8,7 +8,10 @@ import 'login_page.dart';
 
 class LoginWarnBanner extends StatelessWidget {
   final EdgeInsetsGeometry margin;
-  const LoginWarnBanner({super.key, this.margin = const EdgeInsets.only(top: 10)});
+  const LoginWarnBanner({
+    super.key,
+    this.margin = const EdgeInsets.only(top: 10),
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -31,12 +34,20 @@ class LoginWarnBanner extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.qr_code_scanner, color: cs.onErrorContainer, size: 20),
+                  Icon(
+                    Icons.qr_code_scanner,
+                    color: cs.onErrorContainer,
+                    size: 20,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       w,
-                      style: TextStyle(color: cs.onErrorContainer, fontSize: 13, height: 1.4),
+                      style: TextStyle(
+                        color: cs.onErrorContainer,
+                        fontSize: 13,
+                        height: 1.4,
+                      ),
                     ),
                   ),
                 ],
@@ -46,9 +57,15 @@ class LoginWarnBanner extends StatelessWidget {
                 children: [
                   TextButton(
                     onPressed: LoginWatch.I.hide,
-                    child: Text('知道了', style: TextStyle(color: cs.onErrorContainer)),
+                    child: Text(
+                      '知道了',
+                      style: TextStyle(color: cs.onErrorContainer),
+                    ),
                   ),
-                  FilledButton(onPressed: () => relogin(context), child: const Text('重新扫码')),
+                  FilledButton(
+                    onPressed: () => relogin(context),
+                    child: const Text('重新扫码'),
+                  ),
                 ],
               ),
             ],
@@ -61,6 +78,9 @@ class LoginWarnBanner extends StatelessWidget {
 
 /// 不退出当前账号，直接再扫一次码（新登录信息会盖掉旧的）
 Future<void> relogin(BuildContext context) async {
-  await Navigator.push(context, MaterialPageRoute(builder: (_) => const LoginPage()));
+  await Navigator.push(
+    context,
+    MaterialPageRoute(builder: (_) => const LoginPage()),
+  );
   await LoginWatch.I.relogged();
 }

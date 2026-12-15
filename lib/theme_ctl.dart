@@ -43,7 +43,10 @@ class ThemeCtl extends ChangeNotifier with WidgetsBindingObserver {
     }
     if (_prefs.style == AppStyle.wallpaper) {
       // 首帧前等一小会儿，免得先闪一下自选色；拿不到也不卡启动
-      await refreshWallpaper().timeout(const Duration(milliseconds: 800), onTimeout: () {});
+      await refreshWallpaper().timeout(
+        const Duration(milliseconds: 800),
+        onTimeout: () {},
+      );
     }
   }
 
@@ -72,7 +75,8 @@ class ThemeCtl extends ChangeNotifier with WidgetsBindingObserver {
   /// 换了壁纸回到 App 时跟着变
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _prefs.style == AppStyle.wallpaper) {
+    if (state == AppLifecycleState.resumed &&
+        _prefs.style == AppStyle.wallpaper) {
       unawaited(refreshWallpaper());
     }
   }
@@ -80,7 +84,8 @@ class ThemeCtl extends ChangeNotifier with WidgetsBindingObserver {
   /// v1.2.0：换了字体之类、主题参数没变但要重画
   void refresh() => notifyListeners();
 
-  ThemeData theme(Brightness b) => appTheme(b, prefs: _prefs, wallpaper: wallpaper);
+  ThemeData theme(Brightness b) =>
+      appTheme(b, prefs: _prefs, wallpaper: wallpaper);
 
   static Color _parseSeed(String s) {
     final v = int.tryParse(s, radix: 16);

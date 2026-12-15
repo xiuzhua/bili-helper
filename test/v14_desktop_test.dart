@@ -12,7 +12,10 @@ void main() {
     });
 
     test('Windows 路径统一成正斜杠，资源管理器用反斜杠', () {
-      expect(Plat.norm(r'C:\Users\a\Downloads\x.mp4'), 'C:/Users/a/Downloads/x.mp4');
+      expect(
+        Plat.norm(r'C:\Users\a\Downloads\x.mp4'),
+        'C:/Users/a/Downloads/x.mp4',
+      );
       expect(Plat.winPath('C:/Users/a/x.mp4'), r'C:\Users\a\x.mp4');
     });
 
@@ -43,7 +46,14 @@ void main() {
     test('电脑版去掉的 AI 工具', () {
       expect(
         Plat.desktopSkipTools,
-        containsAll(['like', 'coin', 'patrol', 'dm_send', 'at_users', 'manage_ups']),
+        containsAll([
+          'like',
+          'coin',
+          'patrol',
+          'dm_send',
+          'at_users',
+          'manage_ups',
+        ]),
       );
       expect(Plat.desktopSkipTools.contains('download'), isFalse);
     });

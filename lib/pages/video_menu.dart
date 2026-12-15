@@ -2,12 +2,16 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../media.dart';
+import '../store.dart';
 import '../widgets.dart';
 import 'ai_summary_sheet.dart';
 import 'audio_page.dart';
+import 'comments_page.dart';
+import 'edit_my_video_page.dart';
 import 'episodes_page.dart';
 import 'player_page.dart';
 import 'share_card_page.dart';
+import 'stein_page.dart';
 
 /// v1.2.0：长按视频弹出的菜单：在线预览 / AI 总结（v1.3.0）/ 只听声音 / 分享卡片 / 选集分P
 Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
@@ -33,7 +37,10 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
             subtitle: const Text('下载前先看一眼，可换清晰度和分P'),
             onTap: () {
               Navigator.pop(ctx);
-              Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerPage.online(v)));
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => PlayerPage.online(v)),
+              );
             },
           ),
           ListTile(
@@ -43,6 +50,107 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
             onTap: () {
               Navigator.pop(ctx);
               showAiSummary(context, v);
+            },
+          ),
+          // v1.3：自己的投稿可以改标题 / 封面
+          if (myMid > 0 && v.upMid == myMid)
+            ListTile(
+              leading: const Icon(Icons.edit_note_rounded),
+              title: const Text('改标题 / 封面'),
+              subtitle: const Text('只能改自己的投稿，改完会重新审核'),
+              onTap: () {
+                Navigator.pop(ctx);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => EditMyVideoPage(video: v)),
+                );
+              },
+            ),
+          ListTile(
+            leading: const Icon(Icons.watch_later_outlined),
+            title: const Text('稍后再看'),
+            onTap: () async {
+              Navigator.pop(ctx);
+              final m = ScaffoldMessenger.of(context);
+              if (Store.I.readOnly) {
+                m.showSnackBar(const SnackBar(content: Text('只读模式开着，没加')));
+                return;
+              }
+              try {
+                await BiliApi.I.toViewAdd(v.aid);
+                m.showSnackBar(const SnackBar(content: Text('加到稍后再看了喵')));
+              } catch (e) {
+                m.showSnackBar(SnackBar(content: Text(friendly(e))));
+              }
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.thumb_down_off_alt_outlined),
+            title: const Text('取消点赞'),
+            subtitle: const Text('只能撤销赞，投出去的硬币撤不回'),
+            onTap: () async {
+              Navigator.pop(ctx);
+              final m = ScaffoldMessenger.of(context);
+              if (Store.I.readOnly) {
+                m.showSnackBar(const SnackBar(content: Text('只读模式开着，没动')));
+                return;
+              }
+              try {
+                await BiliApi.I.unlike(v.aid);
+                m.showSnackBar(const SnackBar(content: Text('赞已经取消了')));
+              } catch (e) {
+                m.showSnackBar(SnackBar(content: Text(friendly(e))));
+              }
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.not_interested),
+            title: const Text('不感兴趣'),
+            subtitle: const Text('发现页不再显示这个视频'),
+            onTap: () {
+              Navigator.pop(ctx);
+              Store.I.addNotInterested(v.bvid);
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(const SnackBar(content: Text('好，不再给你看这个')));
+            },
+          ),
+          if (v.upName.isNotEmpty)
+            ListTile(
+              leading: const Icon(Icons.person_off_outlined),
+              title: Text('屏蔽 UP「${v.upName}」'),
+              subtitle: const Text('发现页不再显示 TA 的视频，可在筛选里删掉'),
+              onTap: () {
+                Navigator.pop(ctx);
+                final b = Store.I.dfBlock.trim();
+                Store.I.dfBlock = b.isEmpty ? v.upName : '$b ${v.upName}';
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(SnackBar(content: Text('已屏蔽 ${v.upName}')));
+              },
+            ),
+          ListTile(
+            leading: const Icon(Icons.call_split),
+            title: const Text('互动视频分支'),
+            subtitle: const Text('一段段选剧情，记住走过的，重看时跳过'),
+            onTap: () {
+              Navigator.pop(ctx);
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => SteinPage(video: v)),
+              );
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.forum_outlined),
+            title: const Text('评论区'),
+            subtitle: const Text('看全部评论和楼中楼，可以一条条回复'),
+            onTap: () {
+              Navigator.pop(ctx);
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => CommentsPage(video: v)),
+              );
             },
           ),
           ListTile(
@@ -60,7 +168,10 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
             subtitle: const Text('做成带封面和二维码的图片'),
             onTap: () {
               Navigator.pop(ctx);
-              Navigator.push(context, MaterialPageRoute(builder: (_) => ShareCardPage(video: v)));
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => ShareCardPage(video: v)),
+              );
             },
           ),
           ListTile(

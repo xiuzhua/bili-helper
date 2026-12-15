@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../backup.dart';
 import '../plat.dart';
 import '../widgets.dart';
+import 'lan_page.dart';
 
 /// v1.3.0：设置备份与恢复（文件 / WebDAV）
 class BackupPage extends StatefulWidget {
@@ -49,8 +50,14 @@ class _BackupPageState extends State<BackupPage> {
           title: const Text('用备份覆盖现在的设置？'),
           content: const Text('备份里有的设置会替换现在的；登录、AI Key 不受影响。恢复后重开一次 App 全部生效。'),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('恢复')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('恢复'),
+            ),
           ],
         ),
       ) ??
@@ -67,7 +74,8 @@ class _BackupPageState extends State<BackupPage> {
     // v1.4 电脑版：有的版本只给路径不写文件，没写就自己写
     if (Plat.desktop) {
       final f = File(uri.scheme == 'file' ? uri.toFilePath() : uri.toString());
-      if (!await f.exists() || await f.length() == 0) await f.writeAsBytes(Backup.exportBytes());
+      if (!await f.exists() || await f.length() == 0)
+        await f.writeAsBytes(Backup.exportBytes());
     }
     return '已导出';
   }
@@ -75,7 +83,9 @@ class _BackupPageState extends State<BackupPage> {
   Future<String> _fromFile() async {
     final fs = await FilePicker.pickFiles(dialogTitle: '选设置备份（.json）');
     if (fs.isEmpty || !await _confirmRestore()) return '';
-    final n = await Backup.importText(utf8.decode(await fs.first.readAsBytes()));
+    final n = await Backup.importText(
+      utf8.decode(await fs.first.readAsBytes()),
+    );
     return '恢复了 $n 项设置，重开 App 全部生效';
   }
 
@@ -112,11 +122,23 @@ class _BackupPageState extends State<BackupPage> {
                     title: const Text('从文件恢复'),
                     onTap: () => _run(_fromFile),
                   ),
+                  ListTile(
+                    leading: const Icon(Icons.wifi_tethering),
+                    title: const Text('局域网同步 / 接着看'),
+                    subtitle: const Text('手机和电脑在同一个 Wi-Fi 下互传设置，接着看对方在看的视频'),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const LanPage()),
+                    ),
+                  ),
                 ],
               ),
             ),
             const SizedBox(height: 16),
-            Text('WebDAV（可选，比如坚果云、Nextcloud）', style: Theme.of(context).textTheme.titleSmall),
+            Text(
+              'WebDAV（可选，比如坚果云、Nextcloud）',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
             const SizedBox(height: 8),
             TextField(
               controller: _url,

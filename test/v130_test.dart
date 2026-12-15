@@ -92,7 +92,14 @@ void main() {
       final keys = [for (final e in b['items'] as List) e['k']];
       expect(
         keys,
-        containsAll(['dlQn', 'themeMode', 'pureBlack', 'dfBlock', 'fold_x', 'mcpServers']),
+        containsAll([
+          'dlQn',
+          'themeMode',
+          'pureBlack',
+          'dfBlock',
+          'fold_x',
+          'mcpServers',
+        ]),
       );
       expect(keys, isNot(contains('aiKey')));
       expect(keys, isNot(contains('logs')));
@@ -171,7 +178,9 @@ void main() {
     });
 
     test('自己的 AI 回的文字拆成总结 + 带时间的要点', () {
-      final s = parseMySummary('总结：这期讲显卡。\n比较了两张卡。\n[01:02] 开箱\n- [1:02:03] 跑分');
+      final s = parseMySummary(
+        '总结：这期讲显卡。\n比较了两张卡。\n[01:02] 开箱\n- [1:02:03] 跑分',
+      );
       expect(s.ok, isTrue);
       expect(s.mine, isTrue);
       expect(s.summary, '这期讲显卡。\n比较了两张卡。');
@@ -179,7 +188,9 @@ void main() {
     });
 
     test('字幕太长会抽样', () {
-      final lines = [for (var i = 0; i < 2000; i++) _s(i.toDouble(), i + 1.0, '第 $i 句字幕内容')];
+      final lines = [
+        for (var i = 0; i < 2000; i++) _s(i.toDouble(), i + 1.0, '第 $i 句字幕内容'),
+      ];
       final p = subsForPrompt(lines, maxChars: 3000);
       expect(p.length, lessThanOrEqualTo(3200));
       expect(p, startsWith('[00:00]'));
@@ -208,7 +219,11 @@ void main() {
     });
 
     test('机翻结果按编号放回', () {
-      expect(parseNumbered('1|one\n3｜three\n乱写\n9|越界', 3), ['one', '', 'three']);
+      expect(parseNumbered('1|one\n3｜three\n乱写\n9|越界', 3), [
+        'one',
+        '',
+        'three',
+      ]);
       final m = mergeTranslated([_s(0, 1, '一'), _s(1, 2, '二')], ['one', '']);
       expect(m.map((l) => l.text), ['一\none', '二']);
     });
@@ -216,7 +231,9 @@ void main() {
 
   group('歌词', () {
     test('LRC：多个时间标签、offset、信息行', () {
-      final l = parseLrc('[ti:歌]\n[offset:+500]\n[00:01.50][00:10.00]副歌\n[00:05.2]第二句\n');
+      final l = parseLrc(
+        '[ti:歌]\n[offset:+500]\n[00:01.50][00:10.00]副歌\n[00:05.2]第二句\n',
+      );
       expect(l.map((x) => x.text), ['副歌', '第二句', '副歌']);
       expect(l.first.at, const Duration(seconds: 1)); // 1.5s - 0.5s
       expect(l[1].at, const Duration(milliseconds: 4700));
@@ -240,13 +257,17 @@ void main() {
         'HTTP/1.1 200 OK\r\nLOCATION: http://192.168.1.5:49152/desc.xml\r\nST: x\r\n\r\n',
       );
       expect(h['location'], 'http://192.168.1.5:49152/desc.xml');
-      const xml = '''<root><device><friendlyName>客厅电视 &amp; 盒子</friendlyName><serviceList>
+      const xml =
+          '''<root><device><friendlyName>客厅电视 &amp; 盒子</friendlyName><serviceList>
 <service><serviceType>urn:schemas-upnp-org:service:RenderingControl:1</serviceType><controlURL>/rc</controlURL></service>
 <service><serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType><controlURL>/upnp/control/AVTransport1</controlURL></service>
 </serviceList></device></root>''';
       final d = parseDescription(xml, 'http://192.168.1.5:49152/desc.xml')!;
       expect(d.name, '客厅电视 & 盒子');
-      expect(d.controlUrl, 'http://192.168.1.5:49152/upnp/control/AVTransport1');
+      expect(
+        d.controlUrl,
+        'http://192.168.1.5:49152/upnp/control/AVTransport1',
+      );
       expect(parseDescription('<root></root>', 'http://x/'), isNull);
     });
 
@@ -254,7 +275,10 @@ void main() {
       final e = soapEnvelope('Seek', {'InstanceID': '0', 'Target': '00:01:00'});
       expect(e, contains('<u:Seek xmlns:u="$avTransport">'));
       expect(e, contains('<Target>00:01:00</Target>'));
-      expect(didlFor('A<B', 'http://x/v?a=1&b=2', 'video/mp4'), contains('A&lt;B'));
+      expect(
+        didlFor('A<B', 'http://x/v?a=1&b=2', 'video/mp4'),
+        contains('A&lt;B'),
+      );
       expect(hms(const Duration(seconds: 3723)), '01:02:03');
       expect(parseHms('01:02:03.000'), const Duration(seconds: 3723));
       expect(parseRange('bytes=100-'), (100, null));
@@ -320,7 +344,10 @@ void main() {
       expect(eps[2].access, PgcAccess.pay);
       expect(eps[3].section, 'PV');
       expect(pgcBlockReason(eps[0], vip: false, loggedIn: false), isNull);
-      expect(pgcBlockReason(eps[1], vip: false, loggedIn: true), contains('不是大会员'));
+      expect(
+        pgcBlockReason(eps[1], vip: false, loggedIn: true),
+        contains('不是大会员'),
+      );
       expect(pgcBlockReason(eps[1], vip: true, loggedIn: true), isNull);
       expect(pgcBlockReason(eps[2], vip: true, loggedIn: true), contains('付费'));
       expect(pgcAccessOf(13, '限免'), PgcAccess.free);
@@ -362,7 +389,12 @@ void main() {
             {'id': 64, 'codecs': 'avc1.64001F', 'baseUrl': 'https://v/64'},
           ],
           'audio': [
-            {'id': 30280, 'codecs': 'mp4a.40.2', 'bandwidth': 300, 'baseUrl': 'https://a/1'},
+            {
+              'id': 30280,
+              'codecs': 'mp4a.40.2',
+              'bandwidth': 300,
+              'baseUrl': 'https://a/1',
+            },
           ],
         },
       };
@@ -387,7 +419,10 @@ void main() {
       final pv = VideoItem.pgcOf(s, eps.last);
       expect(pv.group, '某番 PV');
       expect(pv.no, 0);
-      expect(pgcIdsOf('https://www.bilibili.com/bangumi/play/ep12345?x=1'), (ep: 12345, ss: 0));
+      expect(pgcIdsOf('https://www.bilibili.com/bangumi/play/ep12345?x=1'), (
+        ep: 12345,
+        ss: 0,
+      ));
       expect(pgcIdsOf('看这个 ss4567'), (ep: 0, ss: 4567));
       expect(pgcIdsOf('BV1xx411c7mD'), isNull);
     });
@@ -402,7 +437,12 @@ void main() {
 
     testWidgets('备份页', (t) async {
       await phone(t);
-      await t.pumpWidget(MaterialApp(theme: appTheme(Brightness.light), home: const BackupPage()));
+      await t.pumpWidget(
+        MaterialApp(
+          theme: appTheme(Brightness.light),
+          home: const BackupPage(),
+        ),
+      );
       expect(find.text('导出到文件'), findsOneWidget);
       expect(find.text('从 WebDAV 恢复'), findsOneWidget);
       expect(t.takeException(), isNull);

@@ -22,7 +22,12 @@ void main() {
 
   test('读写往返，落盘不是明文', () async {
     final logs = <String>[];
-    final s = SecureFileStorage('${tmp.path}/enc', encrypt: _enc, decrypt: _dec, onLog: logs.add);
+    final s = SecureFileStorage(
+      '${tmp.path}/enc',
+      encrypt: _enc,
+      decrypt: _dec,
+      onLog: logs.add,
+    );
     await s.init(true, false);
     await s.write('.domains', '{"SESSDATA":"secret-value"}');
     expect(await s.read('.domains'), '{"SESSDATA":"secret-value"}');
@@ -34,12 +39,18 @@ void main() {
   });
 
   test('旧明文目录自动迁移并删除', () async {
-    final old = Directory('${tmp.path}/cookies/ie0_ps1')..createSync(recursive: true);
+    final old = Directory('${tmp.path}/cookies/ie0_ps1')
+      ..createSync(recursive: true);
     File('${old.path}/.index').writeAsStringSync('["bilibili.com"]');
     File('${old.path}/.domains').writeAsStringSync('{"k":"SESSDATA=abc"}');
     final logs = <String>[];
-    final s = SecureFileStorage('${tmp.path}/cookies_enc/',
-        encrypt: _enc, decrypt: _dec, legacyDir: '${tmp.path}/cookies/', onLog: logs.add);
+    final s = SecureFileStorage(
+      '${tmp.path}/cookies_enc/',
+      encrypt: _enc,
+      decrypt: _dec,
+      legacyDir: '${tmp.path}/cookies/',
+      onLog: logs.add,
+    );
     await s.init(true, false);
     expect(Directory('${tmp.path}/cookies').existsSync(), isFalse);
     expect(await s.read('.index'), '["bilibili.com"]');
@@ -49,9 +60,15 @@ void main() {
 
   test('解不开的文件当作没登录并删掉', () async {
     final logs = <String>[];
-    final s = SecureFileStorage(tmp.path, encrypt: _enc, decrypt: _dec, onLog: logs.add);
+    final s = SecureFileStorage(
+      tmp.path,
+      encrypt: _enc,
+      decrypt: _dec,
+      onLog: logs.add,
+    );
     await s.init(false, true);
-    final f = File('${tmp.path}/ie1_ps0/bad')..writeAsStringSync(base64Encode([1, 2, 3]));
+    final f = File('${tmp.path}/ie1_ps0/bad')
+      ..writeAsStringSync(base64Encode([1, 2, 3]));
     expect(await s.read('bad'), isNull);
     expect(f.existsSync(), isFalse);
     expect(logs.single, contains('重新登录'));

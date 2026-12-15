@@ -7,8 +7,10 @@ import 'lyrics_view.dart';
 import 'sleep_sheet.dart';
 
 /// 打开「正在听」页
-void openAudioPage(BuildContext context) =>
-    Navigator.push(context, MaterialPageRoute(builder: (_) => const AudioPage()));
+void openAudioPage(BuildContext context) => Navigator.push(
+  context,
+  MaterialPageRoute(builder: (_) => const AudioPage()),
+);
 
 /// v1.2.0：App 内听音频（只听不看）。切到后台 / 锁屏继续放，通知栏可以暂停、切歌
 class AudioPage extends StatelessWidget {
@@ -44,7 +46,8 @@ class AudioPage extends StatelessWidget {
                       : Image.network(
                           httpsUrl(cur.cover),
                           fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => Container(color: cs.surfaceContainerHighest),
+                          errorBuilder: (_, _, _) =>
+                              Container(color: cs.surfaceContainerHighest),
                         ),
                 ),
               ),
@@ -58,9 +61,15 @@ class AudioPage extends StatelessWidget {
               if ((cur?.artist ?? '').isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
-                  child: Text(cur!.artist, style: TextStyle(color: cs.onSurfaceVariant)),
+                  child: Text(
+                    cur!.artist,
+                    style: TextStyle(color: cs.onSurfaceVariant),
+                  ),
                 ),
-              if (cur != null) ...[const SizedBox(height: 8), LyricsView(entry: cur, player: p)],
+              if (cur != null) ...[
+                const SizedBox(height: 8),
+                LyricsView(entry: cur, player: p),
+              ],
               const SizedBox(height: 12),
               StreamBuilder<Duration>(
                 stream: p.positionStream,
@@ -71,7 +80,9 @@ class AudioPage extends StatelessWidget {
                   return Column(
                     children: [
                       Slider(
-                        value: max <= 0 ? 0 : pos.inMilliseconds.clamp(0, max).toDouble(),
+                        value: max <= 0
+                            ? 0
+                            : pos.inMilliseconds.clamp(0, max).toDouble(),
                         max: max <= 0 ? 1 : max,
                         onChanged: max <= 0
                             ? null
@@ -99,7 +110,8 @@ class AudioPage extends StatelessWidget {
                       IconButton(
                         tooltip: '后退 15 秒',
                         icon: const Icon(Icons.replay_10_rounded),
-                        onPressed: () => p.seek(p.position - const Duration(seconds: 15)),
+                        onPressed: () =>
+                            p.seek(p.position - const Duration(seconds: 15)),
                       ),
                       IconButton(
                         tooltip: '上一个',
@@ -118,7 +130,11 @@ class AudioPage extends StatelessWidget {
                             )
                           : IconButton.filled(
                               iconSize: 40,
-                              icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                              icon: Icon(
+                                playing
+                                    ? Icons.pause_rounded
+                                    : Icons.play_arrow_rounded,
+                              ),
                               onPressed: playing ? p.pause : p.play,
                             ),
                       const SizedBox(width: 6),
@@ -130,7 +146,8 @@ class AudioPage extends StatelessWidget {
                       IconButton(
                         tooltip: '快进 30 秒',
                         icon: const Icon(Icons.forward_30_rounded),
-                        onPressed: () => p.seek(p.position + const Duration(seconds: 30)),
+                        onPressed: () =>
+                            p.seek(p.position + const Duration(seconds: 30)),
                       ),
                     ],
                   );
@@ -156,19 +173,28 @@ class AudioPage extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                AudioHub.backgroundReady ? '切到后台或锁屏会接着放，通知栏里能暂停、切换。' : '这台手机没开成后台播放，切走后可能会停。',
+                AudioHub.backgroundReady
+                    ? '切到后台或锁屏会接着放，通知栏里能暂停、切换。'
+                    : '这台手机没开成后台播放，切走后可能会停。',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
               ),
               if (hub.queue.length > 1) ...[
                 const SizedBox(height: 12),
-                Text('播放列表（${hub.queue.length}）', style: Theme.of(context).textTheme.titleSmall),
+                Text(
+                  '播放列表（${hub.queue.length}）',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
                 for (var i = 0; i < hub.queue.length; i++)
                   ListTile(
                     dense: true,
                     selected: p.currentIndex == i,
                     leading: Text('${i + 1}'),
-                    title: Text(hub.queue[i].title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    title: Text(
+                      hub.queue[i].title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     onTap: () => p.seek(Duration.zero, index: i),
                   ),
               ],

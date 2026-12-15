@@ -41,6 +41,17 @@ class FfTask {
 class Ff {
   Ff._();
 
+  /// v1.3：电脑版正在跑的 ffmpeg.exe。退出 App 时一起结束，免得留在后台（link-downloader v2.5.0 踩过的坑）
+  static final running = <Process>{};
+  static void killAll() {
+    for (final p in running.toList()) {
+      try {
+        p.kill();
+      } catch (_) {}
+    }
+    running.clear();
+  }
+
   static const prefKey = 'ffmpegPath';
 
   /// 从 `-progress` 输出里挑出已处理到的时间（秒）
@@ -52,9 +63,13 @@ class Ff {
 
   /// 从 `ffmpeg -i` 的输出里挑出时长（秒）
   static double? durationOf(String text) {
-    final m = RegExp(r'Duration:\s*(\d+):(\d{2}):(\d{2}(?:\.\d+)?)').firstMatch(text);
+    final m = RegExp(
+      r'Duration:\s*(\d+):(\d{2}):(\d{2}(?:\.\d+)?)',
+    ).firstMatch(text);
     if (m == null) return null;
-    return int.parse(m.group(1)!) * 3600 + int.parse(m.group(2)!) * 60 + double.parse(m.group(3)!);
+    return int.parse(m.group(1)!) * 3600 +
+        int.parse(m.group(2)!) * 60 +
+        double.parse(m.group(3)!);
   }
 
   static String? _exe;
@@ -83,13 +98,24 @@ class Ff {
 
   /// 跑一次 FFmpeg。[args] 不含 -hide_banner / -loglevel，这里会加。
   /// [onTime]：转码进度，回调已处理到的输出时间（秒）
-  static Future<FfTask> start(List<String> args, {void Function(double sec)? onTime}) =>
-      Plat.desktop ? _startExe(args, onTime) : _startKit(args, onTime);
+  static Future<FfTask> start(
+    List<String> args, {
+    void Function(double sec)? onTime,
+  }) => Plat.desktop ? _startExe(args, onTime) : _startKit(args, onTime);
 
-  static Future<FfTask> _startKit(List<String> args, void Function(double sec)? onTime) async {
+  static Future<FfTask> _startKit(
+    List<String> args,
+    void Function(double sec)? onTime,
+  ) async {
     final finished = Completer<void>();
     final s = await FFmpegKit.executeWithArgumentsAsync(
-      ['-hide_banner', '-loglevel', 'error', if (onTime != null) '-stats', ...args],
+      [
+        '-hide_banner',
+        '-loglevel',
+        'error',
+        if (onTime != null) '-stats',
+        ...args,
+      ],
       (_) {
         if (!finished.isCompleted) finished.complete();
       },
@@ -103,7 +129,11 @@ class Ff {
       final rc = await s.getReturnCode();
       if (ReturnCode.isSuccess(rc)) return const FfResult(true, false, 0, '');
       final log = (await s.getAllLogsAsString()) ?? '';
-      final tail = log.trim().split('\n').where((l) => l.trim().isNotEmpty).toList();
+      final tail = log
+          .trim()
+          .split('\n')
+          .where((l) => l.trim().isNotEmpty)
+          .toList();
       return FfResult(
         false,
         cancelled || ReturnCode.isCancel(rc),
@@ -118,11 +148,21 @@ class Ff {
     });
   }
 
-  static Future<FfTask> _startExe(List<String> args, void Function(double sec)? onTime) async {
+  static Future<FfTask> _startExe(
+    List<String> args,
+    void Function(double sec)? onTime,
+  ) async {
     final exe = await Ff.exe();
     if (exe == null) {
       return FfTask._(
-        Future.value(const FfResult(false, false, -1, '找不到 ffmpeg.exe：在 设置 → 下载 里选一下 ffmpeg.exe')),
+        Future.value(
+          const FfResult(
+            false,
+            false,
+            -1,
+            '找不到 ffmpeg.exe：在 设置 → 下载 里选一下 ffmpeg.exe',
+          ),
+        ),
         () async {},
       );
     }
@@ -134,6 +174,8 @@ class Ff {
       if (onTime != null) ...['-nostats', '-progress', 'pipe:1'],
       ...args,
     ]);
+    running.add(p);
+    unawaited(p.exitCode.then((_) => running.remove(p)));
     var cancelled = false;
     final errs = <String>[];
     final outDone = p.stdout

@@ -81,10 +81,20 @@ class _ToyPlayPageState extends State<ToyPlayPage> {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('去 B站 打开？'),
-        content: Text('作品想打开：\n$url', maxLines: 6, overflow: TextOverflow.ellipsis),
+        content: Text(
+          '作品想打开：\n$url',
+          maxLines: 6,
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('不了')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('打开')),
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('不了'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('打开'),
+          ),
         ],
       ),
     );
@@ -93,7 +103,9 @@ class _ToyPlayPageState extends State<ToyPlayPage> {
 
   Future<void> _openOutside(String url) async {
     // v1.5.1：原生那边只放行 https 的 B站 链接，http 的先升成 https
-    final u = url.startsWith('http://') ? url.replaceFirst('http://', 'https://') : url;
+    final u = url.startsWith('http://')
+        ? url.replaceFirst('http://', 'https://')
+        : url;
     final err = await Native.openLink(u);
     if (err != null && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
@@ -111,7 +123,10 @@ class _ToyPlayPageState extends State<ToyPlayPage> {
     setState(() => _landscape = !_landscape);
     await SystemChrome.setPreferredOrientations(
       _landscape
-          ? const [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]
+          ? const [
+              DeviceOrientation.landscapeLeft,
+              DeviceOrientation.landscapeRight,
+            ]
           : const [],
     );
   }
@@ -125,7 +140,9 @@ class _ToyPlayPageState extends State<ToyPlayPage> {
         _openOutside(w.dynamicUrl);
       case 'copy':
         Clipboard.setData(ClipboardData(text: w.url));
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('已复制链接')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('已复制链接')));
       case 'reload':
         _c.reload();
       case 'land':
@@ -145,7 +162,10 @@ class _ToyPlayPageState extends State<ToyPlayPage> {
             left: 0,
             right: 0,
             top: 0,
-            child: LinearProgressIndicator(value: _progress / 100, minHeight: 2),
+            child: LinearProgressIndicator(
+              value: _progress / 100,
+              minHeight: 2,
+            ),
           ),
         if (_err.isNotEmpty)
           Positioned.fill(
@@ -162,7 +182,10 @@ class _ToyPlayPageState extends State<ToyPlayPage> {
                       Wrap(
                         spacing: 8,
                         children: [
-                          FilledButton(onPressed: _c.reload, child: const Text('重试')),
+                          FilledButton(
+                            onPressed: _c.reload,
+                            child: const Text('重试'),
+                          ),
                           OutlinedButton(
                             onPressed: () => _openOutside(w.url),
                             child: const Text('去 B站 App 玩'),
@@ -210,7 +233,11 @@ class _ToyPlayPageState extends State<ToyPlayPage> {
         appBar: _full
             ? null
             : AppBar(
-                title: Text(w.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                title: Text(
+                  w.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 actions: [
                   IconButton(
                     tooltip: '全屏',
@@ -220,10 +247,19 @@ class _ToyPlayPageState extends State<ToyPlayPage> {
                   PopupMenuButton<String>(
                     onSelected: _menu,
                     itemBuilder: (_) => [
-                      const PopupMenuItem(value: 'app', child: Text('去 B站 App 玩')),
+                      const PopupMenuItem(
+                        value: 'app',
+                        child: Text('去 B站 App 玩'),
+                      ),
                       if (w.dynamicUrl.isNotEmpty)
-                        const PopupMenuItem(value: 'dyn', child: Text('看作者的介绍和评论')),
-                      PopupMenuItem(value: 'land', child: Text(_landscape ? '恢复竖屏' : '横屏玩')),
+                        const PopupMenuItem(
+                          value: 'dyn',
+                          child: Text('看作者的介绍和评论'),
+                        ),
+                      PopupMenuItem(
+                        value: 'land',
+                        child: Text(_landscape ? '恢复竖屏' : '横屏玩'),
+                      ),
                       const PopupMenuItem(value: 'reload', child: Text('重新加载')),
                       const PopupMenuItem(value: 'copy', child: Text('复制链接')),
                     ],

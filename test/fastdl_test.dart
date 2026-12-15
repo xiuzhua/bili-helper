@@ -16,7 +16,12 @@ class FakeCdn {
   final ranges = <String>[];
   late HttpServer _srv;
 
-  FakeCdn(this.data, {this.ranged = true, this.chunk = 64 * 1024, this.delay = Duration.zero});
+  FakeCdn(
+    this.data, {
+    this.ranged = true,
+    this.chunk = 64 * 1024,
+    this.delay = Duration.zero,
+  });
 
   String get url => 'http://127.0.0.1:${_srv.port}/v.m4s';
 
@@ -57,15 +62,25 @@ class FakeCdn {
   }
 }
 
-Uint8List _payload(int n) => Uint8List.fromList(List.generate(n, (i) => (i * 31 + (i >> 8)) & 0xff));
+Uint8List _payload(int n) =>
+    Uint8List.fromList(List.generate(n, (i) => (i * 31 + (i >> 8)) & 0xff));
 
 void main() {
   group('纯函数', () {
     test('planSegments', () {
       expect(planSegments(0, 4), isEmpty);
       expect(planSegments(100, 4, minChunk: 1000), [(0, 99)]); // 太小不切
-      expect(planSegments(4000, 4, minChunk: 1000), [(0, 999), (1000, 1999), (2000, 2999), (3000, 3999)]);
-      expect(planSegments(4003, 3, minChunk: 1000), [(0, 1333), (1334, 2667), (2668, 4002)]);
+      expect(planSegments(4000, 4, minChunk: 1000), [
+        (0, 999),
+        (1000, 1999),
+        (2000, 2999),
+        (3000, 3999),
+      ]);
+      expect(planSegments(4003, 3, minChunk: 1000), [
+        (0, 1333),
+        (1334, 2667),
+        (2668, 4002),
+      ]);
       expect(planSegments(2500, 8, minChunk: 1000), [(0, 1249), (1250, 2499)]);
     });
 
@@ -117,8 +132,14 @@ void main() {
         final path = '${tmp.path}/a.m4s';
         var last = 0;
         final d = FastDownloader(
-            dio: dio, urls: [cdn.url], path: path, conns: 4, minChunk: 100 * 1000, slowBytesPerSec: 0,
-            onProgress: (g, t) => last = g);
+          dio: dio,
+          urls: [cdn.url],
+          path: path,
+          conns: 4,
+          minChunk: 100 * 1000,
+          slowBytesPerSec: 0,
+          onProgress: (g, t) => last = g,
+        );
         await d.run();
         expect(d.ranged, isTrue);
         expect(d.usedConns, 4);
@@ -136,7 +157,13 @@ void main() {
       await cdn.start();
       try {
         final path = '${tmp.path}/b.m4s';
-        final d = FastDownloader(dio: dio, urls: [cdn.url], path: path, conns: 4, minChunk: 10 * 1000);
+        final d = FastDownloader(
+          dio: dio,
+          urls: [cdn.url],
+          path: path,
+          conns: 4,
+          minChunk: 10 * 1000,
+        );
         await d.run();
         expect(d.ranged, isFalse);
         expect(await File(path).readAsBytes(), data);
@@ -157,12 +184,13 @@ void main() {
       try {
         final path = '${tmp.path}/c.m4s';
         final d = FastDownloader(
-            dio: dio,
-            urls: ['http://127.0.0.1:${bad.port}/x', cdn.url],
-            path: path,
-            conns: 2,
-            minChunk: 50 * 1000,
-            slowBytesPerSec: 0);
+          dio: dio,
+          urls: ['http://127.0.0.1:${bad.port}/x', cdn.url],
+          path: path,
+          conns: 2,
+          minChunk: 50 * 1000,
+          slowBytesPerSec: 0,
+        );
         await d.run();
         expect(await File(path).readAsBytes(), data);
       } finally {
@@ -178,8 +206,15 @@ void main() {
         q.response.close();
       });
       try {
-        final d = FastDownloader(dio: dio, urls: ['http://127.0.0.1:${bad.port}/x'], path: '${tmp.path}/d');
-        await expectLater(d.run(), throwsA(isA<DlError>().having((e) => e.code, 'code', 404)));
+        final d = FastDownloader(
+          dio: dio,
+          urls: ['http://127.0.0.1:${bad.port}/x'],
+          path: '${tmp.path}/d',
+        );
+        await expectLater(
+          d.run(),
+          throwsA(isA<DlError>().having((e) => e.code, 'code', 404)),
+        );
       } finally {
         await bad.close(force: true);
       }
@@ -187,20 +222,39 @@ void main() {
 
     test('中途取消后续传：不重下已完成的部分', () async {
       final data = _payload(800 * 1000);
-      final cdn = FakeCdn(data, chunk: 16 * 1000, delay: const Duration(milliseconds: 15));
+      final cdn = FakeCdn(
+        data,
+        chunk: 16 * 1000,
+        delay: const Duration(milliseconds: 15),
+      );
       await cdn.start();
       try {
         final path = '${tmp.path}/e.m4s';
         final tok = CancelToken();
         var got1 = 0;
         final d1 = FastDownloader(
-            dio: dio, urls: [cdn.url], path: path, conns: 4, minChunk: 100 * 1000, slowBytesPerSec: 0,
-            cancel: tok, onProgress: (g, t) {
-          got1 = g;
-          if (g > 250 * 1000 && !tok.isCancelled) tok.cancel();
-        });
+          dio: dio,
+          urls: [cdn.url],
+          path: path,
+          conns: 4,
+          minChunk: 100 * 1000,
+          slowBytesPerSec: 0,
+          cancel: tok,
+          onProgress: (g, t) {
+            got1 = g;
+            if (g > 250 * 1000 && !tok.isCancelled) tok.cancel();
+          },
+        );
         await expectLater(
-            d1.run(), throwsA(isA<DioException>().having((e) => e.type, 'type', DioExceptionType.cancel)));
+          d1.run(),
+          throwsA(
+            isA<DioException>().having(
+              (e) => e.type,
+              'type',
+              DioExceptionType.cancel,
+            ),
+          ),
+        );
         expect(File(d1.statePath).existsSync(), isTrue);
         expect(got1, lessThan(data.length));
 
@@ -208,15 +262,24 @@ void main() {
         cdn.ranges.clear();
         var first = -1;
         final d2 = FastDownloader(
-            dio: dio, urls: [cdn.url], path: path, conns: 4, minChunk: 100 * 1000, slowBytesPerSec: 0,
-            onProgress: (g, t) {
-          if (first < 0) first = g;
-        });
+          dio: dio,
+          urls: [cdn.url],
+          path: path,
+          conns: 4,
+          minChunk: 100 * 1000,
+          slowBytesPerSec: 0,
+          onProgress: (g, t) {
+            if (first < 0) first = g;
+          },
+        );
         await d2.run();
         expect(d2.resumed, isTrue);
         expect(first, greaterThan(0)); // 一开始就带着上次的进度
         // 续传时不会再从各段起点请求（除了探测用的 0-0）
-        expect(cdn.ranges.where((r) => r != 'bytes=0-0' && r.startsWith('bytes=0-')), isEmpty);
+        expect(
+          cdn.ranges.where((r) => r != 'bytes=0-0' && r.startsWith('bytes=0-')),
+          isEmpty,
+        );
         expect(await File(path).readAsBytes(), data);
         expect(File(d2.statePath).existsSync(), isFalse);
       } finally {
@@ -231,9 +294,17 @@ void main() {
       try {
         final path = '${tmp.path}/f.m4s';
         File(path).writeAsBytesSync(Uint8List(100));
-        File('$path.part.json').writeAsStringSync('{"total":100,"segs":[{"s":0,"e":99,"p":50}]}');
+        File(
+          '$path.part.json',
+        ).writeAsStringSync('{"total":100,"segs":[{"s":0,"e":99,"p":50}]}');
         final d = FastDownloader(
-            dio: dio, urls: [cdn.url], path: path, conns: 2, minChunk: 50 * 1000, slowBytesPerSec: 0);
+          dio: dio,
+          urls: [cdn.url],
+          path: path,
+          conns: 2,
+          minChunk: 50 * 1000,
+          slowBytesPerSec: 0,
+        );
         await d.run();
         expect(d.resumed, isFalse);
         expect(await File(path).readAsBytes(), data);

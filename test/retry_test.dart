@@ -19,11 +19,18 @@ void main() {
   test('哪些错误值得重试', () {
     final opts = RequestOptions(path: '/');
     expect(
-      Batch.retryable(DioException(requestOptions: opts, type: DioExceptionType.connectionTimeout)),
+      Batch.retryable(
+        DioException(
+          requestOptions: opts,
+          type: DioExceptionType.connectionTimeout,
+        ),
+      ),
       isTrue,
     );
     expect(
-      Batch.retryable(DioException(requestOptions: opts, type: DioExceptionType.cancel)),
+      Batch.retryable(
+        DioException(requestOptions: opts, type: DioExceptionType.cancel),
+      ),
       isFalse,
     );
     expect(Batch.retryable(DlError(503, 'x')), isTrue);

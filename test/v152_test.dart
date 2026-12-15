@@ -11,14 +11,42 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   group('合并失败', () {
     test('开着自动重试、没重下过：整个重下一次', () {
-      expect(Batch.mergeRedownload(redownloadedBefore: false, retrySetting: 3, tries: 0), isTrue);
+      expect(
+        Batch.mergeRedownload(
+          redownloadedBefore: false,
+          retrySetting: 3,
+          tries: 0,
+        ),
+        isTrue,
+      );
     });
     test('已经因为合并失败重下过：不再重下', () {
-      expect(Batch.mergeRedownload(redownloadedBefore: true, retrySetting: 3, tries: 1), isFalse);
+      expect(
+        Batch.mergeRedownload(
+          redownloadedBefore: true,
+          retrySetting: 3,
+          tries: 1,
+        ),
+        isFalse,
+      );
     });
     test('没开自动重试 / 次数用完：文件留着交给用户', () {
-      expect(Batch.mergeRedownload(redownloadedBefore: false, retrySetting: 0, tries: 0), isFalse);
-      expect(Batch.mergeRedownload(redownloadedBefore: false, retrySetting: 3, tries: 3), isFalse);
+      expect(
+        Batch.mergeRedownload(
+          redownloadedBefore: false,
+          retrySetting: 0,
+          tries: 0,
+        ),
+        isFalse,
+      );
+      expect(
+        Batch.mergeRedownload(
+          redownloadedBefore: false,
+          retrySetting: 3,
+          tries: 3,
+        ),
+        isFalse,
+      );
     });
     test('-2 会自动重试，-3（不再重下）不会', () {
       expect(Batch.retryable(ApiError(-2, '合并失败：已删掉，整个重下一次')), isTrue);

@@ -47,7 +47,9 @@ class _UpSelectPageState extends State<UpSelectPage> {
     for (final u in Store.I.selectedUps) {
       map.putIfAbsent(u.mid, () => u);
     }
-    await Store.I.setSelectedUps(_picked.where(map.containsKey).map((m) => map[m]!).toList());
+    await Store.I.setSelectedUps(
+      _picked.where(map.containsKey).map((m) => map[m]!).toList(),
+    );
     for (final m in {..._noCoin, ...Store.I.noCoinMids}) {
       await Store.I.setNoCoin(m, _noCoin.contains(m) && _picked.contains(m));
     }
@@ -58,66 +60,93 @@ class _UpSelectPageState extends State<UpSelectPage> {
   Widget build(BuildContext context) {
     final shown = _filter.isEmpty
         ? _all
-        : _all.where((u) => u.name.toLowerCase().contains(_filter.toLowerCase())).toList();
+        : _all
+              .where(
+                (u) => u.name.toLowerCase().contains(_filter.toLowerCase()),
+              )
+              .toList();
     return Scaffold(
       appBar: AppBar(
         title: Text('选择 UP（已选 ${_picked.length}）'),
         actions: [TextButton(onPressed: _save, child: const Text('保存'))],
       ),
-      body: Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-          child: TextField(
-            decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search), hintText: '搜索关注的 UP', isDense: true),
-            onChanged: (v) => setState(() => _filter = v.trim()),
-          ),
-        ),
-        if (_err.isNotEmpty)
+      body: Column(
+        children: [
           Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: TextField(
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: '搜索关注的 UP',
+                isDense: true,
+              ),
+              onChanged: (v) => setState(() => _filter = v.trim()),
+            ),
+          ),
+          if (_err.isNotEmpty)
+            Padding(
               padding: const EdgeInsets.all(8),
-              child: Text(_err, style: const TextStyle(color: Colors.red))),
-        Expanded(
-          child: _loading
-              ? const Center(child: CircularProgressIndicator())
-              : shown.isEmpty
-                  ? const Center(child: Text('关注列表是空的，先用这个号关注几个 UP 吧'))
-                  : ListView.builder(
-                      itemCount: shown.length,
-                      itemBuilder: (_, i) {
-                        final u = shown[i];
-                        final picked = _picked.contains(u.mid);
-                        final noCoin = _noCoin.contains(u.mid);
-                        void toggle() => setState(
-                            () => picked ? _picked.remove(u.mid) : _picked.add(u.mid));
-                        return ListTile(
-                          onTap: toggle,
-                          leading: CircleAvatar(
-                            backgroundImage: u.face.isEmpty
-                                ? null
-                                : NetworkImage(
-                                    '${u.face.replaceFirst('http:', 'https:')}@80w_80h.webp'),
-                          ),
-                          title: Text(u.name),
-                          subtitle: Text(picked && noCoin ? '只点赞，不投币' : 'UID ${u.mid}'),
-                          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              child: Text(_err, style: const TextStyle(color: Colors.red)),
+            ),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : shown.isEmpty
+                ? const Center(child: Text('关注列表是空的，先用这个号关注几个 UP 吧'))
+                : ListView.builder(
+                    itemCount: shown.length,
+                    itemBuilder: (_, i) {
+                      final u = shown[i];
+                      final picked = _picked.contains(u.mid);
+                      final noCoin = _noCoin.contains(u.mid);
+                      void toggle() => setState(
+                        () =>
+                            picked ? _picked.remove(u.mid) : _picked.add(u.mid),
+                      );
+                      return ListTile(
+                        onTap: toggle,
+                        leading: CircleAvatar(
+                          backgroundImage: u.face.isEmpty
+                              ? null
+                              : NetworkImage(
+                                  '${u.face.replaceFirst('http:', 'https:')}@80w_80h.webp',
+                                ),
+                        ),
+                        title: Text(u.name),
+                        subtitle: Text(
+                          picked && noCoin ? '只点赞，不投币' : 'UID ${u.mid}',
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
                             if (picked)
                               IconButton(
-                                tooltip: noCoin ? '当前：只点赞，点一下恢复投币' : '当前：会投币，点一下改为只点赞',
+                                tooltip: noCoin
+                                    ? '当前：只点赞，点一下恢复投币'
+                                    : '当前：会投币，点一下改为只点赞',
                                 icon: Icon(
-                                  noCoin ? Icons.money_off : Icons.monetization_on,
-                                  color: noCoin ? Colors.grey : Colors.amber[700],
+                                  noCoin
+                                      ? Icons.money_off
+                                      : Icons.monetization_on,
+                                  color: noCoin
+                                      ? Colors.grey
+                                      : Colors.amber[700],
                                 ),
                                 onPressed: () => setState(
-                                    () => noCoin ? _noCoin.remove(u.mid) : _noCoin.add(u.mid)),
+                                  () => noCoin
+                                      ? _noCoin.remove(u.mid)
+                                      : _noCoin.add(u.mid),
+                                ),
                               ),
                             Checkbox(value: picked, onChanged: (_) => toggle()),
-                          ]),
-                        );
-                      },
-                    ),
-        ),
-      ]),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -17,7 +17,9 @@ String httpsImg(String url, String size) {
   if (url.isEmpty) return '';
   final nl = url.indexOf('\n'); // 动态任务：多张图用换行拼在一起，缩略图取第一张
   if (nl > 0) url = url.substring(0, nl);
-  final u = url.startsWith('//') ? 'https:$url' : url.replaceFirst('http:', 'https:');
+  final u = url.startsWith('//')
+      ? 'https:$url'
+      : url.replaceFirst('http:', 'https:');
   return '$u@$size.webp';
 }
 
@@ -55,8 +57,10 @@ class Cover extends StatelessWidget {
                 url,
                 fit: BoxFit.cover,
                 cacheWidth: 360, // 限制解码尺寸，老机器省内存
-                errorBuilder: (_, _, _) =>
-                    Container(color: bg, child: const Icon(Icons.broken_image_outlined)),
+                errorBuilder: (_, _, _) => Container(
+                  color: bg,
+                  child: const Icon(Icons.broken_image_outlined),
+                ),
               ),
         if (v.duration.isNotEmpty || v.play.isNotEmpty)
           const Positioned(
@@ -100,7 +104,11 @@ class Cover extends StatelessWidget {
               }
               return Row(
                 children: [
-                  const Icon(Icons.play_circle_outline, size: 13, color: Colors.white),
+                  const Icon(
+                    Icons.play_circle_outline,
+                    size: 13,
+                    color: Colors.white,
+                  ),
                   const SizedBox(width: 2),
                   Expanded(
                     child: Text(
@@ -144,7 +152,9 @@ class _Check extends StatelessWidget {
         color: on ? cs.primary : Colors.black.withValues(alpha: 0.28),
         border: Border.all(color: Colors.white, width: 2),
       ),
-      child: on ? const Icon(Icons.check_rounded, size: 16, color: Colors.white) : null,
+      child: on
+          ? const Icon(Icons.check_rounded, size: 16, color: Colors.white)
+          : null,
     );
   }
 }
@@ -178,7 +188,9 @@ class VideoCard extends StatelessWidget {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 160),
       decoration: BoxDecoration(
-        color: selected ? cs.primary.withValues(alpha: 0.10) : ticketFill(context),
+        color: selected
+            ? cs.primary.withValues(alpha: 0.10)
+            : ticketFill(context),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: selected ? cs.primary : glassEdge(context),
@@ -207,7 +219,11 @@ class VideoCard extends StatelessWidget {
                   v.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 13.5, height: 1.32, fontWeight: FontWeight.w500),
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    height: 1.32,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
               const Spacer(),
@@ -216,7 +232,11 @@ class VideoCard extends StatelessWidget {
                 child: Row(
                   children: [
                     if (showUp && v.upName.isNotEmpty) ...[
-                      Icon(Icons.account_circle_outlined, size: 13, color: cs.outline),
+                      Icon(
+                        Icons.account_circle_outlined,
+                        size: 13,
+                        color: cs.outline,
+                      ),
                       const SizedBox(width: 3),
                     ],
                     Expanded(
@@ -224,7 +244,10 @@ class VideoCard extends StatelessWidget {
                         meta,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: cs.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ],
@@ -278,7 +301,9 @@ class VideoTile extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
         decoration: BoxDecoration(
-          color: selected ? cs.primary.withValues(alpha: 0.10) : ticketFill(context),
+          color: selected
+              ? cs.primary.withValues(alpha: 0.10)
+              : ticketFill(context),
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
             color: selected ? cs.primary : glassEdge(context),
@@ -326,7 +351,10 @@ class VideoTile extends StatelessWidget {
                           ].where((s) => s.isNotEmpty).join(' · '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: cs.onSurfaceVariant,
+                          ),
                         ),
                       ],
                     ),
@@ -346,7 +374,12 @@ class HintBar extends StatelessWidget {
   final String text;
   final List<Widget> actions;
   final bool light; // 压在深色渐变上时用白字
-  const HintBar(this.text, {super.key, this.actions = const [], this.light = false});
+  const HintBar(
+    this.text, {
+    super.key,
+    this.actions = const [],
+    this.light = false,
+  });
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -358,7 +391,10 @@ class HintBar extends StatelessWidget {
               text,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
           ...actions,
@@ -369,14 +405,21 @@ class HintBar extends StatelessWidget {
 }
 
 /// 列表末尾：转圈 / 到底啦
-Widget listFooter(BuildContext context, {required bool loading, required bool end}) => Padding(
+Widget listFooter(
+  BuildContext context, {
+  required bool loading,
+  required bool end,
+}) => Padding(
   padding: const EdgeInsets.all(16),
   child: Center(
     child: loading
         ? const CircularProgressIndicator()
         : Text(
             end ? '到底啦' : '上滑加载更多',
-            style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+            style: TextStyle(
+              fontSize: 12,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
   ),
 );
@@ -407,7 +450,11 @@ class SelectionBar extends StatelessWidget {
           children: [
             Icon(i, size: 22, color: cs.onSurface),
             const SizedBox(height: 2),
-            Text(t, maxLines: 1, style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+            Text(
+              t,
+              maxLines: 1,
+              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+            ),
           ],
         ),
       ),
@@ -443,14 +490,25 @@ class SelectionBar extends StatelessWidget {
                                 ),
                                 Text(
                                   '已选',
-                                  style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant),
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: cs.onSurfaceVariant,
+                                  ),
                                 ),
                               ],
                             ),
                           ),
                         if (!Plat.desktop) ...[
-                          item(Icons.thumb_up_alt_outlined, '点赞', () => onAct(JobKind.like)),
-                          item(Icons.monetization_on_outlined, '投币', () => onAct(JobKind.coin)),
+                          item(
+                            Icons.thumb_up_alt_outlined,
+                            '点赞',
+                            () => onAct(JobKind.like),
+                          ),
+                          item(
+                            Icons.monetization_on_outlined,
+                            '投币',
+                            () => onAct(JobKind.coin),
+                          ),
                         ],
                         if (onAt != null && !Plat.desktop)
                           item(Icons.alternate_email, '@ 名单', onAt!),
@@ -483,7 +541,11 @@ class SelectionBar extends StatelessWidget {
                     child: SizedBox(
                       width: 64,
                       height: 64,
-                      child: Icon(Icons.download_rounded, size: 28, color: cs.onPrimary),
+                      child: Icon(
+                        Icons.download_rounded,
+                        size: 28,
+                        color: cs.onPrimary,
+                      ),
                     ),
                   ),
                 ),
@@ -522,7 +584,8 @@ String dlDesc(JobKind k) {
     JobKind.video =>
       '${qnLabel(st.dlQn)} ${st.dlCodec.toUpperCase()} ${st.dlContainer.toUpperCase()}'
           '${videoExtras()}，存到${where('Movies/${Batch.album}（相册能看到）')}',
-    JobKind.mp3 => '${st.mp3Kbps}kbps 44.1kHz 立体声，老 MP3 机也能放，存到${where('Music/${Batch.album}')}',
+    JobKind.mp3 =>
+      '${st.mp3Kbps}kbps 44.1kHz 立体声，老 MP3 机也能放，存到${where('Music/${Batch.album}')}',
     JobKind.cover => '原图，存到${where('Pictures/${Batch.album}')}',
     JobKind.face => 'UP 头像原图，存到${where('Pictures/${Batch.album}')}',
     JobKind.dynImg => '动态里的全部原图，存到${where('Pictures/${Batch.album}/动态/UP名')}',
@@ -550,7 +613,10 @@ String videoExtras() {
 }
 
 /// 选要下载什么（可多选）。返回 null = 取消
-Future<Set<JobKind>?> pickDlKinds(BuildContext context, {bool withFace = false}) {
+Future<Set<JobKind>?> pickDlKinds(
+  BuildContext context, {
+  bool withFace = false,
+}) {
   final kinds = [
     JobKind.video,
     JobKind.mp3,
@@ -585,7 +651,8 @@ Future<Set<JobKind>?> pickDlKinds(BuildContext context, {bool withFace = false})
                   _ => k.label,
                 }),
                 subtitle: Text(dlDesc(k), style: const TextStyle(fontSize: 12)),
-                onChanged: (v) => set(() => v == true ? sel.add(k) : sel.remove(k)),
+                onChanged: (v) =>
+                    set(() => v == true ? sel.add(k) : sel.remove(k)),
               ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
@@ -631,7 +698,9 @@ Future<bool> confirmBatch(
   final acts = ks.where((k) => !k.isDownload).toList();
   final dls = ks.where((k) => k.isDownload).toList();
   if (acts.isNotEmpty) {
-    lines.add('共 $count 个视频，将逐个${acts.map((k) => k.label).join('、')}，每个间隔约 ${st.batchGapSec} 秒以上。');
+    lines.add(
+      '共 $count 个视频，将逐个${acts.map((k) => k.label).join('、')}，每个间隔约 ${st.batchGapSec} 秒以上。',
+    );
   }
   if (ks.contains(JobKind.coin)) {
     final per = st.coinPerVideo >= 2 ? 2 : 1;
@@ -662,8 +731,14 @@ Future<bool> confirmBatch(
       title: Text('批量$name'),
       content: SingleChildScrollView(child: Text(lines.join('\n'))),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('算了')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('开始')),
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('算了'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('开始'),
+        ),
       ],
     ),
   );
@@ -671,7 +746,11 @@ Future<bool> confirmBatch(
 }
 
 /// 选视频 → 选下载内容 → 确认 → 入队。返回入队数，null = 取消
-Future<int?> downloadFlow(BuildContext context, List<VideoItem> vs, {String extra = ''}) async {
+Future<int?> downloadFlow(
+  BuildContext context,
+  List<VideoItem> vs, {
+  String extra = '',
+}) async {
   if (vs.isEmpty) return null;
   final kinds = await pickDlKinds(context);
   if (kinds == null || kinds.isEmpty || !context.mounted) return null;
@@ -688,7 +767,10 @@ Future<int?> dynImgFlow(BuildContext context, UpInfo up) async {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('下载「${up.name}」动态里的原图', style: Theme.of(ctx).textTheme.titleMedium),
+          Text(
+            '下载「${up.name}」动态里的原图',
+            style: Theme.of(ctx).textTheme.titleMedium,
+          ),
           const Padding(
             padding: EdgeInsets.fromLTRB(24, 6, 24, 4),
             child: Text(
@@ -696,7 +778,11 @@ Future<int?> dynImgFlow(BuildContext context, UpInfo up) async {
               style: TextStyle(fontSize: 12),
             ),
           ),
-          for (final e in const {3: '最近 3 页（约 1～2 个月）', 10: '最近 10 页', 0: '全部动态（可能要翻很久）'}.entries)
+          for (final e in const {
+            3: '最近 3 页（约 1～2 个月）',
+            10: '最近 10 页',
+            0: '全部动态（可能要翻很久）',
+          }.entries)
             ListTile(
               leading: const Icon(Icons.photo_library_outlined),
               title: Text(e.value),
@@ -713,7 +799,10 @@ Future<int?> dynImgFlow(BuildContext context, UpInfo up) async {
     ps = await Batch.I.collectDyn(up, maxPages: pages);
   } on ApiError catch (e) {
     if (context.mounted) {
-      toast(context, e.isRiskControl ? '翻动态时被 B站 风控了（${e.code}），过一阵再试' : '获取动态失败：$e');
+      toast(
+        context,
+        e.isRiskControl ? '翻动态时被 B站 风控了（${e.code}），过一阵再试' : '获取动态失败：$e',
+      );
     }
     return null;
   } catch (e) {
@@ -732,8 +821,14 @@ Future<int?> dynImgFlow(BuildContext context, UpInfo up) async {
       title: const Text('下载动态原图'),
       content: Text('找到 ${ps.length} 条带图动态，共 $n 张图。全部下载原图？'),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('下载')),
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('下载'),
+        ),
       ],
     ),
   );
@@ -746,7 +841,9 @@ void toast(BuildContext context, String s, {VoidCallback? goTasks}) {
     SnackBar(
       content: Text(s),
       duration: const Duration(seconds: 2),
-      action: goTasks == null ? null : SnackBarAction(label: '看进度', onPressed: goTasks),
+      action: goTasks == null
+          ? null
+          : SnackBarAction(label: '看进度', onPressed: goTasks),
     ),
   );
 }
@@ -755,19 +852,29 @@ void toast(BuildContext context, String s, {VoidCallback? goTasks}) {
 
 String fileName(String path) => path.split('/').last;
 
-String prettyPath(String path) => path.replaceFirst('/storage/emulated/0', '手机存储');
+String prettyPath(String path) =>
+    path.replaceFirst('/storage/emulated/0', '手机存储');
 
 /// v1.2.0：视频 / 音频在 App 里放，其它文件交给手机里的 App
-Future<void> openFile(BuildContext context, String path, {List<String> siblings = const []}) async {
+Future<void> openFile(
+  BuildContext context,
+  String path, {
+  List<String> siblings = const [],
+}) async {
   if (isVideoPath(path)) {
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerPage.file(path)));
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => PlayerPage.file(path)),
+    );
     return;
   }
   if (isAudioPath(path)) {
     final list = siblings.where(isAudioPath).toList();
     if (!list.contains(path)) list.insert(0, path);
     try {
-      await AudioHub.I.play([for (final p in list) AudioEntry.file(p)], start: list.indexOf(path));
+      await AudioHub.I.play([
+        for (final p in list) AudioEntry.file(p),
+      ], start: list.indexOf(path));
       if (context.mounted) openAudioPage(context);
     } catch (e) {
       if (context.mounted) toast(context, '放不了：$e');
@@ -802,9 +909,14 @@ Future<bool> deleteFiles(BuildContext context, List<String> paths) async {
             : '这 ${paths.length} 个文件会从手机里删掉，不能恢复。',
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('算了')),
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: const Text('算了'),
+        ),
         FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error),
+          style: FilledButton.styleFrom(
+            backgroundColor: Theme.of(ctx).colorScheme.error,
+          ),
           onPressed: () => Navigator.pop(ctx, true),
           child: const Text('删除'),
         ),
@@ -815,7 +927,12 @@ Future<bool> deleteFiles(BuildContext context, List<String> paths) async {
   final n = await Native.delete(paths);
   if (n > 0) await Store.I.removeDlByPaths(paths);
   if (context.mounted) {
-    toast(context, n == paths.length ? '已删除' : '删掉 $n 个，${paths.length - n} 个删不掉（可能需要「所有文件访问」权限）');
+    toast(
+      context,
+      n == paths.length
+          ? '已删除'
+          : '删掉 $n 个，${paths.length - n} 个删不掉（可能需要「所有文件访问」权限）',
+    );
   }
   return n > 0;
 }
@@ -835,7 +952,9 @@ Future<void> fileSheet(
       final cs = Theme.of(ctx).colorScheme;
       return SafeArea(
         child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.8),
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(ctx).size.height * 0.8,
+          ),
           child: ListView(
             shrinkWrap: true,
             children: [
@@ -853,8 +972,12 @@ Future<void> fileSheet(
                   ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 24),
                     leading: const Icon(Icons.play_circle_outline),
-                    title: Text(isVideoPath(paths.first) ? '在 App 里看' : '在 App 里听'),
-                    subtitle: Text(isAudioPath(paths.first) ? '切到后台也接着放' : '不用跳出去'),
+                    title: Text(
+                      isVideoPath(paths.first) ? '在 App 里看' : '在 App 里听',
+                    ),
+                    subtitle: Text(
+                      isAudioPath(paths.first) ? '切到后台也接着放' : '不用跳出去',
+                    ),
                     onTap: () {
                       Navigator.pop(ctx);
                       openFile(context, paths.first);
@@ -887,7 +1010,11 @@ Future<void> fileSheet(
                   ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 24),
                     leading: const Icon(Icons.play_circle_outline),
-                    title: Text('打开 ${fileName(p)}', maxLines: 2, overflow: TextOverflow.ellipsis),
+                    title: Text(
+                      '打开 ${fileName(p)}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     onTap: () {
                       Navigator.pop(ctx);
                       openFile(context, p);
@@ -897,7 +1024,9 @@ Future<void> fileSheet(
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 24),
                 leading: const Icon(Icons.share_outlined),
-                title: Text(paths.length > 1 ? '分享全部 ${paths.length} 个文件' : '分享'),
+                title: Text(
+                  paths.length > 1 ? '分享全部 ${paths.length} 个文件' : '分享',
+                ),
                 subtitle: const Text('发给微信 / QQ 好友、蓝牙、存到网盘等'),
                 onTap: () {
                   Navigator.pop(ctx);

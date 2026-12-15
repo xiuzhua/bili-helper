@@ -22,6 +22,7 @@ class Runner {
   /// 返回本次的简短结果
   static Future<String> runOnce({void Function(String)? onProgress}) async {
     if (Plat.desktop) return '电脑版不带自动点赞投币，巡检请用手机版';
+    if (Store.I.readOnly) return '只读模式开着，巡检不点赞也不投币（设置里可以关）';
     if (running) return '正在巡检中，别急嘛';
     running = true;
     final st = Store.I;
@@ -226,7 +227,9 @@ class Runner {
       } on ApiError catch (e) {
         if (e.isRiskControl) rethrow;
         await log(
-          e.code == -403 ? '每日任务分享被 B站拦了（-403，账号级限制），跳过' : '每日任务分享失败：${e.message}（${e.code}）',
+          e.code == -403
+              ? '每日任务分享被 B站拦了（-403，账号级限制），跳过'
+              : '每日任务分享失败：${e.message}（${e.code}）',
         );
       }
     }

@@ -6,13 +6,16 @@ import 'package:flutter/material.dart';
 import '../cast.dart';
 import '../media.dart';
 
-Future<void> showCastSheet(BuildContext context, String title, CastSource src) =>
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (_) => _CastPanel(title: title, src: src),
-    );
+Future<void> showCastSheet(
+  BuildContext context,
+  String title,
+  CastSource src,
+) => showModalBottomSheet<void>(
+  context: context,
+  showDragHandle: true,
+  isScrollControlled: true,
+  builder: (_) => _CastPanel(title: title, src: src),
+);
 
 class _CastPanel extends StatefulWidget {
   final String title;
@@ -50,7 +53,8 @@ class _CastPanelState extends State<_CastPanel> {
     });
     try {
       _devs = await discoverDlna();
-      if (_devs.isEmpty) _err = '没找到能投屏的设备。确认电视 / 盒子和手机连的是同一个 Wi-Fi，电视上的投屏（DLNA）开着。';
+      if (_devs.isEmpty)
+        _err = '没找到能投屏的设备。确认电视 / 盒子和手机连的是同一个 Wi-Fi，电视上的投屏（DLNA）开着。';
     } catch (e) {
       _err = '找设备出错：$e';
     }
@@ -148,12 +152,16 @@ class _CastPanelState extends State<_CastPanel> {
               ),
             ] else ...[
               Slider(
-                value: _dur.inSeconds <= 0 ? 0 : _pos.inSeconds.clamp(0, _dur.inSeconds).toDouble(),
+                value: _dur.inSeconds <= 0
+                    ? 0
+                    : _pos.inSeconds.clamp(0, _dur.inSeconds).toDouble(),
                 max: _dur.inSeconds <= 0 ? 1 : _dur.inSeconds.toDouble(),
                 onChanged: _dur.inSeconds <= 0
                     ? null
-                    : (v) => setState(() => _pos = Duration(seconds: v.round())),
-                onChangeEnd: (v) => _act((c) => c.seek(Duration(seconds: v.round()))),
+                    : (v) =>
+                          setState(() => _pos = Duration(seconds: v.round())),
+                onChangeEnd: (v) =>
+                    _act((c) => c.seek(Duration(seconds: v.round()))),
               ),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -164,11 +172,14 @@ class _CastPanelState extends State<_CastPanel> {
                 children: [
                   IconButton(
                     icon: const Icon(Icons.replay_10_rounded),
-                    onPressed: () => _act((c) => c.seek(_pos - const Duration(seconds: 10))),
+                    onPressed: () =>
+                        _act((c) => c.seek(_pos - const Duration(seconds: 10))),
                   ),
                   IconButton.filled(
                     iconSize: 36,
-                    icon: Icon(_playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                    icon: Icon(
+                      _playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    ),
                     onPressed: () async {
                       await _act((c) => _playing ? c.pause() : c.play());
                       if (mounted) setState(() => _playing = !_playing);
@@ -176,7 +187,8 @@ class _CastPanelState extends State<_CastPanel> {
                   ),
                   IconButton(
                     icon: const Icon(Icons.forward_30_rounded),
-                    onPressed: () => _act((c) => c.seek(_pos + const Duration(seconds: 30))),
+                    onPressed: () =>
+                        _act((c) => c.seek(_pos + const Duration(seconds: 30))),
                   ),
                 ],
               ),

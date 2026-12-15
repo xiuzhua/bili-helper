@@ -1,10 +1,18 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../ai.dart';
+import '../memory.dart';
+import 'memory_page.dart';
+import '../ai_home.dart';
+import '../ai_img.dart';
+import '../batch.dart';
 import '../mcp.dart';
 import '../store.dart';
 import '../ui.dart';
+import '../widgets.dart';
 import 'dsh_page.dart';
 
 /// AI 模式的主页：Claude 手机端那样的对话页（消息流 + 底部输入框）
@@ -27,15 +35,17 @@ class AiChatView extends StatefulWidget {
 
 class _AiChatViewState extends State<AiChatView> {
   final _scroll = ScrollController();
-  int _lastLen = -1;
 
-  static const _ideas = [
-    '把「某某UP」所有视频的字幕和封面下载下来，再帮我总结一下',
-    '总结一下 BV1xx411c7mD 讲了什么',
-    '下载「某某UP」最近动态里的原图',
-    '看看谁回复了我，帮我友善地回一下',
-    '给「某某UP」最新 3 个视频点赞',
-  ];
+  /// 往上翻了多远才出「回到最新」
+  bool _away = false;
+  final String _hello = aiGreeting();
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_onScroll);
+    AiIdeas.I.ensure();
+  }
 
   @override
   void dispose() {
@@ -43,16 +53,27 @@ class _AiChatViewState extends State<AiChatView> {
     super.dispose();
   }
 
-  void _toBottom() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scroll.hasClients) {
-        _scroll.animateTo(
-          _scroll.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOut,
-        );
-      }
-    });
+  // v1.3：列表倒着排（最新的在最下面、偏移 0），打开对话就停在最新一条；
+  // 生成时如果你在底部会自动跟着走，往上翻了就不打扰你，右下角给个「回到最新」
+  void _onScroll() {
+    final away = _scroll.hasClients && _scroll.offset > 240;
+    if (away != _away) setState(() => _away = away);
+  }
+
+  void _toLatest() {
+    if (!_scroll.hasClients) return;
+    _scroll.animateTo(
+      0,
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOut,
+    );
+  }
+
+  Future<void> _pickImg() async {
+    final err = await AiImages.pick();
+    if (err != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err)));
+    }
   }
 
   @override
@@ -63,36 +84,74 @@ class _AiChatViewState extends State<AiChatView> {
       builder: (context, _) {
         final c = ag.cur;
         final msgs = c?.msgs ?? const <AiMsg>[];
-        final n = msgs.length + (ag.ask != null ? 1 : 0) + (ag.busy ? 1 : 0);
-        if (n != _lastLen) {
-          _lastLen = n;
-          _toBottom();
-        }
+        final items = <Widget>[
+          for (var i = 0; i < msgs.length; i++) ..._msg(context, msgs, i),
+          if (ag.ask != null) _askCard(context, ag.ask!),
+          if (ag.busy && ag.ask == null) _thinking(context, ag.status),
+        ];
         return Column(
           children: [
             Expanded(
               child: msgs.isEmpty
                   ? _empty(context)
-                  : ListView(
-                      controller: _scroll,
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  : Stack(
                       children: [
-                        for (var i = 0; i < msgs.length; i++) ..._msg(context, msgs, i),
-                        if (ag.ask != null) _askCard(context, ag.ask!),
-                        if (ag.busy && ag.ask == null) _thinking(context, ag.status),
+                        Align(
+                          alignment: Alignment.topCenter,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 860),
+                            child: ListView.builder(
+                              key: PageStorageKey('aiChat-${c?.id}'),
+                              controller: _scroll,
+                              reverse: true,
+                              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                              itemCount: items.length,
+                              itemBuilder: (_, i) =>
+                                  items[items.length - 1 - i],
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          right: 16,
+                          bottom: 12,
+                          child: AnimatedScale(
+                            scale: _away ? 1 : 0,
+                            duration: const Duration(milliseconds: 160),
+                            child: FloatingActionButton.small(
+                              heroTag: 'aiLatest',
+                              tooltip: '回到最新',
+                              onPressed: _toLatest,
+                              child: const Icon(
+                                Icons.keyboard_double_arrow_down_rounded,
+                              ),
+                            ),
+                          ),
+                        ),
                       ],
                     ),
             ),
-            Composer(
-              lift: false,
-              hint: '跟 AI 说你想做什么…',
-              tag: AiConfig.current.label,
-              onTag: widget.onMode,
-              onPlus: widget.onPlus,
-              busy: ag.busy,
-              onStop: ag.stop,
-              sendAction: TextInputAction.newline,
-              onSubmit: ag.send,
+            const AiDlBar(),
+            _pending(context),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 900),
+              child: Composer(
+                lift: false,
+                hint: AiImages.pending.value.isEmpty
+                    ? '跟 AI 说你想做什么…'
+                    : '说说想让 AI 看图做什么…',
+                tag: _tagText(),
+                onTag: () => _modelSheet(context),
+                onPlus: widget.onPlus,
+                busy: ag.busy,
+                onStop: ag.stop,
+                sendAction: TextInputAction.newline,
+                onSubmit: (t) {
+                  ag.send(t);
+                  WidgetsBinding.instance.addPostFrameCallback(
+                    (_) => _toLatest(),
+                  );
+                },
+              ),
             ),
           ],
         );
@@ -100,45 +159,455 @@ class _AiChatViewState extends State<AiChatView> {
     );
   }
 
-  Widget _empty(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 40, 24, 16),
-      children: [
-        Icon(Icons.auto_awesome, color: cs.primary, size: 34),
-        const SizedBox(height: 14),
-        Text(
-          '${greeting()}，${widget.uname}',
-          textAlign: TextAlign.center,
-          style: serifStyle(28, color: cs.onSurface),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          '一句话交给我：找 UP、批量下载、读字幕总结、点赞投币、评论回复',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
-        ),
-        const SizedBox(height: 26),
-        for (final s in _ideas)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Material(
-              color: ticketFill(context),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-                side: BorderSide(color: glassEdge(context)),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () => Composer.fill.value = s,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  child: Text(s, style: TextStyle(fontSize: 13.5, color: cs.onSurface)),
+  String _tagText() {
+    final c = AiConfig.current;
+    final e = c.effort.isEmpty ? '' : ' · 思考${AiConfig.efforts[c.effort]}';
+    return '${c.label}$e';
+  }
+
+  /// 输入框上面：等着发的图片 + 加图按钮
+  Widget _pending(BuildContext context) {
+    return ValueListenableBuilder<List<String>>(
+      valueListenable: AiImages.pending,
+      builder: (context, l, _) {
+        if (l.isEmpty) return const SizedBox.shrink();
+        return SizedBox(
+          height: 72,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            children: [
+              for (final p in l)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.file(
+                          File(p),
+                          width: 60,
+                          height: 60,
+                          fit: BoxFit.cover,
+                          cacheWidth: 180,
+                        ),
+                      ),
+                      Positioned(
+                        right: -6,
+                        top: -6,
+                        child: InkWell(
+                          onTap: () => AiImages.drop(p),
+                          child: const CircleAvatar(
+                            radius: 10,
+                            child: Icon(Icons.close_rounded, size: 14),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
+              if (l.length < AiImages.max)
+                IconButton.outlined(
+                  tooltip: '再加一张',
+                  onPressed: _pickImg,
+                  icon: const Icon(Icons.add_photo_alternate_outlined),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  /// v1.3：点输入框上的模型标签：切模型、思考强度、发图片
+  Future<void> _modelSheet(BuildContext context) async {
+    final cfg = AiConfig.current;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) {
+          final cs = Theme.of(ctx).colorScheme;
+          final all = cfg.allModels;
+          return SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(ctx).height * 0.8,
+              ),
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+                children: [
+                  const ListTile(dense: true, title: Text('模型')),
+                  if (all.isEmpty) const ListTile(title: Text('还没配置模型')),
+                  for (final m in all)
+                    ListTile(
+                      leading: Icon(
+                        m == cfg.label
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_off,
+                        color: m == cfg.label ? cs.primary : null,
+                      ),
+                      title: Text(
+                        m,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onTap: () async {
+                        if (cfg.provider == AiProvider.azure) {
+                          final old = cfg.deployment;
+                          cfg.deployment = m;
+                          cfg.models = [
+                            old,
+                            ...cfg.models.where((e) => e != m && e != old),
+                          ];
+                        } else {
+                          final old = cfg.model;
+                          cfg.model = m;
+                          cfg.models = [
+                            old,
+                            ...cfg.models.where((e) => e != m && e != old),
+                          ];
+                        }
+                        await cfg.save();
+                        set(() {});
+                        if (mounted) setState(() {});
+                      },
+                    ),
+                  ListTile(
+                    leading: const Icon(Icons.add_rounded),
+                    title: const Text('添加模型名'),
+                    subtitle: const Text('同一个接口地址和 Key 下的其它模型'),
+                    onTap: () async {
+                      final name = await _ask(
+                        ctx,
+                        '模型名',
+                        '比如 deepseek-reasoner、qwen-vl-max',
+                      );
+                      if (name == null || name.isEmpty) return;
+                      cfg.models = [
+                        ...cfg.models.where((e) => e != name),
+                        name,
+                      ];
+                      await cfg.save();
+                      set(() {});
+                    },
+                  ),
+                  const Divider(),
+                  ListTile(
+                    dense: true,
+                    title: const Text('思考强度'),
+                    subtitle: Text(
+                      cfg.provider == AiProvider.anthropic
+                          ? 'Claude 等模型会先想一想再回答，强度越高越慢、越费 token'
+                          : '只对支持的模型有效（如 o 系列、带推理的模型）；不支持的选「自动」',
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: SegmentedButton<String>(
+                      segments: [
+                        for (final e in AiConfig.efforts.entries)
+                          ButtonSegment(value: e.key, label: Text(e.value)),
+                      ],
+                      selected: {cfg.effort},
+                      onSelectionChanged: (v) async {
+                        cfg.effort = v.first;
+                        await cfg.save();
+                        set(() {});
+                        if (mounted) setState(() {});
+                      },
+                    ),
+                  ),
+                  const ListTile(
+                    dense: true,
+                    title: Text('AI 看视频时抽几张截图'),
+                    subtitle: Text('越多看得越细，也越费 token；要模型能看图'),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: SegmentedButton<int>(
+                      segments: [
+                        for (final n in [4, 8, 12, 16])
+                          ButtonSegment(value: n, label: Text('$n')),
+                      ],
+                      selected: {Store.I.integer('aiFrames', 8)},
+                      onSelectionChanged: (v) async {
+                        await Store.I.setInteger('aiFrames', v.first);
+                        set(() {});
+                      },
+                    ),
+                  ),
+                  const Divider(height: 24),
+                  ListTile(
+                    leading: const Icon(Icons.add_photo_alternate_outlined),
+                    title: const Text('发图片给 AI'),
+                    subtitle: const Text('要模型支持看图'),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _pickImg();
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.tune_rounded),
+                    title: const Text('模型设置 / 切回普通模式'),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      widget.onMode();
+                    },
+                  ),
+                ],
               ),
             ),
+          );
+        },
+      ),
+    );
+  }
+
+  static Future<String?> _ask(BuildContext context, String title, String hint) {
+    final t = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: t,
+          autofocus: true,
+          decoration: InputDecoration(hintText: hint),
+          onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
           ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, t.text.trim()),
+            child: const Text('好'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _empty(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 36, 20, 16),
+          children: [
+            Icon(Icons.auto_awesome, color: cs.primary, size: 34),
+            const SizedBox(height: 14),
+            Text(
+              _hello,
+              textAlign: TextAlign.center,
+              style: serifStyle(26, color: cs.onSurface),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '一句话交给我：找 UP、批量下载、读字幕总结、看图片',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
+            ),
+            const SizedBox(height: 22),
+            ListenableBuilder(
+              listenable: AiIdeas.I,
+              builder: (context, _) => _ideas(context, AiIdeas.I),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// v1.3：「试试这样问」——第一张大卡带封面，中间两张并排，后面是小胶囊
+  Widget _ideas(BuildContext context, AiIdeas s) {
+    final cs = Theme.of(context).colorScheme;
+    final l = s.list;
+    void use(AiIdea i) => Composer.fill.value = i.prompt;
+    final head = Row(
+      children: [
+        Text(
+          s.fromFeed ? '从你的推荐里挑的' : '试试这样问',
+          style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5),
+        ),
+        const Spacer(),
+        s.loading
+            ? const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : TextButton.icon(
+                onPressed: s.refresh,
+                icon: const Icon(Icons.refresh_rounded, size: 16),
+                label: const Text('换一批'),
+              ),
       ],
+    );
+    final hero = l.isNotEmpty ? l.first : null;
+    final pair = l.skip(1).take(2).toList();
+    final chips = l.skip(3).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        head,
+        const SizedBox(height: 6),
+        if (hero != null) _heroCard(context, hero, () => use(hero)),
+        if (pair.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < pair.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 10),
+                  Expanded(
+                    child: _tileCard(context, pair[i], () => use(pair[i])),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+        if (chips.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final c in chips)
+                ActionChip(
+                  avatar: Icon(c.icon, size: 18, color: cs.primary),
+                  label: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 260),
+                    child: Text(
+                      c.prompt,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  onPressed: () => use(c),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _heroCard(BuildContext context, AiIdea i, VoidCallback onTap) {
+    final cs = Theme.of(context).colorScheme;
+    final v = i.video;
+    return Material(
+      color: cs.primaryContainer.withValues(alpha: 0.55),
+      borderRadius: BorderRadius.circular(18),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              if (v != null) ...[
+                SizedBox(
+                  width: 120,
+                  child: AspectRatio(
+                    aspectRatio: 16 / 10,
+                    child: Cover(v, w: null),
+                  ),
+                ),
+                const SizedBox(width: 12),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(i.icon, size: 16, color: cs.primary),
+                        const SizedBox(width: 6),
+                        Text(
+                          i.label,
+                          style: TextStyle(
+                            color: cs.primary,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      i.prompt,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14,
+                        height: 1.4,
+                        color: cs.onSurface,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _tileCard(BuildContext context, AiIdea i, VoidCallback onTap) {
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color: ticketFill(context),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: glassEdge(context)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CircleAvatar(
+                radius: 15,
+                backgroundColor: cs.secondaryContainer,
+                child: Icon(i.icon, size: 17, color: cs.onSecondaryContainer),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                i.label,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                i.prompt,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.4,
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -157,22 +626,56 @@ class _AiChatViewState extends State<AiChatView> {
                 color: cs.surfaceContainerHigh,
                 borderRadius: BorderRadius.circular(18),
               ),
-              child: SelectableText(m.text, style: const TextStyle(fontSize: 15, height: 1.45)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (m.imgs.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final p in m.imgs)
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: Image.file(
+                                File(p),
+                                width: 96,
+                                height: 96,
+                                fit: BoxFit.cover,
+                                cacheWidth: 240,
+                                errorBuilder: (_, _, _) => const SizedBox(
+                                  width: 96,
+                                  height: 96,
+                                  child: Icon(Icons.broken_image_outlined),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  SelectableText(
+                    m.text,
+                    style: const TextStyle(fontSize: 15, height: 1.45),
+                  ),
+                ],
+              ),
             ),
           ),
         ];
       case 'assistant':
         return [
+          if (m.think.isNotEmpty)
+            _Think(m.think, live: m.text.isEmpty && AiAgent.I.busy),
           if (m.text.isNotEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
+              // v1.3：长按弹菜单（复制全文 / 选一部分）。以前直接在气泡里拖选，
+              // 多段文字 + 列表滚动时复制出来会缺字、尾巴重复好几遍
               child: GestureDetector(
-                onLongPress: () {
-                  Clipboard.setData(ClipboardData(text: m.text));
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('已复制'), duration: Duration(seconds: 1)),
-                  );
-                },
+                onLongPress: () => copyMenu(context, m.text),
                 child: _Md(m.text),
               ),
             ),
@@ -199,7 +702,10 @@ class _AiChatViewState extends State<AiChatView> {
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   child: Text(
                     '已自动压缩上下文',
-                    style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: cs.onSurfaceVariant,
+                    ),
                   ),
                 ),
                 const Expanded(child: Divider()),
@@ -217,7 +723,10 @@ class _AiChatViewState extends State<AiChatView> {
                 Icon(Icons.error_outline, size: 18, color: cs.error),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: SelectableText(m.text, style: TextStyle(color: cs.error, fontSize: 13)),
+                  child: SelectableText(
+                    m.text,
+                    style: TextStyle(color: cs.error, fontSize: 13),
+                  ),
                 ),
               ],
             ),
@@ -240,7 +749,10 @@ class _AiChatViewState extends State<AiChatView> {
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(s, style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13)),
+            child: Text(
+              s,
+              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
+            ),
           ),
         ],
       ),
@@ -267,30 +779,186 @@ class _AiChatViewState extends State<AiChatView> {
               Expanded(
                 child: Text(
                   'AI 想要：${a.title}',
-                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 8),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 220),
-            child: SingleChildScrollView(
-              child: Text(
-                a.detail,
-                style: TextStyle(fontSize: 13, height: 1.5, color: cs.onSurfaceVariant),
+          if (a.items.isEmpty)
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 220),
+              child: SingleChildScrollView(
+                child: Text(
+                  a.detail,
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.5,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          // v1.3：批量操作逐个列出来，不想要的取消勾选
+          StatefulBuilder(
+            builder: (context, set) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (a.items.isNotEmpty) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '会影响这 ${a.items.length} 项，不要的取消勾选：',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () => set(() {
+                          if (a.picked.length == a.items.length) {
+                            a.picked.clear();
+                          } else {
+                            a.picked.addAll([
+                              for (var i = 0; i < a.items.length; i++) i,
+                            ]);
+                          }
+                        }),
+                        child: Text(
+                          a.picked.length == a.items.length ? '全不选' : '全选',
+                        ),
+                      ),
+                    ],
+                  ),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 260),
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: a.items.length,
+                      itemBuilder: (_, i) => CheckboxListTile(
+                        dense: true,
+                        visualDensity: VisualDensity.compact,
+                        contentPadding: EdgeInsets.zero,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        value: a.picked.contains(i),
+                        onChanged: (v) => set(
+                          () =>
+                              v == true ? a.picked.add(i) : a.picked.remove(i),
+                        ),
+                        title: Text(
+                          a.items[i],
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: () => AiAgent.I.answer(false),
+                      child: const Text('不要'),
+                    ),
+                    const SizedBox(width: 6),
+                    FilledButton(
+                      onPressed: a.items.isNotEmpty && a.picked.isEmpty
+                          ? null
+                          : () => AiAgent.I.answer(true),
+                      child: Text(
+                        a.items.isEmpty ? '确认执行' : '确认（${a.picked.length} 项）',
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// v1.3：模型的思考过程，默认收起
+class _Think extends StatefulWidget {
+  final String text;
+  final bool live;
+  const _Think(this.text, {this.live = false});
+  @override
+  State<_Think> createState() => _ThinkState();
+}
+
+class _ThinkState extends State<_Think> {
+  bool _open = false;
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final open = _open || widget.live;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => setState(() => _open = !_open),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.psychology_outlined,
+                    size: 16,
+                    color: cs.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    widget.live ? '正在思考…' : '思考过程',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                  Icon(
+                    open ? Icons.expand_less : Icons.expand_more,
+                    size: 16,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ],
               ),
             ),
           ),
-          const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton(onPressed: () => AiAgent.I.answer(false), child: const Text('不要')),
-              const SizedBox(width: 6),
-              FilledButton(onPressed: () => AiAgent.I.answer(true), child: const Text('确认执行')),
-            ],
-          ),
+          if (open)
+            Container(
+              margin: const EdgeInsets.only(top: 2, bottom: 4),
+              padding: const EdgeInsets.only(left: 10),
+              decoration: BoxDecoration(
+                border: Border(
+                  left: BorderSide(color: cs.outlineVariant, width: 2),
+                ),
+              ),
+              child: SelectableText(
+                widget.text,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.5,
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -313,7 +981,11 @@ class _ToolRowState extends State<_ToolRow> {
     final cs = Theme.of(context).colorScheme;
     final r = widget.result;
     final pending = r.isEmpty;
-    final bad = r.startsWith('出错') || r.startsWith('被 B站') || r == '用户取消了' || r == '用户中止了';
+    final bad =
+        r.startsWith('出错') ||
+        r.startsWith('被 B站') ||
+        r == '用户取消了' ||
+        r == '用户中止了';
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Material(
@@ -351,7 +1023,11 @@ class _ToolRowState extends State<_ToolRow> {
                       AnimatedRotation(
                         turns: _open ? 0.5 : 0,
                         duration: const Duration(milliseconds: 160),
-                        child: Icon(Icons.expand_more, size: 18, color: cs.onSurfaceVariant),
+                        child: Icon(
+                          Icons.expand_more,
+                          size: 18,
+                          color: cs.onSurfaceVariant,
+                        ),
                       ),
                   ],
                 ),
@@ -360,7 +1036,11 @@ class _ToolRowState extends State<_ToolRow> {
                     padding: const EdgeInsets.only(top: 8),
                     child: SelectableText(
                       r.length > 3000 ? '${r.substring(0, 3000)}…' : r,
-                      style: TextStyle(fontSize: 12, height: 1.45, color: cs.onSurfaceVariant),
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.45,
+                        color: cs.onSurfaceVariant,
+                      ),
                     ),
                   ),
               ],
@@ -395,7 +1075,10 @@ class _Md extends StatelessWidget {
             padding: const EdgeInsets.only(top: 6, bottom: 2),
             child: Text.rich(
               _inline(h.group(2)!, base),
-              style: serifStyle(h.group(1)!.length <= 2 ? 20 : 17, color: cs.onSurface),
+              style: serifStyle(
+                h.group(1)!.length <= 2 ? 20 : 17,
+                color: cs.onSurface,
+              ),
             ),
           ),
         );
@@ -403,10 +1086,16 @@ class _Md extends StatelessWidget {
       }
       final li = RegExp(r'^(\s*)([-*•]|\d+[.、)])\s+(.*)$').firstMatch(line);
       if (li != null) {
-        final bullet = RegExp(r'\d').hasMatch(li.group(2)!) ? li.group(2)! : '•';
+        final bullet = RegExp(r'\d').hasMatch(li.group(2)!)
+            ? li.group(2)!
+            : '•';
         out.add(
           Padding(
-            padding: EdgeInsets.only(left: 4.0 + li.group(1)!.length * 6, top: 1, bottom: 1),
+            padding: EdgeInsets.only(
+              left: 4.0 + li.group(1)!.length * 6,
+              top: 1,
+              bottom: 1,
+            ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -420,8 +1109,9 @@ class _Md extends StatelessWidget {
       }
       out.add(Text.rich(_inline(line, base)));
     }
-    return SelectionArea(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: out),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: out,
     );
   }
 
@@ -439,7 +1129,11 @@ class _Md extends StatelessWidget {
               )
             : TextSpan(
                 text: m.group(2),
-                style: TextStyle(fontFamily: 'monospace', fontSize: 13.5, color: base.color),
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 13.5,
+                  color: base.color,
+                ),
               ),
       );
       last = m.end;
@@ -480,12 +1174,42 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
   // 常见的 OpenAI 兼容服务（地址 + 默认模型），点一下填进去
   static const _presets = <(String, AiProvider, String, String)>[
     ('OpenAI', AiProvider.openai, 'https://api.openai.com/v1', 'gpt-4o-mini'),
-    ('DeepSeek', AiProvider.openai, 'https://api.deepseek.com/v1', 'deepseek-chat'),
-    ('硅基流动', AiProvider.openai, 'https://api.siliconflow.cn/v1', 'Qwen/Qwen2.5-72B-Instruct'),
-    ('通义千问', AiProvider.openai, 'https://dashscope.aliyuncs.com/compatible-mode/v1', 'qwen-plus'),
-    ('Kimi', AiProvider.openai, 'https://api.moonshot.cn/v1', 'moonshot-v1-32k'),
-    ('智谱', AiProvider.openai, 'https://open.bigmodel.cn/api/paas/v4', 'glm-4-flash'),
-    ('Anthropic', AiProvider.anthropic, 'https://api.anthropic.com', 'claude-sonnet-4-5'),
+    (
+      'DeepSeek',
+      AiProvider.openai,
+      'https://api.deepseek.com/v1',
+      'deepseek-chat',
+    ),
+    (
+      '硅基流动',
+      AiProvider.openai,
+      'https://api.siliconflow.cn/v1',
+      'Qwen/Qwen2.5-72B-Instruct',
+    ),
+    (
+      '通义千问',
+      AiProvider.openai,
+      'https://dashscope.aliyuncs.com/compatible-mode/v1',
+      'qwen-plus',
+    ),
+    (
+      'Kimi',
+      AiProvider.openai,
+      'https://api.moonshot.cn/v1',
+      'moonshot-v1-32k',
+    ),
+    (
+      '智谱',
+      AiProvider.openai,
+      'https://open.bigmodel.cn/api/paas/v4',
+      'glm-4-flash',
+    ),
+    (
+      'Anthropic',
+      AiProvider.anthropic,
+      'https://api.anthropic.com',
+      'claude-sonnet-4-5',
+    ),
   ];
 
   @override
@@ -538,7 +1262,12 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
     final cs = Theme.of(context).colorScheme;
     final azure = _c.provider == AiProvider.azure;
     InputDecoration dec(String label, {String? hint, String? helper}) =>
-        InputDecoration(labelText: label, hintText: hint, helperText: helper, helperMaxLines: 3);
+        InputDecoration(
+          labelText: label,
+          hintText: hint,
+          helperText: helper,
+          helperMaxLines: 3,
+        );
     return Scaffold(
       appBar: AppBar(
         title: const Text('AI 模型'),
@@ -552,7 +1281,11 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
         children: [
           Text(
             'App 直接从手机请求你填的接口，不经过任何中转服务器。Key 用手机 Keystore 加密保存。',
-            style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant, height: 1.5),
+            style: TextStyle(
+              fontSize: 12.5,
+              color: cs.onSurfaceVariant,
+              height: 1.5,
+            ),
           ),
           const SizedBox(height: 14),
           // 接口格式（窄屏也不挤：用一排可换行的小标签）
@@ -606,7 +1339,11 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
             obscureText: !_show,
             decoration: dec('API Key').copyWith(
               suffixIcon: IconButton(
-                icon: Icon(_show ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                icon: Icon(
+                  _show
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                ),
                 onPressed: () => setState(() => _show = !_show),
               ),
             ),
@@ -625,7 +1362,11 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
           ] else
             TextField(
               controller: _model,
-              decoration: dec('模型', hint: 'gpt-4o-mini', helper: '要选支持工具调用（function calling）的模型'),
+              decoration: dec(
+                '模型',
+                hint: 'gpt-4o-mini',
+                helper: '要选支持工具调用（function calling）的模型',
+              ),
             ),
           const SizedBox(height: 18),
           Row(
@@ -652,14 +1393,20 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
               padding: const EdgeInsets.only(top: 12),
               child: SelectableText(
                 _msg,
-                style: TextStyle(color: _msg.startsWith('✓') ? cs.primary : cs.error),
+                style: TextStyle(
+                  color: _msg.startsWith('✓') ? cs.primary : cs.error,
+                ),
               ),
             ),
           const SizedBox(height: 22),
           Text(
             '安全说明：下载 / 点赞 / 投币 / 评论 / @ / 私信 / 改设置都会先弹确认卡片；投币单次最多 10 个视频，评论最多 20 条、私信最多 10 条，按间隔慢慢发。'
             '自动评论有被 B站 判定刷屏的风险，建议用小号、少量使用。',
-            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant, height: 1.6),
+            style: TextStyle(
+              fontSize: 12,
+              color: cs.onSurfaceVariant,
+              height: 1.6,
+            ),
           ),
         ],
       ),
@@ -694,10 +1441,14 @@ class _McpPageState extends State<McpPage> {
 
   Future<void> _edit({McpServer? s, McpPreset? p}) async {
     final name = TextEditingController(text: s?.name ?? p?.name ?? '');
-    final url = TextEditingController(text: s?.url ?? (p != null && p.url != '{key}' ? p.url : ''));
+    final url = TextEditingController(
+      text: s?.url ?? (p != null && p.url != '{key}' ? p.url : ''),
+    );
     final key = TextEditingController();
     final head = TextEditingController(
-      text: s?.headers.entries.map((e) => '${e.key}: ${e.value}').join('\n') ?? '',
+      text:
+          s?.headers.entries.map((e) => '${e.key}: ${e.value}').join('\n') ??
+          '',
     );
     final needKey = s == null && p != null && p.keyHint.isNotEmpty;
     final ok = await showDialog<bool>(
@@ -726,7 +1477,9 @@ class _McpPageState extends State<McpPage> {
                 TextField(
                   controller: url,
                   keyboardType: TextInputType.url,
-                  decoration: const InputDecoration(labelText: 'MCP 地址（Streamable HTTP）'),
+                  decoration: const InputDecoration(
+                    labelText: 'MCP 地址（Streamable HTTP）',
+                  ),
                 ),
                 TextField(
                   controller: head,
@@ -742,8 +1495,14 @@ class _McpPageState extends State<McpPage> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('连接')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('连接'),
+          ),
         ],
       ),
     );
@@ -755,7 +1514,8 @@ class _McpPageState extends State<McpPage> {
       if (k.isEmpty) return;
       u = p.url.replaceAll('{key}', Uri.encodeComponent(k));
       if (p.url == '{key}') u = k;
-      if (p.header.isNotEmpty) h = Mcp.parseHeaders(p.header.replaceAll('{key}', k));
+      if (p.header.isNotEmpty)
+        h = Mcp.parseHeaders(p.header.replaceAll('{key}', k));
     }
     if (!u.startsWith('http')) return;
     final srv = s ?? McpServer(id: Mcp.newId(), name: '', url: '');
@@ -773,12 +1533,20 @@ class _McpPageState extends State<McpPage> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final sub = TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant, height: 1.5);
+    final sub = TextStyle(
+      fontSize: 12.5,
+      color: cs.onSurfaceVariant,
+      height: 1.5,
+    );
     return Scaffold(
       appBar: AppBar(
         title: const Text('AI 插件'),
         actions: [
-          IconButton(tooltip: '手动添加', icon: const Icon(Icons.add), onPressed: () => _edit()),
+          IconButton(
+            tooltip: '手动添加',
+            icon: const Icon(Icons.add),
+            onPressed: () => _edit(),
+          ),
           const SizedBox(width: 4),
         ],
       ),
@@ -818,7 +1586,9 @@ class _McpPageState extends State<McpPage> {
                               child: SizedBox(
                                 width: 18,
                                 height: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
                               ),
                             )
                           else
@@ -860,7 +1630,43 @@ class _McpPageState extends State<McpPage> {
                                   '${s.blocked.isEmpty ? '' : '\n按约定没接 ${s.blocked.length} 个（点赞 / 投币 / 评论 / @ / 私信类）'}',
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
-                        style: _err[s.id] != null ? sub.copyWith(color: cs.error) : sub,
+                        style: _err[s.id] != null
+                            ? sub.copyWith(color: cs.error)
+                            : sub,
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Text('权限', style: sub),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: SegmentedButton<String>(
+                              key: ValueKey('perm_${s.id}'),
+                              showSelectedIcon: false,
+                              style: const ButtonStyle(
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              segments: [
+                                for (final e in McpPerm.labels.entries)
+                                  ButtonSegment(
+                                    value: e.key,
+                                    label: Text(e.value),
+                                  ),
+                              ],
+                              selected: {s.perm},
+                              onSelectionChanged: (v) async {
+                                setState(() => s.perm = v.first);
+                                await Mcp.save();
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${McpPerm.help[s.perm]}'
+                        '${s.perm == 'read' ? '（这个插件标了只读的有 ${s.ro.length} 个）' : ''}',
+                        style: sub,
                       ),
                       const SizedBox(height: 8),
                       Row(
@@ -952,7 +1758,39 @@ class _AiExtraTilesState extends State<AiExtraTiles> {
           subtitle: Text(n == 0 ? '接地图、联网搜索等远程插件；内置国内插件市场' : '已启用 $n 个'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () async {
-            await Navigator.push(context, MaterialPageRoute(builder: (_) => const McpPage()));
+            await Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const McpPage()),
+            );
+            if (mounted) setState(() {});
+          },
+        ),
+        ListTile(
+          leading: const Icon(Icons.psychology_alt_outlined),
+          title: const Text('AI 记忆'),
+          subtitle: Text(
+            !AiMemory.I.on
+                ? '已关闭'
+                : AiMemory.I.items.isEmpty
+                ? '自动记住你的喜好和习惯，只存在本机'
+                : '记着 ${AiMemory.I.items.length} 条',
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () async {
+            await Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const MemoryPage()),
+            );
+            if (mounted) setState(() {});
+          },
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.stream_rounded),
+          title: const Text('流式输出'),
+          subtitle: const Text('边想边显示；个别接口不支持时自动改回一次性返回'),
+          value: Store.I.flag('aiStream', true),
+          onChanged: (v) async {
+            await Store.I.setFlag('aiStream', v);
             if (mounted) setState(() {});
           },
         ),
@@ -970,3 +1808,142 @@ class _AiExtraTilesState extends State<AiExtraTiles> {
     );
   }
 }
+
+/// v1.3：AI 聊天里看下载进度。有下载在跑时，输入框上面显示一条：
+/// 正在下哪个、百分比、还剩几个。
+class AiDlBar extends StatelessWidget {
+  const AiDlBar({super.key});
+
+  static const _dl = {
+    JobKind.video,
+    JobKind.mp3,
+    JobKind.cover,
+    JobKind.subtitle,
+    JobKind.danmaku,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Batch.I,
+      builder: (context, _) {
+        final l = Batch.I.jobs
+            .where(
+              (j) =>
+                  _dl.contains(j.kind) &&
+                  !j.finished &&
+                  j.state != JobState.paused,
+            )
+            .toList();
+        if (l.isEmpty) return const SizedBox.shrink();
+        final cur = l.firstWhere(
+          (j) => j.state == JobState.running,
+          orElse: () => l.first,
+        );
+        final cs = Theme.of(context).colorScheme;
+        final pct = (cur.progress.clamp(0.0, 1.0) * 100).round();
+        return ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 900),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+            child: Material(
+              color: cs.secondaryContainer.withValues(alpha: 0.6),
+              borderRadius: BorderRadius.circular(14),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.download_rounded, size: 16),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            '${cur.kind.label}：${cur.v.title}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                        ),
+                        Text(
+                          l.length > 1
+                              ? '$pct% · 还有 ${l.length - 1} 个'
+                              : '$pct%',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: cur.state == JobState.running && cur.progress > 0
+                            ? cur.progress
+                            : null,
+                        minHeight: 4,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// v1.3：AI 回复的长按菜单。复制用原文，选文字放在单独一页的一整块里，不会乱
+Future<void> copyMenu(BuildContext context, String text) =>
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.copy_rounded),
+              title: const Text('复制全文'),
+              onTap: () {
+                Clipboard.setData(ClipboardData(text: text));
+                Navigator.pop(ctx);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('已复制'),
+                    duration: Duration(seconds: 1),
+                  ),
+                );
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.text_fields_rounded),
+              title: const Text('选择部分文字'),
+              onTap: () {
+                Navigator.pop(ctx);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => Scaffold(
+                      appBar: AppBar(title: const Text('选择文字')),
+                      body: SingleChildScrollView(
+                        padding: const EdgeInsets.all(16),
+                        child: SelectableText(
+                          text,
+                          style: const TextStyle(fontSize: 16, height: 1.6),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );

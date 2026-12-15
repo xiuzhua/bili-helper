@@ -43,7 +43,8 @@ class AppFont {
     if (!looksLikeFont(bytes)) throw const FormatException('不是 TTF / OTF 字体文件');
     // 同一个家族名不能重复注册，每次换个名字
     final fam = 'UserFont${++_seq}';
-    final l = FontLoader(fam)..addFont(Future.value(ByteData.sublistView(bytes)));
+    final l = FontLoader(fam)
+      ..addFont(Future.value(ByteData.sublistView(bytes)));
     await l.load();
     family = fam;
   }
@@ -51,10 +52,13 @@ class AppFont {
   /// 换成用户选的字体：存进私有目录 → 载入 → 刷新主题。返回字体文件名
   static Future<String> install(Uint8List bytes, String name) async {
     if (!looksLikeFont(bytes)) throw const FormatException('不是 TTF / OTF 字体文件');
-    final dir = Directory('${(await getApplicationSupportDirectory()).path}/fonts');
+    final dir = Directory(
+      '${(await getApplicationSupportDirectory()).path}/fonts',
+    );
     await dir.create(recursive: true);
     final ext = name.toLowerCase().endsWith('.otf') ? 'otf' : 'ttf';
-    final dst = '${dir.path}/custom_${DateTime.now().millisecondsSinceEpoch}.$ext';
+    final dst =
+        '${dir.path}/custom_${DateTime.now().millisecondsSinceEpoch}.$ext';
     await File(dst).writeAsBytes(bytes);
     try {
       await _register(dst);

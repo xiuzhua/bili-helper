@@ -2,14 +2,14 @@ import 'package:bili_helper/api.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 VideoItem _v({List<int> cids = const []}) => VideoItem(
-      aid: 170001,
-      bvid: 'BV17x411w7KC',
-      title: '合集第 3 集',
-      upMid: 2,
-      upName: 'up',
-      pubTs: 1700000000,
-      cids: cids,
-    );
+  aid: 170001,
+  bvid: 'BV17x411w7KC',
+  title: '合集第 3 集',
+  upMid: 2,
+  upName: 'up',
+  pubTs: 1700000000,
+  cids: cids,
+);
 
 void main() {
   test('没挑分P：json 里不带 cids，读回来还是空', () {

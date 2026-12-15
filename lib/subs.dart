@@ -16,6 +16,9 @@ import 'batch.dart';
 import 'dl_rules.dart';
 import 'runner.dart';
 import 'store.dart';
+import 'kw_subs.dart';
+import 'native.dart';
+import 'up_rules.dart';
 
 class Sub {
   final int mid;
@@ -44,7 +47,13 @@ class Sub {
     this.lastNewMs = 0,
   });
 
-  Sub copyWith({List<String>? seen, bool? on, int? lastNewMs, String? name, String? face}) => Sub(
+  Sub copyWith({
+    List<String>? seen,
+    bool? on,
+    int? lastNewMs,
+    String? name,
+    String? face,
+  }) => Sub(
     mid: mid,
     name: name ?? this.name,
     face: face ?? this.face,
@@ -89,7 +98,11 @@ List<VideoItem> newUploads(List<VideoItem> latest, Sub s, {int max = 10}) {
 }
 
 /// 记下新加的 BV 号，只留最近 [keep] 个
-List<String> mergeSeen(List<String> old, Iterable<String> add, {int keep = 60}) {
+List<String> mergeSeen(
+  List<String> old,
+  Iterable<String> add, {
+  int keep = 60,
+}) {
   final l = [...old.where((e) => !add.contains(e)), ...add];
   return l.length > keep ? l.sublist(l.length - keep) : l;
 }
@@ -153,7 +166,8 @@ class SubWatch extends ChangeNotifier {
 
   void remove(int mid) => _save(subs.where((s) => s.mid != mid).toList());
 
-  void toggle(int mid) => _save([for (final s in subs) s.mid == mid ? s.copyWith(on: !s.on) : s]);
+  void toggle(int mid) =>
+      _save([for (final s in subs) s.mid == mid ? s.copyWith(on: !s.on) : s]);
 
   /// 被风控在歇着：歇到什么时候（null = 没在歇）
   DateTime? get blockedUntil {
@@ -170,14 +184,16 @@ class SubWatch extends ChangeNotifier {
     if (b != null) return b;
     final last = Store.I.subsLastMs;
     if (last == 0) return DateTime.now();
-    return DateTime.fromMillisecondsSinceEpoch(last + Store.I.subsGapH.clamp(1, 24) * 3600000);
+    return DateTime.fromMillisecondsSinceEpoch(
+      last + Store.I.subsGapH.clamp(1, 24) * 3600000,
+    );
   }
 
   /// 打开 / 切回 App、或 App 开着每半小时调一次；到点了才真查
   Future<void> checkIfDue() async {
     final st = Store.I;
     if (!st.subsOn || running) return;
-    if (subs.every((s) => !s.on)) return;
+    if (subs.every((s) => !s.on) && KwSubs.all.every((k) => !k.on)) return;
     final now = DateTime.now().millisecondsSinceEpoch;
     if (!subsDue(
       nowMs: now,
@@ -200,7 +216,8 @@ class SubWatch extends ChangeNotifier {
     if (Runner.running) return status = '正在巡检，等它跑完再查';
     final st = Store.I;
     final todo = subs.where((s) => s.on).toList();
-    if (todo.isEmpty) return status = '没有开着的订阅';
+    final kwOn = KwSubs.all.any((k) => k.on);
+    if (todo.isEmpty && !kwOn) return status = '没有开着的订阅';
     running = true;
     status = '正在查 ${todo.length} 位 UP 的新投稿…';
     notifyListeners();
@@ -208,6 +225,8 @@ class SubWatch extends ChangeNotifier {
     var failed = 0;
     var blocked = false;
     final kind = st.subsKind == 'mp3' ? JobKind.mp3 : JobKind.video;
+    final rules = UpRules.all;
+    var kwHits = 0;
     try {
       for (var i = 0; i < todo.length; i++) {
         final s = todo[i];
@@ -217,14 +236,30 @@ class SubWatch extends ChangeNotifier {
           final latest = await BiliApi.I.upVideos(s.mid, maxPages: 1);
           final fresh = newUploads(latest, s);
           if (fresh.isNotEmpty) {
-            final n = Batch.I.add(tagGroup(fresh, s.name), kind);
+            // v1.3：按 UP 主的规则（只要 MP3 / 下视频）
+            final r = UpRules.of(s.mid, s.name, rules);
+            final k = switch (r?.kind) {
+              'mp3' => JobKind.mp3,
+              'video' => JobKind.video,
+              _ => kind,
+            };
+            final n = Batch.I.add(tagGroup(fresh, s.name), k);
+            if (r?.notify ?? true) {
+              Native.notifyResult(
+                '「${s.name}」有新视频',
+                '${fresh.first.title}${fresh.length > 1 ? ' 等 ${fresh.length} 个' : ''}，已加进下载',
+              );
+            }
             added += n;
             final now = DateTime.now().millisecondsSinceEpoch;
             final cur = subs;
             _save([
               for (final x in cur)
                 x.mid == s.mid
-                    ? x.copyWith(seen: mergeSeen(x.seen, fresh.map((v) => v.bvid)), lastNewMs: now)
+                    ? x.copyWith(
+                        seen: mergeSeen(x.seen, fresh.map((v) => v.bvid)),
+                        lastNewMs: now,
+                      )
                     : x,
             ]);
             await st.addLog('订阅「${s.name}」有 ${fresh.length} 个新视频，已加进下载');
@@ -239,8 +274,27 @@ class SubWatch extends ChangeNotifier {
           failed++;
         }
         if (i < todo.length - 1) {
-          await Future.delayed(Duration(milliseconds: 4000 + _rand.nextInt(4000)));
+          await Future.delayed(
+            Duration(milliseconds: 4000 + _rand.nextInt(4000)),
+          );
         }
+      }
+      // v1.3：关键词订阅（UP 那边被拦了就不查了）
+      if (!blocked && kwOn) {
+        status = '查关键词订阅…';
+        notifyListeners();
+        try {
+          kwHits = await KwSubs.check(
+            gap: () => Future.delayed(
+              Duration(milliseconds: 3000 + _rand.nextInt(3000)),
+            ),
+          );
+          if (kwHits > 0) {
+            Native.notifyResult('关键词订阅有 $kwHits 个新视频', '去「订阅」页的关键词里挑着下');
+          }
+        } on ApiError catch (e) {
+          if (e.isRiskControl) blocked = true;
+        } catch (_) {}
       }
     } finally {
       running = false;
@@ -259,8 +313,11 @@ class SubWatch extends ChangeNotifier {
     } else {
       st.subsStrikes = 0;
       st.subsLastMs = now;
+      final kwNote = kwHits > 0 ? '；关键词新发现 $kwHits 个' : '';
       status = added > 0
-          ? '查完了：$added 个新视频已加进下载'
+          ? '查完了：$added 个新视频已加进下载$kwNote'
+          : kwHits > 0
+          ? '查完了：UP 没新视频$kwNote'
           : '查完了：没有新视频${failed > 0 ? '（$failed 位没查到，下轮再试）' : ''}';
     }
     notifyListeners();

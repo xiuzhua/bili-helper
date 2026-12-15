@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../store.dart';
 import '../batch.dart';
 import '../ui.dart' show afterRouteIn;
 import '../widgets.dart';
@@ -19,19 +20,24 @@ class VideosPage extends StatefulWidget {
 class _VideosPageState extends State<VideosPage> {
   late final VideoPager _pager = VideoPager(widget.up.mid);
   final Set<int> _sel = {};
+
+  /// v1.3：下过的视频标「已下过」，批量勾选时一眼能看出来
+  final Set<String> _doneTitles = {for (final h in Store.I.dlHistory) h.title};
   final _scroll = ScrollController();
   bool _loading = false;
   bool _loadingAll = false;
   String _err = '';
 
   List<VideoItem> get _items => _pager.items;
-  List<VideoItem> get _picked => _items.where((v) => _sel.contains(v.aid)).toList();
+  List<VideoItem> get _picked =>
+      _items.where((v) => _sel.contains(v.aid)).toList();
 
   @override
   void initState() {
     super.initState();
     _scroll.addListener(() {
-      if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 400) _more();
+      if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 400)
+        _more();
     });
     // 等进场动画走完再发请求填列表，老机器转场不掉帧
     afterRouteIn(context, _more);
@@ -122,11 +128,19 @@ class _VideosPageState extends State<VideosPage> {
                 children: [
                   Avatar(widget.up.face, r: 14),
                   const SizedBox(width: 8),
-                  Flexible(child: Text(widget.up.name, overflow: TextOverflow.ellipsis)),
+                  Flexible(
+                    child: Text(
+                      widget.up.name,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
                 ],
               ),
         leading: selecting
-            ? IconButton(icon: const Icon(Icons.close), onPressed: () => setState(_sel.clear))
+            ? IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: () => setState(_sel.clear),
+              )
             : null,
         actions: [
           if (!selecting)
@@ -192,18 +206,29 @@ class _VideosPageState extends State<VideosPage> {
                             return VideoCard(
                               v,
                               selected: on,
-                              onTap: () =>
-                                  setState(() => on ? _sel.remove(v.aid) : _sel.add(v.aid)),
-                              onLongPress: () => videoMenu(context, v, widget.myMid),
+                              extra: _doneTitles.contains(v.title)
+                                  ? '已下过'
+                                  : null,
+                              onTap: () => setState(
+                                () => on ? _sel.remove(v.aid) : _sel.add(v.aid),
+                              ),
+                              onLongPress: () =>
+                                  videoMenu(context, v, widget.myMid),
                             );
                           },
                         ),
                       ),
                       SliverToBoxAdapter(
-                        child: listFooter(context, loading: _loading, end: !_pager.hasMore),
+                        child: listFooter(
+                          context,
+                          loading: _loading,
+                          end: !_pager.hasMore,
+                        ),
                       ),
                       SliverToBoxAdapter(
-                        child: SizedBox(height: MediaQuery.paddingOf(context).bottom + 16),
+                        child: SizedBox(
+                          height: MediaQuery.paddingOf(context).bottom + 16,
+                        ),
                       ),
                     ],
                   ),
@@ -211,7 +236,12 @@ class _VideosPageState extends State<VideosPage> {
         ],
       ),
       bottomNavigationBar: selecting
-          ? SelectionBar(onAct: _act, onDownload: _download, onAt: _at, count: _sel.length)
+          ? SelectionBar(
+              onAct: _act,
+              onDownload: _download,
+              onAt: _at,
+              count: _sel.length,
+            )
           : null,
     );
   }

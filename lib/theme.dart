@@ -31,12 +31,16 @@ enum AppStyle {
   final String desc;
   const AppStyle(this.label, this.desc);
 
-  static AppStyle parse(String s) =>
-      AppStyle.values.firstWhere((e) => e.name == s, orElse: () => AppStyle.warm);
+  static AppStyle parse(String s) => AppStyle.values.firstWhere(
+    (e) => e.name == s,
+    orElse: () => AppStyle.warm,
+  );
 }
 
-ThemeMode parseThemeMode(String s) =>
-    ThemeMode.values.firstWhere((e) => e.name == s, orElse: () => ThemeMode.system);
+ThemeMode parseThemeMode(String s) => ThemeMode.values.firstWhere(
+  (e) => e.name == s,
+  orElse: () => ThemeMode.system,
+);
 
 String themeModeLabel(ThemeMode m) => switch (m) {
   ThemeMode.system => '跟随系统',
@@ -62,13 +66,17 @@ class ThemePrefs {
     this.seed = kBiliPink,
   });
 
-  ThemePrefs copyWith({AppStyle? style, ThemeMode? mode, bool? pureBlack, Color? seed}) =>
-      ThemePrefs(
-        style: style ?? this.style,
-        mode: mode ?? this.mode,
-        pureBlack: pureBlack ?? this.pureBlack,
-        seed: seed ?? this.seed,
-      );
+  ThemePrefs copyWith({
+    AppStyle? style,
+    ThemeMode? mode,
+    bool? pureBlack,
+    Color? seed,
+  }) => ThemePrefs(
+    style: style ?? this.style,
+    mode: mode ?? this.mode,
+    pureBlack: pureBlack ?? this.pureBlack,
+    seed: seed ?? this.seed,
+  );
 
   @override
   bool operator ==(Object o) =>
@@ -218,7 +226,18 @@ extension TintsX on BuildContext {
 /// 一套风格在某个明暗下的全部颜色；ui.dart 的 appTheme 只认这个
 class Look {
   final Brightness brightness;
-  final Color bg, card, side, line, text, sub, hint, focus, accent, onAccent, snackBg, snackFg;
+  final Color bg,
+      card,
+      side,
+      line,
+      text,
+      sub,
+      hint,
+      focus,
+      accent,
+      onAccent,
+      snackBg,
+      snackFg;
   final ColorScheme scheme;
   final Tints tints;
 
@@ -265,27 +284,35 @@ Look _warm(Brightness b) {
   final text = dark ? const Color(0xFFF0EEE6) : const Color(0xFF141413);
   final sub = dark ? const Color(0xFFB0AEA5) : const Color(0xFF5E5D59);
   final accent = dark ? const Color(0xFFD97757) : const Color(0xFFC96442);
-  final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFFC96442), brightness: b).copyWith(
-    primary: accent,
-    onPrimary: Colors.white,
-    primaryContainer: dark ? const Color(0xFF4A3028) : t.peach,
-    onPrimaryContainer: dark ? t.peach : const Color(0xFF9A4632),
-    secondary: sub,
-    secondaryContainer: dark ? const Color(0xFF3A3936) : t.lavender,
-    onSecondaryContainer: text,
-    surface: bg,
-    onSurface: text,
-    onSurfaceVariant: sub,
-    surfaceContainerLowest: card,
-    surfaceContainerLow: card,
-    surfaceContainer: dark ? const Color(0xFF2B2B29) : const Color(0xFFF0EEE6),
-    surfaceContainerHigh: dark ? const Color(0xFF353533) : t.lavender,
-    surfaceContainerHighest: dark ? const Color(0xFF3A3A37) : const Color(0xFFE3E0D5),
-    outline: dark ? const Color(0xFF6B6A65) : const Color(0xFF87867F),
-    outlineVariant: line,
-    error: const Color(0xFFB53333),
-    surfaceTint: Colors.transparent,
-  );
+  final scheme =
+      ColorScheme.fromSeed(
+        seedColor: const Color(0xFFC96442),
+        brightness: b,
+      ).copyWith(
+        primary: accent,
+        onPrimary: Colors.white,
+        primaryContainer: dark ? const Color(0xFF4A3028) : t.peach,
+        onPrimaryContainer: dark ? t.peach : const Color(0xFF9A4632),
+        secondary: sub,
+        secondaryContainer: dark ? const Color(0xFF3A3936) : t.lavender,
+        onSecondaryContainer: text,
+        surface: bg,
+        onSurface: text,
+        onSurfaceVariant: sub,
+        surfaceContainerLowest: card,
+        surfaceContainerLow: card,
+        surfaceContainer: dark
+            ? const Color(0xFF2B2B29)
+            : const Color(0xFFF0EEE6),
+        surfaceContainerHigh: dark ? const Color(0xFF353533) : t.lavender,
+        surfaceContainerHighest: dark
+            ? const Color(0xFF3A3A37)
+            : const Color(0xFFE3E0D5),
+        outline: dark ? const Color(0xFF6B6A65) : const Color(0xFF87867F),
+        outlineVariant: line,
+        error: const Color(0xFFB53333),
+        surfaceTint: Colors.transparent,
+      );
   return Look(
     brightness: b,
     bg: bg,
@@ -316,7 +343,10 @@ Look _seeded(Color seed, Brightness b) {
   final lightCard = l.surfaceContainerLowest;
   final darkCard = dark
       ? card
-      : ColorScheme.fromSeed(seedColor: seed, brightness: Brightness.dark).surfaceContainer;
+      : ColorScheme.fromSeed(
+          seedColor: seed,
+          brightness: Brightness.dark,
+        ).surfaceContainer;
   final tints = Tints(
     terracotta: l.primary,
     indigo: l.primary,
@@ -362,8 +392,27 @@ Look _seeded(Color seed, Brightness b) {
 // ---------------- Catppuccin（配色来自 github.com/catppuccin/palette，MIT 许可） ----------------
 
 class _Ctp {
-  final Color rosewater, pink, mauve, red, maroon, peach, yellow, green, teal, sky, blue, lavender;
-  final Color text, subtext1, subtext0, overlay2, overlay1, overlay0, surface2, surface1, surface0;
+  final Color rosewater,
+      pink,
+      mauve,
+      red,
+      maroon,
+      peach,
+      yellow,
+      green,
+      teal,
+      sky,
+      blue,
+      lavender;
+  final Color text,
+      subtext1,
+      subtext0,
+      overlay2,
+      overlay1,
+      overlay0,
+      surface2,
+      surface1,
+      surface0;
   final Color base, mantle, crust;
   const _Ctp({
     required this.rosewater,
@@ -456,38 +505,39 @@ Look _catppuccin(Brightness b) {
   final side = dark ? c.mantle : c.crust;
   final line = dark ? c.surface1 : c.surface0;
   final onAccent = dark ? c.crust : c.base;
-  final scheme = ColorScheme.fromSeed(seedColor: c.mauve, brightness: b).copyWith(
-    primary: c.mauve,
-    onPrimary: onAccent,
-    primaryContainer: Color.lerp(bg, c.mauve, dark ? 0.28 : 0.18),
-    onPrimaryContainer: c.text,
-    secondary: c.lavender,
-    onSecondary: onAccent,
-    secondaryContainer: dark ? c.surface1 : c.surface0,
-    onSecondaryContainer: c.text,
-    tertiary: c.pink,
-    onTertiary: onAccent,
-    tertiaryContainer: Color.lerp(bg, c.pink, dark ? 0.28 : 0.2),
-    onTertiaryContainer: c.text,
-    error: c.red,
-    onError: onAccent,
-    errorContainer: Color.lerp(bg, c.red, dark ? 0.28 : 0.16),
-    onErrorContainer: c.text,
-    surface: bg,
-    onSurface: c.text,
-    onSurfaceVariant: c.subtext0,
-    surfaceContainerLowest: card,
-    surfaceContainerLow: card,
-    surfaceContainer: side,
-    surfaceContainerHigh: dark ? c.surface1 : c.surface0,
-    surfaceContainerHighest: dark ? c.surface2 : c.surface1,
-    outline: c.overlay0,
-    outlineVariant: line,
-    inverseSurface: c.text,
-    onInverseSurface: c.base,
-    inversePrimary: dark ? _latte.mauve : _mocha.mauve,
-    surfaceTint: Colors.transparent,
-  );
+  final scheme = ColorScheme.fromSeed(seedColor: c.mauve, brightness: b)
+      .copyWith(
+        primary: c.mauve,
+        onPrimary: onAccent,
+        primaryContainer: Color.lerp(bg, c.mauve, dark ? 0.28 : 0.18),
+        onPrimaryContainer: c.text,
+        secondary: c.lavender,
+        onSecondary: onAccent,
+        secondaryContainer: dark ? c.surface1 : c.surface0,
+        onSecondaryContainer: c.text,
+        tertiary: c.pink,
+        onTertiary: onAccent,
+        tertiaryContainer: Color.lerp(bg, c.pink, dark ? 0.28 : 0.2),
+        onTertiaryContainer: c.text,
+        error: c.red,
+        onError: onAccent,
+        errorContainer: Color.lerp(bg, c.red, dark ? 0.28 : 0.16),
+        onErrorContainer: c.text,
+        surface: bg,
+        onSurface: c.text,
+        onSurfaceVariant: c.subtext0,
+        surfaceContainerLowest: card,
+        surfaceContainerLow: card,
+        surfaceContainer: side,
+        surfaceContainerHigh: dark ? c.surface1 : c.surface0,
+        surfaceContainerHighest: dark ? c.surface2 : c.surface1,
+        outline: c.overlay0,
+        outlineVariant: line,
+        inverseSurface: c.text,
+        onInverseSurface: c.base,
+        inversePrimary: dark ? _latte.mauve : _mocha.mauve,
+        surfaceTint: Colors.transparent,
+      );
   // 强调色用 Latte 的（亮暗一致、压白字清楚），浅底色用 Mocha 的粉彩
   final tints = Tints(
     terracotta: _latte.mauve,
@@ -557,6 +607,10 @@ Look _black(Look l) {
       surfaceContainerHighest: dim(s.surfaceContainerHighest, 0.75),
       outlineVariant: dim(l.line, 0.75),
     ),
-    tints: l.tints.copyWith(surfDark: card, sheet: card, band: dim(l.tints.band, 0.6)),
+    tints: l.tints.copyWith(
+      surfDark: card,
+      sheet: card,
+      band: dim(l.tints.band, 0.6),
+    ),
   );
 }

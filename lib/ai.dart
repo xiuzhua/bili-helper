@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import 'ai_img.dart';
 import 'api.dart';
 import 'batch.dart';
 import 'dsh.dart';
@@ -15,6 +16,9 @@ import 'plat.dart';
 import 'runner.dart';
 import 'store.dart';
 import 'subs.dart';
+import 'ai_text.dart';
+import 'comments.dart';
+import 'video_eye.dart';
 
 // =====================================================================
 // AI 助手：全在手机上跑，App 直接请求用户自己填的模型接口，不经过任何中转服务器。
@@ -39,6 +43,12 @@ class AiConfig {
   String model;
   String deployment; // Azure 部署名
   String apiVersion; // Azure api-version
+
+  /// v1.3：同一个接口下存的其它模型（输入框上的标签点一下切换）
+  List<String> models;
+
+  /// v1.3：思考强度：'' 自动（不传）/ low / medium / high
+  String effort;
   AiConfig({
     this.provider = AiProvider.openai,
     this.base = '',
@@ -46,7 +56,29 @@ class AiConfig {
     this.model = '',
     this.deployment = '',
     this.apiVersion = '2024-10-21',
-  });
+    List<String>? models,
+    this.effort = '',
+  }) : models = models ?? [];
+
+  /// 可切换的全部模型（当前的在第一个，去重）
+  List<String> get allModels {
+    final cur = provider == AiProvider.azure ? deployment.trim() : model.trim();
+    return {
+      if (cur.isNotEmpty) cur,
+      for (final m in models)
+        if (m.trim().isNotEmpty) m.trim(),
+    }.toList();
+  }
+
+  static const efforts = {'': '自动', 'low': '低', 'medium': '中', 'high': '高'};
+
+  /// Anthropic 思考预算（token）
+  static int thinkBudget(String e) => switch (e) {
+    'low' => 2048,
+    'medium' => 8192,
+    'high' => 16000,
+    _ => 0,
+  };
 
   bool get ready =>
       key.isNotEmpty &&
@@ -61,11 +93,19 @@ class AiConfig {
   static Future<AiConfig> load() async {
     final st = Store.I;
     final c = AiConfig(
-      provider: AiProvider.values.asNameMap()[st.str('aiProv')] ?? AiProvider.openai,
+      provider:
+          AiProvider.values.asNameMap()[st.str('aiProv')] ?? AiProvider.openai,
       base: st.str('aiBase'),
       model: st.str('aiModel'),
       deployment: st.str('aiDeploy'),
       apiVersion: st.str('aiVer', '2024-10-21'),
+      models: st
+          .str('aiModels')
+          .split('\n')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList(),
+      effort: efforts.containsKey(st.str('aiEffort')) ? st.str('aiEffort') : '',
     );
     var k = st.str('aiKey');
     final enc = st.str('aiKeyEnc');
@@ -86,10 +126,18 @@ class AiConfig {
     await st.setStr('aiModel', model.trim());
     await st.setStr('aiDeploy', deployment.trim());
     await st.setStr('aiVer', apiVersion.trim());
+    await st.setStr(
+      'aiModels',
+      models.map((e) => e.trim()).where((e) => e.isNotEmpty).join('\n'),
+    );
+    await st.setStr('aiEffort', effort);
     var done = false;
     if (key.isNotEmpty && await Native.secureOk()) {
       try {
-        await st.setStr('aiKeyEnc', await Native.encrypt(base64.encode(utf8.encode(key))));
+        await st.setStr(
+          'aiKeyEnc',
+          await Native.encrypt(base64.encode(utf8.encode(key))),
+        );
         await st.drop('aiKey');
         done = true;
       } catch (_) {}
@@ -110,8 +158,11 @@ class AiCall {
   final Map<String, dynamic> args;
   const AiCall(this.id, this.name, this.args);
   Map<String, dynamic> toJson() => {'i': id, 'n': name, 'a': args};
-  factory AiCall.fromJson(Map<String, dynamic> j) =>
-      AiCall('${j['i']}', '${j['n']}', (j['a'] as Map?)?.cast<String, dynamic>() ?? {});
+  factory AiCall.fromJson(Map<String, dynamic> j) => AiCall(
+    '${j['i']}',
+    '${j['n']}',
+    (j['a'] as Map?)?.cast<String, dynamic>() ?? {},
+  );
 }
 
 /// role：user / assistant / tool / error（error 只给人看，不发给模型）
@@ -121,7 +172,25 @@ class AiMsg {
   final List<AiCall> calls;
   final String callId;
   final String name;
-  AiMsg(this.role, this.text, {this.calls = const [], this.callId = '', this.name = ''});
+
+  /// v1.3：用户发的图片（本机文件路径）
+  final List<String> imgs;
+
+  /// v1.3：模型的思考过程（只给人看）
+  String think;
+
+  /// v1.3：Anthropic 的思考块（带签名，工具调用时要原样发回去）
+  final List<Map<String, dynamic>> raw;
+  AiMsg(
+    this.role,
+    this.text, {
+    this.calls = const [],
+    this.callId = '',
+    this.name = '',
+    this.imgs = const [],
+    this.think = '',
+    this.raw = const [],
+  });
 
   Map<String, dynamic> toJson() => {
     'r': role,
@@ -129,16 +198,35 @@ class AiMsg {
     if (calls.isNotEmpty) 'c': calls.map((e) => e.toJson()).toList(),
     if (callId.isNotEmpty) 'id': callId,
     if (name.isNotEmpty) 'n': name,
+    if (imgs.isNotEmpty) 'img': imgs,
+    if (think.isNotEmpty) 'th': think,
+    if (raw.isNotEmpty) 'raw': raw,
   };
   factory AiMsg.fromJson(Map<String, dynamic> j) => AiMsg(
     '${j['r']}',
     '${j['t'] ?? ''}',
     calls: [
-      for (final c in (j['c'] as List?) ?? const []) AiCall.fromJson(c as Map<String, dynamic>),
+      for (final c in (j['c'] as List?) ?? const [])
+        AiCall.fromJson(c as Map<String, dynamic>),
     ],
     callId: '${j['id'] ?? ''}',
     name: '${j['n'] ?? ''}',
+    imgs: [for (final e in (j['img'] as List?) ?? const []) '$e'],
+    think: '${j['th'] ?? ''}',
+    raw: [
+      for (final e in (j['raw'] as List?) ?? const [])
+        if (e is Map) e.cast<String, dynamic>(),
+    ],
   );
+}
+
+/// v1.3：模型一轮的完整回答
+class AiReply {
+  final String text;
+  final List<AiCall> calls;
+  final String think;
+  final List<Map<String, dynamic>> raw;
+  const AiReply(this.text, this.calls, {this.think = '', this.raw = const []});
 }
 
 class AiChat {
@@ -150,9 +238,15 @@ class AiChat {
   /// 自动压缩：msgs[0, cut) 已被总结进 summary，不再原样发给模型（界面上照常显示）
   String summary;
   int cut;
-  AiChat(this.id, {this.title = '', int? ts, List<AiMsg>? msgs, this.summary = '', this.cut = 0})
-    : ts = ts ?? DateTime.now().millisecondsSinceEpoch,
-      msgs = msgs ?? [];
+  AiChat(
+    this.id, {
+    this.title = '',
+    int? ts,
+    List<AiMsg>? msgs,
+    this.summary = '',
+    this.cut = 0,
+  }) : ts = ts ?? DateTime.now().millisecondsSinceEpoch,
+       msgs = msgs ?? [];
   Map<String, dynamic> toJson() => {
     'id': id,
     'title': title,
@@ -168,7 +262,8 @@ class AiChat {
     summary: '${j['s'] ?? ''}',
     cut: toInt(j['cut']),
     msgs: [
-      for (final m in (j['m'] as List?) ?? const []) AiMsg.fromJson(m as Map<String, dynamic>),
+      for (final m in (j['m'] as List?) ?? const [])
+        AiMsg.fromJson(m as Map<String, dynamic>),
     ],
   );
 }
@@ -208,7 +303,9 @@ class AiClient {
     switch (c.provider) {
       case AiProvider.openai:
         if (b.endsWith('/chat/completions')) return b;
-        return Uri.parse(b).path.isEmpty ? '$b/v1/chat/completions' : '$b/chat/completions';
+        return Uri.parse(b).path.isEmpty
+            ? '$b/v1/chat/completions'
+            : '$b/chat/completions';
       case AiProvider.azure:
         if (b.contains('/chat/completions')) return b;
         return '$b/openai/deployments/${c.deployment.trim()}/chat/completions'
@@ -219,22 +316,48 @@ class AiClient {
     }
   }
 
-  /// 发一轮对话，返回 (文字, 工具调用)
+  bool get _anth => c.provider == AiProvider.anthropic;
+
+  (Map<String, String>, Map<String, dynamic>) _req(
+    String system,
+    List<AiMsg> msgs,
+    List<AiTool> tools, {
+    bool think = true,
+  }) {
+    final headers = <String, String>{
+      if (c.provider == AiProvider.openai) 'Authorization': 'Bearer ${c.key}',
+      if (c.provider == AiProvider.azure) 'api-key': c.key,
+      if (_anth) 'x-api-key': c.key,
+      if (_anth) 'anthropic-version': '2023-06-01',
+      if (_anth) 'anthropic-dangerous-direct-browser-access': 'true',
+    };
+    final effort = think ? c.effort : '';
+    final body = _anth
+        ? _anthBody(system, msgs, tools, effort)
+        : _oaiBody(system, msgs, tools, effort);
+    return (headers, body);
+  }
+
+  /// 发一轮对话，返回 (文字, 工具调用)。[think] = false 时不带思考强度（压缩、总结这类小活）
   Future<(String, List<AiCall>)> chat(
     String system,
     List<AiMsg> msgs,
     List<AiTool> tools, {
     CancelToken? cancel,
+    bool think = false,
   }) async {
-    final anth = c.provider == AiProvider.anthropic;
-    final headers = <String, String>{
-      if (c.provider == AiProvider.openai) 'Authorization': 'Bearer ${c.key}',
-      if (c.provider == AiProvider.azure) 'api-key': c.key,
-      if (anth) 'x-api-key': c.key,
-      if (anth) 'anthropic-version': '2023-06-01',
-      if (anth) 'anthropic-dangerous-direct-browser-access': 'true',
-    };
-    final body = anth ? _anthBody(system, msgs, tools) : _oaiBody(system, msgs, tools);
+    final r = await chatFull(system, msgs, tools, cancel: cancel, think: think);
+    return (r.text, r.calls);
+  }
+
+  Future<AiReply> chatFull(
+    String system,
+    List<AiMsg> msgs,
+    List<AiTool> tools, {
+    CancelToken? cancel,
+    bool think = true,
+  }) async {
+    final (headers, body) = _req(system, msgs, tools, think: think);
     Response r;
     try {
       r = await _dio.post(
@@ -249,7 +372,95 @@ class AiClient {
     }
     final d = r.data is String ? jsonDecode(r.data as String) : r.data;
     if (d is! Map) throw ApiError(-1, '模型返回格式看不懂');
-    return anth ? _anthParse(d) : _oaiParse(d);
+    return _anth ? _anthParse(d) : _oaiParse(d);
+  }
+
+  /// v1.3：流式版，边生成边回调 [onText] / [onThink]。接口不认流式时自动退回普通请求。
+  Future<AiReply> chatStream(
+    String system,
+    List<AiMsg> msgs,
+    List<AiTool> tools, {
+    CancelToken? cancel,
+    bool think = true,
+    required void Function(String delta) onText,
+    void Function(String delta)? onThink,
+  }) async {
+    final (headers, body) = _req(system, msgs, tools, think: think);
+    body['stream'] = true;
+    Response<ResponseBody> r;
+    try {
+      r = await _dio.post<ResponseBody>(
+        _url(),
+        data: jsonEncode(body),
+        cancelToken: cancel,
+        options: Options(
+          headers: {...headers, 'Accept': 'text/event-stream'},
+          contentType: 'application/json',
+          responseType: ResponseType.stream,
+        ),
+      );
+    } on DioException catch (e) {
+      if (e.type == DioExceptionType.cancel) rethrow;
+      final code = e.response?.statusCode ?? -1;
+      final msg = await _errTextStream(e);
+      // 有的中转站不认 stream 参数：退回普通请求
+      if (const {400, 404, 405, 415, 422, 501}.contains(code) &&
+          msg.contains('stream')) {
+        final out = await chatFull(
+          system,
+          msgs,
+          tools,
+          cancel: cancel,
+          think: think,
+        );
+        if (out.think.isNotEmpty) onThink?.call(out.think);
+        if (out.text.isNotEmpty) onText(out.text);
+        return out;
+      }
+      throw ApiError(code, msg);
+    }
+    final ct = r.headers.value('content-type') ?? '';
+    final lines = r.data!.stream
+        .cast<List<int>>()
+        .transform(utf8.decoder)
+        .transform(const LineSplitter());
+    if (!ct.contains('event-stream') && ct.contains('json')) {
+      final d = jsonDecode(await lines.join('\n'));
+      if (d is! Map) throw ApiError(-1, '模型返回格式看不懂');
+      final out = _anth ? _anthParse(d) : _oaiParse(d);
+      if (out.think.isNotEmpty) onThink?.call(out.think);
+      if (out.text.isNotEmpty) onText(out.text);
+      return out;
+    }
+    final acc = AiStreamAcc(_anth);
+    await for (final l in lines) {
+      final (t, th) = acc.feed2(l);
+      if (th.isNotEmpty) onThink?.call(th);
+      if (t.isNotEmpty) onText(t);
+      if (acc.done) break;
+    }
+    if (acc.error != null) throw ApiError(-1, acc.error!);
+    return acc.reply();
+  }
+
+  static Future<String> _errTextStream(DioException e) async {
+    final d = e.response?.data;
+    if (d is ResponseBody) {
+      try {
+        final s = await d.stream
+            .cast<List<int>>()
+            .transform(utf8.decoder)
+            .join();
+        return _errText(
+          DioException(
+            requestOptions: e.requestOptions,
+            response: Response(requestOptions: e.requestOptions, data: s),
+          ),
+        );
+      } catch (_) {}
+      return e.message ?? e.type.name;
+    }
+    return _errText(e);
   }
 
   static String _errText(DioException e) {
@@ -263,17 +474,43 @@ class AiClient {
         if (m['message'] != null) return '${m['message']}';
       }
     } catch (_) {}
-    if (d is String && d.isNotEmpty) return d.length > 200 ? d.substring(0, 200) : d;
+    if (d is String && d.isNotEmpty)
+      return d.length > 200 ? d.substring(0, 200) : d;
     return e.message ?? e.type.name;
   }
 
-  Map<String, dynamic> _oaiBody(String system, List<AiMsg> msgs, List<AiTool> tools) => {
+  /// v1.3：图片转成 base64（读不到的跳过）
+  static List<(String mime, String b64)> _imgData(List<String> paths) => [
+    for (final p in paths)
+      if (File(p).existsSync())
+        (
+          p.toLowerCase().endsWith('.png')
+              ? 'image/png'
+              : p.toLowerCase().endsWith('.webp')
+              ? 'image/webp'
+              : p.toLowerCase().endsWith('.gif')
+              ? 'image/gif'
+              : 'image/jpeg',
+          base64Encode(File(p).readAsBytesSync()),
+        ),
+  ];
+
+  Map<String, dynamic> _oaiBody(
+    String system,
+    List<AiMsg> msgs,
+    List<AiTool> tools,
+    String effort,
+  ) => {
     if (c.provider == AiProvider.openai) 'model': c.model.trim(),
     'messages': [
       {'role': 'system', 'content': system},
       for (final m in msgs)
         switch (m.role) {
-          'tool' => {'role': 'tool', 'tool_call_id': m.callId, 'content': m.text},
+          'tool' => {
+            'role': 'tool',
+            'tool_call_id': m.callId,
+            'content': m.text,
+          },
           'assistant' => {
             'role': 'assistant',
             'content': m.text,
@@ -283,9 +520,23 @@ class AiClient {
                   {
                     'id': k.id,
                     'type': 'function',
-                    'function': {'name': k.name, 'arguments': jsonEncode(k.args)},
+                    'function': {
+                      'name': k.name,
+                      'arguments': jsonEncode(k.args),
+                    },
                   },
               ],
+          },
+          _ when m.imgs.isNotEmpty => {
+            'role': 'user',
+            'content': [
+              {'type': 'text', 'text': m.text},
+              for (final (mime, b64) in _imgData(m.imgs))
+                {
+                  'type': 'image_url',
+                  'image_url': {'url': 'data:$mime;base64,$b64'},
+                },
+            ],
           },
           _ => {'role': 'user', 'content': m.text},
         },
@@ -295,31 +546,51 @@ class AiClient {
         for (final t in tools)
           {
             'type': 'function',
-            'function': {'name': t.name, 'description': t.desc, 'parameters': t.schema},
+            'function': {
+              'name': t.name,
+              'description': t.desc,
+              'parameters': t.schema,
+            },
           },
       ],
-    'temperature': 0.3,
+    if (effort.isNotEmpty) 'reasoning_effort': effort else 'temperature': 0.3,
   };
 
-  (String, List<AiCall>) _oaiParse(Map d) {
+  AiReply _oaiParse(Map d) {
     final m = (d['choices'] as List?)?.firstOrNull?['message'] as Map?;
     if (m == null) throw ApiError(-1, '模型没有返回内容');
     final calls = <AiCall>[];
     for (final t in (m['tool_calls'] as List?) ?? const []) {
       final f = t['function'] as Map? ?? const {};
       calls.add(
-        AiCall('${t['id'] ?? 'call_${calls.length}'}', '${f['name']}', _args(f['arguments'])),
+        AiCall(
+          '${t['id'] ?? 'call_${calls.length}'}',
+          '${f['name']}',
+          _args(f['arguments']),
+        ),
       );
     }
-    return ('${m['content'] ?? ''}'.trim(), calls);
+    return AiReply(
+      '${m['content'] ?? ''}'.trim(),
+      calls,
+      think: '${m['reasoning_content'] ?? m['reasoning'] ?? ''}'.trim(),
+    );
   }
 
-  Map<String, dynamic> _anthBody(String system, List<AiMsg> msgs, List<AiTool> tools) {
+  Map<String, dynamic> _anthBody(
+    String system,
+    List<AiMsg> msgs,
+    List<AiTool> tools,
+    String effort,
+  ) {
+    final budget = AiConfig.thinkBudget(effort);
     final out = <Map<String, dynamic>>[];
     void push(String role, List<Map<String, dynamic>> blocks) {
       if (blocks.isEmpty) return;
       if (out.isNotEmpty && out.last['role'] == role) {
-        (out.last['content'] as List).addAll(blocks); // 连着两条同角色的合并（Anthropic 要求交替）
+        (out.last['content'] as List).addAll(
+          blocks,
+        ); // 连着两条同角色的合并（Anthropic 要求交替）
       } else {
         out.add({'role': role, 'content': blocks});
       }
@@ -333,37 +604,59 @@ class AiClient {
           ]);
         case 'assistant':
           push('assistant', [
+            if (budget > 0) ...m.raw,
             if (m.text.isNotEmpty) {'type': 'text', 'text': m.text},
             for (final k in m.calls)
               {'type': 'tool_use', 'id': k.id, 'name': k.name, 'input': k.args},
           ]);
         default:
           push('user', [
+            for (final (mime, b64) in _imgData(m.imgs))
+              {
+                'type': 'image',
+                'source': {'type': 'base64', 'media_type': mime, 'data': b64},
+              },
             {'type': 'text', 'text': m.text},
           ]);
       }
     }
     return {
       'model': c.model.trim(),
-      'max_tokens': 4096,
+      'max_tokens': 4096 + budget,
+      if (budget > 0) 'thinking': {'type': 'enabled', 'budget_tokens': budget},
       'system': system,
       'messages': out,
       if (tools.isNotEmpty)
         'tools': [
-          for (final t in tools) {'name': t.name, 'description': t.desc, 'input_schema': t.schema},
+          for (final t in tools)
+            {'name': t.name, 'description': t.desc, 'input_schema': t.schema},
         ],
     };
   }
 
-  (String, List<AiCall>) _anthParse(Map d) {
+  AiReply _anthParse(Map d) {
     final text = StringBuffer();
+    final think = StringBuffer();
+    final raw = <Map<String, dynamic>>[];
     final calls = <AiCall>[];
     for (final b in (d['content'] as List?) ?? const []) {
+      if (b is! Map) continue;
       if (b['type'] == 'text') text.write(b['text'] ?? '');
-      if (b['type'] == 'tool_use')
+      if (b['type'] == 'thinking') {
+        think.write(b['thinking'] ?? '');
+        raw.add(b.cast<String, dynamic>());
+      }
+      if (b['type'] == 'redacted_thinking') raw.add(b.cast<String, dynamic>());
+      if (b['type'] == 'tool_use') {
         calls.add(AiCall('${b['id']}', '${b['name']}', _args(b['input'])));
+      }
     }
-    return (text.toString().trim(), calls);
+    return AiReply(
+      text.toString().trim(),
+      calls,
+      think: think.toString().trim(),
+      raw: raw,
+    );
   }
 
   static Map<String, dynamic> _args(dynamic a) {
@@ -378,6 +671,146 @@ class AiClient {
   }
 }
 
+/// v1.3：流式输出（SSE）拼装器，OpenAI 兼容和 Anthropic 两种格式都认
+class AiStreamAcc {
+  final bool anth;
+  AiStreamAcc(this.anth);
+  final _text = StringBuffer();
+  final _think = StringBuffer();
+  final _calls = <int, _Slot>{};
+  final _blocks = <int, Map<String, dynamic>>{};
+  String? error;
+  bool done = false;
+
+  /// 喂一行 SSE；返回这一行新增的文字
+  String feed(String line) => feed2(line).$1;
+
+  /// 喂一行 SSE；返回 (新增文字, 新增思考)
+  (String, String) feed2(String line) {
+    final l = line.trim();
+    if (!l.startsWith('data:')) return ('', '');
+    final p = l.substring(5).trim();
+    if (p.isEmpty) return ('', '');
+    if (p == '[DONE]') {
+      done = true;
+      return ('', '');
+    }
+    Object? j;
+    try {
+      j = jsonDecode(p);
+    } catch (_) {
+      return ('', '');
+    }
+    if (j is! Map) return ('', '');
+    final err = j['error'];
+    if (err != null) {
+      error = err is Map ? '${err['message'] ?? err}' : '$err';
+      done = true;
+      return ('', '');
+    }
+    final (t, th) = anth ? _anthLine(j) : _oaiLine(j);
+    _text.write(t);
+    _think.write(th);
+    return (t, th);
+  }
+
+  _Slot _slot(int i) => _calls.putIfAbsent(i, _Slot.new);
+
+  (String, String) _oaiLine(Map j) {
+    final ch = (j['choices'] as List?)?.firstOrNull;
+    if (ch is! Map) return ('', '');
+    final d = (ch['delta'] ?? ch['message']) as Map? ?? const {};
+    for (final tc in (d['tool_calls'] as List?) ?? const []) {
+      if (tc is! Map) continue;
+      final s = _slot(toInt(tc['index'] ?? _calls.length));
+      final f = tc['function'] as Map? ?? const {};
+      if (tc['id'] != null && s.id.isEmpty) s.id.write(tc['id']);
+      if (f['name'] != null && s.name.isEmpty) s.name.write(f['name']);
+      final a = f['arguments'];
+      if (a is String) s.args.write(a);
+      if (a is Map) s.args.write(jsonEncode(a));
+    }
+    final t = d['content'];
+    final th = d['reasoning_content'] ?? d['reasoning'];
+    return (t is String ? t : '', th is String ? th : '');
+  }
+
+  (String, String) _anthLine(Map j) {
+    final i = toInt(j['index']);
+    switch (j['type']) {
+      case 'content_block_start':
+        final b = (j['content_block'] as Map? ?? const {})
+            .cast<String, dynamic>();
+        if (b['type'] == 'tool_use') {
+          final s = _slot(i);
+          s.id.write(b['id'] ?? '');
+          s.name.write(b['name'] ?? '');
+          if (b['input'] is Map && (b['input'] as Map).isNotEmpty)
+            s.input = b['input'] as Map;
+        }
+        if (b['type'] == 'thinking')
+          _blocks[i] = {'type': 'thinking', 'thinking': '', 'signature': ''};
+        if (b['type'] == 'redacted_thinking') _blocks[i] = Map.of(b);
+        if (b['type'] == 'text' && b['text'] is String)
+          return (b['text'] as String, '');
+      case 'content_block_delta':
+        final d = j['delta'] as Map? ?? const {};
+        switch (d['type']) {
+          case 'text_delta':
+            return ('${d['text'] ?? ''}', '');
+          case 'input_json_delta':
+            _slot(i).args.write(d['partial_json'] ?? '');
+          case 'thinking_delta':
+            final t = '${d['thinking'] ?? ''}';
+            final b = _blocks[i];
+            if (b != null) b['thinking'] = '${b['thinking']}$t';
+            return ('', t);
+          case 'signature_delta':
+            final b = _blocks[i];
+            if (b != null)
+              b['signature'] = '${b['signature']}${d['signature'] ?? ''}';
+        }
+      case 'message_stop':
+        done = true;
+    }
+    return ('', '');
+  }
+
+  (String, List<AiCall>) result() {
+    final r = reply();
+    return (r.text, r.calls);
+  }
+
+  AiReply reply() {
+    final keys = _calls.keys.toList()..sort();
+    final calls = <AiCall>[
+      for (final k in keys)
+        if (_calls[k]!.name.isNotEmpty)
+          AiCall(
+            _calls[k]!.id.isEmpty ? 'call_$k' : '${_calls[k]!.id}',
+            '${_calls[k]!.name}',
+            _calls[k]!.args.isNotEmpty
+                ? AiClient._args('${_calls[k]!.args}')
+                : (_calls[k]!.input?.cast<String, dynamic>() ?? {}),
+          ),
+    ];
+    final bk = _blocks.keys.toList()..sort();
+    return AiReply(
+      _text.toString().trim(),
+      calls,
+      think: _think.toString().trim(),
+      raw: [for (final k in bk) _blocks[k]!],
+    );
+  }
+}
+
+class _Slot {
+  final id = StringBuffer();
+  final name = StringBuffer();
+  final args = StringBuffer();
+  Map? input;
+}
+
 // ----------------------------- 工具 -----------------------------
 
 const _vidTargets = {
@@ -386,7 +819,10 @@ const _vidTargets = {
     'items': {'type': 'string'},
     'description': '视频 BV 号列表',
   },
-  'up_mid': {'type': 'integer', 'description': '指定 UP 的 mid：表示该 UP 的全部视频（App 会自己翻全）'},
+  'up_mid': {
+    'type': 'integer',
+    'description': '指定 UP 的 mid：表示该 UP 的全部视频（App 会自己翻全）',
+  },
   'limit': {'type': 'integer', 'description': '只取最新的前 N 个；不填 = 全部'},
 };
 
@@ -440,7 +876,82 @@ final aiTools = <AiTool>[
     },
     ['mid'],
   ),
-  const AiTool('get_subtitles', '读取视频字幕全文（用于总结 / 回答内容问题）。没有字幕的视频会说明', {..._vidTargets}),
+  const AiTool(
+    'watch_video',
+    '「看」一个视频：按时间均匀抽几张截图（带时间点）连同字幕一起给你看。用户想知道画面内容、'
+        '视频里出现了什么、没有字幕的视频讲了什么时用。需要当前模型能看图片',
+    {
+      'bvid': {'type': 'string'},
+      'frames': {'type': 'integer', 'description': '抽几帧，4～16，不填用用户设置的数'},
+    },
+    ['bvid'],
+  ),
+  const AiTool(
+    'play_video',
+    '在 App 里直接打开并播放一个视频（在线播放）。用户说「打开 / 放 / 看一下 / 跳到第几分钟」时用，'
+        '别只回一个 BV 号',
+    {
+      'bvid': {'type': 'string'},
+      'start': {'type': 'integer', 'description': '从第几秒开始放，可不填'},
+    },
+    ['bvid'],
+  ),
+  const AiTool(
+    'read_comments',
+    '读一个视频的评论区（自动翻页，含楼中楼），用于总结评论、回答「大家怎么说」。返回每条的 #rpid',
+    {
+      'bvid': {'type': 'string'},
+      'max': {'type': 'integer', 'description': '最多读多少条主楼，默认 100，最多 300'},
+      'order': {
+        'type': 'string',
+        'enum': ['hot', 'time'],
+        'description': '按热度还是按时间，默认 hot',
+      },
+    },
+    ['bvid'],
+  ),
+  const AiTool(
+    'reply_comment',
+    '替用户回复评论区里的「一条」评论（rpid 来自 read_comments）。一次只能回一条，App 会把原评论和'
+        '回复内容给用户看，用户按「发送」才会发出',
+    {
+      'bvid': {'type': 'string'},
+      'rpid': {'type': 'integer'},
+      'text': {'type': 'string'},
+    },
+    ['bvid', 'rpid', 'text'],
+  ),
+  const AiTool(
+    'up_profile',
+    '读 UP 主的公开资料：签名、粉丝数、关注数、投稿数、获赞、等级、认证，外加最近几个投稿。只读',
+    {
+      'mid': {'type': 'integer'},
+    },
+    ['mid'],
+  ),
+  const AiTool(
+    'search_subtitles',
+    '在一批视频的字幕里搜关键词，返回哪个视频、第几分几秒说了什么。用户问「哪一期讲过 xx」时用。'
+        '没字幕的视频会跳过；一次最多查 40 个视频',
+    {
+      ..._vidTargets,
+      'keyword': {'type': 'string', 'description': '要找的词，多个词用空格分开（都出现才算）'},
+    },
+    ['keyword'],
+  ),
+  const AiTool(
+    'edit_my_title',
+    '帮用户改「自己投稿」的标题（一次一个）。App 会把原标题和新标题给用户看，用户按确认才提交；'
+        '改完 B站 会重新审核。换封面请让用户长按视频 →「改标题 / 封面」自己选图',
+    {
+      'bvid': {'type': 'string'},
+      'title': {'type': 'string', 'description': '新标题，80 字以内'},
+    },
+    ['bvid', 'title'],
+  ),
+  const AiTool('get_subtitles', '读取视频字幕全文（用于总结 / 回答内容问题）。没有字幕的视频会说明', {
+    ..._vidTargets,
+  }),
   const AiTool(
     'save_note',
     '把文字（如总结）存成 Markdown 文件到手机 Documents/B站小助手/AI总结',
@@ -451,7 +962,11 @@ final aiTools = <AiTool>[
     ['filename', 'content'],
   ),
   const AiTool('like', '给视频点赞（已赞的自动跳过）。App 会弹确认', {..._vidTargets}),
-  const AiTool('coin', '给视频投币（每个视频的数量按 App 设置，单次最多 10 个视频）。App 会弹确认', {..._vidTargets}),
+  const AiTool('unlike', '取消点赞（投币撤不回）。App 会弹确认', {..._vidTargets}),
+  const AiTool('to_view', '把视频加到「稍后再看」（最多 30 个）。App 会弹确认', {..._vidTargets}),
+  const AiTool('coin', '给视频投币（每个视频的数量按 App 设置，单次最多 10 个视频）。App 会弹确认', {
+    ..._vidTargets,
+  }),
   const AiTool(
     'comment',
     '在视频下发评论（会排队慢慢发，单次最多 20 条）。App 会弹确认',
@@ -525,12 +1040,19 @@ final aiTools = <AiTool>[
       'group': {'type': 'integer', 'description': '每条评论 @ 几人；0 = 全部放一条（默认）'},
     },
   ),
-  const AiTool('get_settings', '读取 App 全部设置（自动点赞投币、巡检 / 自动轮询、批量间隔、下载画质编码码率字幕、目录、加速…），带可选值范围', {}),
+  const AiTool(
+    'get_settings',
+    '读取 App 全部设置（自动点赞投币、巡检 / 自动轮询、批量间隔、下载画质编码码率字幕、目录、加速…），带可选值范围',
+    {},
+  ),
   const AiTool(
     'set_setting',
     '修改 App 设置（key 用 get_settings 里的）。App 会弹确认',
     {
-      'changes': {'type': 'object', 'description': '如 {"dlQn":116,"pollMin":30}'},
+      'changes': {
+        'type': 'object',
+        'description': '如 {"dlQn":116,"pollMin":30}',
+      },
     },
     ['changes'],
   ),
@@ -646,7 +1168,8 @@ class AiSetting {
     } else if (cur is int) {
       final n = v is num ? v.toInt() : int.tryParse('$v');
       if (n == null) return '$key 要数字';
-      if (opts.isNotEmpty ? !opts.contains(n) : (n < lo || n > hi)) return '$key 超出范围（$range）';
+      if (opts.isNotEmpty ? !opts.contains(n) : (n < lo || n > hi))
+        return '$key 超出范围（$range）';
       set(n);
     } else {
       final s = '$v'.trim();
@@ -658,8 +1181,18 @@ class AiSetting {
 }
 
 final aiSettings = <AiSetting>[
-  AiSetting('autoLike', '巡检时自动点赞', () => Store.I.autoLike, (v) => Store.I.autoLike = v),
-  AiSetting('autoCoin', '巡检时自动投币', () => Store.I.autoCoin, (v) => Store.I.autoCoin = v),
+  AiSetting(
+    'autoLike',
+    '巡检时自动点赞',
+    () => Store.I.autoLike,
+    (v) => Store.I.autoLike = v,
+  ),
+  AiSetting(
+    'autoCoin',
+    '巡检时自动投币',
+    () => Store.I.autoCoin,
+    (v) => Store.I.autoCoin = v,
+  ),
   AiSetting(
     'coinPerDay',
     '每天最多自动投币数',
@@ -734,7 +1267,12 @@ final aiSettings = <AiSetting>[
     lo: 10,
     hi: 600,
   ),
-  AiSetting('atTemplate', '默认 @ 话术', () => Store.I.atTemplate, (v) => Store.I.atTemplate = v),
+  AiSetting(
+    'atTemplate',
+    '默认 @ 话术',
+    () => Store.I.atTemplate,
+    (v) => Store.I.atTemplate = v,
+  ),
   AiSetting(
     'dlQn',
     '下载清晰度 qn（127 8K/126 杜比视界/125 HDR/120 4K/116 1080P60/112 1080P+/80 1080P/64 720P/32 480P/16 360P；>80 要大会员）',
@@ -749,7 +1287,12 @@ final aiSettings = <AiSetting>[
     (v) => Store.I.dlCodec = v,
     opts: const ['avc', 'hevc', 'av1'],
   ),
-  AiSetting('dlHiRes', '优先无损 / 杜比音轨', () => Store.I.dlHiRes, (v) => Store.I.dlHiRes = v),
+  AiSetting(
+    'dlHiRes',
+    '优先无损 / 杜比音轨',
+    () => Store.I.dlHiRes,
+    (v) => Store.I.dlHiRes = v,
+  ),
   AiSetting(
     'dlAacCompat',
     '无损时顺带 AAC 兼容音轨',
@@ -763,7 +1306,12 @@ final aiSettings = <AiSetting>[
     (v) => Store.I.mp3Kbps = v,
     opts: const [128, 192, 256, 320],
   ),
-  AiSetting('dlAllParts', '多 P 视频全部下载', () => Store.I.dlAllParts, (v) => Store.I.dlAllParts = v),
+  AiSetting(
+    'dlAllParts',
+    '多 P 视频全部下载',
+    () => Store.I.dlAllParts,
+    (v) => Store.I.dlAllParts = v,
+  ),
   AiSetting(
     'subFormats',
     '字幕格式（逗号分隔 txt,md,srt）',
@@ -777,7 +1325,12 @@ final aiSettings = <AiSetting>[
       if (s.isNotEmpty) Store.I.subFormats = s;
     },
   ),
-  AiSetting('subUseAi', '没人工字幕时用 AI 字幕', () => Store.I.subUseAi, (v) => Store.I.subUseAi = v),
+  AiSetting(
+    'subUseAi',
+    '没人工字幕时用 AI 字幕',
+    () => Store.I.subUseAi,
+    (v) => Store.I.subUseAi = v,
+  ),
   AiSetting(
     'dlConcurrency',
     '同时下载几个',
@@ -786,8 +1339,18 @@ final aiSettings = <AiSetting>[
     lo: 1,
     hi: 6,
   ),
-  AiSetting('dlSkipExist', '已存在就跳过', () => Store.I.dlSkipExist, (v) => Store.I.dlSkipExist = v),
-  AiSetting('dlSubDirs', '自定义目录时按类型分文件夹', () => Store.I.dlSubDirs, (v) => Store.I.dlSubDirs = v),
+  AiSetting(
+    'dlSkipExist',
+    '已存在就跳过',
+    () => Store.I.dlSkipExist,
+    (v) => Store.I.dlSkipExist = v,
+  ),
+  AiSetting(
+    'dlSubDirs',
+    '自定义目录时按类型分文件夹',
+    () => Store.I.dlSubDirs,
+    (v) => Store.I.dlSubDirs = v,
+  ),
   AiSetting(
     'dlNaming',
     '文件命名（0 标题 / 1 UP主-标题 / 2 标题[BV]）',
@@ -795,15 +1358,162 @@ final aiSettings = <AiSetting>[
     (v) => Store.I.dlNaming = v,
     opts: const [0, 1, 2],
   ),
-  AiSetting('dlConns', '每个文件几条连接', () => Store.I.dlConns, (v) => Store.I.dlConns = v, lo: 1, hi: 8),
-  AiSetting('dlSpeedTest', '先测速再选 CDN', () => Store.I.dlSpeedTest, (v) => Store.I.dlSpeedTest = v),
+  AiSetting(
+    'dlConns',
+    '每个文件几条连接',
+    () => Store.I.dlConns,
+    (v) => Store.I.dlConns = v,
+    lo: 1,
+    hi: 8,
+  ),
+  AiSetting(
+    'dlSpeedTest',
+    '先测速再选 CDN',
+    () => Store.I.dlSpeedTest,
+    (v) => Store.I.dlSpeedTest = v,
+  ),
   AiSetting(
     'dlAutoCodec',
     '按手机解码能力自动换编码',
     () => Store.I.dlAutoCodec,
     (v) => Store.I.dlAutoCodec = v,
   ),
-  AiSetting('dlNotify', '后台下载通知', () => Store.I.dlNotify, (v) => Store.I.dlNotify = v),
+  AiSetting(
+    'dlNotify',
+    '后台下载通知',
+    () => Store.I.dlNotify,
+    (v) => Store.I.dlNotify = v,
+  ),
+  AiSetting(
+    'dlContainer',
+    '视频格式（mp4 兼容 / mkv 能内封字幕弹幕）',
+    () => Store.I.dlContainer,
+    (v) => Store.I.dlContainer = v,
+    opts: const ['mp4', 'mkv'],
+  ),
+  AiSetting(
+    'mkvSubs',
+    'MKV 里封字幕',
+    () => Store.I.mkvSubs,
+    (v) => Store.I.mkvSubs = v,
+  ),
+  AiSetting(
+    'mkvDanmaku',
+    'MKV 里封弹幕轨',
+    () => Store.I.mkvDanmaku,
+    (v) => Store.I.mkvDanmaku = v,
+  ),
+  AiSetting(
+    'dlCoverEmbed',
+    '封面嵌进视频',
+    () => Store.I.dlCoverEmbed,
+    (v) => Store.I.dlCoverEmbed = v,
+  ),
+  AiSetting(
+    'dlChapters',
+    '把 UP 分的章节写进视频',
+    () => Store.I.dlChapters,
+    (v) => Store.I.dlChapters = v,
+  ),
+  AiSetting(
+    'dlNfo',
+    '视频旁写 NFO + 海报（Jellyfin/Emby/Kodi）',
+    () => Store.I.dlNfo,
+    (v) => Store.I.dlNfo = v,
+  ),
+  AiSetting(
+    'dlRetry',
+    '下载失败自动重试次数（0=不重试）',
+    () => Store.I.dlRetry,
+    (v) => Store.I.dlRetry = v,
+    lo: 0,
+    hi: 10,
+  ),
+  AiSetting(
+    'dmFormats',
+    '弹幕格式（逗号分隔 ass,xml）',
+    () => (Store.I.dmFormats.toList()..sort()).join(','),
+    (v) {
+      final s = '$v'
+          .split(RegExp(r'[,，\s]+'))
+          .map((e) => e.toLowerCase())
+          .where(const {'ass', 'xml'}.contains)
+          .toSet();
+      if (s.isNotEmpty) Store.I.dmFormats = s;
+    },
+  ),
+  AiSetting(
+    'dmBesideVideo',
+    '弹幕存到视频旁边',
+    () => Store.I.dmBesideVideo,
+    (v) => Store.I.dmBesideVideo = v,
+  ),
+  AiSetting(
+    'dmArea',
+    '弹幕显示区域（百分比）',
+    () => Store.I.dmArea,
+    (v) => Store.I.dmArea = v,
+    opts: const [25, 50, 75, 100],
+  ),
+  AiSetting(
+    'dmOpacity',
+    '弹幕不透明度（百分比）',
+    () => Store.I.dmOpacity,
+    (v) => Store.I.dmOpacity = v,
+    opts: const [40, 60, 80, 100],
+  ),
+  AiSetting(
+    'dmSpeed',
+    '弹幕滚动一条要几秒',
+    () => Store.I.dmSpeed,
+    (v) => Store.I.dmSpeed = v,
+    opts: const [6, 8, 10, 12],
+  ),
+  AiSetting(
+    'dmFontPct',
+    '弹幕字号（百分比）',
+    () => Store.I.dmFontPct,
+    (v) => Store.I.dmFontPct = v,
+    opts: const [80, 100, 120, 150],
+  ),
+  AiSetting(
+    'dlGroupDirs',
+    '按收藏夹 / 合集 / 订阅 UP 分文件夹',
+    () => Store.I.dlGroupDirs,
+    (v) => Store.I.dlGroupDirs = v,
+  ),
+  AiSetting(
+    'dlNumber',
+    '合集 / 收藏夹里的视频文件名前加序号',
+    () => Store.I.dlNumber,
+    (v) => Store.I.dlNumber = v,
+  ),
+  AiSetting(
+    'subsOn',
+    '订阅 UP 自动下新视频（总开关）',
+    () => Store.I.subsOn,
+    (v) => Store.I.subsOn = v,
+  ),
+  AiSetting(
+    'subsGapH',
+    '订阅多久检查一次（小时）',
+    () => Store.I.subsGapH,
+    (v) => Store.I.subsGapH = v,
+    opts: const [3, 6, 12, 24],
+  ),
+  AiSetting(
+    'subsKind',
+    '订阅的新视频下成什么',
+    () => Store.I.subsKind,
+    (v) => Store.I.subsKind = v,
+    opts: const ['video', 'mp3'],
+  ),
+  AiSetting(
+    'clipDetect',
+    '识别剪贴板里的 B站 链接',
+    () => Store.I.clipDetect,
+    (v) => Store.I.clipDetect = v,
+  ),
   AiSetting(
     'dlContainer',
     '视频格式（mp4 兼容 / mkv 能内封字幕弹幕）',
@@ -923,6 +1633,13 @@ String toolLabel(AiCall c) {
     'download' => '下载 ${t()}',
     'dyn_images' => '下载动态原图',
     'get_subtitles' => '读字幕：${t()}',
+    'watch_video' => '看视频：${a['bvid'] ?? ''}',
+    'play_video' => '打开播放：${a['bvid'] ?? ''}',
+    'up_profile' => '看 UP 资料',
+    'edit_my_title' => '改投稿标题',
+    'search_subtitles' => '在字幕里找：${a['keyword'] ?? ''}',
+    'read_comments' => '读评论区：${a['bvid'] ?? ''}',
+    'reply_comment' => '回复一条评论',
     'save_note' => '保存：${a['filename'] ?? ''}.md',
     'like' => '点赞 ${t()}',
     'coin' => '投币 ${t()}',
@@ -935,9 +1652,11 @@ String toolLabel(AiCall c) {
     'dm_read' => '读私信',
     'dm_send' => '发 ${(a['messages'] as List?)?.length ?? 0} 条私信',
     'at_lists' => '看 @ 名单',
-    'at_users' => '@ 人：${a['list'] ?? '${(a['mids'] as List?)?.length ?? 0} 人'}',
+    'at_users' =>
+      '@ 人：${a['list'] ?? '${(a['mids'] as List?)?.length ?? 0} 人'}',
     'get_settings' => '读取设置',
-    'set_setting' => '改设置：${((a['changes'] as Map?) ?? const {}).keys.join('、')}',
+    'set_setting' =>
+      '改设置：${((a['changes'] as Map?) ?? const {}).keys.join('、')}',
     'my_data' => '读我的数据：${a['kind'] ?? ''}',
     'manage_ups' => '调整关注的 UP',
     'queue' => '任务队列：${a['action'] ?? ''}',
@@ -958,8 +1677,41 @@ class AiAsk {
   final String title;
   final String detail;
   final Completer<bool> done = Completer<bool>();
-  AiAsk(this.title, this.detail);
+
+  /// v1.3：批量操作前列出会影响的每一项，用户可以取消勾选
+  final List<String> items;
+  final Set<int> picked;
+  AiAsk(this.title, this.detail, {this.items = const []})
+    : picked = {for (var i = 0; i < items.length; i++) i};
 }
+
+/// v1.3：一个对话的一次运行（停止、取消、进度、等确认）
+class AiRun {
+  /// 工具结果之后要补发的消息（比如看视频抽的截图）
+  final List<AiMsg> extra = [];
+  bool stop = false;
+  final CancelToken cancel = CancelToken();
+  String status = '';
+  AiAsk? ask;
+}
+
+/// v1.3：只读模式下不让 AI 用的工具（会改动账号的）
+const readOnlyBlocked = {
+  'like',
+  'unlike',
+  'coin',
+  'comment',
+  'reply',
+  'reply_comment',
+  'dm_send',
+  'at_users',
+  'patrol',
+  'manage_ups',
+  'edit_my_title',
+  'to_view',
+  'follow',
+  'fav',
+};
 
 class AiAgent extends ChangeNotifier {
   AiAgent._();
@@ -967,13 +1719,35 @@ class AiAgent extends ChangeNotifier {
 
   final List<AiChat> chats = [];
   AiChat? cur;
-  bool busy = false;
-  String status = '';
-  AiAsk? ask;
   String userName = '';
 
-  bool _stop = false;
-  CancelToken? _cancel;
+  /// v1.3：每个对话各自在后台跑，切到别的对话不影响；回来时接着显示进度
+  final Map<AiChat, AiRun> runs = {};
+  final _cmts = <int, (VideoItem, Cmt)>{};
+
+  /// v1.3：AI 想在 App 里打开播放一个视频（main.dart 设置）
+  void Function(VideoItem v, int start)? onPlay;
+
+  /// 当前这段代码属于哪个对话的运行（用 Zone 传，工具实现里不用到处带参数）
+  AiRun? get _rc => Zone.current[#aiRun] as AiRun?;
+  bool get _stop => _rc?.stop ?? false;
+  CancelToken? get _cancel => _rc?.cancel;
+
+  /// 正在看的这个对话是不是在跑
+  bool get busy => cur != null && runs.containsKey(cur);
+  String get status => runs[cur]?.status ?? '';
+
+  /// 正在看的这个对话里等用户确认的卡片（测试可以直接塞一个）
+  AiAsk? _askOverride;
+  AiAsk? get ask => runs[cur]?.ask ?? _askOverride;
+  set ask(AiAsk? a) => _askOverride = a;
+  bool running(AiChat c) => runs.containsKey(c);
+
+  /// 回复写完时调用（v1.3 全局记忆用）
+  Future<void> Function(AiChat c)? onTurnDone;
+
+  /// 流式输出时节流刷新界面
+  DateTime _lastPaint = DateTime(0);
   final _rand = Random();
 
   // 本次运行的缓存：BV → 视频，mid → 全部投稿，回复通知
@@ -994,23 +1768,27 @@ class AiAgent extends ChangeNotifier {
     while (chats.length > 40) {
       chats.removeLast();
     }
-    await Store.I.setStr('aiChats', jsonEncode(chats.map((e) => e.toJson()).toList()));
+    await Store.I.setStr(
+      'aiChats',
+      jsonEncode(chats.map((e) => e.toJson()).toList()),
+    );
   }
 
   void newChat() {
-    if (busy) return;
     cur = null;
     notifyListeners();
   }
 
   void open(AiChat c) {
-    if (busy) return;
     cur = c;
     notifyListeners();
   }
 
   Future<void> remove(AiChat c) async {
+    final r = runs[c];
+    if (r != null) _stopRun(r);
     chats.remove(c);
+    AiImages.deleteAll(c.msgs.expand((m) => m.imgs));
     if (cur == c) cur = null;
     await _save();
     notifyListeners();
@@ -1021,30 +1799,112 @@ class AiAgent extends ChangeNotifier {
     if (a != null && !a.done.isCompleted) a.done.complete(ok);
   }
 
+  /// 停掉正在看的这个对话
   void stop() {
-    _stop = true;
-    _cancel?.cancel();
-    answer(false);
+    final r = runs[cur];
+    if (r != null) _stopRun(r);
+  }
+
+  void _stopRun(AiRun r) {
+    r.stop = true;
+    r.cancel.cancel();
+    final a = r.ask;
+    if (a != null && !a.done.isCompleted) a.done.complete(false);
     Batch.I.stopCollect();
   }
 
-  Future<bool> _confirm(String title, String detail) async {
-    final a = ask = AiAsk(title, detail);
-    status = '等你确认…';
+  /// v1.3：批量确认，列出每个视频，可取消勾选；返回勾上的（null = 用户不要）
+  Future<List<VideoItem>?> _confirmPick(
+    String title,
+    String detail,
+    List<VideoItem> vs,
+  ) async {
+    final r = _rc;
+    if (r == null) return null;
+    final done = {for (final h in Store.I.dlHistory) h.title};
+    final a = AiAsk(
+      title,
+      detail,
+      items: [
+        for (final v in vs)
+          '${done.contains(v.title) ? '【已下过】' : ''}${v.title} · ${v.upName}',
+      ],
+    );
+    r.ask = a;
+    r.status = '等你确认…';
     notifyListeners();
     final ok = await a.done.future;
-    ask = null;
+    r.ask = null;
+    notifyListeners();
+    if (!ok) return null;
+    return [
+      for (var i = 0; i < vs.length; i++)
+        if (a.picked.contains(i)) vs[i],
+    ];
+  }
+
+  Future<bool> _confirm(String title, String detail) async {
+    final r = _rc;
+    final a = AiAsk(title, detail);
+    if (r == null) return false;
+    r.ask = a;
+    r.status = '等你确认…';
+    notifyListeners();
+    final ok = await a.done.future;
+    r.ask = null;
     notifyListeners();
     return ok;
   }
 
   void _status(String s) {
-    status = s;
+    final r = _rc;
+    if (r == null) return;
+    r.status = s;
     notifyListeners();
   }
 
-  String _system() {
+  void _paint() {
     final now = DateTime.now();
+    if (now.difference(_lastPaint).inMilliseconds < 50) return;
+    _lastPaint = now;
+    notifyListeners();
+  }
+
+  /// 问一轮模型：默认流式（设置里可关），边生成边往 [m] 里写
+  Future<AiReply> _ask(AiChat c, List<AiTool> tools, AiMsg m) {
+    final cli = AiClient(AiConfig.current);
+    if (!Store.I.flag('aiStream', true)) {
+      return cli.chatFull(_system(c), _context(c), tools, cancel: _cancel);
+    }
+    return cli.chatStream(
+      _system(c),
+      _context(c),
+      tools,
+      cancel: _cancel,
+      onThink: (d) {
+        if (m.think.isEmpty) _status('深度思考中…');
+        m.think += d;
+        _paint();
+      },
+      onText: (d) {
+        if (m.text.isEmpty) _status('回答中…');
+        m.text += d;
+        _paint();
+      },
+    );
+  }
+
+  /// v1.3：全局记忆，每次对话前带进去相关的几条（由 main.dart 接上 AiMemory）
+  String Function(String query)? memoryPrompt;
+
+  String _system([AiChat? c]) {
+    final now = DateTime.now();
+    final lastUser =
+        c?.msgs
+            .lastWhere((m) => m.role == 'user', orElse: () => AiMsg('user', ''))
+            .text ??
+        '';
+    final mem = memoryPrompt?.call(lastUser) ?? '';
     return '''你是「喵载」App 里的 AI 助理，运行在用户手机上，用工具帮用户操作 B站${userName.isEmpty ? '' : '（当前登录账号：$userName）'}。
 规则：
 1. 需要信息就调用工具，不要编造 BV 号、mid、视频内容。用户说 UP 名字时先 find_up；有多个同名候选就选粉丝最像本人的第一个，并在回答里说明。
@@ -1057,11 +1917,12 @@ class AiAgent extends ChangeNotifier {
 8. 设置 / 自动轮询（pollMin、autoGapMin）/ 下载规格（dlQn、dlCodec、mp3Kbps、字幕格式…）先 get_settings 再 set_setting。
 9. 用户问「你能做什么 / 有哪些功能」时，按类别完整列出你的全部工具能力（含插件），不要只挑几个。
 App 功能一览：首页概览（等级、硬币、每日任务、巡检）、UP 主批量处理（点赞 / 投币 / 下载 / @ / 动态原图）、发现（推荐 / 热门 / 搜索）、任务队列、我的主页（历史 / 投币 / 点赞 / 收藏 / 合集）、已下载、B站 分享链接直达、设置。${Mcp.servers.any((s) => s.on && s.tools.isNotEmpty) ? '\n已接入插件：${Mcp.servers.where((s) => s.on && s.tools.isNotEmpty).map((s) => s.name).join('、')}（工具名以 mcp_ 开头）。' : ''}
-今天是 ${now.year}-${now.month}-${now.day}。''';
+今天是 ${now.year}-${now.month}-${now.day}。$mem''';
   }
 
   static int _size(AiMsg m) =>
-      m.text.length + m.calls.fold<int>(0, (s, k) => s + jsonEncode(k.args).length + 20);
+      m.text.length +
+      m.calls.fold<int>(0, (s, k) => s + jsonEncode(k.args).length + 20);
 
   /// 自动压缩：没压缩的部分超过约 2.4 万字时，让模型把较早的对话总结成一段摘要，
   /// 之后只发「摘要 + 最近几轮」。界面上的消息全保留，只是不再发给模型。
@@ -1088,7 +1949,9 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
       if (m.role == 'error') continue;
       var t = m.text;
       if (m.role == 'tool' && t.length > 1500) t = '${t.substring(0, 1500)}…';
-      final calls = m.calls.map((k) => '${k.name}${jsonEncode(k.args)}').join('；');
+      final calls = m.calls
+          .map((k) => '${k.name}${jsonEncode(k.args)}')
+          .join('；');
       buf.writeln('${m.role}：$t${calls.isEmpty ? '' : '（调用：$calls）'}');
     }
     _status('对话太长，自动压缩上下文…');
@@ -1107,13 +1970,27 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
 
   /// 发给模型的上下文：摘要 + 压缩点之后的消息；去掉 error / note，最多 40 条，旧的工具结果截短省 token
   List<AiMsg> _context(AiChat c) {
-    var l = c.msgs.skip(c.cut).where((m) => m.role != 'error' && m.role != 'note').toList();
+    var l = c.msgs
+        .skip(c.cut)
+        .where((m) => m.role != 'error' && m.role != 'note')
+        .toList();
     if (l.length > 40) l = l.sublist(l.length - 40);
     while (l.isNotEmpty && l.first.role != 'user') {
       l.removeAt(0);
     }
     if (c.summary.isNotEmpty && l.isNotEmpty) {
-      l[0] = AiMsg('user', '（前面对话的摘要：${c.summary}）\n\n${l[0].text}');
+      l[0] = AiMsg(
+        'user',
+        '（前面对话的摘要：${c.summary}）\n\n${l[0].text}',
+        imgs: l[0].imgs,
+      );
+    }
+    // 图片只带最近两条（旧的换成文字说明，省 token）
+    var pics = 0;
+    for (var i = l.length - 1; i >= 0; i--) {
+      if (l[i].imgs.isEmpty) continue;
+      if (++pics > 2)
+        l[i] = AiMsg('user', '${l[i].text}\n（这里原本附了 ${l[i].imgs.length} 张图）');
     }
     final keep = l.length - 8;
     return [
@@ -1136,10 +2013,15 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
     if (!chats.contains(c)) chats.insert(0, c);
     if (c.title.isEmpty) c.title = t.length > 20 ? '${t.substring(0, 20)}…' : t;
     c.ts = DateTime.now().millisecondsSinceEpoch;
-    c.msgs.add(AiMsg('user', t));
-    busy = true;
-    _stop = false;
-    _cancel = CancelToken();
+    final imgs = AiImages.pending.value;
+    AiImages.pending.value = const [];
+    c.msgs.add(AiMsg('user', t, imgs: imgs));
+    final r = runs[c] = AiRun();
+    await runZoned(() => _loop(c, r), zoneValues: {#aiRun: r});
+  }
+
+  Future<void> _loop(AiChat c, AiRun r) async {
+    var ok = false;
     _status('思考中…');
     try {
       final tools = [
@@ -1155,12 +2037,35 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
           if (e.type == DioExceptionType.cancel) rethrow;
         } catch (_) {} // 压缩失败不影响正常对话（退回按条数截断）
         _status('思考中…');
-        final (reply, calls) = await AiClient(
-          AiConfig.current,
-        ).chat(_system(), _context(c), tools, cancel: _cancel);
-        c.msgs.add(AiMsg('assistant', reply, calls: calls));
+        final m = AiMsg('assistant', '');
+        c.msgs.add(m);
         notifyListeners();
-        if (calls.isEmpty) break;
+        final AiReply out;
+        try {
+          out = await _ask(c, tools, m);
+        } catch (_) {
+          if (m.text.trim().isEmpty && m.think.trim().isEmpty) c.msgs.remove(m);
+          rethrow;
+        }
+        final calls = out.calls;
+        final i = c.msgs.indexOf(m);
+        final done = AiMsg(
+          'assistant',
+          out.text,
+          calls: calls,
+          think: out.think.isNotEmpty ? out.think : m.think.trim(),
+          raw: out.raw,
+        );
+        if (i >= 0) {
+          c.msgs[i] = done;
+        } else {
+          c.msgs.add(done);
+        }
+        notifyListeners();
+        if (calls.isEmpty) {
+          ok = true;
+          break;
+        }
         for (final k in calls) {
           var out = '用户中止了';
           if (!_stop) {
@@ -1168,7 +2073,9 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
             try {
               out = await _run(k);
             } on ApiError catch (e) {
-              out = e.isRiskControl ? '被 B站 风控拦截（${e.code}），请停止批量操作，过一阵再试' : '出错：$e';
+              out = e.isRiskControl
+                  ? '被 B站 风控拦截（${e.code}），请停止批量操作，过一阵再试'
+                  : '出错：$e';
             } on DioException catch (e) {
               out = '网络出错：${e.message ?? e.type.name}';
             } catch (e) {
@@ -1179,28 +2086,51 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
           c.msgs.add(AiMsg('tool', out, callId: k.id, name: k.name));
           notifyListeners();
         }
+        if (r.extra.isNotEmpty) {
+          c.msgs.addAll(r.extra);
+          r.extra.clear();
+          notifyListeners();
+        }
       }
     } on DioException catch (e) {
-      c.msgs.add(AiMsg('error', e.type == DioExceptionType.cancel ? '已停止' : '网络出错：${e.message}'));
+      c.msgs.add(
+        AiMsg(
+          'error',
+          e.type == DioExceptionType.cancel ? '已停止' : '网络出错：${e.message}',
+        ),
+      );
     } on ApiError catch (e) {
-      c.msgs.add(AiMsg('error', '模型接口出错（${e.code}）：${e.message}'));
+      final pic = c.msgs.any((m) => m.imgs.isNotEmpty);
+      c.msgs.add(
+        AiMsg(
+          'error',
+          pic && e.code >= 400 && e.code < 500
+              ? '这个模型（${AiConfig.current.label}）可能看不了图片。换一个能看图的模型再试，'
+                    '比如通义 qwen-vl、智谱 glm-4v、Kimi 视觉版、GPT-4o 或 Claude。\n原始错误（${e.code}）：${e.message}'
+              : '模型接口出错（${e.code}）：${e.message}',
+        ),
+      );
     } catch (e) {
       c.msgs.add(AiMsg('error', '出错：$e'));
     } finally {
       // 模型发了工具调用但没来得及给结果（被停止）：补上，免得下次请求格式不对
-      final last = c.msgs.lastWhere((m) => m.role != 'error', orElse: () => AiMsg('user', ''));
+      final last = c.msgs.lastWhere(
+        (m) => m.role != 'error',
+        orElse: () => AiMsg('user', ''),
+      );
       if (last.role == 'assistant' && last.calls.isNotEmpty) {
         for (final k in last.calls) {
           c.msgs.add(AiMsg('tool', '用户中止了', callId: k.id, name: k.name));
         }
       }
-      busy = false;
-      status = '';
-      ask = null;
-      _cancel = null;
+      final a = r.ask;
+      if (a != null && !a.done.isCompleted) a.done.complete(false);
+      runs.remove(c);
       await _save();
       notifyListeners();
     }
+    // 写记忆放在后台，不挡下一句
+    if (ok && !r.stop) unawaited(onTurnDone?.call(c).catchError((_) {}));
   }
 
   // ----------------------------- 工具实现 -----------------------------
@@ -1252,17 +2182,56 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
     if (Plat.desktop && Plat.desktopSkipTools.contains(k.name)) {
       return '电脑版不带这个功能（批量点赞 / 投币 / 巡检 / 私信 / @），请用手机版';
     }
+    if (Store.I.readOnly && readOnlyBlocked.contains(k.name)) {
+      return '只读模式开着，这一步会改动账号，没做。要用的话请用户去 设置 → 只读模式 关掉';
+    }
     switch (k.name) {
+      case 'unlike':
+        final vs = await _targets(a);
+        if (vs.isEmpty) return '没有视频';
+        final un = await _confirmPick('取消点赞（只能撤销赞，投出去的硬币撤不回）', _who(vs), vs);
+        if (un == null || un.isEmpty) return '用户取消了';
+        var ok = 0;
+        for (final v in un) {
+          try {
+            await api.unlike(v.aid);
+            ok++;
+          } catch (_) {}
+          await Future.delayed(const Duration(milliseconds: 1500));
+        }
+        return '已取消 $ok 个赞';
+
+      case 'to_view':
+        var vs = await _targets(a);
+        if (vs.isEmpty) return '没有视频';
+        if (vs.length > 30) vs = vs.sublist(0, 30);
+        final tv = await _confirmPick('加到稍后再看', _who(vs), vs);
+        if (tv == null || tv.isEmpty) return '用户取消了';
+        var ok = 0;
+        for (final v in tv) {
+          try {
+            await api.toViewAdd(v.aid);
+            ok++;
+          } catch (_) {}
+          await Future.delayed(const Duration(milliseconds: 800));
+        }
+        return '已把 $ok 个视频加到稍后再看';
+
       case 'find_up':
         final name = '${a['name'] ?? ''}'.trim().toLowerCase();
-        final mine = Store.I.selectedUps.where((u) => u.name.toLowerCase().contains(name)).toList();
+        final mine = Store.I.selectedUps
+            .where((u) => u.name.toLowerCase().contains(name))
+            .toList();
         final found = await api.searchUser('${a['name']}');
         final all = {
           for (final u in [...mine, ...found.take(6)]) u.mid: u,
         }.values;
         if (all.isEmpty) return '没找到叫「${a['name']}」的 UP';
         return all
-            .map((u) => 'mid=${u.mid} 名字=${u.name}${mine.contains(u) ? '（在我的关注列表里）' : ''}')
+            .map(
+              (u) =>
+                  'mid=${u.mid} 名字=${u.name}${mine.contains(u) ? '（在我的关注列表里）' : ''}',
+            )
             .join('\n');
 
       case 'list_videos':
@@ -1290,7 +2259,9 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
           _vids[v.bvid] = v;
         }
         if (vs.isEmpty) return '没搜到';
-        return vs.map((v) => '${_line(v)} | UP:${v.upName}(mid ${v.upMid})').join('\n');
+        return vs
+            .map((v) => '${_line(v)} | UP:${v.upName}(mid ${v.upMid})')
+            .join('\n');
 
       case 'download':
         final kinds = {
@@ -1300,10 +2271,13 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
         if (kinds.isEmpty) return 'kinds 不对';
         final vs = await _targets(a);
         if (vs.isEmpty) return '没有要下载的视频';
-        final what = kinds.map((e) => e.label.replaceFirst('下载', '')).join(' + ');
-        if (!await _confirm('下载 $what', _who(vs))) return '用户取消了';
-        final n = Batch.I.addAll(vs, kinds);
-        return '已加入 $n 个下载任务（${vs.length} 个视频 × $what），在后台慢慢下，「任务」页能看进度。';
+        final what = kinds
+            .map((e) => e.label.replaceFirst('下载', ''))
+            .join(' + ');
+        final got = await _confirmPick('下载 $what', _who(vs), vs);
+        if (got == null || got.isEmpty) return '用户取消了';
+        final n = Batch.I.addAll(got, kinds);
+        return '已加入 $n 个下载任务（${got.length} 个视频 × $what${got.length < vs.length ? '，用户去掉了 ${vs.length - got.length} 个' : ''}），在后台慢慢下，聊天框上面和「任务」页都能看进度。';
 
       case 'dyn_images':
         final mid = toInt(a['mid']);
@@ -1313,11 +2287,186 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
         final ps = await Batch.I.collectDyn(up, maxPages: pages);
         if (ps.isEmpty) return '最近${pages == 0 ? '' : ' $pages 页'}动态里没有带图的';
         final n = ps.fold<int>(0, (s, p) => s + p.pics.length);
-        if (!await _confirm('下载动态原图', '「${ps.first.upName}」${ps.length} 条带图动态，共 $n 张原图')) {
+        if (!await _confirm(
+          '下载动态原图',
+          '「${ps.first.upName}」${ps.length} 条带图动态，共 $n 张原图',
+        )) {
           return '用户取消了';
         }
         Batch.I.addDyn(ps);
         return '已加入 ${ps.length} 条动态（$n 张原图）的下载任务。';
+
+      case 'watch_video':
+        final bv = '${a['bvid'] ?? ''}'.trim();
+        if (!bv.startsWith('BV')) return '要给 BV 号';
+        final n =
+            (a['frames'] == null
+                    ? Store.I.integer('aiFrames', 8)
+                    : toInt(a['frames']))
+                .clamp(4, 16);
+        final v = _vids[bv] ??= await api.videoInfo(bvid: bv);
+        final pages = await api.videoPages(v.aid);
+        if (pages.isEmpty) return '没拿到分P信息';
+        final cid = pages.first.$1;
+        final ok = await _confirm(
+          '看视频截图',
+          '「${v.title}」\n抽 $n 张截图（每 4 张拼成一张，共 ${(n + 3) ~/ 4} 张图，约 ${(n + 3) ~/ 4 * 60} KB），'
+              '加上字幕一起发给模型。\n每张图大约消耗几百到一千多 token；模型要支持看图。',
+        );
+        if (!ok) return '用户没同意看截图';
+        _status('抽截图…');
+        final (paths, secs) = await VideoEye.frames(bv, cid, n);
+        final buf = StringBuffer(
+          '【${v.title}】($bv)\n已抽 ${secs.length} 帧，时间点：${secs.map(mmss).join('、')}。截图紧跟在下一条消息里。\n',
+        );
+        try {
+          final tracks = await api.subtitles(bv, cid);
+          if (tracks.isNotEmpty) {
+            final lines = await api.subtitleBody(tracks.first.url);
+            var t = lines
+                .map((e) => '[${mmss(e.from.round())}] ${e.text}')
+                .join('\n');
+            if (t.length > 6000) t = '${t.substring(0, 6000)}…';
+            buf.writeln('字幕：\n$t');
+          } else {
+            buf.writeln('这个视频没有字幕，只能看截图。');
+          }
+        } catch (_) {
+          buf.writeln('字幕没读到，只能看截图。');
+        }
+        _rc?.extra.add(
+          AiMsg(
+            'user',
+            '（App 自动附上「${v.title}」的截图，左上角是时间点）',
+            imgs: paths,
+            name: 'frames',
+          ),
+        );
+        return buf.toString();
+      case 'up_profile':
+        final mid = toInt(a['mid']);
+        if (mid <= 0) return '缺 mid（先用 find_up 找）';
+        final p = await api.upProfile(mid);
+        final (vs, _) = await api.spaceVideos(mid, 1, ps: 5);
+        for (final v in vs) {
+          _vids[v.bvid] = v;
+        }
+        return [
+          '${p['name']}（mid $mid，Lv${p['level']}${'${p['official']}'.isEmpty ? '' : '，认证：${p['official']}'}）',
+          '签名：${'${p['sign']}'.isEmpty ? '（没写）' : p['sign']}',
+          '粉丝 ${p['fans']} · 关注 ${p['following']} · 投稿 ${p['videos']} · 获赞 ${p['likes']}',
+          if (vs.isNotEmpty)
+            '最近投稿：\n${vs.map((v) => '${v.bvid} | ${v.title} | 播放 ${v.play}').join('\n')}',
+        ].join('\n');
+
+      case 'search_subtitles':
+        final words = '${a['keyword'] ?? ''}'.trim().toLowerCase().split(
+          RegExp(r'\s+'),
+        )..removeWhere((w) => w.isEmpty);
+        if (words.isEmpty) return '缺关键词';
+        var vs = await _targets(a);
+        if (vs.isEmpty) return '没有视频';
+        if (vs.length > 40) vs = vs.sublist(0, 40);
+        final hits = <String>[];
+        var noSub = 0;
+        for (var i = 0; i < vs.length && !_stop; i++) {
+          final v = vs[i];
+          _status('翻字幕 ${i + 1}/${vs.length}');
+          try {
+            final cid = v.cids.isNotEmpty
+                ? v.cids.first
+                : (await api.videoPages(v.aid)).first.$1;
+            final t = pickSubTrack(await api.subtitles(v.bvid, cid));
+            if (t == null) {
+              noSub++;
+              continue;
+            }
+            final lines = await api.subtitleBody(t.url);
+            final found = subtitleHits(lines, words);
+            if (found.isNotEmpty) {
+              hits.add('${v.bvid}《${v.title}》\n${found.take(5).join('\n')}');
+            }
+          } catch (_) {
+            noSub++;
+          }
+          await Future.delayed(const Duration(milliseconds: 300));
+        }
+        final tail = noSub > 0 ? '\n（$noSub 个视频没字幕或读不到，跳过了）' : '';
+        if (hits.isEmpty)
+          return '这 ${vs.length} 个视频的字幕里没找到「${words.join(' ')}」$tail';
+        return '在 ${hits.length} 个视频里找到：\n\n${hits.join('\n\n')}$tail';
+
+      case 'edit_my_title':
+        final bv = '${a['bvid'] ?? ''}'.trim();
+        final t = '${a['title'] ?? ''}'.trim();
+        if (bv.isEmpty || t.isEmpty) return '缺 bvid 或标题';
+        if (t.length > 80) return '标题超过 80 字了，短一点';
+        final me = await _myMid();
+        final v = _vids[bv] ??= await api.videoInfo(bvid: bv);
+        if (me <= 0 || v.upMid != me) return '这不是当前账号自己的投稿，不能改';
+        if (!await _confirm(
+          '改投稿标题',
+          '原标题：${v.title}\n新标题：$t\n\n用的是创作中心的非公开接口，改完 B站 会重新审核。',
+        )) {
+          return '用户没改';
+        }
+        await CreatorEdit.edit(bv, title: t);
+        return '已提交，标题改成「$t」，等 B站 审核';
+
+      case 'play_video':
+        final bv = '${a['bvid'] ?? ''}'.trim();
+        if (bv.isEmpty) return '缺 bvid';
+        final v = _vids[bv] ??= await api.videoInfo(bvid: bv);
+        final play = onPlay;
+        if (play == null) return '这里打不开播放器';
+        play(v, toInt(a['start']));
+        return '已在 App 里打开《${v.title}》${toInt(a['start']) > 0 ? '，从 ${toInt(a['start'])} 秒开始' : ''}';
+
+      case 'read_comments':
+        final bv = '${a['bvid'] ?? ''}'.trim();
+        if (bv.isEmpty) return '缺 bvid';
+        final v = _vids[bv] ??= await api.videoInfo(bvid: bv);
+        final max = (toInt(a['max']) <= 0 ? 100 : toInt(a['max'])).clamp(
+          10,
+          300,
+        );
+        _status('读评论区…');
+        final (l, total) = await Comments.fetch(
+          v.aid,
+          maxTop: max,
+          hot: '${a['order']}' != 'time',
+          cancelled: () => _stop,
+          onProgress: (n) => _status('读评论区… $n 条'),
+        );
+        for (final c in l) {
+          _cmts[c.rpid] = (v, c);
+          for (final sub in c.subs) {
+            _cmts[sub.rpid] = (v, sub);
+          }
+        }
+        if (l.isEmpty) return '《${v.title}》还没有评论（或评论区关了）';
+        return '《${v.title}》评论区共约 $total 条，读了 ${l.length} 条主楼：\n${cmtsForAi(l)}';
+
+      case 'reply_comment':
+        final hit = _cmts[toInt(a['rpid'])];
+        final text = '${a['text'] ?? ''}'.trim();
+        if (hit == null) return '没找到这条评论（先调用 read_comments）';
+        if (text.isEmpty) return '回复内容是空的';
+        final (v, c) = hit;
+        if (!await _confirm(
+          '发送这条回复？',
+          '《${v.title}》\n→ ${c.uname}：${c.text}\n\n回：$text',
+        )) {
+          return '用户没发';
+        }
+        await api.replyTo(
+          1,
+          v.aid,
+          c.root == 0 ? c.rpid : c.root,
+          c.rpid,
+          text,
+        );
+        return '已回复 ${c.uname}';
 
       case 'get_subtitles':
         var vs = await _targets(a);
@@ -1346,13 +2495,17 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
           }
           buf.writeln();
           if (i < vs.length - 1)
-            await Future.delayed(Duration(milliseconds: 500 + _rand.nextInt(600)));
+            await Future.delayed(
+              Duration(milliseconds: 500 + _rand.nextInt(600)),
+            );
         }
         return buf.toString();
 
       case 'save_note':
         var d = await Batch.destDir(JobKind.subtitle);
-        d = d.endsWith('/字幕') ? '${d.substring(0, d.length - 2)}AI总结' : '$d/AI总结';
+        d = d.endsWith('/字幕')
+            ? '${d.substring(0, d.length - 2)}AI总结'
+            : '$d/AI总结';
         if (!await Batch.ensureWritable(d, ext: 'md')) return '没有存储权限，保存失败';
         final f = File('$d/${Batch.safeName('${a['filename']}')}.md');
         await f.writeAsString('${a['content'] ?? ''}');
@@ -1362,16 +2515,22 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
       case 'like':
         final vs = await _targets(a);
         if (vs.isEmpty) return '没有视频';
-        if (!await _confirm('点赞', _who(vs))) return '用户取消了';
-        return '已加入 ${Batch.I.add(vs, JobKind.like)} 个点赞任务（会间隔几秒一个）。';
+        final likes = await _confirmPick('点赞', _who(vs), vs);
+        if (likes == null || likes.isEmpty) return '用户取消了';
+        return '已加入 ${Batch.I.add(likes, JobKind.like)} 个点赞任务（会间隔几秒一个）。';
 
       case 'coin':
         var vs = await _targets(a);
         if (vs.isEmpty) return '没有视频';
         if (vs.length > 10) vs = vs.sublist(0, 10);
         final per = Store.I.coinPerVideo;
-        if (!await _confirm('投币（最多 ${vs.length * per} 个硬币）', _who(vs))) return '用户取消了';
-        return '已加入 ${Batch.I.add(vs, JobKind.coin)} 个投币任务（硬币不够会自动停）。';
+        final coins = await _confirmPick(
+          '投币（每个 $per 个，最多 ${vs.length * per} 个硬币）',
+          _who(vs),
+          vs,
+        );
+        if (coins == null || coins.isEmpty) return '用户取消了';
+        return '已加入 ${Batch.I.add(coins, JobKind.coin)} 个投币任务（硬币不够会自动停）。';
 
       case 'comment':
         var vs = await _targets(a);
@@ -1404,10 +2563,13 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
       case 'reply':
         final rs = [
           for (final r in (a['replies'] as List?) ?? const [])
-            if (_notices[toInt(r['id'])] case final n?) (n, '${r['text'] ?? ''}'.trim()),
+            if (_notices[toInt(r['id'])] case final n?)
+              (n, '${r['text'] ?? ''}'.trim()),
         ].where((e) => e.$2.isNotEmpty).take(15).toList();
         if (rs.isEmpty) return '没有可回复的（先调用 reply_notices 拿 id）';
-        final detail = rs.map((e) => '→ ${e.$1.user}：${e.$1.content}\n   回：${e.$2}').join('\n');
+        final detail = rs
+            .map((e) => '→ ${e.$1.user}：${e.$1.content}\n   回：${e.$2}')
+            .join('\n');
         if (!await _confirm('回复 ${rs.length} 条评论', detail)) return '用户取消了';
         var ok = 0;
         final fails = <String>[];
@@ -1415,7 +2577,13 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
           final (n, t) = rs[i];
           _status('回复 ${i + 1}/${rs.length}');
           try {
-            await api.replyTo(n.type, n.oid, n.root == 0 ? n.rpid : n.root, n.rpid, t);
+            await api.replyTo(
+              n.type,
+              n.oid,
+              n.root == 0 ? n.rpid : n.root,
+              n.rpid,
+              t,
+            );
             await Store.I.addLog('AI 回复「${n.user}」：$t');
             ok++;
           } on ApiError catch (e) {
@@ -1438,7 +2606,10 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
             '完成 ${cnt(JobState.done)}，失败 ${cnt(JobState.failed)}，暂停 ${cnt(JobState.paused)}。';
 
       case 'patrol':
-        if (!await _confirm('巡检一次', '按设置给关注的 UP 最新视频点赞${Store.I.autoCoin ? ' / 投币' : ''}')) {
+        if (!await _confirm(
+          '巡检一次',
+          '按设置给关注的 UP 最新视频点赞${Store.I.autoCoin ? ' / 投币' : ''}',
+        )) {
           return '用户取消了';
         }
         return await Runner.runOnce(onProgress: _status);
@@ -1463,7 +2634,9 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
         final my = await _myMid();
         final ms = [
           for (final m in (a['messages'] as List?) ?? const [])
-            if (m is Map && toInt(m['mid']) > 0 && '${m['text'] ?? ''}'.trim().isNotEmpty)
+            if (m is Map &&
+                toInt(m['mid']) > 0 &&
+                '${m['text'] ?? ''}'.trim().isNotEmpty)
               (toInt(m['mid']), '${m['text']}'.trim()),
         ].take(10).toList();
         if (ms.isEmpty) return '没有要发的私信';
@@ -1473,8 +2646,13 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
             names[m.$1] ??= (await api.upCard(m.$1)).name;
           } catch (_) {}
         }
-        final detail = ms.map((m) => '→ ${names[m.$1] ?? m.$1}：${m.$2}').join('\n');
-        if (!await _confirm('发 ${ms.length} 条私信', '$detail\n\n给陌生人连发私信容易被限制，建议少量')) {
+        final detail = ms
+            .map((m) => '→ ${names[m.$1] ?? m.$1}：${m.$2}')
+            .join('\n');
+        if (!await _confirm(
+          '发 ${ms.length} 条私信',
+          '$detail\n\n给陌生人连发私信容易被限制，建议少量',
+        )) {
           return '用户取消了';
         }
         var ok = 0;
@@ -1483,13 +2661,16 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
           _status('发私信 ${i + 1}/${ms.length}');
           try {
             await api.dmSend(my, ms[i].$1, ms[i].$2);
-            await Store.I.addLog('AI 私信「${names[ms[i].$1] ?? ms[i].$1}」：${ms[i].$2}');
+            await Store.I.addLog(
+              'AI 私信「${names[ms[i].$1] ?? ms[i].$1}」：${ms[i].$2}',
+            );
             ok++;
           } on ApiError catch (e) {
             fails.add('${names[ms[i].$1] ?? ms[i].$1}：${e.message}');
             if (e.isRiskControl) break;
           }
-          if (i < ms.length - 1) await Future.delayed(Duration(seconds: 8 + _rand.nextInt(8)));
+          if (i < ms.length - 1)
+            await Future.delayed(Duration(seconds: 8 + _rand.nextInt(8)));
         }
         return '已发 $ok 条私信${fails.isEmpty ? '' : '，失败：${fails.join('；')}'}';
 
@@ -1509,8 +2690,11 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
         var vs = await _targets(a);
         if (vs.isEmpty) return '没有视频（给 bvids 或 up_mid）';
         final ln = '${a['list'] ?? ''}'.trim();
-        final list = ln.isEmpty ? null : Store.I.atLists.where((l) => l.name == ln).firstOrNull;
-        if (ln.isNotEmpty && list == null) return '没有叫「$ln」的 @ 名单，先 at_lists 看看';
+        final list = ln.isEmpty
+            ? null
+            : Store.I.atLists.where((l) => l.name == ln).firstOrNull;
+        if (ln.isNotEmpty && list == null)
+          return '没有叫「$ln」的 @ 名单，先 at_lists 看看';
         final ups = <UpInfo>[...?list?.ups];
         for (final m in (a['mids'] as List?) ?? const []) {
           final mid = toInt(m);
@@ -1527,7 +2711,9 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
                   .where((e) => e.isNotEmpty)
                   .toList();
         if (texts.isEmpty) texts.add(Store.I.atTemplate);
-        final group = a['group'] != null ? toInt(a['group']) : (list?.group ?? 0);
+        final group = a['group'] != null
+            ? toInt(a['group'])
+            : (list?.group ?? 0);
         final g = group <= 0 ? ups.length : group;
         final per = (ups.length + g - 1) ~/ g;
         if (vs.length * per > 20) vs = vs.sublist(0, max(1, 20 ~/ per));
@@ -1543,7 +2729,8 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
       case 'get_settings':
         final dir = Store.I.dlDir;
         return [
-          for (final s in aiSettings) '${s.key} = ${s.get()} | ${s.label} | ${s.range}',
+          for (final s in aiSettings)
+            '${s.key} = ${s.get()} | ${s.label} | ${s.range}',
           'dlDir = ${dir.isEmpty ? '（默认：视频 Movies/、MP3 Music/、图片 Pictures/ 下的 ${Batch.album}）' : dir} | 下载目录 | 只能在设置页里选',
           'AI 模型 = ${AiConfig.current.provider.label} · ${AiConfig.current.label} | 只能在设置页里改',
         ].join('\n');
@@ -1555,7 +2742,8 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
           for (final k in ch.keys)
             if (!by.containsKey(k)) k,
         ];
-        if (bad.isNotEmpty) return '没有这些设置：${bad.join('、')}（先 get_settings 看 key）';
+        if (bad.isNotEmpty)
+          return '没有这些设置：${bad.join('、')}（先 get_settings 看 key）';
         if (ch.isEmpty) return '没给要改的设置';
         final detail = ch.entries
             .map((e) => '${by[e.key]!.label}：${by[e.key]!.get()} → ${e.value}')
@@ -1578,7 +2766,10 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
           }
           return l.isEmpty
               ? '空的'
-              : l.take(40).map((v) => '${_line(v)} | UP:${v.upName}').join('\n');
+              : l
+                    .take(40)
+                    .map((v) => '${_line(v)} | UP:${v.upName}')
+                    .join('\n');
         }
 
         switch ('${a['kind']}') {
@@ -1594,7 +2785,9 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
             final fs = await api.favFolders(my);
             return fs.isEmpty
                 ? '没有收藏夹'
-                : fs.map((f) => 'fav_id=${f.id} | ${f.title} | ${f.count} 个').join('\n');
+                : fs
+                      .map((f) => 'fav_id=${f.id} | ${f.title} | ${f.count} 个')
+                      .join('\n');
           case 'fav_items':
             return vids((await api.favMedias(toInt(a['fav_id']), 1)).$1);
           case 'ups':
@@ -1603,7 +2796,10 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
             return ups.isEmpty
                 ? 'App 里还没选要处理的 UP'
                 : ups
-                      .map((u) => 'mid=${u.mid} | ${u.name}${nc.contains(u.mid) ? '（只点赞不投币）' : ''}')
+                      .map(
+                        (u) =>
+                            'mid=${u.mid} | ${u.name}${nc.contains(u.mid) ? '（只点赞不投币）' : ''}',
+                      )
                       .join('\n');
           case 'downloads':
             final h = Store.I.dlHistory;
@@ -1611,7 +2807,10 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
                 ? '还没下载过'
                 : h
                       .take(40)
-                      .map((r) => '${r.kindLabel} | ${r.title} | ${r.upName} | ${r.label}')
+                      .map(
+                        (r) =>
+                            '${r.kindLabel} | ${r.title} | ${r.upName} | ${r.label}',
+                      )
                       .join('\n');
           case 'logs':
             final l = Store.I.logs;
@@ -1628,7 +2827,9 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
         final add = [
           for (final m in (a['add'] as List?) ?? const []) toInt(m),
         ].where((e) => e > 0).toSet();
-        final rm = [for (final m in (a['remove'] as List?) ?? const []) toInt(m)].toSet();
+        final rm = [
+          for (final m in (a['remove'] as List?) ?? const []) toInt(m),
+        ].toSet();
         final cur = Store.I.selectedUps;
         final adds = <UpInfo>[];
         for (final m in add) {
@@ -1645,7 +2846,10 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
         )) {
           return '用户取消了';
         }
-        await Store.I.setSelectedUps([...cur.where((u) => !rm.contains(u.mid)), ...adds]);
+        await Store.I.setSelectedUps([
+          ...cur.where((u) => !rm.contains(u.mid)),
+          ...adds,
+        ]);
         onSettingsChanged?.call();
         return '已更新，现在共 ${Store.I.selectedUps.length} 位 UP';
 
@@ -1684,7 +2888,10 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
         if (act == 'remove') {
           final rms = w.subs.where((s) => mids.contains(s.mid)).toList();
           if (rms.isEmpty) return '这些 UP 本来就没订阅';
-          if (!await _confirm('取消订阅 ${rms.length} 位 UP', rms.map((s) => s.name).join('、'))) {
+          if (!await _confirm(
+            '取消订阅 ${rms.length} 位 UP',
+            rms.map((s) => s.name).join('、'),
+          )) {
             return '用户取消了';
           }
           for (final s in rms) {

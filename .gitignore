@@ -3,8 +3,7 @@ apk/
 .packages
 build/
 /android/
-!branding/android/
-ios/
+/ios/
 *.jks
 *.keystore
 key.properties

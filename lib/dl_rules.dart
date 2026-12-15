@@ -17,8 +17,10 @@ String? imageKind(List<int> h) {
   }
 
   if (at(0, const [0xFF, 0xD8, 0xFF])) return 'jpg';
-  if (at(0, const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])) return 'png';
-  if (at(0, const [0x52, 0x49, 0x46, 0x46]) && at(8, const [0x57, 0x45, 0x42, 0x50])) {
+  if (at(0, const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))
+    return 'png';
+  if (at(0, const [0x52, 0x49, 0x46, 0x46]) &&
+      at(8, const [0x57, 0x45, 0x42, 0x50])) {
     return 'webp';
   }
   if (at(0, const [0x47, 0x49, 0x46, 0x38])) return 'gif';
@@ -32,7 +34,11 @@ int bestUnder(int want, List<int> accept) {
 }
 
 /// 「只拿到低画质、而且多半是登录掉了」：视频有 720P 以上，B站 却只给了 480P 及以下
-bool looksLoggedOut({required int want, required int got, required List<int> accept}) {
+bool looksLoggedOut({
+  required int want,
+  required int got,
+  required List<int> accept,
+}) {
   if (accept.isEmpty || got >= want) return false;
   return got <= 32 && bestUnder(want, accept) >= 64;
 }
@@ -54,7 +60,8 @@ String? qualityNote({
         ? '⚠ 只拿到 ${qnLabel(got)}：没登录，重新扫码后点「重试」能下 ${qnLabel(best > 80 ? 80 : best)}'
         : '⚠ 只拿到 ${qnLabel(got)}：登录可能过期了，重新扫码后点「重试」';
   }
-  if (best > 80 && got >= 64 && !vip) return '只拿到 ${qnLabel(got)}（${qnLabel(best)} 要大会员）';
+  if (best > 80 && got >= 64 && !vip)
+    return '只拿到 ${qnLabel(got)}（${qnLabel(best)} 要大会员）';
   return '只拿到 ${qnLabel(got)}（B站 没给更高的）';
 }
 
@@ -76,7 +83,10 @@ String? loginWarning(LoginHealth h, DateTime now) {
 
 /// 文件 / 文件夹名里不能有的字符换成下划线，太长截断
 String cleanName(String s, {int maxLen = 80}) {
-  final t = s.replaceAll(RegExp(r'[\\/:*?"<>|\r\n\t]'), '_').replaceAll(RegExp(r'\s+'), ' ').trim();
+  final t = s
+      .replaceAll(RegExp(r'[\\/:*?"<>|\r\n\t]'), '_')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
   var out = t.length > maxLen ? t.substring(0, maxLen).trim() : t;
   // 文件夹名不能以点结尾 / 只有点
   out = out.replaceAll(RegExp(r'\.+$'), '');
@@ -92,17 +102,29 @@ String numberPrefix(int no, int of) {
 
 /// 成品放在下载目录下的哪个子文件夹（相对路径，'' = 直接放下载目录）。
 /// [group]：收藏夹 / 合集 / 订阅 UP 名；[multiPartTitle]：多 P 视频一起下时，用视频标题再分一层
-String groupSubdir({required String group, String multiPartTitle = '', bool on = true}) {
-  if (!on) return '';
+/// [byUp]（v1.3）：再按 UP 主分一层
+String groupSubdir({
+  required String group,
+  String multiPartTitle = '',
+  bool on = true,
+  String byUp = '',
+}) {
   final parts = <String>[
-    if (group.trim().isNotEmpty) cleanName(group, maxLen: 60),
-    if (multiPartTitle.trim().isNotEmpty) cleanName(multiPartTitle, maxLen: 60),
+    if (on && group.trim().isNotEmpty) cleanName(group, maxLen: 60),
+    if (byUp.trim().isNotEmpty && byUp.trim() != group.trim())
+      cleanName(byUp, maxLen: 60),
+    if (on && multiPartTitle.trim().isNotEmpty)
+      cleanName(multiPartTitle, maxLen: 60),
   ];
   return parts.join('/');
 }
 
 /// 给挑中的视频记上来源和编号。[order]：整个合集按顺序的列表（给了才编号）
-List<VideoItem> tagGroup(List<VideoItem> picked, String group, {List<VideoItem>? order}) {
+List<VideoItem> tagGroup(
+  List<VideoItem> picked,
+  String group, {
+  List<VideoItem>? order,
+}) {
   if (group.trim().isEmpty) return picked;
   final idx = <int, int>{};
   if (order != null) {
@@ -111,5 +133,7 @@ List<VideoItem> tagGroup(List<VideoItem> picked, String group, {List<VideoItem>?
     }
   }
   final of = order?.length ?? 0;
-  return [for (final v in picked) v.withGroup(group, no: idx[v.aid] ?? 0, of: of)];
+  return [
+    for (final v in picked) v.withGroup(group, no: idx[v.aid] ?? 0, of: of),
+  ];
 }

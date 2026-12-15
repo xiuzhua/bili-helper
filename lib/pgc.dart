@@ -98,7 +98,8 @@ String? pgcBlockReason(PgcEp e, {required bool vip, required bool loggedIn}) {
 PgcAccess pgcAccessOf(int status, String badge) {
   final b = badge.trim();
   if (b.contains('限免') || b.contains('免费')) return PgcAccess.free;
-  if (b.contains('付费') || b.contains('用券') || b.contains('点播')) return PgcAccess.pay;
+  if (b.contains('付费') || b.contains('用券') || b.contains('点播'))
+    return PgcAccess.pay;
   if (b.contains('会员') || status == 13) return PgcAccess.vip;
   if (status == 2 || status == 0) return PgcAccess.free;
   if (status == 12 || status == 14) return PgcAccess.pay;
@@ -128,7 +129,8 @@ PgcAccess pgcAccessOf(int status, String badge) {
 
   final main = <PgcEp>[];
   var i = 0;
-  for (final e in ((result['episodes'] as List?) ?? const []).whereType<Map>()) {
+  for (final e
+      in ((result['episodes'] as List?) ?? const []).whereType<Map>()) {
     i++;
     final ep = epOf(e, '');
     main.add(
@@ -163,7 +165,10 @@ PgcAccess pgcAccessOf(int status, String badge) {
     total: main.length,
     newest: '${newEp['desc'] ?? ''}',
   );
-  return (season, [...main, ...extra].where((e) => e.epId > 0 && e.cid > 0).toList());
+  return (
+    season,
+    [...main, ...extra].where((e) => e.epId > 0 && e.cid > 0).toList(),
+  );
 }
 
 /// 追番 / 追剧列表的一项
@@ -192,7 +197,8 @@ String? pgcPlayBlock(Map result) {
   if (result['is_preview'] == true || toInt(result['is_preview']) == 1) {
     return '你的账号只能看这一集的试看片段，不下载';
   }
-  final hasDash = dash is Map && ((dash['video'] as List?) ?? const []).isNotEmpty;
+  final hasDash =
+      dash is Map && ((dash['video'] as List?) ?? const []).isNotEmpty;
   final hasDurl = ((result['durl'] as List?) ?? const []).isNotEmpty;
   if (!hasDash && !hasDurl) return '这一集拿不到地址（你的账号可能看不了）';
   return null;
@@ -200,7 +206,10 @@ String? pgcPlayBlock(Map result) {
 
 /// 取流接口报错时的说明（-10403 一般是要大会员或者地区限制）
 String pgcErrorText(int code, String message) => switch (code) {
-  -10403 => message.contains('地区') ? '这一集有地区限制，你所在的地区看不了，不下载' : '这一集要大会员（或单独购买），你的账号看不了，不下载',
+  -10403 =>
+    message.contains('地区')
+        ? '这一集有地区限制，你所在的地区看不了，不下载'
+        : '这一集要大会员（或单独购买），你的账号看不了，不下载',
   -404 => '这一集不存在或已经下架',
   6002003 => '这一集有地区限制，不下载',
   _ => message.isEmpty ? '取流失败（$code）' : message,

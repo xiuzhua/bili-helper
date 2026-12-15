@@ -23,7 +23,10 @@ List<LyricLine> parseLrc(String text) {
   final out = <LyricLine>[];
   for (final raw in const LineSplitter().convert(text)) {
     final l = raw.trim();
-    final off = RegExp(r'^\[offset:\s*([+-]?\d+)\s*\]', caseSensitive: false).firstMatch(l);
+    final off = RegExp(
+      r'^\[offset:\s*([+-]?\d+)\s*\]',
+      caseSensitive: false,
+    ).firstMatch(l);
     if (off != null) {
       offset = int.parse(off[1]!);
       continue;
@@ -38,7 +41,11 @@ List<LyricLine> parseLrc(String text) {
         2 => int.parse(frac) * 10,
         _ => int.parse(frac),
       };
-      final at = Duration(minutes: int.parse(m[1]!), seconds: int.parse(m[2]!), milliseconds: ms);
+      final at = Duration(
+        minutes: int.parse(m[1]!),
+        seconds: int.parse(m[2]!),
+        milliseconds: ms,
+      );
       // LRC 规定 offset 为正表示歌词提前
       final t = at - Duration(milliseconds: offset);
       out.add((at: t.isNegative ? Duration.zero : t, text: words));
@@ -78,7 +85,8 @@ List<LyricLine> parseLyrics(String text) {
 }
 
 List<LyricLine> lyricsFromSubs(List<SubLine> subs) => [
-  for (final s in subs) (at: Duration(milliseconds: (s.from * 1000).round()), text: s.text),
+  for (final s in subs)
+    (at: Duration(milliseconds: (s.from * 1000).round()), text: s.text),
 ];
 
 /// 现在该亮第几句（还没到第一句 = -1）
@@ -99,16 +107,21 @@ int lyricIndexAt(List<LyricLine> lines, Duration pos) {
 /// 本地音频旁边可能的歌词文件
 List<String> sideLyricPaths(String audioPath) {
   final dot = audioPath.lastIndexOf('.');
-  final stem = dot > audioPath.lastIndexOf('/') ? audioPath.substring(0, dot) : audioPath;
+  final stem = dot > audioPath.lastIndexOf('/')
+      ? audioPath.substring(0, dot)
+      : audioPath;
   return ['$stem.lrc', '$stem.srt'];
 }
 
 class Lyrics {
-  static String _key(AudioEntry e) => sha1.convert(utf8.encode(e.id)).toString().substring(0, 16);
+  static String _key(AudioEntry e) =>
+      sha1.convert(utf8.encode(e.id)).toString().substring(0, 16);
 
   static Map<String, String> _map() {
     try {
-      return (jsonDecode(Store.I.str('lrcMap', '{}')) as Map).map((k, v) => MapEntry('$k', '$v'));
+      return (jsonDecode(Store.I.str('lrcMap', '{}')) as Map).map(
+        (k, v) => MapEntry('$k', '$v'),
+      );
     } catch (_) {
       return {};
     }
@@ -119,7 +132,9 @@ class Lyrics {
     final text = utf8.decode(bytes, allowMalformed: true);
     final lines = parseLyrics(text);
     if (lines.isEmpty) throw const FormatException('没认出歌词（要 .lrc 或 .srt）');
-    final dir = Directory('${(await getApplicationSupportDirectory()).path}/lyrics');
+    final dir = Directory(
+      '${(await getApplicationSupportDirectory()).path}/lyrics',
+    );
     await dir.create(recursive: true);
     final f = File('${dir.path}/${_key(e)}.lrc');
     await f.writeAsString(text);
@@ -162,7 +177,10 @@ class Lyrics {
         if (tracks.isNotEmpty) {
           final subs = await BiliApi.I.subtitleBody(tracks.first.url);
           if (subs.isNotEmpty) {
-            return (lyricsFromSubs(subs), tracks.first.ai ? 'B站 AI 字幕' : 'B站 字幕');
+            return (
+              lyricsFromSubs(subs),
+              tracks.first.ai ? 'B站 AI 字幕' : 'B站 字幕',
+            );
           }
         }
       } catch (_) {}

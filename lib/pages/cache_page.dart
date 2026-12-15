@@ -56,7 +56,8 @@ class _CachePageState extends State<CachePage> {
   Future<void> _pickDir() async {
     if (!Plat.desktop) {
       try {
-        if (!(await Permission.storage.isGranted)) await Permission.storage.request();
+        if (!(await Permission.storage.isGranted))
+          await Permission.storage.request();
       } catch (_) {}
     }
     // ignore: deprecated_member_use
@@ -71,7 +72,9 @@ class _CachePageState extends State<CachePage> {
     final files = await scanCacheDir(dir);
     if (files.isEmpty) {
       if (!mounted) return;
-      setState(() => _info = '这个文件夹读不到文件。安卓 11 起系统不让直接读别的 App 拷出来的文件，可以改用「选文件」');
+      setState(
+        () => _info = '这个文件夹读不到文件。安卓 11 起系统不让直接读别的 App 拷出来的文件，可以改用「选文件」',
+      );
       return;
     }
     _basket.clear();
@@ -113,7 +116,8 @@ class _CachePageState extends State<CachePage> {
         ok++;
         final where = await Batch.prettyDir(path);
         final note = _merger.lastNote;
-        if (mounted) setState(() => _msg[i] = '✓ $where${note.isEmpty ? '' : '\n$note'}');
+        if (mounted)
+          setState(() => _msg[i] = '✓ $where${note.isEmpty ? '' : '\n$note'}');
       } on StateError catch (e) {
         if (mounted) setState(() => _msg[i] = '✗ ${e.message}');
         if (e.message == '已取消') break;
@@ -132,7 +136,10 @@ class _CachePageState extends State<CachePage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('合并 B站 缓存'),
-        actions: [if (_busy) TextButton(onPressed: _merger.cancel, child: const Text('停止'))],
+        actions: [
+          if (_busy)
+            TextButton(onPressed: _merger.cancel, child: const Text('停止')),
+        ],
       ),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
@@ -161,7 +168,9 @@ class _CachePageState extends State<CachePage> {
                 OutlinedButton.icon(
                   onPressed: _busy ? null : _pickFiles,
                   icon: const Icon(Icons.file_open_outlined),
-                  label: Text(_basket.isEmpty ? '选文件' : '再加文件（已有 ${_basket.length}）'),
+                  label: Text(
+                    _basket.isEmpty ? '选文件' : '再加文件（已有 ${_basket.length}）',
+                  ),
                 ),
                 if (_basket.isNotEmpty && !_busy)
                   TextButton(
@@ -177,7 +186,10 @@ class _CachePageState extends State<CachePage> {
             ),
           ),
           if (_info.isNotEmpty)
-            Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: Text(_info)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(_info),
+            ),
           if (_plans.isNotEmpty) ...[
             SwitchListTile(
               title: const Text('有弹幕就一起转成字幕'),
@@ -190,15 +202,23 @@ class _CachePageState extends State<CachePage> {
                 value: _picked.contains(i),
                 onChanged: _busy
                     ? null
-                    : (v) => setState(() => v == true ? _picked.add(i) : _picked.remove(i)),
-                title: Text(_plans[i].fileName, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    : (v) => setState(
+                        () => v == true ? _picked.add(i) : _picked.remove(i),
+                      ),
+                title: Text(
+                  _plans[i].fileName,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 subtitle: Text(
                   _msg[i] ??
                       [
                         if (_plans[i].group.isNotEmpty && Store.I.dlGroupDirs)
                           '放进「${_plans[i].group}」',
-                        if (_plans[i].audio == null && _plans[i].blv.isEmpty) '没找到音频，只合画面',
-                        if (_plans[i].blv.isNotEmpty) '老格式 ${_plans[i].blv.length} 段',
+                        if (_plans[i].audio == null && _plans[i].blv.isEmpty)
+                          '没找到音频，只合画面',
+                        if (_plans[i].blv.isNotEmpty)
+                          '老格式 ${_plans[i].blv.length} 段',
                       ].join(' · '),
                 ),
               ),

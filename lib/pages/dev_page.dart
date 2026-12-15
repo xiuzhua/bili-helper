@@ -21,7 +21,8 @@ class _DevPageState extends State<DevPage> {
   (int, int)? _size;
   bool _busy = false;
 
-  bool get _dlActive => Batch.I.jobs.any((j) => j.kind.isDownload && !j.finished);
+  bool get _dlActive =>
+      Batch.I.jobs.any((j) => j.kind.isDownload && !j.finished);
 
   @override
   void initState() {
@@ -79,7 +80,10 @@ class _DevPageState extends State<DevPage> {
             },
             child: const Text('复制'),
           ),
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('关闭')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('关闭'),
+          ),
         ],
       ),
     );
@@ -95,7 +99,10 @@ class _DevPageState extends State<DevPage> {
           if (title.isNotEmpty)
             Padding(
               padding: const EdgeInsets.all(8),
-              child: Text(title, style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13)),
+              child: Text(
+                title,
+                style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
+              ),
             ),
           Card(
             margin: EdgeInsets.zero,
@@ -122,7 +129,10 @@ class _DevPageState extends State<DevPage> {
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
-          const ListTile(dense: true, title: Text('排查问题用。导出 / 复制的内容会把 Cookie、签名、令牌这类登录信息换成 ***。')),
+          const ListTile(
+            dense: true,
+            title: Text('排查问题用。导出 / 复制的内容会把 Cookie、签名、令牌这类登录信息换成 ***。'),
+          ),
           _sec('日志', [
             ListTile(
               leading: const Icon(Icons.article_outlined),

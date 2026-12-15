@@ -10,6 +10,10 @@ import '../batch.dart';
 import '../ff.dart';
 import '../plat.dart';
 import '../native.dart';
+import '../sched.dart';
+import 'dl_stats_page.dart';
+import 'accounts_page.dart';
+import '../tray.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../theme_ctl.dart';
@@ -65,7 +69,10 @@ class SettingGroup {
 /// 搜索：空格分开的每个词都要出现（不分大小写）
 bool settingMatches(String query, String text) {
   final t = text.toLowerCase();
-  final words = query.toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+  final words = query
+      .toLowerCase()
+      .split(RegExp(r'\s+'))
+      .where((w) => w.isNotEmpty);
   return words.isNotEmpty && words.every(t.contains);
 }
 
@@ -98,7 +105,10 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
   };
 
   Future<void> _open(SettingsCat c) async {
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => SettingsCategoryPage(cat: c)));
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => SettingsCategoryPage(cat: c)),
+    );
     if (mounted) setState(() {});
   }
 
@@ -128,7 +138,8 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
       for (final g in groupsOf(c)) {
         final hit = [
           for (final it in g.items)
-            if (settingMatches(_query, '${c.label} ${g.title} ${it.text}')) it.w,
+            if (settingMatches(_query, '${c.label} ${g.title} ${it.text}'))
+              it.w,
         ];
         if (hit.isNotEmpty) out.add(section('${c.label} · ${g.title}', hit));
       }
@@ -140,7 +151,9 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
           child: Text(
             '没找到「$_query」相关的设置，换个说法试试，比如「弹幕」「目录」「投币」',
             textAlign: TextAlign.center,
-            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
         ),
       );
@@ -207,7 +220,8 @@ class SettingsCategoryPage extends StatefulWidget {
   State<SettingsCategoryPage> createState() => _SettingsCategoryPageState();
 }
 
-class _SettingsCategoryPageState extends State<SettingsCategoryPage> with _SettingsKit {
+class _SettingsCategoryPageState extends State<SettingsCategoryPage>
+    with _SettingsKit {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -215,7 +229,8 @@ class _SettingsCategoryPageState extends State<SettingsCategoryPage> with _Setti
       body: ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
-          for (final g in groupsOf(widget.cat)) section(g.title, [for (final it in g.items) it.w]),
+          for (final g in groupsOf(widget.cat))
+            section(g.title, [for (final it in g.items) it.w]),
           if (widget.cat == SettingsCat.device) aboutLine(),
         ],
       ),
@@ -285,7 +300,9 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
           children: [
             IconButton(
               icon: const Icon(Icons.remove_circle_outline),
-              onPressed: value > min ? () => setState(() => set(value - 1)) : null,
+              onPressed: value > min
+                  ? () => setState(() => set(value - 1))
+                  : null,
             ),
             SizedBox(
               width: 24,
@@ -297,7 +314,9 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
             ),
             IconButton(
               icon: const Icon(Icons.add_circle_outline),
-              onPressed: value < max ? () => setState(() => set(value + 1)) : null,
+              onPressed: value < max
+                  ? () => setState(() => set(value + 1))
+                  : null,
             ),
           ],
         ),
@@ -322,7 +341,10 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('$value $unit', style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              '$value $unit',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
             const SizedBox(width: 4),
             const Icon(Icons.edit_outlined, size: 18),
           ],
@@ -331,6 +353,95 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
           final v = await _askNumber(title, value, max);
           if (v != null) setState(() => set(v));
         },
+      ),
+    );
+  }
+
+  /// v1.3：按时刻定时巡检（每天 / 每周几的几点）
+  SettingItem _scheduleTile() {
+    final sc = PatrolSchedule.load();
+    return SettingItem(
+      '按时刻定时巡检 每天 几点 周日 定时',
+      ListTile(
+        title: const Text('按时刻定时巡检'),
+        subtitle: const Text('比如每天 20:00、每周日；App 开着时到点跑，没开着就等下次打开当天补跑'),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(sc.label(), style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(width: 4),
+            const Icon(Icons.edit_outlined, size: 18),
+          ],
+        ),
+        onTap: () async {
+          final r = await _askSchedule(sc);
+          if (r == null) return;
+          await r.save();
+          if (mounted) setState(() {});
+        },
+      ),
+    );
+  }
+
+  Future<PatrolSchedule?> _askSchedule(PatrolSchedule sc) async {
+    var at = sc.on ? sc.at : 20 * 60;
+    var days = sc.days;
+    return showDialog<PatrolSchedule>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => AlertDialog(
+          title: const Text('按时刻定时巡检'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              OutlinedButton.icon(
+                icon: const Icon(Icons.schedule_rounded),
+                label: Text(
+                  PatrolSchedule(at, 0).label().replaceFirst('每天 ', ''),
+                ),
+                onPressed: () async {
+                  final t = await showTimePicker(
+                    context: ctx,
+                    initialTime: TimeOfDay(hour: at ~/ 60, minute: at % 60),
+                  );
+                  if (t != null) set(() => at = t.hour * 60 + t.minute);
+                },
+              ),
+              const SizedBox(height: 12),
+              const Text('哪几天（都不选 = 每天）'),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (var i = 0; i < 7; i++)
+                    FilterChip(
+                      label: Text('周${PatrolSchedule.names[i]}'),
+                      selected: (days >> i) & 1 == 1,
+                      onSelected: (v) => set(
+                        () => days = v ? days | (1 << i) : days & ~(1 << i),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, const PatrolSchedule(-1, 0)),
+              child: const Text('关掉'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, PatrolSchedule(at, days)),
+              child: const Text('保存'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -349,7 +460,10 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
           decoration: InputDecoration(helperText: '0 ～ $max'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
           FilledButton(
             onPressed: () {
               final n = int.tryParse(ctl.text.trim());
@@ -379,7 +493,8 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
           value: items.containsKey(value) ? value : items.keys.first,
           underline: const SizedBox(),
           items: [
-            for (final e in items.entries) DropdownMenuItem(value: e.key, child: Text(e.value)),
+            for (final e in items.entries)
+              DropdownMenuItem(value: e.key, child: Text(e.value)),
           ],
           onChanged: (v) {
             if (v != null) setState(() => set(v));
@@ -435,7 +550,10 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
           padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
           child: Text(
             title,
-            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontSize: 13,
+            ),
           ),
         ),
         Card(
@@ -444,7 +562,9 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
           clipBehavior: Clip.antiAlias,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
-            side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+            side: BorderSide(
+              color: Theme.of(context).colorScheme.outlineVariant,
+            ),
           ),
           child: Column(children: children),
         ),
@@ -520,7 +640,11 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
     final ok = await Batch.ensureWritable(dir);
     if (!mounted) return;
     if (!ok) {
-      _snack(Plat.desktop ? '这个文件夹写不进去（可能是系统文件夹或只读），换一个吧' : '没有写入权限：请在系统设置里给本 App「所有文件访问」权限后再选一次');
+      _snack(
+        Plat.desktop
+            ? '这个文件夹写不进去（可能是系统文件夹或只读），换一个吧'
+            : '没有写入权限：请在系统设置里给本 App「所有文件访问」权限后再选一次',
+      );
       return;
     }
     setState(() => st.dlDir = dir);
@@ -542,7 +666,8 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
     _snack('以后用这个 ffmpeg：$p');
   }
 
-  void _snack(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+  void _snack(String s) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
 
   void _formatHelp() {
     showDialog<void>(
@@ -569,257 +694,10 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
             style: TextStyle(height: 1.5),
           ),
         ),
-        actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('知道了'))],
-      ),
-    );
-  }
-
-  Future<void> _logout() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('确定退出？'),
-        content: const Text('会清掉登录状态、选好的 UP 和日志，累计统计保留。'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('退出')),
-        ],
-      ),
-    );
-    if (ok != true) return;
-    Batch.I.cancelAll();
-    await BiliApi.I.logout();
-    await st.clearAll();
-    // 回到主页（主页发现没登录会显示扫码页）
-    if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
-  }
-
-  // ---------------- 每个分类有哪些项 ----------------
-
-  List<SettingGroup> groupsOf(SettingsCat c) => switch (c) {
-    SettingsCat.look => _look(),
-    SettingsCat.ai => _ai(),
-    SettingsCat.download => _download(),
-    SettingsCat.auto => _auto(),
-    SettingsCat.tools => _tools(),
-    SettingsCat.background => _background(),
-    SettingsCat.device => _device(),
-  };
-
-  List<SettingGroup> _look() => [
-    SettingGroup('主题', [
-      _link(
-        Icons.palette_outlined,
-        '主题风格',
-        '${ThemeCtl.I.prefs.style.label} · ${themeModeLabel(ThemeCtl.I.prefs.mode)}'
-            '${ThemeCtl.I.prefs.pureBlack ? ' · 纯黑' : ''}',
-        () => _push(const ThemePage()),
-        keys: '外观 配色 颜色 深色 暗色 夜间 纯黑 壁纸取色',
-        key: const ValueKey('themeEntry'),
-      ),
-    ]),
-    // v1.2.0：自定义字体（字体文件只留在这台手机上）
-    SettingGroup('字体', [
-      _link(
-        Icons.font_download_outlined,
-        '自定义字体',
-        st.fontName.isEmpty || AppFont.family.isEmpty
-            ? '默认：Noto Serif + 思源宋体。点这里从手机里选 .ttf / .otf，整个 App 都换'
-            : '正在用「${st.fontName}」· 点这里换一个',
-        _pickFont,
-        keys: '字体 字形 宋体 ttf otf',
-        key: const ValueKey('fontEntry'),
-      ),
-      if (AppFont.family.isNotEmpty)
-        SettingItem(
-          '恢复默认字体',
-          ListTile(
-            leading: const Icon(Icons.restart_alt_rounded),
-            title: const Text('恢复默认字体'),
-            subtitle: const Text('删掉复制进来的字体文件，换回 Noto Serif + 思源宋体'),
-            onTap: () async {
-              await AppFont.reset();
-              if (mounted) setState(() {});
-            },
-          ),
-        ),
-    ]),
-  ];
-
-  List<SettingGroup> _ai() => [
-    SettingGroup('模型', [
-      _link(
-        Icons.auto_awesome_outlined,
-        'AI 模型',
-        AiConfig.current.ready
-            ? '${AiConfig.current.provider.label} · ${AiConfig.current.label}'
-            : '未配置：填上 OpenAI 兼容 / Azure / Anthropic 的地址和 Key 就能用对话操控',
-        () => _push(const AiSettingsPage()),
-        keys: 'Key 密钥 DeepSeek Claude OpenAI Dsh 插件库',
-      ),
-      _switch(
-        '主页用 AI 对话模式',
-        '关掉就是原来的概览页；主页标题也能点开切换',
-        st.aiMode && AiConfig.current.ready,
-        (v) => st.aiMode = v,
-        icon: Icons.chat_bubble_outline,
-        enabled: AiConfig.current.ready,
-      ),
-    ]),
-    const SettingGroup('插件 / 对话', [
-      SettingItem('AI 插件 MCP 远程插件 插件市场 自动压缩上下文 摘要 token', AiExtraTiles()),
-    ]),
-  ];
-
-  List<SettingGroup> _auto() => [
-    SettingGroup('自动点赞 / 投币', [
-      _switch('自动点赞', '', st.autoLike, (v) => st.autoLike = v),
-      _switch('自动投币', '单个 UP 可在「选择 UP」里设为只点赞', st.autoCoin, (v) => st.autoCoin = v),
-      _numberTile(
-        '每天最多自动投币',
-        '点一下随便填；硬币不够会自动停',
-        st.coinPerDay,
-        '个',
-        9999,
-        (v) => st.coinPerDay = v,
-      ),
-      _stepper('每个视频投几个币', '原创最多 2，转载只能 1（自动降）', st.coinPerVideo, 1, 2, (v) => st.coinPerVideo = v),
-      _numberTile(
-        '保留硬币',
-        '账户至少留这么多个不投（批量投币也遵守）',
-        st.coinReserve,
-        '个',
-        9999,
-        (v) => st.coinReserve = v,
-      ),
-    ]),
-    SettingGroup('巡检（自动轮询）', [
-      _stepper('每位 UP 看最新几个', '1 = 只关照最新那一个', st.perUp, 1, 10, (v) => st.perUp = v),
-      _stepper('每次最多处理几个', '越少越不容易被风控', st.maxPerRun, 1, 50, (v) => st.maxPerRun = v),
-      _numberTile(
-        '打开 App 时自动巡检',
-        '打开 / 切回 App 时距上次超过这么久就跑一次；0 = 关',
-        st.autoGapMin,
-        '分钟',
-        1440,
-        (v) => st.autoGapMin = v,
-      ),
-      _numberTile(
-        '开着 App 时定时巡检',
-        '屏幕亮着、App 在前台时每隔多久跑一次；0 = 关（建议 ≥15）',
-        st.pollMin,
-        '分钟',
-        1440,
-        (v) => st.pollMin = v,
-      ),
-      _switch('自动做每日任务', '巡检时顺手完成「观看」「分享」，各 +5 经验', st.dailyTask, (v) => st.dailyTask = v),
-    ]),
-    SettingGroup('批量操作 / @ 评论', [
-      _numberTile(
-        '批量操作间隔',
-        '每个视频之间至少等几秒，太快容易被风控（建议 ≥3）',
-        st.batchGapSec,
-        '秒',
-        120,
-        (v) => st.batchGapSec = v,
-      ),
-      _numberTile(
-        '评论 @ 间隔',
-        '每条评论之间至少隔几秒，发太快会被吞评 / 禁言（建议 ≥30）',
-        st.atGapSec,
-        '秒',
-        600,
-        (v) => st.atGapSec = v,
-      ),
-    ]),
-  ];
-
-  List<SettingGroup> _download() {
-    final qns = <int, String>{
-      for (final q in const [127, 126, 125, 120, 116, 112, 80, 64, 32, 16])
-        q: q > 80 ? '${qnLabel(q)} ★' : qnLabel(q),
-    };
-    return [
-      SettingGroup('画质', [
-        _dropdown<int>('清晰度', '★ 一般要大会员；拿不到会自动降到最高可用', st.dlQn, qns, (v) => st.dlQn = v),
-        _dropdown<String>('视频编码', '不懂就选 AVC，所有设备都能放', st.dlCodec, const {
-          'avc': 'AVC 兼容',
-          'hevc': 'HEVC 省空间',
-          'av1': 'AV1 最小',
-        }, (v) => st.dlCodec = v),
-        _switch('无损 / 杜比音轨', '有 Hi-Res 无损或杜比全景声时优先用（要大会员，文件更大）', st.dlHiRes, (v) => st.dlHiRes = v),
-        if (st.dlHiRes)
-          _switch(
-            '顺带一条 AAC 兼容音轨',
-            '无损 / 杜比很多播放器放不出声，打开后 MP4 里有两条音轨，默认放 AAC',
-            st.dlAacCompat,
-            (v) => st.dlAacCompat = v,
-          ),
-        _dropdown<int>('MP3 码率', '固定码率 44.1kHz，老 MP3 机 / 学习机都能放', st.mp3Kbps, const {
-          128: '128k 最稳',
-          192: '192k 推荐',
-          256: '256k',
-          320: '320k 最好',
-        }, (v) => st.mp3Kbps = v),
-        // v1.2.0：转码提速
-        _dropdown<String>('只要音频时存成', 'M4A 不转码最快，但老 MP3 机可能放不了', st.audioFmt, const {
-          'mp3': 'MP3（要转码）',
-          'm4a': 'M4A（不转码）',
-        }, (v) => st.audioFmt = v),
-        if (st.audioFmt == 'mp3') ...[
-          _switch(
-            '快速转 MP3',
-            '编码算法降一档，快不少，听感几乎没差',
-            st.mp3Fast,
-            (v) => st.mp3Fast = v,
-            keys: '转码 加速',
-          ),
-          _switch(
-            '长音频分段并行转',
-            '10 分钟以上切成几段同时转，多核手机快 2～4 倍；接缝处可能有极短停顿',
-            st.mp3Parallel,
-            (v) => st.mp3Parallel = v,
-            keys: '转码 加速 多线程',
-          ),
-          _switch(
-            '保持原采样率',
-            '不转成 44.1kHz，省一道运算；极老的 MP3 机可能不认 48kHz',
-            st.mp3KeepRate,
-            (v) => st.mp3KeepRate = v,
-            keys: '转码 加速',
-          ),
-          _switch('单声道', '讲课 / 有声书够用，转得更快、文件小一半', st.mp3Mono, (v) => st.mp3Mono = v, keys: '转码 加速'),
-        ],
-        _switch('多 P 视频全部下载', '关掉就只下 P1', st.dlAllParts, (v) => st.dlAllParts = v, keys: '分P'),
-        _chips(
-          Icons.subtitles_outlined,
-          '字幕格式',
-          'TXT 纯文字 · MD 带时间戳 · SRT 能挂到播放器',
-          const ['txt', 'md', 'srt'],
-          () => st.subFormats,
-          (s) => st.subFormats = s,
-        ),
-        _switch('没有人工字幕时用 AI 字幕', 'B站 自动生成的字幕，偶尔有错字', st.subUseAi, (v) => st.subUseAi = v),
-        _switch(
-          '双语字幕',
-          '下载的字幕一句里放两种语言（上原文、下另一种），B站 有第二种语言时直接用',
-          st.subBilingual,
-          (v) => st.subBilingual = v,
-          keys: '中英 对照 翻译 英文',
-        ),
-        if (st.subBilingual) ...[
-          _dropdown<String>('第二种语言', '和主字幕配对的语言', st.subSecondLang, const {
-            'auto': '自动（中文配英文）',
-            'en': '英文',
-            'zh': '中文',
-            'ja': '日文',
-          }, (v) => st.subSecondLang = v),
-          _switch(
-            '没有时用 AI 翻译',
-            AiConfig.current.ready ? '用你在 AI 助手里配置的模型翻，会花你自己的额度' : '要先在「AI 助手」里配好模型',
-            st.subAiTranslate,
-            (v) => st.subAiTranslate = v,
-            enabled: AiConfig.current.ready,
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('知道了'),
           ),
         ],
         _link(Icons.help_outline, '画质 / 格式怎么选？', '编码、清晰度、音轨、MP3 的区别', _formatHelp),
@@ -1002,6 +880,575 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
     ];
   }
 
+  Future<void> _logout() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('确定退出？'),
+        content: const Text('会清掉登录状态、选好的 UP 和日志，累计统计保留。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('退出'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    Batch.I.cancelAll();
+    await BiliApi.I.logout();
+    await st.clearAll();
+    // 回到主页（主页发现没登录会显示扫码页）
+    if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+  }
+
+  // ---------------- 每个分类有哪些项 ----------------
+
+  List<SettingGroup> groupsOf(SettingsCat c) => switch (c) {
+    SettingsCat.look => _look(),
+    SettingsCat.ai => _ai(),
+    SettingsCat.download => _download(),
+    SettingsCat.auto => _auto(),
+    SettingsCat.tools => _tools(),
+    SettingsCat.background => _background(),
+    SettingsCat.device => _device(),
+  };
+
+  List<SettingGroup> _look() => [
+    SettingGroup('主题', [
+      _link(
+        Icons.palette_outlined,
+        '主题风格',
+        '${ThemeCtl.I.prefs.style.label} · ${themeModeLabel(ThemeCtl.I.prefs.mode)}'
+            '${ThemeCtl.I.prefs.pureBlack ? ' · 纯黑' : ''}',
+        () => _push(const ThemePage()),
+        keys: '外观 配色 颜色 深色 暗色 夜间 纯黑 壁纸取色',
+        key: const ValueKey('themeEntry'),
+      ),
+    ]),
+    // v1.2.0：自定义字体（字体文件只留在这台手机上）
+    SettingGroup('字体', [
+      _link(
+        Icons.font_download_outlined,
+        '自定义字体',
+        st.fontName.isEmpty || AppFont.family.isEmpty
+            ? '默认：Noto Serif + 思源宋体。点这里从手机里选 .ttf / .otf，整个 App 都换'
+            : '正在用「${st.fontName}」· 点这里换一个',
+        _pickFont,
+        keys: '字体 字形 宋体 ttf otf',
+        key: const ValueKey('fontEntry'),
+      ),
+      if (AppFont.family.isNotEmpty)
+        SettingItem(
+          '恢复默认字体',
+          ListTile(
+            leading: const Icon(Icons.restart_alt_rounded),
+            title: const Text('恢复默认字体'),
+            subtitle: const Text('删掉复制进来的字体文件，换回 Noto Serif + 思源宋体'),
+            onTap: () async {
+              await AppFont.reset();
+              if (mounted) setState(() {});
+            },
+          ),
+        ),
+    ]),
+  ];
+
+  List<SettingGroup> _ai() => [
+    SettingGroup('模型', [
+      _link(
+        Icons.auto_awesome_outlined,
+        'AI 模型',
+        AiConfig.current.ready
+            ? '${AiConfig.current.provider.label} · ${AiConfig.current.label}'
+            : '未配置：填上 OpenAI 兼容 / Azure / Anthropic 的地址和 Key 就能用对话操控',
+        () => _push(const AiSettingsPage()),
+        keys: 'Key 密钥 DeepSeek Claude OpenAI Dsh 插件库',
+      ),
+      _switch(
+        '主页用 AI 对话模式',
+        '关掉就是原来的概览页；主页标题也能点开切换',
+        st.aiMode && AiConfig.current.ready,
+        (v) => st.aiMode = v,
+        icon: Icons.chat_bubble_outline,
+        enabled: AiConfig.current.ready,
+      ),
+    ]),
+    const SettingGroup('插件 / 对话', [
+      SettingItem('AI 插件 MCP 远程插件 插件市场 自动压缩上下文 摘要 token', AiExtraTiles()),
+    ]),
+  ];
+
+  List<SettingGroup> _auto() => [
+    SettingGroup('自动点赞 / 投币', [
+      _switch('自动点赞', '', st.autoLike, (v) => st.autoLike = v),
+      _switch(
+        '自动投币',
+        '单个 UP 可在「选择 UP」里设为只点赞',
+        st.autoCoin,
+        (v) => st.autoCoin = v,
+      ),
+      _numberTile(
+        '每天最多自动投币',
+        '点一下随便填；硬币不够会自动停',
+        st.coinPerDay,
+        '个',
+        9999,
+        (v) => st.coinPerDay = v,
+      ),
+      _stepper(
+        '每个视频投几个币',
+        '原创最多 2，转载只能 1（自动降）',
+        st.coinPerVideo,
+        1,
+        2,
+        (v) => st.coinPerVideo = v,
+      ),
+      _numberTile(
+        '保留硬币',
+        '账户至少留这么多个不投（批量投币也遵守）',
+        st.coinReserve,
+        '个',
+        9999,
+        (v) => st.coinReserve = v,
+      ),
+    ]),
+    SettingGroup('巡检（自动轮询）', [
+      _stepper(
+        '每位 UP 看最新几个',
+        '1 = 只关照最新那一个',
+        st.perUp,
+        1,
+        10,
+        (v) => st.perUp = v,
+      ),
+      _stepper(
+        '每次最多处理几个',
+        '越少越不容易被风控',
+        st.maxPerRun,
+        1,
+        50,
+        (v) => st.maxPerRun = v,
+      ),
+      _numberTile(
+        '打开 App 时自动巡检',
+        '打开 / 切回 App 时距上次超过这么久就跑一次；0 = 关',
+        st.autoGapMin,
+        '分钟',
+        1440,
+        (v) => st.autoGapMin = v,
+      ),
+      _numberTile(
+        '开着 App 时定时巡检',
+        '屏幕亮着、App 在前台时每隔多久跑一次；0 = 关（建议 ≥15）',
+        st.pollMin,
+        '分钟',
+        1440,
+        (v) => st.pollMin = v,
+      ),
+      _scheduleTile(),
+      _switch(
+        '只读模式',
+        '开着时不点赞、不投币、不评论、不发私信，巡检也停；AI 也不能做这些。只看和下载',
+        st.readOnly,
+        (v) => st.setFlag('readOnly', v),
+      ),
+      _switch(
+        '自动做每日任务',
+        '巡检时顺手完成「观看」「分享」，各 +5 经验',
+        st.dailyTask,
+        (v) => st.dailyTask = v,
+      ),
+    ]),
+    SettingGroup('批量操作 / @ 评论', [
+      _numberTile(
+        '批量操作间隔',
+        '每个视频之间至少等几秒，太快容易被风控（建议 ≥3）',
+        st.batchGapSec,
+        '秒',
+        120,
+        (v) => st.batchGapSec = v,
+      ),
+      _numberTile(
+        '评论 @ 间隔',
+        '每条评论之间至少隔几秒，发太快会被吞评 / 禁言（建议 ≥30）',
+        st.atGapSec,
+        '秒',
+        600,
+        (v) => st.atGapSec = v,
+      ),
+    ]),
+  ];
+
+  List<SettingGroup> _download() {
+    final qns = <int, String>{
+      for (final q in const [127, 126, 125, 120, 116, 112, 80, 64, 32, 16])
+        q: q > 80 ? '${qnLabel(q)} ★' : qnLabel(q),
+    };
+    return [
+      SettingGroup('画质', [
+        _dropdown<int>(
+          '清晰度',
+          '★ 一般要大会员；拿不到会自动降到最高可用',
+          st.dlQn,
+          qns,
+          (v) => st.dlQn = v,
+        ),
+        _dropdown<String>('视频编码', '不懂就选 AVC，所有设备都能放', st.dlCodec, const {
+          'avc': 'AVC 兼容',
+          'hevc': 'HEVC 省空间',
+          'av1': 'AV1 最小',
+        }, (v) => st.dlCodec = v),
+        _switch(
+          '无损 / 杜比音轨',
+          '有 Hi-Res 无损或杜比全景声时优先用（要大会员，文件更大）',
+          st.dlHiRes,
+          (v) => st.dlHiRes = v,
+        ),
+        if (st.dlHiRes)
+          _switch(
+            '顺带一条 AAC 兼容音轨',
+            '无损 / 杜比很多播放器放不出声，打开后 MP4 里有两条音轨，默认放 AAC',
+            st.dlAacCompat,
+            (v) => st.dlAacCompat = v,
+          ),
+        _dropdown<int>(
+          'MP3 码率',
+          '固定码率 44.1kHz，老 MP3 机 / 学习机都能放',
+          st.mp3Kbps,
+          const {128: '128k 最稳', 192: '192k 推荐', 256: '256k', 320: '320k 最好'},
+          (v) => st.mp3Kbps = v,
+        ),
+        // v1.2.0：转码提速
+        _dropdown<String>(
+          '只要音频时存成',
+          'M4A 不转码最快，但老 MP3 机可能放不了',
+          st.audioFmt,
+          const {'mp3': 'MP3（要转码）', 'm4a': 'M4A（不转码）'},
+          (v) => st.audioFmt = v,
+        ),
+        if (st.audioFmt == 'mp3') ...[
+          _switch(
+            '快速转 MP3',
+            '编码算法降一档，快不少，听感几乎没差',
+            st.mp3Fast,
+            (v) => st.mp3Fast = v,
+            keys: '转码 加速',
+          ),
+          _switch(
+            '长音频分段并行转',
+            '10 分钟以上切成几段同时转，多核手机快 2～4 倍；接缝处可能有极短停顿',
+            st.mp3Parallel,
+            (v) => st.mp3Parallel = v,
+            keys: '转码 加速 多线程',
+          ),
+          _switch(
+            '保持原采样率',
+            '不转成 44.1kHz，省一道运算；极老的 MP3 机可能不认 48kHz',
+            st.mp3KeepRate,
+            (v) => st.mp3KeepRate = v,
+            keys: '转码 加速',
+          ),
+          _switch(
+            '单声道',
+            '讲课 / 有声书够用，转得更快、文件小一半',
+            st.mp3Mono,
+            (v) => st.mp3Mono = v,
+            keys: '转码 加速',
+          ),
+        ],
+        _switch(
+          '多 P 视频全部下载',
+          '关掉就只下 P1',
+          st.dlAllParts,
+          (v) => st.dlAllParts = v,
+          keys: '分P',
+        ),
+        _chips(
+          Icons.subtitles_outlined,
+          '字幕格式',
+          'TXT 纯文字 · MD 带时间戳 · SRT 能挂到播放器',
+          const ['txt', 'md', 'srt'],
+          () => st.subFormats,
+          (s) => st.subFormats = s,
+        ),
+        _switch(
+          '没有人工字幕时用 AI 字幕',
+          'B站 自动生成的字幕，偶尔有错字',
+          st.subUseAi,
+          (v) => st.subUseAi = v,
+        ),
+        _switch(
+          '双语字幕',
+          '下载的字幕一句里放两种语言（上原文、下另一种），B站 有第二种语言时直接用',
+          st.subBilingual,
+          (v) => st.subBilingual = v,
+          keys: '中英 对照 翻译 英文',
+        ),
+        if (st.subBilingual) ...[
+          _dropdown<String>('第二种语言', '和主字幕配对的语言', st.subSecondLang, const {
+            'auto': '自动（中文配英文）',
+            'en': '英文',
+            'zh': '中文',
+            'ja': '日文',
+          }, (v) => st.subSecondLang = v),
+          _switch(
+            '没有时用 AI 翻译',
+            AiConfig.current.ready
+                ? '用你在 AI 助手里配置的模型翻，会花你自己的额度'
+                : '要先在「AI 助手」里配好模型',
+            st.subAiTranslate,
+            (v) => st.subAiTranslate = v,
+            enabled: AiConfig.current.ready,
+          ),
+        ],
+        _link(
+          Icons.help_outline,
+          '画质 / 格式怎么选？',
+          '编码、清晰度、音轨、MP3 的区别',
+          _formatHelp,
+        ),
+      ]),
+      SettingGroup('封装 / 媒体库', [
+        _dropdown<String>(
+          '视频格式',
+          'MKV 能把字幕、弹幕一起封进去；相册 / 车机放不了就选 MP4',
+          st.dlContainer,
+          const {'mp4': 'MP4 兼容', 'mkv': 'MKV 全能'},
+          (v) => st.dlContainer = v,
+        ),
+        if (st.dlContainer == 'mkv') ...[
+          _switch(
+            'MKV 里封字幕',
+            '有 CC 字幕就一起封进去，播放器里能开关、切语言',
+            st.mkvSubs,
+            (v) => st.mkvSubs = v,
+          ),
+          _switch(
+            'MKV 里封弹幕',
+            '弹幕转成一条字幕轨，默认不显示，想看时在播放器里选「弹幕」',
+            st.mkvDanmaku,
+            (v) => st.mkvDanmaku = v,
+          ),
+        ],
+        _switch(
+          '封面嵌进视频',
+          '相册、文件管理器、播放器里的缩略图就是视频封面',
+          st.dlCoverEmbed,
+          (v) => st.dlCoverEmbed = v,
+        ),
+        _switch(
+          '写入章节',
+          'UP 分了段落的视频，播放器里能按章节跳（MX、VLC、mpv、Kodi 都支持）',
+          st.dlChapters,
+          (v) => st.dlChapters = v,
+        ),
+        _switch(
+          '写 NFO（Jellyfin / Emby / Kodi）',
+          '视频旁边放同名 .nfo 和海报，媒体库直接认出标题、简介、UP、标签。安卓 11+ 要给「所有文件访问」',
+          st.dlNfo,
+          (v) => st.dlNfo = v,
+        ),
+      ]),
+      SettingGroup('弹幕', [
+        _chips(
+          Icons.chat_bubble_outline,
+          '弹幕格式',
+          'ASS 能挂到本地播放器 · XML 是 B站 原始格式，弹幕工具能用',
+          const ['ass', 'xml'],
+          () => st.dmFormats,
+          (s) => st.dmFormats = s,
+        ),
+        _switch(
+          '弹幕存到视频旁边',
+          '和视频同名，MX / VLC 等播放器自动加载；安卓 11+ 要给「所有文件访问」',
+          st.dmBesideVideo,
+          (v) => st.dmBesideVideo = v,
+        ),
+        _dropdown<int>('显示区域', '滚动弹幕最多铺到屏幕哪里', st.dmArea, const {
+          25: '上 1/4',
+          50: '上半屏',
+          75: '上 3/4',
+          100: '全屏',
+        }, (v) => st.dmArea = v),
+        _dropdown<int>('不透明度', '弹幕', st.dmOpacity, const {
+          100: '100%',
+          80: '80%',
+          60: '60%',
+          40: '40%',
+        }, (v) => st.dmOpacity = v),
+        _dropdown<int>('滚动速度', '一条弹幕从右飘到左要几秒', st.dmSpeed, const {
+          6: '快 6 秒',
+          8: '8 秒',
+          10: '标准 10 秒',
+          12: '慢 12 秒',
+        }, (v) => st.dmSpeed = v),
+        _dropdown<int>('字号', '弹幕', st.dmFontPct, const {
+          80: '小',
+          100: '标准',
+          120: '大',
+          150: '特大',
+        }, (v) => st.dmFontPct = v),
+      ]),
+      SettingGroup('文件', [
+        _stepper(
+          '同时下载几个',
+          '太多会抢网速，手机也会烫（1～6）',
+          st.dlConcurrency,
+          1,
+          6,
+          (v) => st.dlConcurrency = v,
+        ),
+        SettingItem(
+          '下载目录 文件夹 路径 存到哪 恢复默认',
+          ListTile(
+            title: const Text('下载目录'),
+            subtitle: Text(
+              st.dlDir.isEmpty
+                  ? Plat.desktop
+                        ? '默认：「下载\\${Batch.album}」里的 视频 / 音乐 / 封面… 文件夹'
+                        : '默认：视频 → Movies/${Batch.album}，MP3 → Music/${Batch.album}，图片 → Pictures/${Batch.album}（相册 / 音乐 App 都能看到）'
+                  : st.dlDir,
+            ),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (st.dlDir.isNotEmpty)
+                  IconButton(
+                    tooltip: '恢复默认',
+                    icon: const Icon(Icons.restart_alt),
+                    onPressed: () => setState(() => st.dlDir = ''),
+                  ),
+                const Icon(Icons.folder_open),
+              ],
+            ),
+            onTap: _pickDir,
+          ),
+        ),
+        if (Plat.desktop)
+          _switch(
+            '关窗口时缩到托盘',
+            '开着：点 × 只是藏到右下角「^」里，下载和定时巡检接着跑；关掉：点 × 直接退出',
+            st.flag('closeToTray', true),
+            (v) => st.setFlag('closeToTray', v),
+          ),
+        if (Plat.desktop)
+          _switch(
+            '开机自动启动',
+            '登录 Windows 后自动打开喵载',
+            st.flag('autoStart', false),
+            (v) => DeskTray.I.setAutoStart(v),
+          ),
+        if (Plat.desktop)
+          SettingItem(
+            'ffmpeg 合并 转码 电脑版',
+            ListTile(
+              title: const Text('ffmpeg.exe（合并音视频、转 MP3 用）'),
+              subtitle: FutureBuilder<String?>(
+                future: Ff.exe(),
+                builder: (context, s) => Text(
+                  s.connectionState != ConnectionState.done
+                      ? '查找中…'
+                      : (s.data ?? '没找到：下载包里的 ffmpeg 文件夹被删了？点这里选一下 ffmpeg.exe'),
+                ),
+              ),
+              trailing: st.str(Ff.prefKey).isEmpty
+                  ? const Icon(Icons.folder_open)
+                  : IconButton(
+                      tooltip: '用自带的',
+                      icon: const Icon(Icons.restart_alt),
+                      onPressed: () async {
+                        await st.drop(Ff.prefKey);
+                        await Ff.exe(fresh: true);
+                        if (mounted) setState(() {});
+                      },
+                    ),
+              onTap: _pickFfmpeg,
+            ),
+          ),
+        _switch(
+          '已存在就跳过',
+          '目录里已有同名文件时不重复下载',
+          st.dlSkipExist,
+          (v) => st.dlSkipExist = v,
+        ),
+        if (st.dlDir.isNotEmpty)
+          _switch(
+            '按类型分文件夹',
+            '视频 / 音乐 / 封面 / 头像 各放一个子文件夹',
+            st.dlSubDirs,
+            (v) => st.dlSubDirs = v,
+          ),
+        _dropdown<int>('文件命名', '文件名', st.dlNaming, const {
+          0: '标题',
+          1: 'UP主 - 标题',
+          2: '标题 [BV号]',
+        }, (v) => st.dlNaming = v),
+        _switch(
+          '按收藏夹 / 合集分文件夹',
+          '从收藏夹、合集、订阅下的视频放进以它名字命名的子文件夹；多 P 视频也单独一个',
+          st.dlGroupDirs,
+          (v) => st.dlGroupDirs = v,
+        ),
+        _switch(
+          '按 UP 主分文件夹',
+          '再按 UP 主名字分一层，整个收藏夹一起下时好找',
+          st.flag('dlByUp', false),
+          (v) => st.setFlag('dlByUp', v),
+        ),
+        _link(
+          Icons.bar_chart,
+          '统计',
+          '每天流量和投币、最常看的 UP 主、下载按月数一数',
+          () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const DlStatsPage()),
+          ),
+        ),
+        _switch(
+          '合集按顺序编号',
+          '文件名前面加 01、02…，按合集里的顺序排',
+          st.dlNumber,
+          (v) => st.dlNumber = v,
+        ),
+      ]),
+      SettingGroup('加速', [
+        _stepper(
+          '每个文件几条连接',
+          '把一个文件切成几段同时下，CDN 限速时提速明显；1 = 不切（1～8）',
+          st.dlConns,
+          1,
+          8,
+          (v) => st.dlConns = v,
+        ),
+        _dropdown<int>(
+          '失败自动重试',
+          '断网、CDN 抽风时自动再下，间隔 10 秒、30 秒、90 秒…越来越长',
+          st.dlRetry,
+          const {0: '不重试', 1: '1 次', 3: '3 次', 5: '5 次'},
+          (v) => st.dlRetry = v,
+        ),
+        _switch(
+          '先测速再选线路',
+          'B站 每个视频给好几条 CDN，先各下一小段比比快慢，挑最快的',
+          st.dlSpeedTest,
+          (v) => st.dlSpeedTest = v,
+        ),
+        _switch(
+          '按手机能力自动换编码',
+          '选了 HEVC / AV1 但这台手机硬解不了时，自动换成能流畅放的编码',
+          st.dlAutoCodec,
+          (v) => st.dlAutoCodec = v,
+        ),
+        const SettingItem('本机解码能力 硬解 软解 AVC HEVC AV1 4K', _CodecTile()),
+      ]),
+    ];
+  }
+
   List<SettingGroup> _tools() => [
     SettingGroup('订阅', [
       _link(
@@ -1050,7 +1497,12 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
 
   List<SettingGroup> _background() => [
     SettingGroup('通知', [
-      _switch('下载完发通知', '全部下完弹一条通知，只下了一个时点通知能直接打开', st.dlNotify, (v) => st.dlNotify = v),
+      _switch(
+        '下载完发通知',
+        '全部下完弹一条通知，只下了一个时点通知能直接打开',
+        st.dlNotify,
+        (v) => st.dlNotify = v,
+      ),
     ]),
     if (!Plat.desktop)
       const SettingGroup('后台运行', [
@@ -1064,7 +1516,11 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
       SettingItem(
         '登录信息存储 加密 密钥库 Keystore Cookie 安全',
         ListTile(
-          leading: Icon(BiliApi.I.cookieEncrypted ? Icons.lock_outline : Icons.lock_open_outlined),
+          leading: Icon(
+            BiliApi.I.cookieEncrypted
+                ? Icons.lock_outline
+                : Icons.lock_open_outlined,
+          ),
           title: const Text('登录信息存储'),
           subtitle: Text(
             BiliApi.I.cookieEncrypted
@@ -1077,6 +1533,16 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
       ),
     ]),
     SettingGroup('账号', [
+      _link(
+        Icons.switch_account_outlined,
+        '切换账号',
+        '存好几个账号，点一下切换（只切换，不跨号操作）',
+        () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const AccountsPage()),
+        ),
+        keys: '多账号 小号',
+      ),
       SettingItem(
         '退出登录并清空数据 注销 账号',
         ListTile(
@@ -1108,7 +1574,8 @@ class _BatteryTile extends StatefulWidget {
   State<_BatteryTile> createState() => _BatteryTileState();
 }
 
-class _BatteryTileState extends State<_BatteryTile> with WidgetsBindingObserver {
+class _BatteryTileState extends State<_BatteryTile>
+    with WidgetsBindingObserver {
   bool? _ignored;
 
   @override
@@ -1134,7 +1601,8 @@ class _BatteryTileState extends State<_BatteryTile> with WidgetsBindingObserver 
     if (mounted) setState(() => _ignored = v);
   }
 
-  void _snack(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+  void _snack(String s) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
 
   @override
   Widget build(BuildContext context) {
@@ -1208,7 +1676,9 @@ class _CodecTile extends StatelessWidget {
           leading: const Icon(Icons.memory),
           title: const Text('本机解码能力'),
           subtitle: Text(
-            d == null ? '检测中…' : '1080P：${_fmt(d[0])}\n4K：${_fmt(d[1])}\n「仅软解」能放但费电发烫，大视频可能卡',
+            d == null
+                ? '检测中…'
+                : '1080P：${_fmt(d[0])}\n4K：${_fmt(d[1])}\n「仅软解」能放但费电发烫，大视频可能卡',
             style: const TextStyle(height: 1.5),
           ),
           isThreeLine: true,
@@ -1243,7 +1713,9 @@ class _DeviceTile extends StatelessWidget {
           );
         }
         final lines = <String>[];
-        final sys = d.harmony.isNotEmpty ? '${d.harmony}（兼容安卓 ${d.release}）' : '安卓 ${d.release}';
+        final sys = d.harmony.isNotEmpty
+            ? '${d.harmony}（兼容安卓 ${d.release}）'
+            : '安卓 ${d.release}';
         lines.add('${d.brand} ${d.model} · $sys · API ${d.sdk}');
         if (d.sdk > 0 && d.sdk < 24) {
           lines.add('系统太老（低于安卓 7.0），下载合并功能用不了');
@@ -1254,7 +1726,9 @@ class _DeviceTile extends StatelessWidget {
         }
         if (d.isHuawei) {
           lines.add(
-            d.harmony.isNotEmpty ? '鸿蒙 4 及以下可以直接用。下载完如果相册里没马上出现，过几秒或者重启相册就有' : '华为 / 荣耀手机：可以正常用',
+            d.harmony.isNotEmpty
+                ? '鸿蒙 4 及以下可以直接用。下载完如果相册里没马上出现，过几秒或者重启相册就有'
+                : '华为 / 荣耀手机：可以正常用',
           );
           lines.add(
             '下载时会挂一个常驻通知保持后台运行；华为手机管家仍可能杀后台，'

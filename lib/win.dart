@@ -18,7 +18,7 @@ class Win {
   Win._();
 
   // ---------------- 窗口 ----------------
-  static const minSize = Size(420, 560);
+  static const minSize = Size(400, 520);
 
   /// main() 里调一次：标题、最小尺寸、默认大小
   static Future<void> initWindow() async {
@@ -33,8 +33,18 @@ class Win {
       () async {
         await windowManager.show();
         await windowManager.focus();
+        await _resizable(); // v1.3：确保能拖边框缩放、能最大化
       },
     );
+  }
+
+  /// v1.3：有的电脑上窗口拖不动边框（尤其是退出全屏 / 小窗以后），每次都明确打开一次
+  static Future<void> _resizable() async {
+    try {
+      await windowManager.setResizable(true);
+      await windowManager.setMaximizable(true);
+      await windowManager.setMinimumSize(minSize);
+    } catch (_) {}
   }
 
   static _WinRect? _before;
@@ -74,12 +84,14 @@ class Win {
       }
       if (_beforeMax) await windowManager.maximize();
     } catch (_) {}
+    await _resizable();
   }
 
   /// v1.4.0：铺满整个屏幕 / 退回窗口（播放器「全屏」里再按 F 或 F11）
   static Future<bool> screenFull(bool on) async {
     try {
       await windowManager.setFullScreen(on);
+      if (!on) await _resizable();
       return on;
     } catch (_) {
       return false;
@@ -97,7 +109,8 @@ class Win {
 
   /// 用默认程序打开文件；null = 成功
   static Future<String?> open(String path) async {
-    if (!await File(path).exists() && !await Directory(path).exists()) return '文件不在了';
+    if (!await File(path).exists() && !await Directory(path).exists())
+      return '文件不在了';
     try {
       await Process.start('explorer.exe', [Plat.winPath(path)]);
       return null;
@@ -119,9 +132,13 @@ class Win {
   /// 用默认浏览器打开网址；null = 成功
   static Future<String?> openLink(String url) async {
     final u = Uri.tryParse(url);
-    if (u == null || (u.scheme != 'https' && u.scheme != 'http')) return '只能打开网页链接';
+    if (u == null || (u.scheme != 'https' && u.scheme != 'http'))
+      return '只能打开网页链接';
     try {
-      await Process.start('rundll32.exe', ['url.dll,FileProtocolHandler', u.toString()]);
+      await Process.start('rundll32.exe', [
+        'url.dll,FileProtocolHandler',
+        u.toString(),
+      ]);
       return null;
     } catch (e) {
       return '$e';
@@ -156,15 +173,18 @@ class Win {
     }
   }
 
-  static Future<String> encrypt(String b64) async => base64Encode(_crypt(base64Decode(b64), true));
-  static Future<String> decrypt(String b64) async => base64Encode(_crypt(base64Decode(b64), false));
+  static Future<String> encrypt(String b64) async =>
+      base64Encode(_crypt(base64Decode(b64), true));
+  static Future<String> decrypt(String b64) async =>
+      base64Encode(_crypt(base64Decode(b64), false));
 
   static Uint8List _crypt(List<int> data, bool protect) {
     final crypt32 = DynamicLibrary.open('crypt32.dll');
     final kernel32 = DynamicLibrary.open('kernel32.dll');
-    final localFree = kernel32.lookupFunction<IntPtr Function(IntPtr), int Function(int)>(
-      'LocalFree',
-    );
+    final localFree = kernel32
+        .lookupFunction<IntPtr Function(IntPtr), int Function(int)>(
+          'LocalFree',
+        );
     final inBlob = calloc<_DataBlob>();
     final outBlob = calloc<_DataBlob>();
     final buf = calloc<Uint8>(data.isEmpty ? 1 : data.length);
@@ -175,14 +195,36 @@ class Win {
         ..pbData = buf;
       final int ok;
       if (protect) {
-        final f = crypt32.lookupFunction<_ProtectC, _ProtectDart>('CryptProtectData');
-        ok = f(inBlob, nullptr, nullptr, nullptr, nullptr, _uiForbidden, outBlob);
+        final f = crypt32.lookupFunction<_ProtectC, _ProtectDart>(
+          'CryptProtectData',
+        );
+        ok = f(
+          inBlob,
+          nullptr,
+          nullptr,
+          nullptr,
+          nullptr,
+          _uiForbidden,
+          outBlob,
+        );
       } else {
-        final f = crypt32.lookupFunction<_UnprotectC, _UnprotectDart>('CryptUnprotectData');
-        ok = f(inBlob, nullptr, nullptr, nullptr, nullptr, _uiForbidden, outBlob);
+        final f = crypt32.lookupFunction<_UnprotectC, _UnprotectDart>(
+          'CryptUnprotectData',
+        );
+        ok = f(
+          inBlob,
+          nullptr,
+          nullptr,
+          nullptr,
+          nullptr,
+          _uiForbidden,
+          outBlob,
+        );
       }
       if (ok == 0) throw StateError('DPAPI 失败');
-      final out = Uint8List.fromList(outBlob.ref.pbData.asTypedList(outBlob.ref.cbData));
+      final out = Uint8List.fromList(
+        outBlob.ref.pbData.asTypedList(outBlob.ref.cbData),
+      );
       localFree(outBlob.ref.pbData.address);
       return out;
     } finally {

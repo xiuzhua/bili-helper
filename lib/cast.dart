@@ -20,7 +20,11 @@ class DlnaDevice {
   final String name;
   final String location; // 设备描述 xml 的地址
   final String controlUrl; // AVTransport 的控制地址（完整 URL）
-  const DlnaDevice({required this.name, required this.location, required this.controlUrl});
+  const DlnaDevice({
+    required this.name,
+    required this.location,
+    required this.controlUrl,
+  });
 
   String get host => Uri.tryParse(location)?.host ?? '';
 }
@@ -63,7 +67,10 @@ DlnaDevice? parseDescription(String xml, String location) {
   String control = '';
   for (final s in services) {
     final body = s[1]!;
-    if (_tag(body, 'serviceType').startsWith('urn:schemas-upnp-org:service:AVTransport')) {
+    if (_tag(
+      body,
+      'serviceType',
+    ).startsWith('urn:schemas-upnp-org:service:AVTransport')) {
       control = _tag(body, 'controlURL');
       break;
     }
@@ -81,7 +88,9 @@ DlnaDevice? parseDescription(String xml, String location) {
 }
 
 /// 找局域网里能投屏的设备（大约 [wait] 秒）
-Future<List<DlnaDevice>> discoverDlna({Duration wait = const Duration(seconds: 4)}) async {
+Future<List<DlnaDevice>> discoverDlna({
+  Duration wait = const Duration(seconds: 4),
+}) async {
   await Native.multicastLock(true);
   final found = <String, DlnaDevice>{};
   final locations = <String>{};
@@ -114,7 +123,9 @@ Future<List<DlnaDevice>> discoverDlna({Duration wait = const Duration(seconds: 4
       await Future.delayed(const Duration(milliseconds: 300));
     }
     await Future.delayed(wait);
-    await Future.wait(pending).timeout(const Duration(seconds: 4), onTimeout: () => const []);
+    await Future.wait(
+      pending,
+    ).timeout(const Duration(seconds: 4), onTimeout: () => const []);
   } finally {
     sock?.close();
     await Native.multicastLock(false);
@@ -127,7 +138,10 @@ Future<DlnaDevice?> _describe(String location) async {
   try {
     final req = await c.getUrl(Uri.parse(location));
     final res = await req.close().timeout(const Duration(seconds: 4));
-    final body = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 4));
+    final body = await res
+        .transform(utf8.decoder)
+        .join()
+        .timeout(const Duration(seconds: 4));
     return parseDescription(body, location);
   } catch (_) {
     return null;
@@ -144,7 +158,12 @@ String hms(Duration d) {
 }
 
 Duration parseHms(String s) {
-  final p = s.split('.').first.split(':').map((x) => int.tryParse(x) ?? 0).toList();
+  final p = s
+      .split('.')
+      .first
+      .split(':')
+      .map((x) => int.tryParse(x) ?? 0)
+      .toList();
   if (p.length != 3) return Duration.zero;
   return Duration(hours: p[0], minutes: p[1], seconds: p[2]);
 }
@@ -181,7 +200,10 @@ class DlnaCtl {
   final DlnaDevice dev;
   DlnaCtl(this.dev);
 
-  Future<String> _call(String action, [Map<String, String> args = const {}]) async {
+  Future<String> _call(
+    String action, [
+    Map<String, String> args = const {},
+  ]) async {
     final c = HttpClient()..connectionTimeout = const Duration(seconds: 4);
     try {
       final req = await c.postUrl(Uri.parse(dev.controlUrl));
@@ -193,7 +215,9 @@ class DlnaCtl {
       final body = await res.transform(utf8.decoder).join();
       if (res.statusCode >= 300) {
         final why = _tag(body, 'errorDescription');
-        throw HttpException('电视拒绝了 $action（${res.statusCode}${why.isEmpty ? '' : '：$why'}）');
+        throw HttpException(
+          '电视拒绝了 $action（${res.statusCode}${why.isEmpty ? '' : '：$why'}）',
+        );
       }
       return body;
     } finally {
@@ -201,7 +225,11 @@ class DlnaCtl {
     }
   }
 
-  Future<void> load(String url, String title, {String mime = 'video/mp4'}) async {
+  Future<void> load(
+    String url,
+    String title, {
+    String mime = 'video/mp4',
+  }) async {
     await _call('SetAVTransportURI', {
       'CurrentURI': url,
       'CurrentURIMetaData': didlFor(title, url, mime),
@@ -212,7 +240,8 @@ class DlnaCtl {
   Future<void> play() => _call('Play', {'Speed': '1'});
   Future<void> pause() => _call('Pause');
   Future<void> stop() => _call('Stop');
-  Future<void> seek(Duration to) => _call('Seek', {'Unit': 'REL_TIME', 'Target': hms(to)});
+  Future<void> seek(Duration to) =>
+      _call('Seek', {'Unit': 'REL_TIME', 'Target': hms(to)});
 
   /// (已播, 总长)
   Future<(Duration, Duration)> position() async {
@@ -236,8 +265,11 @@ class CastSource {
   final List<String> urls;
   final Map<String, String> headers;
   final String mime;
-  const CastSource.file(this.file, {this.mime = 'video/mp4'}) : urls = const [], headers = const {};
-  const CastSource.remote(this.urls, this.headers, {this.mime = 'video/mp4'}) : file = '';
+  const CastSource.file(this.file, {this.mime = 'video/mp4'})
+    : urls = const [],
+      headers = const {};
+  const CastSource.remote(this.urls, this.headers, {this.mime = 'video/mp4'})
+    : file = '';
 }
 
 String mimeOfVideo(String path) {
@@ -272,7 +304,9 @@ class CastServer {
             ip.startsWith('10.') ||
             RegExp(r'^172\.(1[6-9]|2\d|3[01])\.').hasMatch(ip);
         if (!private) continue;
-        if (n.name.startsWith('wlan') || n.name.startsWith('ap') || n.name.startsWith('eth')) {
+        if (n.name.startsWith('wlan') ||
+            n.name.startsWith('ap') ||
+            n.name.startsWith('eth')) {
           return ip;
         }
         any ??= ip;
@@ -286,7 +320,10 @@ class CastServer {
     final ip = await lanIp();
     if (ip == null) throw const SocketException('手机没连 Wi-Fi，投不了');
     final srv = _srv ??= await _start();
-    final token = List.generate(16, (_) => _rnd.nextInt(16).toRadixString(16)).join();
+    final token = List.generate(
+      16,
+      (_) => _rnd.nextInt(16).toRadixString(16),
+    ).join();
     _items
       ..clear()
       ..[token] = s;
@@ -310,7 +347,9 @@ class CastServer {
     final res = req.response;
     try {
       final seg = req.uri.pathSegments;
-      final token = seg.length == 2 && seg[0] == 'v' ? seg[1].split('.').first : '';
+      final token = seg.length == 2 && seg[0] == 'v'
+          ? seg[1].split('.').first
+          : '';
       final item = _items[token];
       if (item == null) {
         res.statusCode = HttpStatus.notFound;
@@ -367,7 +406,10 @@ class CastServer {
       Object? last;
       for (final u in item.urls) {
         try {
-          final up = await c.openUrl(req.method == 'HEAD' ? 'HEAD' : 'GET', Uri.parse(u));
+          final up = await c.openUrl(
+            req.method == 'HEAD' ? 'HEAD' : 'GET',
+            Uri.parse(u),
+          );
           item.headers.forEach(up.headers.set);
           final range = req.headers.value('range');
           if (range != null) up.headers.set('Range', range);
@@ -378,7 +420,11 @@ class CastServer {
             continue;
           }
           res.statusCode = r.statusCode;
-          for (final h in const ['content-length', 'content-range', 'accept-ranges']) {
+          for (final h in const [
+            'content-length',
+            'content-range',
+            'accept-ranges',
+          ]) {
             final v = r.headers.value(h);
             if (v != null) res.headers.set(h, v);
           }

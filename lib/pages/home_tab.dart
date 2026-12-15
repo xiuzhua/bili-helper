@@ -77,7 +77,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
     ),
   );
 
-  Color _stub(Color c) => isDark(context) ? Color.lerp(c, Colors.black, 0.62)! : c;
+  Color _stub(Color c) =>
+      isDark(context) ? Color.lerp(c, Colors.black, 0.62)! : c;
 
   @override
   Widget build(BuildContext context) {
@@ -99,10 +100,19 @@ class _HomeDashboardState extends State<HomeDashboard> {
           children: [
             BigHeader(
               title: '${greeting(now)}，${nav.uname}',
-              sub: '周${wk[now.weekday - 1]} · ${now.month}月${now.day}日 · ${_names[_card]}',
+              sub:
+                  '周${wk[now.weekday - 1]} · ${now.month}月${now.day}日 · ${_names[_card]}',
               actions: [
-                GlassButton(icon: Icons.person_outline_rounded, tooltip: '我的主页', onTap: _openMe),
-                GlassButton(icon: Icons.tune_rounded, tooltip: '设置', onTap: widget.onSettings),
+                GlassButton(
+                  icon: Icons.person_outline_rounded,
+                  tooltip: '我的主页',
+                  onTap: _openMe,
+                ),
+                GlassButton(
+                  icon: Icons.tune_rounded,
+                  tooltip: '设置',
+                  onTap: widget.onSettings,
+                ),
               ],
             ),
             const LoginWarnBanner(margin: EdgeInsets.fromLTRB(14, 6, 14, 0)),
@@ -111,13 +121,18 @@ class _HomeDashboardState extends State<HomeDashboard> {
             AnimatedBuilder(
               animation: _scroll,
               builder: (context, child) {
-                final off = _scroll.hasClients ? _scroll.offset.clamp(0.0, 400.0) : 0.0;
+                final off = _scroll.hasClients
+                    ? _scroll.offset.clamp(0.0, 400.0)
+                    : 0.0;
                 final t = off / 320;
                 return Opacity(
                   opacity: (1 - 0.7 * t).clamp(0.0, 1.0),
                   child: Transform.translate(
                     offset: Offset(0, off * 0.35),
-                    child: Transform.scale(scale: 1 - 0.1 * t.clamp(0.0, 1.0), child: child),
+                    child: Transform.scale(
+                      scale: 1 - 0.1 * t.clamp(0.0, 1.0),
+                      child: child,
+                    ),
                   ),
                 );
               },
@@ -142,7 +157,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
               ),
             ),
             const SizedBox(height: 10),
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: _sheet(context)),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: _sheet(context),
+            ),
           ],
         ),
       ),
@@ -156,7 +174,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
       Container(
         width: 24,
         height: 24,
-        decoration: BoxDecoration(color: c.withValues(alpha: 0.14), shape: BoxShape.circle),
+        decoration: BoxDecoration(
+          color: c.withValues(alpha: 0.14),
+          shape: BoxShape.circle,
+        ),
         child: Icon(icon, size: 15, color: c),
       ),
       const SizedBox(width: 8),
@@ -180,9 +201,16 @@ class _HomeDashboardState extends State<HomeDashboard> {
         children: [
           FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(v, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+            child: Text(
+              v,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+            ),
           ),
-          Text(t, maxLines: 1, style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant)),
+          Text(
+            t,
+            maxLines: 1,
+            style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant),
+          ),
         ],
       ),
     );
@@ -212,7 +240,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(15),
-                child: SizedBox(width: 48, height: 48, child: squareFace(context, nav.face)),
+                child: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: squareFace(context, nav.face),
+                ),
               ),
             ),
           ),
@@ -232,12 +264,18 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 ),
                 if (nav.isVip) ...[
                   const SizedBox(width: 6),
-                  Pill(nav.vipLabel.isEmpty ? '大会员' : nav.vipLabel, color: context.tint.plum),
+                  Pill(
+                    nav.vipLabel.isEmpty ? '大会员' : nav.vipLabel,
+                    color: context.tint.plum,
+                  ),
                 ],
               ],
             ),
           ),
-          Text('UID ${nav.mid}', style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+          Text(
+            'UID ${nav.mid}',
+            style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+          ),
           const SizedBox(height: 8),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -250,7 +288,12 @@ class _HomeDashboardState extends State<HomeDashboard> {
             ),
           ),
           const Spacer(),
-          RollingNum(nav.money, decimals: nav.money % 1 == 0 ? 0 : 1, suffix: ' 币', size: 26),
+          RollingNum(
+            nav.money,
+            decimals: nav.money % 1 == 0 ? 0 : 1,
+            suffix: ' 币',
+            size: 26,
+          ),
           Text(
             '我的主页 · 历史 / 收藏 / 投稿 ›',
             maxLines: 1,
@@ -280,7 +323,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
             color: ok ? const Color(0xFF2E8B57) : cs.outline,
           ),
           const SizedBox(height: 2),
-          Text(t, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+          Text(
+            t,
+            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+          ),
         ],
       ),
     );
@@ -357,7 +403,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
             _cardTitle(Icons.emoji_events_outlined, '累计战绩', context.tint.plum),
             const SizedBox(height: 14),
             RollingNum(st.totalLikes, size: 36),
-            Text('个赞送出去了', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+            Text(
+              '个赞送出去了',
+              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+            ),
             const Spacer(),
             SizedBox(
               height: 64,
@@ -393,7 +442,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _cardTitle(Icons.download_rounded, '任务队列', const Color(0xFF2E7D5B)),
+                _cardTitle(
+                  Icons.download_rounded,
+                  '任务队列',
+                  const Color(0xFF2E7D5B),
+                ),
                 const SizedBox(height: 14),
                 RollingNum(b.pending, suffix: ' 个待办', size: 36),
                 Text(
@@ -425,7 +478,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final st = Store.I;
     final last = st.lastRunMs == 0
         ? '还没跑过'
-        : DateTime.fromMillisecondsSinceEpoch(st.lastRunMs).toString().substring(5, 16);
+        : DateTime.fromMillisecondsSinceEpoch(
+            st.lastRunMs,
+          ).toString().substring(5, 16);
     return Ticket(
       axis: Axis.horizontal,
       cut: -64,
@@ -453,7 +508,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 children: [
                   _cell('${st.perUp}', '每位视频'),
                   _cell(st.autoLike ? '开' : '关', '点赞'),
-                  _cell(st.autoCoin ? '×${st.coinPerVideo >= 2 ? 2 : 1}' : '关', '投币'),
+                  _cell(
+                    st.autoCoin ? '×${st.coinPerVideo >= 2 ? 2 : 1}' : '关',
+                    '投币',
+                  ),
                 ],
               ),
             ),
@@ -466,13 +524,18 @@ class _HomeDashboardState extends State<HomeDashboard> {
   /// 经验刻度尺
   Widget _ruler(BuildContext context) {
     final full = nav.level >= 6;
-    final frac = full || nav.nextExp <= 0 ? 0.0 : (nav.curExp / nav.nextExp).clamp(0.0, 0.99);
+    final frac = full || nav.nextExp <= 0
+        ? 0.0
+        : (nav.curExp / nav.nextExp).clamp(0.0, 0.99);
     return Column(
       children: [
         ExpRuler(value: nav.level + frac),
         Text(
           full ? '经验 ${nav.curExp} · 已满级' : '经验 ${nav.curExp} / ${nav.nextExp}',
-          style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
+          style: TextStyle(
+            fontSize: 11,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
         ),
       ],
     );
@@ -511,7 +574,13 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('累计投币', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+                      Text(
+                        '累计投币',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
                       RollingNum(st.totalCoins, size: 34),
                     ],
                   ),
@@ -561,7 +630,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
                     color: context.tint.indigo,
                     onTap: () => Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (_) => AtListsPage(myMid: nav.mid)),
+                      MaterialPageRoute(
+                        builder: (_) => AtListsPage(myMid: nav.mid),
+                      ),
                     ),
                   ),
                 ),
@@ -609,7 +680,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('累计点赞', style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+                  Text(
+                    '累计点赞',
+                    style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                  ),
                   RollingNum(st.totalLikes, size: 20),
                 ],
               ),
@@ -631,7 +705,13 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Text('累计下载', style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+                    Text(
+                      '累计下载',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
                     RollingNum(st.totalDownloads, size: 20),
                   ],
                 ),
@@ -649,7 +729,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final ups = st.selectedUps;
     final last = st.lastRunMs == 0
         ? '还没巡检过'
-        : DateTime.fromMillisecondsSinceEpoch(st.lastRunMs).toString().substring(5, 16);
+        : DateTime.fromMillisecondsSinceEpoch(
+            st.lastRunMs,
+          ).toString().substring(5, 16);
     final modes = [
       if (st.autoLike) '点赞',
       if (st.autoCoin) '投币 ×${st.coinPerVideo >= 2 ? 2 : 1}',
@@ -681,7 +763,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
                         color: Colors.white24,
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(Icons.radar, size: 15, color: Colors.white),
+                      child: const Icon(
+                        Icons.radar,
+                        size: 15,
+                        color: Colors.white,
+                      ),
                     ),
                     const SizedBox(width: 8),
                     const Text(
@@ -701,7 +787,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
                     BigNum(ups.length, size: 30, color: Colors.white),
                     const Padding(
                       padding: EdgeInsets.only(bottom: 4, left: 4),
-                      child: Text('位 UP', style: TextStyle(color: w70, fontSize: 13)),
+                      child: Text(
+                        '位 UP',
+                        style: TextStyle(color: w70, fontSize: 13),
+                      ),
                     ),
                   ],
                 ),
@@ -726,7 +815,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
                         key: ValueKey(widget.status),
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white, fontSize: 12),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                        ),
                       ),
                     ),
                   ),
@@ -748,9 +840,16 @@ class _HomeDashboardState extends State<HomeDashboard> {
                       ? const SizedBox(
                           width: 22,
                           height: 22,
-                          child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.5,
+                            color: Colors.white,
+                          ),
                         )
-                      : Icon(Icons.play_arrow_rounded, size: 32, color: context.tint.indigo),
+                      : Icon(
+                          Icons.play_arrow_rounded,
+                          size: 32,
+                          color: context.tint.indigo,
+                        ),
                 ),
               ),
             ),
@@ -772,7 +871,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
         children: [
           Row(
             children: [
-              const Text('日志', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+              const Text(
+                '日志',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+              ),
               const Spacer(),
               if (st.logs.isNotEmpty) ...[
                 TextButton.icon(
@@ -780,8 +882,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   label: const Text('复制'),
                   onPressed: () async {
                     // 写入时已打码；这里再过一遍，老版本留下的日志也安全
-                    await Clipboard.setData(ClipboardData(text: st.logs.map(redact).join('\n')));
-                    if (context.mounted) toast(context, '已复制（Cookie / 令牌已打码，可以放心发给别人）');
+                    await Clipboard.setData(
+                      ClipboardData(text: st.logs.map(redact).join('\n')),
+                    );
+                    if (context.mounted)
+                      toast(context, '已复制（Cookie / 令牌已打码，可以放心发给别人）');
                   },
                 ),
                 TextButton.icon(
@@ -799,14 +904,20 @@ class _HomeDashboardState extends State<HomeDashboard> {
           if (st.logs.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Text('暂无日志', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+              child: Text(
+                '暂无日志',
+                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+              ),
             ),
           ...st.logs
               .take(80)
               .map(
                 (l) => Padding(
                   padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Text(l, style: const TextStyle(fontSize: 12, height: 1.35)),
+                  child: Text(
+                    l,
+                    style: const TextStyle(fontSize: 12, height: 1.35),
+                  ),
                 ),
               ),
         ],
@@ -819,10 +930,12 @@ class _HomeDashboardState extends State<HomeDashboard> {
 Widget squareFace(BuildContext context, String face) {
   final url = httpsImg(face, '180w_180h');
   final bg = Theme.of(context).colorScheme.surfaceContainerHighest;
-  if (url.isEmpty) return Container(color: bg, child: const Icon(Icons.person, size: 32));
+  if (url.isEmpty)
+    return Container(color: bg, child: const Icon(Icons.person, size: 32));
   return Image.network(
     url,
     fit: BoxFit.cover,
-    errorBuilder: (_, _, _) => Container(color: bg, child: const Icon(Icons.person)),
+    errorBuilder: (_, _, _) =>
+        Container(color: bg, child: const Icon(Icons.person)),
   );
 }
