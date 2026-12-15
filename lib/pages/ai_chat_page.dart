@@ -1668,35 +1668,6 @@ class _McpPageState extends State<McpPage> {
                         '${s.perm == 'read' ? '（这个插件标了只读的有 ${s.ro.length} 个）' : ''}',
                         style: sub,
                       ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Text('权限', style: sub),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: SegmentedButton<String>(
-                              key: ValueKey('perm_${s.id}'),
-                              showSelectedIcon: false,
-                              style: const ButtonStyle(visualDensity: VisualDensity.compact),
-                              segments: [
-                                for (final e in McpPerm.labels.entries)
-                                  ButtonSegment(value: e.key, label: Text(e.value)),
-                              ],
-                              selected: {s.perm},
-                              onSelectionChanged: (v) async {
-                                setState(() => s.perm = v.first);
-                                await Mcp.save();
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${McpPerm.help[s.perm]}'
-                        '${s.perm == 'read' ? '（这个插件标了只读的有 ${s.ro.length} 个）' : ''}',
-                        style: sub,
-                      ),
                     ],
                   ),
                 ),

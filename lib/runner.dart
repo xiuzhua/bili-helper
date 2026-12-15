@@ -163,7 +163,9 @@ class Runner {
       await log(summary);
       return summary;
     } on ApiError catch (e) {
-      final msg = e.isRiskControl ? '被 B站风控拦了（${e.code}），本次停止，过一阵再试' : '出错：${e.message}（${e.code}）';
+      final msg = e.isRiskControl
+          ? '被 B站风控拦了（${e.code}），本次停止，过一阵再试'
+          : '出错：${e.message}（${e.code}）';
       await log(msg);
       return msg;
     } catch (e) {

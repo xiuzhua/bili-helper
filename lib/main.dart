@@ -1203,8 +1203,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   onPressed: _enterGuest,
                   child: const Text('先不登录，随便看看'),
                 ),
-                const SizedBox(height: 8),
-                TextButton(onPressed: _enterGuest, child: const Text('先不登录，随便看看')),
                 if (_status.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 16),

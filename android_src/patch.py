@@ -142,10 +142,5 @@ t = g.read_text(encoding='utf-8')
 if 'androidx.core:core' not in t:
     t += '\ndependencies {\n    implementation("androidx.core:core:1.13.1")\n}\n'
     g.write_text(t, encoding='utf-8')
-
-# 5. 发版不跑安卓 Lint：新增 webview_flutter 后，Lint 在解析它的 Kotlin 注释时自己会崩
-if 'checkReleaseBuilds' not in t:
-    t += '\nandroid {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n}\n'
-    g.write_text(t, encoding='utf-8')
 print('--- build.gradle.kts tail ---')
 print('\n'.join(t.splitlines()[-12:]))
