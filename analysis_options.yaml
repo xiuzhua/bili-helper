@@ -1,0 +1,2 @@
+# 仓库自带分析配置：不要 include flutter_lints（pubspec 未声明该依赖，CI 里会报 include_file_not_found warning）
+linter:/n  rules: []
