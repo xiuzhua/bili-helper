@@ -207,12 +207,12 @@ class CatSign extends StatelessWidget {
     child: Stack(
       children: [
         Positioned.fill(child: CatSticker('sign', size: width)),
-        // 白板大约在图的 55%~73% 高、11%~89% 宽
+        // 白板内框实测在图的 61.4%~94.1% 高、10.3%~89.7% 宽（12-18 新图）
         Positioned(
           left: width * 0.15,
           right: width * 0.15,
-          top: width * 0.565,
-          height: width * 0.16,
+          top: width * 0.65,
+          height: width * 0.25,
           child: Center(
             child: FittedBox(
               fit: BoxFit.scaleDown,
