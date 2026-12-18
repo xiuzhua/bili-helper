@@ -41,7 +41,7 @@ class AudioPage extends StatelessWidget {
                           color: cs.surfaceContainerHighest,
                           child: CatFood.on
                               ? const Center(
-                                  child: CatSticker('audio', size: 150),
+                                  child: CatSticker('sing', size: 150),
                                 )
                               : Icon(
                                   Icons.headphones_rounded,

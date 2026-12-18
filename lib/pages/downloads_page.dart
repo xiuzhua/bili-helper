@@ -299,7 +299,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
                           '还没有下载记录\n重装过 App 的话，文件可能还在下载目录里',
                           textAlign: TextAlign.center,
                           style: TextStyle(height: 1.6),
-                          sticker: 'inbox',
+                          sticker: 'download',
                         ),
                         const SizedBox(height: 12),
                         FilledButton.tonalIcon(

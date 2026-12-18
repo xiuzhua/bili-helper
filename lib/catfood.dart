@@ -29,9 +29,8 @@ class CatFood {
 
   /// 贴纸：key → 文件名（assets/catfood/<key>.webp）
   static const stickers = <String>{
-    'hi', 'ok', 'shy', 'search', 'watch', 'read', 'tablet', 'download', //
-    'audio', 'sign', 'heart', 'party', 'sing', 'box', 'lock', 'work', //
-    'sleep', 'inbox', 'door', 'calm', 'scope', 'done',
+    'hi', 'ok', 'shy', 'search', 'watch', 'read', 'tablet', //
+    'download', 'sign', 'party', 'sing', 'sleep', 'door',
   };
 
   static String asset(String key) =>
@@ -45,15 +44,13 @@ class CatFood {
     '拜托': 'shy',
     '疑惑': 'door',
     '困了': 'sleep',
-    '比心': 'heart',
     '庆祝': 'party',
     '唱歌': 'sing',
     '看书': 'read',
     '找找': 'search',
     '看视频': 'watch',
-    '干活': 'work',
-    '乖': 'calm',
-    '完成': 'done',
+    '下载': 'download',
+    '完成': 'party',
   };
 
   static final tagRe = RegExp(r'\[喵[:：]([^\]\s]{1,4})\]');
@@ -116,7 +113,8 @@ class CatFood {
   /// 根据提示的内容挑一张贴纸
   static String pickFor(String s) {
     if (RegExp(r'失败|出错|错误|放不了|不了|断|没网|拒绝|风控|超时').hasMatch(s)) return 'shy';
-    if (RegExp(r'下载|完成|好了|保存|已存').hasMatch(s)) return 'done';
+    if (RegExp(r'下载').hasMatch(s)) return 'download';
+    if (RegExp(r'完成|好了|保存|已存').hasMatch(s)) return 'party';
     if (RegExp(r'复制').hasMatch(s)) return 'ok';
     return 'hi';
   }
@@ -186,7 +184,7 @@ class CatLoading extends StatelessWidget {
         : const Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              CatSticker('work', size: 96),
+              CatSticker('search', size: 96),
               SizedBox(height: 8),
               SizedBox(width: 96, child: LinearProgressIndicator()),
             ],

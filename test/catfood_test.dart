@@ -20,7 +20,8 @@ void main() {
     expect(CatFood.say('下载完成。'), '下载完成喵。');
     expect(CatFood.say('还没有评论'), '这里空空的，还没有评论喵');
     expect(CatFood.pickFor('放不了：(0) Source error'), 'shy');
-    expect(CatFood.pickFor('已加入下载'), 'done');
+    expect(CatFood.pickFor('已加入下载'), 'download');
+    expect(CatFood.pickFor('保存好了'), 'party');
   });
 
   test('AI 表情标记', () {
@@ -28,7 +29,7 @@ void main() {
     expect(p.length, 3);
     expect(p[1].sticker, 'hi');
     expect(p[2].text, '做完啦[喵:乱写]');
-    expect(CatFood.strip('好[喵:比心]的'), '好的');
+    expect(CatFood.strip('好[喵:庆祝]的'), '好的');
     expect(CatFood.aiPersona, contains('[喵:困了]'));
   });
 

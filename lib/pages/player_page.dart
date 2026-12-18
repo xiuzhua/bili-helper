@@ -504,7 +504,7 @@ class _PlayerPageState extends State<PlayerPage> {
                   Expanded(
                     child: OutlinedButton.icon(
                       icon: CatFood.on
-                          ? const CatSticker('audio', size: 28)
+                          ? const CatSticker('sing', size: 28)
                           : const Icon(Icons.headphones_rounded),
                       label: Text(CatFood.on ? '只听声音喵' : '只听声音'),
                       onPressed: () async {
