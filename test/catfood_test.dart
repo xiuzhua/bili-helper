@@ -33,6 +33,14 @@ void main() {
     expect(CatFood.aiPersona, contains('[喵:困了]'));
   });
 
+  test('贴纸目录里只有在用的新图，没有旧图残留', () {
+    final files = Directory('assets/catfood')
+        .listSync()
+        .map((e) => e.uri.pathSegments.last)
+        .toSet();
+    expect(files, {for (final k in CatFood.stickers) '$k.webp'});
+  });
+
   test('每个贴纸文件都在', () {
     for (final k in {...CatFood.stickers, ...CatFood.aiTags.values}) {
       expect(File(CatFood.asset(k)).existsSync(), true, reason: k);

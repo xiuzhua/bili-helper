@@ -30,7 +30,7 @@ class CatFood {
   /// 贴纸：key → 文件名（assets/catfood/<key>.webp）
   static const stickers = <String>{
     'hi', 'ok', 'shy', 'search', 'watch', 'read', 'tablet', //
-    'download', 'sign', 'party', 'sing', 'sleep', 'door',
+    'download', 'sign', 'party', 'sing', 'sleep', 'door', 'audio', 'work',
   };
 
   static String asset(String key) =>
@@ -50,6 +50,8 @@ class CatFood {
     '找找': 'search',
     '看视频': 'watch',
     '下载': 'download',
+    '听歌': 'audio',
+    '干活': 'work',
     '完成': 'party',
   };
 
@@ -184,7 +186,7 @@ class CatLoading extends StatelessWidget {
         : const Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              CatSticker('search', size: 96),
+              CatSticker('work', size: 96),
               SizedBox(height: 8),
               SizedBox(width: 96, child: LinearProgressIndicator()),
             ],
