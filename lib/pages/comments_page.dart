@@ -6,6 +6,7 @@ import '../api.dart';
 import '../store.dart';
 import '../comments.dart';
 import '../catfood.dart';
+import 'cmt_scrape_page.dart';
 
 class CommentsPage extends StatefulWidget {
   const CommentsPage({super.key, required this.video});
@@ -268,6 +269,12 @@ class _CommentsPageState extends State<CommentsPage> {
       appBar: AppBar(
         title: Text(_total > 0 ? '评论区 · $_total' : '评论区'),
         actions: [
+          // v1.5：整个评论区导出成网页 / Excel / CSV
+          IconButton(
+            tooltip: '抓取评论',
+            icon: const Icon(Icons.save_alt_rounded),
+            onPressed: () => openCmtScrape(context, widget.video),
+          ),
           PopupMenuButton<bool>(
             tooltip: '排序',
             icon: const Icon(Icons.sort_rounded),

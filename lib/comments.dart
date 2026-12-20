@@ -5,11 +5,23 @@ import 'dart:math';
 
 import 'api.dart';
 
+/// v1.5：评论里的一张图
+class CmtPic {
+  final String url;
+  final int w, h;
+  const CmtPic(this.url, this.w, this.h);
+  bool get isGif => url.toLowerCase().split('?').first.endsWith('.gif');
+}
+
 class Cmt {
   final int rpid, root, parent, mid, like, rcount, ts;
   final String uname, text;
   final List<Cmt> subs;
   final bool top;
+
+  /// v1.5：头像、评论里的图（抓取评论导出时用）
+  final String face;
+  final List<CmtPic> pics;
   Cmt({
     required this.rpid,
     required this.root,
@@ -22,6 +34,8 @@ class Cmt {
     this.ts = 0,
     List<Cmt>? subs,
     this.top = false,
+    this.face = '',
+    this.pics = const [],
   }) : subs = subs ?? [];
 
   factory Cmt.parse(Map e, {bool top = false}) => Cmt(
@@ -35,6 +49,17 @@ class Cmt {
     rcount: toInt(e['rcount']),
     ts: toInt(e['ctime']),
     top: top,
+    face: '${(e['member'] as Map?)?['avatar'] ?? ''}',
+    pics: [
+      for (final p
+          in ((e['content'] as Map?)?['pictures'] as List?) ?? const [])
+        if (p is Map && '${p['img_src'] ?? ''}'.startsWith('http'))
+          CmtPic(
+            '${p['img_src']}'.replaceFirst('http://', 'https://'),
+            toInt(p['img_width']),
+            toInt(p['img_height']),
+          ),
+    ],
     subs: [
       for (final s in (e['replies'] as List?) ?? const [])
         if (s is Map) Cmt.parse(s),

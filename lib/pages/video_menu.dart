@@ -9,6 +9,7 @@ import 'ai_summary_sheet.dart';
 import 'study_page.dart';
 import 'audio_page.dart';
 import 'clip_page.dart';
+import 'cmt_scrape_page.dart';
 import 'comments_page.dart';
 import 'edit_my_video_page.dart';
 import 'episodes_page.dart';
@@ -196,6 +197,16 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
                   context,
                   MaterialPageRoute(builder: (_) => CommentsPage(video: v)),
                 );
+              },
+            ),
+          if (!StudyFocus.I.commentsHidden)
+            ListTile(
+              leading: const Icon(Icons.save_alt_rounded),
+              title: const Text('抓取评论'),
+              subtitle: const Text('导出成网页 / Excel / CSV，可以让 AI 总结大家在说什么'),
+              onTap: () {
+                Navigator.pop(ctx);
+                openCmtScrape(context, v);
               },
             ),
           ListTile(
