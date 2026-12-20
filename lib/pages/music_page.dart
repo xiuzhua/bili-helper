@@ -16,6 +16,7 @@ import '../ui.dart';
 import '../widgets.dart';
 import 'assist_page.dart';
 import 'audio_page.dart';
+import 'bedtime_page.dart';
 import 'study_page.dart' show errText, msgView;
 
 void openMusic(BuildContext context) => Navigator.push(
@@ -684,6 +685,16 @@ class _MusicHomePageState extends State<MusicHomePage> {
                   ),
                 ),
               ],
+            ),
+            // v1.5：睡前模式
+            const SizedBox(height: 8),
+            FilledButton.tonalIcon(
+              icon: const Icon(Icons.bedtime_rounded),
+              label: const Text('睡前模式：安静的歌 + 定时慢慢停'),
+              onPressed: () async {
+                await showBedtimeSheet(context, _lib);
+                _load();
+              },
             ),
             if (_lib.isEmpty)
               Padding(

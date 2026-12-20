@@ -7,12 +7,20 @@ import 'package:flutter/services.dart';
 
 import '../ai_study.dart';
 import '../api.dart';
+import '../gaokao.dart';
+import '../lesson.dart';
 import '../md_view.dart';
 import '../notebook.dart';
+import '../study_focus.dart';
 import '../widgets.dart';
+import '../words.dart';
 import 'assist_page.dart';
+import 'focus_page.dart';
+import 'gaokao_page.dart';
+import 'lesson_page.dart';
 import 'player_page.dart';
 import 'study_page.dart';
+import 'words_page.dart';
 
 /// 从一组视频新建笔记本（收藏夹、合集、勾选的视频都走这里）
 Future<void> makeNotebook(
@@ -103,6 +111,8 @@ class _NotebooksPageState extends State<NotebooksPage> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
         children: [
+          // v1.5：专注、打卡、单词卡、网课笔记
+          const StudyHubCard(),
           Card(
             child: Column(
               children: [
@@ -1068,5 +1078,95 @@ void studyPicked(BuildContext context, List<VideoItem> vs, {String name = ''}) {
     );
   } else {
     makeNotebook(context, vs, name: name);
+  }
+}
+
+/// v1.5：「学习」页最上面那张：专注模式、高考打卡、每日单词卡、网课笔记
+class StudyHubCard extends StatefulWidget {
+  const StudyHubCard({super.key});
+  @override
+  State<StudyHubCard> createState() => _StudyHubCardState();
+}
+
+class _StudyHubCardState extends State<StudyHubCard> {
+  Future<void> _go(Widget page) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final now = DateTime.now();
+    final exam = Gaokao.next(now: now);
+    final blocks = Gaokao.blocks;
+    final done = Gaokao.doneOn(now);
+    final wb = WordBook.I;
+    final today = wb.todayNew();
+    final graded = wb.gradedToday;
+    final f = StudyFocus.I;
+    Widget cell(IconData i, String t, String sub, VoidCallback onTap) =>
+        Expanded(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+              child: Column(
+                children: [
+                  Icon(i, color: cs.primary),
+                  const SizedBox(height: 4),
+                  Text(t, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Text(
+                    sub,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: Row(
+          children: [
+            cell(
+              Icons.center_focus_strong_rounded,
+              f.on ? '专注中' : '专注模式',
+              f.on ? '今天 ${f.todayMin} 分钟' : '只留网课',
+              () async {
+                if (f.on) {
+                  await stopFocus(context);
+                } else {
+                  await showFocusStart(context);
+                }
+                if (mounted) setState(() {});
+              },
+            ),
+            cell(
+              Icons.event_available_rounded,
+              exam == null ? '高考打卡' : '${Gaokao.daysLeft(exam, now: now)} 天',
+              '打卡 ${blocks.where((b) => done.contains(b.id)).length}/${blocks.length}',
+              () => _go(const GaokaoPage()),
+            ),
+            cell(
+              Icons.style_rounded,
+              '单词卡',
+              '${today.where((c) => graded.contains(c.key)).length}/${today.length}',
+              () => _go(const WordsPage()),
+            ),
+            cell(
+              Icons.task_alt_rounded,
+              '网课笔记',
+              '${Lessons.all().length} 节',
+              () => _go(const LessonsPage()),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

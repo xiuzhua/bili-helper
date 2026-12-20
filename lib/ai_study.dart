@@ -18,6 +18,7 @@ import 'danmaku.dart';
 import 'dl_guard.dart';
 import 'dl_meta.dart';
 import 'ff.dart';
+import 'lesson.dart';
 import 'native.dart';
 import 'store.dart';
 
@@ -258,6 +259,8 @@ class Study {
         '只输出 JSON 数组，不要别的文字。每题：{"q":"题目","options":["A 选项","B 选项","C 选项","D 选项"],'
         '"answer":正确选项的序号(0-3),"explain":"为什么（一两句）","at":"mm:ss（视频里讲这个的时间）"}。'
         '选项不要带 A. B. 这样的前缀。',
+    // v1.5：网课笔记里的「课后小结」
+    'lesson': Lessons.prompt,
     'article':
         '你是编辑。把视频内容改写成一篇结构清楚、好读的文章（Markdown，有标题和小标题），'
         '保留关键信息和例子，去掉口头禅和重复。用简体中文。',

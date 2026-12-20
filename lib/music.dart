@@ -431,6 +431,10 @@ class Music {
       out.add(AutoMix('calm', '学习时听', '纯音乐、轻音乐 ${calm.length} 首', calm));
     final day = dailyMix(lib, t);
     if (day.isNotEmpty) out.add(AutoMix('daily', '今日推荐', '每天换一批', day));
+    // v1.5：睡前歌单
+    final sleep = sleepMix(lib);
+    if (sleep.isNotEmpty)
+      out.add(AutoMix('sleep', '睡前歌单', '安静的 ${sleep.length} 首', sleep));
     void group(String prefix, String Function(Song) key, String sub) {
       final m = <String, List<Song>>{};
       for (final s in lib) {
@@ -491,6 +495,29 @@ class Music {
     return RegExp(
       r'纯音乐|轻音乐|钢琴|吉他|古筝|白噪音|雨声|助眠|学习|专注|bgm|lofi|lo-fi|instrumental|piano|ambient|轻快|放松|冥想|伴奏|八音盒',
     ).hasMatch(t);
+  }
+
+  /// v1.5：看名字像助眠 / 睡前听的
+  static bool isSleepy(Song s) {
+    final t = '${s.title} ${s.artist}'.toLowerCase();
+    return RegExp(
+      r'助眠|睡前|睡眠|入睡|晚安|摇篮|催眠|雨声|海浪|白噪音|冥想|安静|治愈|轻音乐|纯音乐|钢琴|八音盒|lullaby|sleep|good ?night|rain|calm|ambient|piano',
+    ).hasMatch(t);
+  }
+
+  /// v1.5：睡前歌单。自己指定了歌单就用那个；不然从曲库里挑名字像助眠、纯音乐的
+  List<Song> sleepMix(List<Song> lib) {
+    final id = Store.I.str('sleepList', '');
+    if (id.isNotEmpty) {
+      for (final p in playlists) {
+        if (p.id == id && p.songs.isNotEmpty) return p.songs;
+      }
+    }
+    final seen = <String>{};
+    return [
+      for (final s in lib)
+        if ((isSleepy(s) || isCalm(s)) && seen.add(s.id)) s,
+    ];
   }
 
   // ------------------------- 播放 -------------------------

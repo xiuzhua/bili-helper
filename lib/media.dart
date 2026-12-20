@@ -96,6 +96,7 @@ class AudioHub {
     // 安卓 9+ 没开明文流量会被拦，报「(0) Source error」。电脑版没这个限制，照旧
     final p = AudioPlayer(useProxyForRequestHeaders: Plat.desktop);
     SleepTimer.I.register('audio', () async => p.pause());
+    SleepTimer.I.registerVolume('audio', (v) => p.setVolume(v)); // v1.5：淡出
     p.positionDiscontinuityStream.listen((e) async {
       if (e.reason == PositionDiscontinuityReason.autoAdvance &&
           SleepTimer.I.mode == SleepMode.endOfItem) {

@@ -11,6 +11,7 @@ import '../ui.dart';
 import '../widgets.dart';
 import 'at_lists_page.dart';
 import 'downloads_page.dart';
+import 'focus_page.dart';
 import 'login_warn.dart';
 import 'me_page.dart';
 import 'music_page.dart';
@@ -109,6 +110,12 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   icon: Icons.library_music_outlined,
                   tooltip: '听歌区',
                   onTap: () => openMusic(context),
+                ),
+                // v1.5：专注模式
+                GlassButton(
+                  icon: Icons.center_focus_strong_rounded,
+                  tooltip: '专注模式（只留网课）',
+                  onTap: () => showFocusStart(context),
                 ),
                 GlassButton(
                   icon: Icons.school_outlined,

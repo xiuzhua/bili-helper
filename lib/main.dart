@@ -38,6 +38,16 @@ import 'win.dart';
 import 'runner.dart';
 import 'login_watch.dart';
 import 'store.dart';
+import 'study_focus.dart';
+import 'bedtime.dart';
+import 'catfood.dart';
+import 'sleep_timer.dart';
+import 'pages/bedtime_page.dart';
+import 'pages/focus_page.dart';
+import 'pages/gaokao_page.dart';
+import 'pages/lesson_page.dart';
+import 'pages/notebook_page.dart';
+import 'pages/words_page.dart';
 import 'subs.dart';
 import 'theme_ctl.dart';
 import 'share_parse.dart';
@@ -72,6 +82,7 @@ Future<void> main() async {
   // v1.4-C3：今天有该复习的视频就发一条通知
   unawaited(Future.delayed(const Duration(seconds: 8), Review.remindOnce));
   AudioHub.onPlayed = (e) => unawaited(Music.I.played(Music.idOf(e)));
+  unawaited(StudyFocus.I.resume()); // v1.5：上次没结束的专注接着算
 }
 
 /// v1.4.0：鼠标侧键「后退」= 返回上一页
@@ -159,7 +170,53 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    StudyFocus.I.addListener(_onFocus); // v1.5：专注模式开关时主页换样子
+    StudyFocus.I.onTimeUp = () {
+      final c = appNav.currentContext;
+      if (_foreground && c != null && c.mounted) {
+        toast(c, '专注时间到啦，休息一下吧 (ﾉ>ω<)ﾉ');
+      } else {
+        Native.notifyResult('专注时间到啦', '休息一下，喝口水、看看远处');
+      }
+    };
     _boot();
+  }
+
+  bool _focusWas = StudyFocus.I.on;
+  void _onFocus() {
+    if (!mounted) return;
+    final on = StudyFocus.I.on;
+    if (on != _focusWas) {
+      _focusWas = on;
+      if (on && _tab == 1 && StudyFocus.I.upsHidden) _tab = 0;
+      setState(() {});
+    }
+  }
+
+  /// v1.5：每分钟看一眼该不该提醒睡觉
+  Future<void> _bedCheck() async {
+    final a = await Bedtime.check(DateTime.now(), foreground: _foreground);
+    if (a == BedAction.none) return;
+    // 在听歌、又没开定时：顺手开一个，慢慢停掉
+    final m = Bedtime.autoSleepMin;
+    if (m > 0 &&
+        AudioHub.I.active &&
+        AudioHub.I.player.playing &&
+        !SleepTimer.I.active) {
+      SleepTimer.I.startTimer(
+        Duration(minutes: m),
+        fade: Duration(seconds: Bedtime.fadeSec),
+      );
+    }
+    final tail = m > 0 && SleepTimer.I.active
+        ? '（歌会在 ${SleepTimer.I.label.replaceAll(' 后停', '')} 后慢慢停掉）'
+        : '';
+    if (a == BedAction.dialog) {
+      final c = appNav.currentContext;
+      if (c != null && c.mounted) await showBedtimeDialog(c);
+    } else {
+      await Native.notifyResult(Bedtime.title, Bedtime.body(Bedtime.at) + tail);
+    }
   }
 
   @override
@@ -167,6 +224,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _poll?.cancel();
     _schedTimer?.cancel();
     _subsTimer?.cancel();
+    StudyFocus.I.removeListener(_onFocus);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -289,7 +347,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // v1.3：按时刻定时（每分钟看一眼到点没）
     _schedTimer ??= Timer.periodic(const Duration(minutes: 1), (_) {
       _schedIfDue();
-      if (_foreground && _nav?.isLogin == true) digestIfDue();
+      // v1.5：专注时不推关注摘要
+      if (_foreground && _nav?.isLogin == true && !StudyFocus.I.on) {
+        digestIfDue();
+      }
+      _bedCheck();
     });
     final m = Store.I.pollMin;
     if (m == _pollMin && (_poll != null || m <= 0)) return;
@@ -536,6 +598,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     onPlus: () => _plusMenu(context),
                     onMode: () => _pickMode(context),
                   )
+                : StudyFocus.I.on
+                ? FocusHome(
+                    myMid: _nav!.mid,
+                    onSearch: () {
+                      setState(() => _tab = 2);
+                      DiscoverTab.wantSearch.value++;
+                    },
+                  )
                 : HomeDashboard(
                     nav: _nav!,
                     stat: _stat,
@@ -550,11 +620,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ),
           TabReveal(
             active: _tab == 1,
-            child: UpsTab(
-              myMid: _nav!.mid,
-              onGoTasks: goTasks,
-              onSettings: _openSettings,
-            ),
+            child: StudyFocus.I.upsHidden
+                ? _focusHidden(context, 'UP 主和动态')
+                : UpsTab(
+                    myMid: _nav!.mid,
+                    onGoTasks: goTasks,
+                    onSettings: _openSettings,
+                  ),
           ),
           TabReveal(
             active: _tab == 2,
@@ -574,6 +646,57 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             )
           : null,
     );
+  }
+
+  /// v1.5：专注模式藏起来的页面
+  Widget _focusHidden(BuildContext context, String what) {
+    final cs = Theme.of(context).colorScheme;
+    return SafeArea(
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (CatFood.on)
+                const CatSticker('read', size: 96)
+              else
+                Icon(
+                  Icons.center_focus_strong_rounded,
+                  size: 48,
+                  color: cs.primary,
+                ),
+              const SizedBox(height: 12),
+              Text(
+                '专注中，$what先藏起来了',
+                style: serifStyle(18, color: cs.onSurface),
+              ),
+              const SizedBox(height: 6),
+              Text('学完再来看喵～', style: TextStyle(color: cs.onSurfaceVariant)),
+              const SizedBox(height: 16),
+              FilledButton.tonal(
+                onPressed: () => setState(() => _tab = 0),
+                child: const Text('回到学习页'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// v1.5：开始 / 结束专注
+  Future<void> _toggleFocus() async {
+    if (StudyFocus.I.on) {
+      await stopFocus(context);
+      return;
+    }
+    if (await showFocusStart(context) && mounted) {
+      setState(() {
+        Store.I.aiMode = false; // 主页换成学习页
+        _tab = 0;
+      });
+    }
   }
 
   /// 输入框发送：认出 B站 链接 / BV 号就打开分享页，否则当关键词去「发现」搜
@@ -728,6 +851,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               onTap: () => Navigator.pop(ctx, 'assist'),
             ),
             ListTile(
+              leading: const Icon(Icons.center_focus_strong_rounded),
+              title: Text(StudyFocus.I.on ? '结束专注' : '开始专注（只留网课）'),
+              onTap: () => Navigator.pop(ctx, 'focus'),
+            ),
+            ListTile(
               leading: const Icon(Icons.swap_horiz_rounded),
               title: Text(_ai ? '切回普通模式' : '切到 AI 模式'),
               onTap: () => Navigator.pop(ctx, 'mode'),
@@ -748,6 +876,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         setState(() => _tab = 1);
       case 'assist':
         openAssist(context);
+      case 'focus':
+        await _toggleFocus();
       case 'dl':
         Navigator.push(
           context,
@@ -1052,12 +1182,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     _ai ? () => _push(_overviewPage()) : () => _go(0),
                     on: !_ai && _tab == 0,
                   ),
-                  item(
-                    Icons.people_outline,
-                    'UP 主',
-                    () => _go(1),
-                    on: _tab == 1,
-                  ),
+                  if (!StudyFocus.I.upsHidden)
+                    item(
+                      Icons.people_outline,
+                      'UP 主',
+                      () => _go(1),
+                      on: _tab == 1,
+                    ),
                   item(
                     Icons.explore_outlined,
                     '发现',
@@ -1082,8 +1213,42 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     () => _push(const DownloadsPage()),
                   ),
                 ],
-                if (ups.isNotEmpty) group('ups', '关注的 UP'),
-                if (opened('ups'))
+                // ---- v1.5：学习 ----
+                group('study', '学习'),
+                if (opened('study')) ...[
+                  item(
+                    Icons.center_focus_strong_rounded,
+                    StudyFocus.I.on ? '结束专注' : '专注模式',
+                    () {
+                      _closeDrawer();
+                      _toggleFocus();
+                    },
+                    on: StudyFocus.I.on,
+                  ),
+                  item(
+                    Icons.event_available_rounded,
+                    '高考打卡',
+                    () => _push(const GaokaoPage()),
+                  ),
+                  item(
+                    Icons.style_rounded,
+                    '每日单词卡',
+                    () => _push(const WordsPage()),
+                  ),
+                  item(
+                    Icons.task_alt_rounded,
+                    '网课笔记',
+                    () => _push(const LessonsPage()),
+                  ),
+                  item(
+                    Icons.school_outlined,
+                    '学习笔记本',
+                    () => _push(const NotebooksPage()),
+                  ),
+                ],
+                if (ups.isNotEmpty && !StudyFocus.I.upsHidden)
+                  group('ups', '关注的 UP'),
+                if (opened('ups') && !StudyFocus.I.upsHidden)
                   for (final u in ups)
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 10),

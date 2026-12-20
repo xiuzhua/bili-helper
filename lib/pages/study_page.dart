@@ -810,7 +810,7 @@ class _QuizTabState extends State<_QuizTab>
             margin: const EdgeInsets.symmetric(vertical: 6),
             child: Padding(
               padding: const EdgeInsets.all(12),
-              child: _QuizCard(
+              child: QuizCard(
                 no: i + 1,
                 q: qs[i],
                 picked: picks[i],
@@ -838,14 +838,14 @@ class _QuizTabState extends State<_QuizTab>
   }
 }
 
-class _QuizCard extends StatelessWidget {
+class QuizCard extends StatelessWidget {
   final int no;
   final QuizQ q;
   final int? picked;
   final void Function(int) onPick;
   final void Function(int)? jump;
   final String? from;
-  const _QuizCard({
+  const QuizCard({
     required this.no,
     required this.q,
     required this.picked,
@@ -1037,7 +1037,7 @@ class _WrongBookPageState extends State<WrongBookPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _QuizCard(
+                          QuizCard(
                             no: i + 1,
                             q: all[i].q,
                             picked: picks[all[i].key],

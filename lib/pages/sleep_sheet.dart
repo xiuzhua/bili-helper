@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../bedtime.dart';
 import '../sleep_timer.dart';
 
 /// v1.3.0：定时关闭按钮（放在「正在听」和播放页的标题栏）。开着时显示剩余时间
@@ -111,5 +112,8 @@ Future<void> showSleepSheet(BuildContext context) async {
     if (v == null || v <= 0) return;
     mins = v.clamp(1, 600);
   }
-  t.startTimer(Duration(minutes: mins));
+  t.startTimer(
+    Duration(minutes: mins),
+    fade: Duration(seconds: Bedtime.fadeSec), // v1.5：最后慢慢变小声
+  );
 }

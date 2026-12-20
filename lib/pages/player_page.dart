@@ -7,6 +7,7 @@ import 'package:video_player/video_player.dart';
 
 import '../api.dart';
 import '../lan_sync.dart';
+import '../lesson.dart';
 import '../cast.dart';
 import '../media.dart';
 import '../native.dart';
@@ -15,9 +16,11 @@ import '../player_keys.dart';
 import '../win.dart';
 import '../sleep_timer.dart';
 import '../store.dart';
+import '../study_focus.dart';
 import '../widgets.dart';
 import 'audio_page.dart';
 import 'cast_sheet.dart';
+import 'lesson_page.dart';
 import 'sleep_sheet.dart';
 import '../catfood.dart';
 
@@ -69,6 +72,8 @@ class _PlayerPageState extends State<PlayerPage> {
 
   bool _firstOpen = true;
   bool _endSent = false; // 「播完这一个就停」只报一次
+  bool _lessonChecked = false; // v1.5：看到九成时问一次要不要出课后小结
+  bool _lessonAsk = false;
   bool _armed = false; // 按 Home 自动进小窗
   bool _pipOk = false;
   String _hint = '';
@@ -86,6 +91,10 @@ class _PlayerPageState extends State<PlayerPage> {
   void initState() {
     super.initState();
     SleepTimer.I.register('video', () async => _c?.pause());
+    SleepTimer.I.registerVolume(
+      'video',
+      (v) async => _c?.setVolume(v),
+    ); // v1.5：淡出
     Native.pipSupported().then((v) {
       if (mounted) setState(() => _pipOk = v);
     });
@@ -215,6 +224,20 @@ class _PlayerPageState extends State<PlayerPage> {
       } else if (!ended) {
         _endSent = false;
       }
+      // v1.5：网课看到九成，问一句要不要出课后小结和小测
+      if (_online && !_lessonChecked && v.duration > Duration.zero) {
+        final total = v.duration.inSeconds.toDouble();
+        final w = v.position.inSeconds.toDouble();
+        if (total >= 180 && w >= total * 0.9) {
+          _lessonChecked = true;
+          _lessonAsk = Lessons.shouldAsk(
+            watched: w,
+            total: total,
+            focusOn: StudyFocus.I.on,
+            logged: Lessons.find(widget.video!.bvid, _cid) != null,
+          );
+        }
+      }
       // 正在放时按 Home 自动进小窗（设置里可关）
       final want = _pipOk && v.isPlaying && Store.I.flag('pipAuto', true);
       if (want != _armed) {
@@ -273,6 +296,8 @@ class _PlayerPageState extends State<PlayerPage> {
       if (cid != null) {
         _cid = cid;
         _c?.removeListener(_onTick);
+        _lessonChecked = false;
+        _lessonAsk = false;
       }
     });
     if (cid != null) {
@@ -475,6 +500,40 @@ class _PlayerPageState extends State<PlayerPage> {
                     ),
             ),
           ),
+          if (_online && _lessonAsk)
+            Card(
+              margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+              color: cs.primaryContainer,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 8, 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '这节课快看完啦，要出一份课后小结和几道小测吗？',
+                      style: TextStyle(color: cs.onPrimaryContainer),
+                    ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton(
+                          onPressed: () => setState(() => _lessonAsk = false),
+                          child: const Text('不用'),
+                        ),
+                        FilledButton(
+                          onPressed: () {
+                            setState(() => _lessonAsk = false);
+                            _c?.pause();
+                            openLesson(context, widget.video!, cid: _cid);
+                          },
+                          child: const Text('出小结'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
           if (_online) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
