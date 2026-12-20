@@ -21,6 +21,7 @@ import 'notebook.dart';
 import 'devtools.dart';
 import 'mcp.dart';
 import 'native.dart';
+import 'net_guard.dart';
 import 'pages/ai_chat_page.dart';
 import 'pages/discover_tab.dart';
 import 'pages/downloads_page.dart';
@@ -179,7 +180,43 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         Native.notifyResult('专注时间到啦', '休息一下，喝口水、看看远处');
       }
     };
+    // v1.5：用流量时「先问我」
+    NetGuard.I.onAsk = _askCellular;
+    NetGuard.I.start();
     _boot();
+  }
+
+  Future<bool> _askCellular() async {
+    final c = appNav.currentContext;
+    if (!_foreground || c == null || !c.mounted) {
+      await Native.notifyResult('下载先停了', '换到手机流量了，打开喵载选要不要继续用流量下');
+      // 回到前台再问
+      while (!_foreground) {
+        await Future.delayed(const Duration(seconds: 2));
+        if (!mounted) return false;
+      }
+    }
+    final c2 = appNav.currentContext;
+    if (c2 == null || !c2.mounted) return false;
+    final ok = await showDialog<bool>(
+      context: c2,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.signal_cellular_alt_rounded),
+        title: const Text('现在用的是手机流量'),
+        content: const Text('下载先停下了，半成品都留着。要继续用流量下，还是等连上 Wi-Fi 自动接着下？'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('等 Wi-Fi'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('用流量下'),
+          ),
+        ],
+      ),
+    );
+    return ok == true;
   }
 
   bool _focusWas = StudyFocus.I.on;

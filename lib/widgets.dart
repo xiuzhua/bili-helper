@@ -6,6 +6,7 @@ import 'plat.dart';
 import 'batch.dart';
 import 'media.dart';
 import 'native.dart';
+import 'net_guard.dart';
 import 'pages/audio_page.dart';
 import 'pages/player_page.dart';
 import 'store.dart';
@@ -619,11 +620,26 @@ String videoExtras() {
   return l.isEmpty ? '' : '（${l.join('、')}）';
 }
 
-/// 选要下载什么（可多选）。返回 null = 取消
+/// 选要下载什么（可多选）。返回 null = 取消。只要种类、不挑清晰度时用（比如按 UP 批量下）
 Future<Set<JobKind>?> pickDlKinds(
   BuildContext context, {
   bool withFace = false,
+}) async {
+  final p = await pickDlPlan(context, withFace: withFace, variants: false);
+  return p?.kinds;
+}
+
+/// 下载面板能挑的清晰度（从高到低）
+const dlQnChoices = [126, 125, 120, 116, 112, 80, 64, 32, 16];
+
+/// v1.5：选要下载什么。视频的清晰度、音频的格式点一下换，长按进多选（一次下好几个）。
+/// 记住上次勾的种类；底下有「后台下载不限速」「用流量时」两个开关。返回 null = 取消
+Future<DlPlan?> pickDlPlan(
+  BuildContext context, {
+  bool withFace = false,
+  bool variants = true,
 }) {
+  final st = Store.I;
   final kinds = [
     JobKind.video,
     JobKind.mp3,
@@ -632,50 +648,272 @@ Future<Set<JobKind>?> pickDlKinds(
     JobKind.cover,
     if (withFace) JobKind.face,
   ];
-  final sel = <JobKind>{JobKind.video};
-  return showModalBottomSheet<Set<JobKind>>(
+  final last = {
+    for (final n in st.list('dlLastKinds'))
+      for (final k in JobKind.values)
+        if (k.name == n && kinds.contains(k)) k,
+  };
+  final sel = last.isEmpty ? <JobKind>{JobKind.video} : last;
+  final qns = <int>{dlQnChoices.contains(st.dlQn) ? st.dlQn : 80};
+  final fmts = <String>{st.audioFmt};
+  var qMulti = false, fMulti = false;
+  final battery = Native.batteryIgnored();
+  return showModalBottomSheet<DlPlan>(
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
     builder: (ctx) => StatefulBuilder(
-      builder: (ctx, set) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+      builder: (ctx, set) {
+        final cs = Theme.of(ctx).colorScheme;
+        // 点一下：单选换掉；长按：进多选并加上 / 去掉；多选里点一下也是加上 / 去掉
+        Widget chips<T>(
+          List<T> all,
+          Set<T> on,
+          String Function(T) name,
+          bool multi,
+          void Function(bool) setMulti,
+        ) => Wrap(
+          spacing: 6,
+          runSpacing: 4,
           children: [
-            Text('下载哪些？（可多选）', style: Theme.of(ctx).textTheme.titleMedium),
-            const SizedBox(height: 4),
-            for (final k in kinds)
-              CheckboxListTile(
-                value: sel.contains(k),
-                secondary: Icon(kindIcon(k)),
-                title: Text(switch (k) {
-                  JobKind.video => '视频',
-                  JobKind.mp3 => 'MP3 音频',
-                  JobKind.cover => '视频封面',
-                  JobKind.face => 'UP 头像',
-                  JobKind.subtitle => '字幕（txt / md / srt）',
-                  JobKind.danmaku => '弹幕（ass / xml）',
-                  _ => k.label,
+            for (final x in all)
+              GestureDetector(
+                onLongPress: () => set(() {
+                  if (!multi) {
+                    setMulti(true);
+                    on.add(x);
+                    HapticFeedback.selectionClick();
+                  } else if (on.contains(x) && on.length > 1) {
+                    on.remove(x);
+                  } else {
+                    on.add(x);
+                  }
                 }),
-                subtitle: Text(dlDesc(k), style: const TextStyle(fontSize: 12)),
-                onChanged: (v) =>
-                    set(() => v == true ? sel.add(k) : sel.remove(k)),
-              ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-              child: SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: sel.isEmpty ? null : () => Navigator.pop(ctx, sel),
-                  child: Text('开始下载（${sel.length} 种）'),
+                child: FilterChip(
+                  label: Text(name(x)),
+                  selected: on.contains(x),
+                  showCheckmark: multi,
+                  onSelected: (_) => set(() {
+                    if (!multi) {
+                      on
+                        ..clear()
+                        ..add(x);
+                    } else if (on.contains(x)) {
+                      if (on.length > 1) on.remove(x);
+                    } else {
+                      on.add(x);
+                    }
+                  }),
                 ),
               ),
-            ),
           ],
-        ),
+        );
+        Widget hint(bool multi, int n, VoidCallback off) => Row(
+          children: [
+            Expanded(
+              child: Text(
+                multi ? '多选中：会分别下 $n 份' : '点一下换，长按可以多选',
+                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+              ),
+            ),
+            if (multi)
+              TextButton(onPressed: () => set(off), child: const Text('退出多选')),
+          ],
+        );
+        final total = DlPlan(
+          sel,
+          qns: qns.toList(),
+          afmts: fmts.toList(),
+        ).count;
+        return SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('下载哪些？（可多选）', style: Theme.of(ctx).textTheme.titleMedium),
+                const SizedBox(height: 4),
+                for (final k in kinds) ...[
+                  CheckboxListTile(
+                    value: sel.contains(k),
+                    secondary: Icon(kindIcon(k)),
+                    title: Text(switch (k) {
+                      JobKind.video => '视频',
+                      JobKind.mp3 => '只要音频',
+                      JobKind.cover => '视频封面',
+                      JobKind.face => 'UP 头像',
+                      JobKind.subtitle => '字幕（txt / md / srt）',
+                      JobKind.danmaku => '弹幕（ass / xml）',
+                      _ => k.label,
+                    }),
+                    subtitle: Text(
+                      variants && k == JobKind.video
+                          ? '${dlDesc(k).replaceFirst(qnLabel(st.dlQn), '')}（清晰度在下面挑）'
+                          : variants && k == JobKind.mp3
+                          ? '码率 ${st.mp3Kbps}k；格式在下面挑'
+                          : dlDesc(k),
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    onChanged: (v) =>
+                        set(() => v == true ? sel.add(k) : sel.remove(k)),
+                  ),
+                  if (variants && k == JobKind.video && sel.contains(k))
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(72, 0, 16, 6),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          chips<int>(
+                            dlQnChoices,
+                            qns,
+                            (q) => q > 80 ? '${qnLabel(q)} ★' : qnLabel(q),
+                            qMulti,
+                            (v) => qMulti = v,
+                          ),
+                          hint(qMulti, qns.length, () {
+                            qMulti = false;
+                            final keep = qns.first;
+                            qns
+                              ..clear()
+                              ..add(keep);
+                          }),
+                        ],
+                      ),
+                    ),
+                  if (variants && k == JobKind.mp3 && sel.contains(k))
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(72, 0, 16, 6),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          chips<String>(
+                            const ['mp3', 'm4a'],
+                            fmts,
+                            (f) => f == 'mp3' ? 'MP3（转码，哪都能放）' : 'M4A（不转码，最快）',
+                            fMulti,
+                            (v) => fMulti = v,
+                          ),
+                          hint(fMulti, fmts.length, () {
+                            fMulti = false;
+                            final keep = fmts.first;
+                            fmts
+                              ..clear()
+                              ..add(keep);
+                          }),
+                        ],
+                      ),
+                    ),
+                ],
+                if (variants &&
+                    sel.contains(JobKind.video) &&
+                    qns.any((q) => q > 80))
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                    child: Text(
+                      '★ 一般要大会员；拿不到会自动降到能拿到的最高档',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                const Divider(height: 16),
+                // v1.5：后台下载不限速（电池优化）
+                FutureBuilder<bool>(
+                  future: battery,
+                  builder: (c, snap) => snap.data == false
+                      ? ListTile(
+                          dense: true,
+                          leading: const Icon(Icons.battery_alert_outlined),
+                          title: const Text('后台下载不限速'),
+                          subtitle: Text(
+                            '未开启：锁屏后可能被系统限速',
+                            style: TextStyle(color: cs.tertiary),
+                          ),
+                          trailing: TextButton(
+                            onPressed: () => Native.requestBattery(),
+                            child: const Text('去开启'),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+                // v1.5：用流量时
+                ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.signal_cellular_alt_rounded),
+                  title: const Text('用手机流量时'),
+                  subtitle: Text(NetGuard.label(NetGuard.mode)),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () async {
+                    await pickNetMode(ctx);
+                    set(() {});
+                  },
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: sel.isEmpty
+                          ? null
+                          : () {
+                              st.setList('dlLastKinds', [
+                                for (final k in sel) k.name,
+                              ]);
+                              final defQ =
+                                  qns.length == 1 && qns.first == st.dlQn;
+                              final defF =
+                                  fmts.length == 1 && fmts.first == st.audioFmt;
+                              Navigator.pop(
+                                ctx,
+                                DlPlan(
+                                  {...sel},
+                                  qns: !variants || defQ
+                                      ? const []
+                                      : qns.toList(),
+                                  afmts: !variants || defF
+                                      ? const []
+                                      : fmts.toList(),
+                                ),
+                              );
+                            },
+                      child: Text('开始下载（$total 种）'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    ),
+  );
+}
+
+/// v1.5：用手机流量时：先问我 / 照常下载 / 只用 Wi-Fi
+Future<void> pickNetMode(BuildContext context) async {
+  final m = await showModalBottomSheet<NetMode>(
+    context: context,
+    showDragHandle: true,
+    builder: (ctx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('用手机流量时', style: Theme.of(ctx).textTheme.titleMedium),
+          for (final x in NetMode.values)
+            ListTile(
+              title: Text(NetGuard.label(x)),
+              subtitle: Text(NetGuard.desc(x)),
+              trailing: NetGuard.mode == x
+                  ? const Icon(Icons.check_rounded)
+                  : null,
+              onTap: () => Navigator.pop(ctx, x),
+            ),
+          const SizedBox(height: 8),
+        ],
       ),
     ),
   );
+  if (m != null) await NetGuard.setMode(m);
 }
 
 IconData kindIcon(JobKind k) => switch (k) {
@@ -759,10 +997,28 @@ Future<int?> downloadFlow(
   String extra = '',
 }) async {
   if (vs.isEmpty) return null;
-  final kinds = await pickDlKinds(context);
-  if (kinds == null || kinds.isEmpty || !context.mounted) return null;
-  if (!await confirmBatch(context, vs.length, kinds, extra: extra)) return null;
-  return Batch.I.addAll(vs, kinds);
+  final plan = await pickDlPlan(context);
+  if (plan == null || plan.kinds.isEmpty || !context.mounted) return null;
+  final more = [
+    if (plan.qns.isNotEmpty && plan.kinds.contains(JobKind.video))
+      '视频清晰度：${plan.qns.map(qnLabel).join(' + ')}',
+    if (plan.afmts.isNotEmpty && plan.kinds.contains(JobKind.mp3))
+      '音频格式：${plan.afmts.map((f) => f.toUpperCase()).join(' + ')}',
+    if (extra.isNotEmpty) extra,
+  ].join('\n');
+  if (!await confirmBatch(context, vs.length, plan.kinds, extra: more)) {
+    return null;
+  }
+  // v1.5：用流量时「先问我」就问一句；不下就先加进去等 Wi-Fi
+  final go = await NetGuard.I.beforeAdd();
+  final n = Batch.I.addPlan(vs, plan);
+  if (!go) {
+    NetGuard.I.heldIds = {
+      ...NetGuard.I.heldIds,
+      ...Batch.I.pauseForNet('用的是流量，等 Wi-Fi'),
+    };
+  }
+  return n;
 }
 
 /// 一键下载某 UP 动态里的全部原图：问范围 → 慢慢翻动态 → 确认 → 入队。返回入队数，null = 取消 / 出错

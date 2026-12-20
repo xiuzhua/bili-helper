@@ -97,7 +97,36 @@ class Job {
   bool get backingOff =>
       state == JobState.waiting && (retryAt?.isAfter(DateTime.now()) ?? false);
 
-  Job(this.v, this.kind, {this.text = '', this.at = const {}});
+  /// v1.5：这个任务自己的清晰度（0 = 按设置里的），一次下好几个清晰度时用
+  final int qn;
+
+  /// v1.5：只要音频时存成什么（'' = 按设置里的；'mp3' / 'm4a'）
+  final String afmt;
+
+  /// v1.5：一次挑了好几个清晰度 / 格式时，文件名后面加「 [720P]」「 [M4A]」免得互相覆盖
+  final bool tagName;
+
+  Job(
+    this.v,
+    this.kind, {
+    this.text = '',
+    this.at = const {},
+    this.qn = 0,
+    this.afmt = '',
+    this.tagName = false,
+  });
+
+  /// 文件名后面加的「 [720P]」
+  String get nameTag {
+    if (!tagName) return '';
+    if (kind == JobKind.video && qn > 0) return ' [${qnLabel(qn)}]';
+    if (kind == JobKind.mp3 && afmt.isNotEmpty)
+      return ' [${afmt.toUpperCase()}]';
+    return '';
+  }
+
+  /// 清晰度 / 格式也算进「同一个任务」和半成品前缀里
+  String get _variant => '${qn > 0 ? 'q$qn' : ''}${afmt.isEmpty ? '' : afmt}';
 
   bool get finished =>
       state == JobState.done ||
@@ -107,10 +136,11 @@ class Job {
   /// 半成品文件名前缀（在 dl_parts 目录里），同一个视频同一种下载每次都一样，才能断点续传
   /// 挑过分P的另起一个前缀，免得和「整个视频」的任务互删半成品
   String get partPrefix =>
-      '${kind.name}_${v.aid}${v.cids.isEmpty ? '' : 'p${_fnv(v.partKey)}'}_';
+      '${kind.name}_${v.aid}${v.cids.isEmpty ? '' : 'p${_fnv(v.partKey)}'}${_variant.isEmpty ? '' : '_$_variant'}_';
 
   /// 和 VideoItem.partKey 一起用来判断「同一个任务」
-  String get key => '${kind.name}|${v.aid}|${v.partKey}';
+  String get key =>
+      '${kind.name}|${v.aid}|${v.partKey}${_variant.isEmpty ? '' : '|$_variant'}';
 
   /// 稳定的短哈希（String.hashCode 不保证跨版本一致，续传要靠它找回半成品）
   static String _fnv(String s) {
@@ -121,7 +151,13 @@ class Job {
     return h.toRadixString(36);
   }
 
-  Map<String, dynamic> toJson() => {'k': kind.name, 'v': v.toJson()};
+  Map<String, dynamic> toJson() => {
+    'k': kind.name,
+    'v': v.toJson(),
+    if (qn > 0) 'qn': qn,
+    if (afmt.isNotEmpty) 'af': afmt,
+    if (tagName) 'tag': true,
+  };
 }
 
 class _Skip implements Exception {
@@ -183,7 +219,14 @@ class Batch extends ChangeNotifier {
         final k = JobKind.values.byName('${m['k']}');
         if (!k.isDownload) continue;
         final v = VideoItem.fromJson(m['v'] as Map<String, dynamic>);
-        final nj = Job(v, k);
+        final q = m['qn'];
+        final nj = Job(
+          v,
+          k,
+          qn: q is num ? q.toInt() : 0,
+          afmt: '${m['af'] ?? ''}',
+          tagName: m['tag'] == true,
+        );
         if (jobs.any((j) => j.key == nj.key && !j.finished)) continue;
         jobs.add(
           nj
@@ -212,6 +255,50 @@ class Batch extends ChangeNotifier {
     }
     notifyListeners();
   }
+
+  /// v1.5：换到手机流量时停下载（等 Wi-Fi）。返回停了哪些（回到 Wi-Fi 时只接着下这些）
+  Set<int> pauseForNet(String why) {
+    final ids = <int>{};
+    for (final j in jobs) {
+      if (!j.kind.isDownload) continue;
+      if (j.state == JobState.waiting) {
+        j.state = JobState.paused;
+        j.msg = why;
+        ids.add(j.id);
+      } else if (j.state == JobState.running) {
+        j.pause = true;
+        _abort(j);
+        ids.add(j.id);
+      }
+    }
+    if (ids.isNotEmpty) notifyListeners();
+    return ids;
+  }
+
+  /// v1.5：接着下这几个（之前因为流量停下的）
+  void resumeIds(Set<int> ids) {
+    var n = 0;
+    for (final j in jobs) {
+      if (ids.contains(j.id) && j.state == JobState.paused) {
+        j.state = JobState.waiting;
+        j.msg = '';
+        j.stop = false;
+        j.pause = false;
+        j.retryAt = null;
+        n++;
+      }
+    }
+    if (n == 0) return;
+    notifyListeners();
+    _kick();
+  }
+
+  /// 有没有在下 / 等着下的（不算暂停的）
+  bool get downloading => jobs.any(
+    (j) =>
+        j.kind.isDownload &&
+        (j.state == JobState.waiting || j.state == JobState.running),
+  );
 
   /// 继续所有暂停的下载
   void resumePaused() {
@@ -348,7 +435,15 @@ class Batch extends ChangeNotifier {
     return !Plat.desktop || !writes;
   }
 
-  int add(Iterable<VideoItem> vs, JobKind kind) {
+  /// [qn] / [afmt]：这批任务自己的清晰度 / 音频格式（v1.5，0 / '' = 按设置）；
+  /// [tagName]：文件名后面加清晰度 / 格式（一次挑了好几个时）
+  int add(
+    Iterable<VideoItem> vs,
+    JobKind kind, {
+    int qn = 0,
+    String afmt = '',
+    bool tagName = false,
+  }) {
     if (!allowed(kind)) return 0;
     final exist = <String, Job>{
       for (final j in jobs)
@@ -365,7 +460,13 @@ class Batch extends ChangeNotifier {
               v.cids.isEmpty)
           ? v
           : v.withCids(const []);
-      final j = Job(vv, kind);
+      final j = Job(
+        vv,
+        kind,
+        qn: kind == JobKind.video ? qn : 0,
+        afmt: kind == JobKind.mp3 ? afmt : '',
+        tagName: tagName,
+      );
       final old = exist[j.key];
       if (old == null) {
         exist[j.key] = j;
@@ -391,6 +492,15 @@ class Batch extends ChangeNotifier {
     var n = 0;
     for (final k in kinds) {
       n += add(vs, k);
+    }
+    return n;
+  }
+
+  /// v1.5：照下载面板挑好的来：视频可以一次好几个清晰度，音频可以 MP3 + M4A 都要
+  int addPlan(Iterable<VideoItem> vs, DlPlan plan) {
+    var n = 0;
+    for (final (k, q, f, tag) in plan.variants) {
+      n += add(vs, k, qn: q, afmt: f, tagName: tag);
     }
     return n;
   }
@@ -1731,7 +1841,8 @@ class Batch extends ChangeNotifier {
     final tmp = '${await _partsDir()}/${j.partPrefix}';
     final parts = await _parts(j);
     final dir = await _dirFor(j, JobKind.video, multi: parts.length > 1);
-    final base = _baseName(j.v);
+    final base = '${_baseName(j.v)}${j.nameTag}';
+    final wantQn = j.qn > 0 ? j.qn : st.dlQn; // v1.5：任务自己挑的清晰度
     var qNote = '';
     var label = '';
     var saved = 0;
@@ -1739,7 +1850,7 @@ class Batch extends ChangeNotifier {
     var audioNote = '';
     var extraNote = '';
     var nfoFail = false;
-    final codec = await _codecFor(st.dlQn);
+    final codec = await _codecFor(wantQn);
     // 详细信息只在要用时取一次（NFO 要简介 / 标签；章节、弹幕要各分P 时长）
     VideoMeta? meta;
     if (!j.v.isEpisode &&
@@ -1782,13 +1893,13 @@ class Batch extends ChangeNotifier {
       j.msg = '$pre获取地址…';
       _tick(force: true);
       final pick = j.v.isCourse
-          ? await api.coursePick(j.v.asCourseEp, st.dlQn, codec: codec)
+          ? await api.coursePick(j.v.asCourseEp, wantQn, codec: codec)
           : j.v.isPgc
-          ? await api.pgcPick(j.v.pgcEp, j.v.aid, cid, st.dlQn, codec: codec)
+          ? await api.pgcPick(j.v.pgcEp, j.v.aid, cid, wantQn, codec: codec)
           : await api.playPick(
               j.v.bvid,
               cid,
-              st.dlQn,
+              wantQn,
               codec: codec,
               hiRes: st.dlHiRes,
             );
@@ -1796,7 +1907,7 @@ class Batch extends ChangeNotifier {
       // v1.4.0：画质比想要的低时说清楚为什么；像是登录掉了就提醒重新扫码
       final h = LoginWatch.I.health;
       final note = qualityNote(
-        want: st.dlQn,
+        want: wantQn,
         got: pick.qn,
         accept: pick.acceptQn,
         loggedIn: h?.loggedIn,
@@ -1804,11 +1915,7 @@ class Batch extends ChangeNotifier {
       );
       if (note != null && qNote.isEmpty) {
         qNote = ' · $note';
-        if (looksLoggedOut(
-          want: st.dlQn,
-          got: pick.qn,
-          accept: pick.acceptQn,
-        )) {
+        if (looksLoggedOut(want: wantQn, got: pick.qn, accept: pick.acceptQn)) {
           await st.addLog('⚠「${j.v.title}」只拿到 ${qnLabel(pick.qn)}，登录可能过期了');
           LoginWatch.I.lowQualitySeen();
         }
@@ -2330,7 +2437,7 @@ class Batch extends ChangeNotifier {
   Future<void> _mp3(Job j) async {
     final api = BiliApi.I;
     final st = Store.I;
-    final m4a = st.audioFmt == 'm4a';
+    final m4a = (j.afmt.isEmpty ? st.audioFmt : j.afmt) == 'm4a';
     final ext = m4a ? 'm4a' : 'mp3';
     final what = m4a ? 'M4A' : 'MP3';
     final tmp = '${await _partsDir()}/${j.partPrefix}';
@@ -2340,7 +2447,7 @@ class Batch extends ChangeNotifier {
       JobKind.mp3,
       multi: parts.length > 1,
     ); // MP3 一定有文件夹
-    final base = _baseName(j.v);
+    final base = '${_baseName(j.v)}${j.nameTag}';
     final kbps = st.mp3Kbps;
     final o = AudioOpts(
       kbps: kbps,
@@ -2598,4 +2705,30 @@ class Batch extends ChangeNotifier {
       if (await f.exists()) await f.delete();
     }
   }
+}
+
+/// v1.5：下载面板挑好的东西：下哪几种，视频要哪几个清晰度，音频要哪几种格式
+class DlPlan {
+  final Set<JobKind> kinds;
+
+  /// 空 = 按设置里的清晰度
+  final List<int> qns;
+
+  /// 空 = 按设置里的格式；'mp3' / 'm4a'
+  final List<String> afmts;
+  const DlPlan(this.kinds, {this.qns = const [], this.afmts = const []});
+
+  /// 拆成一条条要建的任务：（种类, 清晰度, 音频格式, 文件名要不要加标记）
+  List<(JobKind, int, String, bool)> get variants => [
+    for (final k in kinds)
+      if (k == JobKind.video && qns.isNotEmpty)
+        for (final q in qns) (k, q, '', qns.length > 1)
+      else if (k == JobKind.mp3 && afmts.isNotEmpty)
+        for (final f in afmts) (k, 0, f, afmts.length > 1)
+      else
+        (k, 0, '', false),
+  ];
+
+  /// 一共会建几种任务（每个视频）
+  int get count => variants.length;
 }

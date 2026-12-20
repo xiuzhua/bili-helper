@@ -97,6 +97,10 @@ class Store {
 
   Future<void> drop(String k) => _p.remove(k);
 
+  /// v1.5：存一串字符串
+  List<String> list(String k) => _p.getStringList(k) ?? const [];
+  Future<void> setList(String k, List<String> v) => _p.setStringList(k, v);
+
   /// 主页模式：AI 对话（没配好模型时自动退回普通模式）
   bool get aiMode => flag('aiMode');
   set aiMode(bool v) => setFlag('aiMode', v);

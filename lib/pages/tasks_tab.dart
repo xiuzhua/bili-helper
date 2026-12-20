@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../api.dart';
 import '../batch.dart';
 import '../store.dart';
 import '../ui.dart';
@@ -366,6 +367,9 @@ class _JobTile extends StatelessWidget {
                               child: Text(
                                 [
                                   j.kind.label,
+                                  // v1.5：一次挑了好几个清晰度 / 格式时标出来
+                                  if (j.qn > 0) qnLabel(j.qn),
+                                  if (j.afmt.isNotEmpty) j.afmt.toUpperCase(),
                                   if (j.v.cids.isNotEmpty)
                                     '挑了 ${j.v.cids.length} 个分P',
                                   if (!isFace && j.v.upName.isNotEmpty)

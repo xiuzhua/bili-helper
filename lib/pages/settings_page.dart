@@ -10,6 +10,7 @@ import '../batch.dart';
 import '../ff.dart';
 import '../plat.dart';
 import '../native.dart';
+import '../net_guard.dart';
 import '../sched.dart';
 import 'dl_stats_page.dart';
 import 'accounts_page.dart';
@@ -1214,6 +1215,14 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         }, (v) => st.dmFontPct = v),
       ]),
       SettingGroup('文件', [
+        // v1.5：用流量时先问我 / 照常下载 / 只用 Wi-Fi
+        _dropdown<NetMode>(
+          '用手机流量时',
+          NetGuard.desc(NetGuard.mode),
+          NetGuard.mode,
+          {for (final m in NetMode.values) m: NetGuard.label(m)},
+          (v) => NetGuard.setMode(v),
+        ),
         _stepper(
           '同时下载几个',
           '太多会抢网速，手机也会烫（1～6）',
