@@ -21,6 +21,7 @@ import 'pgc.dart';
 import 'secure_cookie.dart';
 import 'store.dart';
 import 'usage.dart';
+import 'clip.dart';
 import 'wbi.dart';
 
 /// v1.4：B站 偶尔回 code 0 但 data 是 null / 不是对象（风控、接口改版）。
@@ -330,6 +331,10 @@ class PlayPick {
 
   /// 这个视频一共有哪些清晰度（含要登录 / 大会员的档）；判断「是不是被降画质了」用
   final List<int> acceptQn;
+
+  /// v1.5：DASH 画面 / 声音的初始化段和索引位置（只下其中一段时用）；拿不到是 null
+  final SegBase? videoSeg;
+  final SegBase? audioSeg;
   PlayPick({
     required this.isDash,
     this.videoUrls = const [],
@@ -343,6 +348,8 @@ class PlayPick {
     this.fps = '',
     this.aacUrls = const [],
     this.acceptQn = const [],
+    this.videoSeg,
+    this.audioSeg,
   });
 
   bool get isHevc => codecs.startsWith('hev') || codecs.startsWith('hvc');
@@ -442,6 +449,8 @@ PlayPick pickFromPlayData(
       height: toInt(pick['height']),
       fps: '${pick['frameRate'] ?? pick['frame_rate'] ?? ''}',
       acceptQn: accept,
+      videoSeg: SegBase.of(pick),
+      audioSeg: audio == null ? null : SegBase.of(audio),
     );
   }
 

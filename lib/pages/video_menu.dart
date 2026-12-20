@@ -8,6 +8,7 @@ import '../widgets.dart';
 import 'ai_summary_sheet.dart';
 import 'study_page.dart';
 import 'audio_page.dart';
+import 'clip_page.dart';
 import 'comments_page.dart';
 import 'edit_my_video_page.dart';
 import 'episodes_page.dart';
@@ -46,6 +47,16 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
                 context,
                 MaterialPageRoute(builder: (_) => PlayerPage.online(v)),
               );
+            },
+          ),
+          // v1.5：只下载其中一段
+          ListTile(
+            leading: const Icon(Icons.content_cut_rounded),
+            title: const Text('只下载其中一段'),
+            subtitle: const Text('填开始和结束时间，或让 AI 从字幕里挑'),
+            onTap: () {
+              Navigator.pop(ctx);
+              openClip(context, v);
             },
           ),
           ListTile(

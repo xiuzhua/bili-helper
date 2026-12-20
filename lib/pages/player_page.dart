@@ -19,6 +19,7 @@ import '../store.dart';
 import '../study_focus.dart';
 import '../widgets.dart';
 import 'audio_page.dart';
+import 'clip_page.dart';
 import 'cast_sheet.dart';
 import 'lesson_page.dart';
 import 'sleep_sheet.dart';
@@ -435,6 +436,22 @@ class _PlayerPageState extends State<PlayerPage> {
               onPressed: _pip,
             ),
           const SleepButton(),
+          // v1.5：从现在放到的地方开始，只下一段
+          if (_online)
+            IconButton(
+              tooltip: '只下载其中一段',
+              icon: const Icon(Icons.content_cut_rounded),
+              onPressed: () {
+                final v = widget.video!;
+                final at = (c?.value.position.inSeconds ?? 0).toDouble();
+                openClip(
+                  context,
+                  _cid > 0 ? v.withCids([_cid]) : v,
+                  from: at,
+                  to: at + 60,
+                );
+              },
+            ),
           if (_online && src != null && src.accept.length > 1)
             PopupMenuButton<int>(
               tooltip: '清晰度',

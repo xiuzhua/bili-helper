@@ -10,6 +10,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'ai.dart';
 import 'ai_text.dart';
 import 'api.dart';
+import 'clip.dart';
 import 'danmaku.dart';
 import 'dl_meta.dart';
 import 'ff.dart';
@@ -106,6 +107,11 @@ class Job {
   /// v1.5：一次挑了好几个清晰度 / 格式时，文件名后面加「 [720P]」「 [M4A]」免得互相覆盖
   final bool tagName;
 
+  /// v1.5：只下载其中一段（秒）。[clipTo] 为 0 = 整个视频
+  final double clipFrom;
+  final double clipTo;
+  bool get isClip => kind == JobKind.video && clipTo > clipFrom;
+
   Job(
     this.v,
     this.kind, {
@@ -114,19 +120,23 @@ class Job {
     this.qn = 0,
     this.afmt = '',
     this.tagName = false,
+    this.clipFrom = 0,
+    this.clipTo = 0,
   });
 
   /// 文件名后面加的「 [720P]」
   String get nameTag {
-    if (!tagName) return '';
-    if (kind == JobKind.video && qn > 0) return ' [${qnLabel(qn)}]';
+    final c = isClip ? clipTag(clipFrom, clipTo) : '';
+    if (!tagName) return c;
+    if (kind == JobKind.video && qn > 0) return ' [${qnLabel(qn)}]$c';
     if (kind == JobKind.mp3 && afmt.isNotEmpty)
       return ' [${afmt.toUpperCase()}]';
     return '';
   }
 
   /// 清晰度 / 格式也算进「同一个任务」和半成品前缀里
-  String get _variant => '${qn > 0 ? 'q$qn' : ''}${afmt.isEmpty ? '' : afmt}';
+  String get _variant =>
+      '${qn > 0 ? 'q$qn' : ''}${afmt.isEmpty ? '' : afmt}${isClip ? 'c${clipFrom.round()}-${clipTo.round()}' : ''}';
 
   bool get finished =>
       state == JobState.done ||
@@ -157,6 +167,8 @@ class Job {
     if (qn > 0) 'qn': qn,
     if (afmt.isNotEmpty) 'af': afmt,
     if (tagName) 'tag': true,
+    if (isClip) 'cf': clipFrom,
+    if (isClip) 'ct': clipTo,
   };
 }
 
@@ -226,6 +238,8 @@ class Batch extends ChangeNotifier {
           qn: q is num ? q.toInt() : 0,
           afmt: '${m['af'] ?? ''}',
           tagName: m['tag'] == true,
+          clipFrom: (m['cf'] as num?)?.toDouble() ?? 0,
+          clipTo: (m['ct'] as num?)?.toDouble() ?? 0,
         );
         if (jobs.any((j) => j.key == nj.key && !j.finished)) continue;
         jobs.add(
@@ -443,6 +457,8 @@ class Batch extends ChangeNotifier {
     int qn = 0,
     String afmt = '',
     bool tagName = false,
+    double clipFrom = 0,
+    double clipTo = 0,
   }) {
     if (!allowed(kind)) return 0;
     final exist = <String, Job>{
@@ -466,6 +482,8 @@ class Batch extends ChangeNotifier {
         qn: kind == JobKind.video ? qn : 0,
         afmt: kind == JobKind.mp3 ? afmt : '',
         tagName: tagName,
+        clipFrom: kind == JobKind.video ? clipFrom : 0,
+        clipTo: kind == JobKind.video ? clipTo : 0,
       );
       final old = exist[j.key];
       if (old == null) {
@@ -1237,7 +1255,11 @@ class Batch extends ChangeNotifier {
         try {
           switch (j.kind) {
             case JobKind.video:
-              await _video(j);
+              if (j.isClip) {
+                await _clip(j);
+              } else {
+                await _video(j);
+              }
             case JobKind.mp3:
               await _mp3(j);
             case JobKind.cover:
@@ -2143,6 +2165,260 @@ class Batch extends ChangeNotifier {
     j.msg =
         '$label${mkv ? ' MKV' : ''} · 已存到$where${parts.length > 1 ? ' · $saved 个分P' : ''}'
         '$qNote$audioNote$extraNote$nfo';
+  }
+
+  // ---------------- v1.5：只下载其中一段 ----------------
+
+  /// 只下 [Job.clipFrom]～[Job.clipTo] 这一段：先读 DASH 索引，只下要的那几片，再剪出来（不重新编码）。
+  /// 拿不到索引（老式分段、番剧没给索引）就整个下完再剪
+  Future<void> _clip(Job j) async {
+    final api = BiliApi.I;
+    final st = Store.I;
+    final tmp = '${await _partsDir()}/${j.partPrefix}';
+    final parts = await _parts(j);
+    final (cid, _) = parts.first;
+    final dir = await _dirFor(j, JobKind.video);
+    final name = '${_baseName(j.v)}${j.nameTag}.mp4';
+    final wantQn = j.qn > 0 ? j.qn : st.dlQn;
+    j.msg = '获取地址…';
+    _tick(force: true);
+    final codec = await _codecFor(wantQn);
+    final pick = j.v.isCourse
+        ? await api.coursePick(j.v.asCourseEp, wantQn, codec: codec)
+        : j.v.isPgc
+        ? await api.pgcPick(j.v.pgcEp, j.v.aid, cid, wantQn, codec: codec)
+        : await api.playPick(j.v.bvid, cid, wantQn, codec: codec);
+    final from = j.clipFrom, to = j.clipTo;
+    final out = '$tmp${cid}_clip.mp4';
+    final tmps = <String>[];
+    var ok = false;
+    var how = '';
+    try {
+      String? vPath, aPath;
+      var vStart = 0.0, aStart = 0.0;
+      if (pick.isDash) {
+        final hasAudio = pick.audioUrls.isNotEmpty;
+        final v = await _clipStream(
+          j,
+          pick.videoUrls,
+          pick.videoSeg,
+          from,
+          to,
+          '$tmp${cid}_cv.mp4',
+          0,
+          hasAudio ? 0.75 : 0.9,
+          '画面 ',
+        );
+        tmps.add(v.$1);
+        vPath = v.$1;
+        vStart = v.$2;
+        if (!v.$3) how = '（这个视频没给索引，整个下完再剪的）';
+        if (hasAudio) {
+          final a = await _clipStream(
+            j,
+            pick.audioUrls,
+            pick.audioSeg,
+            from,
+            to,
+            '$tmp${cid}_ca.m4a',
+            0.75,
+            0.9,
+            '声音 ',
+          );
+          tmps.add(a.$1);
+          aPath = a.$1;
+          aStart = a.$2;
+        }
+      } else {
+        // 老式分段：没法只下一段，整个下完拼好再剪
+        final segs = <String>[];
+        for (var s = 0; s < pick.segments.length; s++) {
+          final sp = '$tmp${cid}_cs$s.flv';
+          segs.add(sp);
+          tmps.add(sp);
+          await _fetch(
+            j,
+            pick.segments[s],
+            sp,
+            0.9 * s / pick.segments.length,
+            0.9 * (s + 1) / pick.segments.length,
+            '第 ${s + 1}/${pick.segments.length} 段 ',
+          );
+        }
+        final list = '$tmp${cid}_clist.txt';
+        final whole = '$tmp${cid}_cwhole.mp4';
+        tmps.addAll([list, whole]);
+        await File(list).writeAsString(segs.map((p) => "file '$p'").join('\n'));
+        await _ffmpeg(j, [
+          '-y',
+          '-f',
+          'concat',
+          '-safe',
+          '0',
+          '-i',
+          list,
+          '-c',
+          'copy',
+          whole,
+        ]);
+        vPath = whole;
+        how = '（这个视频只能整个下完再剪）';
+      }
+      if (j.stop) _cancelled();
+      j.msg = '剪出 ${clockOf(from)} ～ ${clockOf(to)}…';
+      j.progress = 0.92;
+      _tick(force: true);
+      await _ffmpeg(
+        j,
+        clipArgs(
+          video: vPath,
+          audio: aPath,
+          vStart: vStart,
+          aStart: aStart,
+          from: from,
+          to: to,
+          out: out,
+        ),
+      );
+      final of = File(out);
+      final size = await of.exists() ? await of.length() : 0;
+      final bad = clipProblem(
+        size: size,
+        outSec: size > 0 ? await Ff.duration(out) : null,
+        want: to - from,
+      );
+      if (bad != null) throw ApiError(-1, bad);
+      final where = await _deliver(j, File(out), name, dir);
+      ok = true;
+      await _dropParts(j);
+      await st.addDownload();
+      await _record(j, '${pick.label} 片段');
+      await st.addLog(
+        '下载片段「${j.v.title}」${clockOf(from)}～${clockOf(to)}（${pick.label}）',
+      );
+      j.state = JobState.done;
+      j.progress = 1;
+      j.msg = '${pick.label} · ${clockOf(from)}～${clockOf(to)} · 已存到$where$how';
+    } finally {
+      await _rmAll(ok ? [...tmps, out] : [out]);
+    }
+  }
+
+  /// 下一条流里 [from]～[to] 要用的那几片，拼成「初始化段 + 这几片」的小文件。
+  /// 返回（文件，这几片从第几秒开始，是不是真的只下了一段）
+  Future<(String, double, bool)> _clipStream(
+    Job j,
+    List<String> urls,
+    SegBase? seg,
+    double from,
+    double to,
+    String path,
+    double p0,
+    double p1,
+    String prefix,
+  ) async {
+    if (seg != null) {
+      try {
+        j.msg = '$prefix读索引…';
+        _tick(force: true);
+        final head = await _rangeBytes(j, urls, 0, seg.indexEnd);
+        final idx = Uint8List.sublistView(
+          head,
+          seg.indexStart,
+          seg.indexEnd + 1,
+        );
+        final refs = parseSidx(idx, seg.indexStart);
+        final r = clipRange(refs, from, to);
+        if (r != null) {
+          final (a, b, start) = r;
+          await _spaceCheck(path, b - a + seg.initEnd + 1);
+          final f = File(path);
+          await f.writeAsBytes(Uint8List.sublistView(head, 0, seg.initEnd + 1));
+          await _rangeAppend(j, urls, a, b, path, p0, p1, prefix);
+          return (path, start, true);
+        }
+      } on DioException catch (e) {
+        if (CancelToken.isCancel(e)) rethrow;
+        DlGuard.warn('只下一段（读索引）', e);
+      } on FormatException catch (e) {
+        DlGuard.warn('只下一段（索引看不懂）', e);
+      }
+    }
+    // 退回：整个下完（-ss 照样按时间剪）
+    await _fetch(j, urls, path, p0, p1, prefix);
+    return (path, 0.0, false);
+  }
+
+  static const _refHdr = {'Referer': 'https://www.bilibili.com/'};
+
+  /// 读 [a]～[b] 这几个字节（含头含尾，只用来读开头的索引，很小），线路挨个试
+  Future<Uint8List> _rangeBytes(Job j, List<String> urls, int a, int b) async {
+    j.cancel = CancelToken();
+    Object? last;
+    for (final u in urls) {
+      try {
+        final r = await BiliApi.I.dio.get<List<int>>(
+          u,
+          cancelToken: j.cancel,
+          options: Options(
+            responseType: ResponseType.bytes,
+            headers: {..._refHdr, 'Range': 'bytes=$a-$b'},
+          ),
+        );
+        final data = Uint8List.fromList(r.data ?? const []);
+        if (data.length >= b - a + 1) return data;
+        last = FormatException('只拿到 ${data.length} 字节');
+      } on DioException catch (e) {
+        if (CancelToken.isCancel(e)) rethrow;
+        last = e;
+      }
+    }
+    throw last ?? const FormatException('没有可用线路');
+  }
+
+  /// 把 [a]～[b] 这几个字节接到 [path] 后面，线路挨个试
+  Future<void> _rangeAppend(
+    Job j,
+    List<String> urls,
+    int a,
+    int b,
+    String path,
+    double p0,
+    double p1,
+    String prefix,
+  ) async {
+    final f = File(path);
+    final base = await f.length();
+    final total = b - a + 1;
+    Object? last;
+    for (final u in urls) {
+      // 换线路时把上一条没下完的截掉，从头接
+      final raf = await f.open(mode: FileMode.append);
+      await raf.truncate(base);
+      await raf.close();
+      j.cancel = CancelToken();
+      try {
+        await BiliApi.I.dio.download(
+          u,
+          path,
+          cancelToken: j.cancel,
+          fileAccessMode: FileAccessMode.append,
+          deleteOnError: false,
+          options: Options(headers: {..._refHdr, 'Range': 'bytes=$a-$b'}),
+          onReceiveProgress: (got, _) {
+            j.progress = p0 + (p1 - p0) * (got / total).clamp(0, 1);
+            j.msg = '$prefix${_mb(got)}/${_mb(total)} MB（只下这一段）';
+            _tick();
+          },
+        );
+        if (await f.length() - base == total) return;
+        last = FormatException('大小不对：${await f.length() - base}/$total');
+      } on DioException catch (e) {
+        if (CancelToken.isCancel(e)) rethrow;
+        last = e;
+      }
+    }
+    throw last ?? const FormatException('没有可用线路');
   }
 
   // ---------------- 弹幕 ----------------
