@@ -175,10 +175,27 @@ jobs:
           cp out/*.apk "out/bili-helper-$TAG.apk"
           NOTES="docs/releases/$TAG.md"
           [ -f "$NOTES" ] || { echo "自动编译 run ${{ github.run_number }}" > "$RUNNER_TEMP/n.md"; NOTES="$RUNNER_TEMP/n.md"; }
+          # v1.5：App 里「检查更新」读的 latest.json（版本、更新说明、APK 名字和 SHA-256）
+          SHA=$(sha256sum "out/bili-helper-$TAG.apk" | cut -d' ' -f1)
+          TAG="$TAG" SHA="$SHA" NOTES="$NOTES" python3 - <<'PY'
+          import json, os
+          tag = os.environ['TAG']
+          notes = open(os.environ['NOTES'], encoding='utf-8').read()
+          info = {
+              'tag': tag,
+              'version': tag.lstrip('v'),
+              'apk': f'bili-helper-{tag}.apk',
+              'sha256': os.environ['SHA'],
+              'win': f'bili-helper-{tag}-windows-x64.zip',
+              'notes': notes[:6000],
+          }
+          open('out/latest.json', 'w', encoding='utf-8').write(json.dumps(info, ensure_ascii=False, indent=1))
+          print(json.dumps({k: v for k, v in info.items() if k != 'notes'}, ensure_ascii=False))
+          PY
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "out/bili-helper-$TAG.apk" --clobber
+            gh release upload "$TAG" "out/bili-helper-$TAG.apk" out/latest.json --clobber
           else
-            gh release create "$TAG" "out/bili-helper-$TAG.apk" --title "$TAG" --notes-file "$NOTES" --latest
+            gh release create "$TAG" "out/bili-helper-$TAG.apk" out/latest.json --title "$TAG" --notes-file "$NOTES" --latest
           fi
 
   # v1.4.0：Windows 电脑版测试包（Windows 10 / 11，64 位）。和上面的安卓编译互不影响，不用签名密钥

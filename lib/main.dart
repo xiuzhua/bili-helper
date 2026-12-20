@@ -49,6 +49,7 @@ import 'pages/gaokao_page.dart';
 import 'pages/lesson_page.dart';
 import 'pages/notebook_page.dart';
 import 'pages/words_page.dart';
+import 'pages/update_page.dart';
 import 'subs.dart';
 import 'theme_ctl.dart';
 import 'share_parse.dart';
@@ -353,6 +354,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       LoginWatch.I.check();
       SubWatch.I.checkIfDue();
     }
+    // v1.5：一天一次悄悄看有没有新版（走镜像），有才弹
+    unawaited(
+      Future.delayed(const Duration(seconds: 6), () {
+        final c = appNav.currentContext;
+        if (c != null && c.mounted && _foreground) return autoCheckUpdate(c);
+      }),
+    );
     _subsTimer ??= Timer.periodic(const Duration(minutes: 30), (_) {
       if (_foreground && _nav?.isLogin == true) SubWatch.I.checkIfDue();
     });

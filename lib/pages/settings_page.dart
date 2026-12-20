@@ -19,6 +19,7 @@ import '../store.dart';
 import '../theme.dart';
 import '../theme_ctl.dart';
 import '../version.dart';
+import 'update_page.dart';
 import '../wipe.dart';
 import '../accounts.dart' show appReboot;
 import 'ai_chat_page.dart';
@@ -214,6 +215,7 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
           else ...[
             for (final (title, cats) in settingsHubGroups)
               section(title, [for (final c in cats) _catTile(c)]),
+            section('更新', [const UpdateTile()]), // v1.5
             aboutLine(),
           ],
         ],

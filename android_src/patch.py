@@ -41,6 +41,7 @@ for p in [
     'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
     'ACCESS_WIFI_STATE',  # v1.3.0：投屏找设备
     'CHANGE_WIFI_MULTICAST_STATE',  # v1.3.0：投屏找设备（SSDP 多播）
+    'REQUEST_INSTALL_PACKAGES',  # v1.5：检查更新后打开系统安装界面（还是要用户自己点安装）
 ]:
     s = add_perm(s, p)
 
