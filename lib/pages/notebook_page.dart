@@ -14,6 +14,7 @@ import '../notebook.dart';
 import '../study_focus.dart';
 import '../widgets.dart';
 import '../words.dart';
+import 'ai_learn_pages.dart';
 import 'assist_page.dart';
 import 'focus_page.dart';
 import 'gaokao_page.dart';
@@ -214,6 +215,15 @@ class _NotebooksPageState extends State<NotebooksPage> {
                 },
               ),
             ),
+          // v1.5：拍题、错题诊断、讲题、复习音频、收藏夹整理
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 16, 8, 8),
+            child: Text(
+              'AI 帮你学',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+          const AiLearnCard(),
         ],
       ),
     );

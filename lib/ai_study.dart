@@ -294,7 +294,9 @@ class Study {
       }
     }
     final sys = prompts[kind]!;
-    final msgs = [AiMsg('user', src.prompt())];
+    // v1.5：读过板书 / PPT 的话一起带上（老师写了没念出来的公式）
+    final board = await AiCache.get('boardtxt', src.id) ?? '';
+    final msgs = [AiMsg('user', '${src.prompt()}$board')];
     final cli = AiClient(c);
     String text;
     if (onText == null || !Store.I.flag('aiStream', true)) {

@@ -12,6 +12,7 @@ import '../study_focus.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import '../words.dart';
+import 'ai_learn_pages.dart';
 import 'courses_page.dart';
 import 'gaokao_page.dart';
 import 'lesson_page.dart';
@@ -396,6 +397,16 @@ class FocusHome extends StatelessWidget {
                     ),
                   ),
                 ),
+              // v1.5：收藏夹整理挑出来的网课
+              if (StudyFocus.I.courseVids.isNotEmpty)
+                tile(
+                  Icons.auto_fix_high_rounded,
+                  '整理出的网课',
+                  StudyFocus.I.courseVids.entries
+                      .map((e) => '${e.key} ${e.value.length}')
+                      .join(' · '),
+                  () => _push(context, const CourseVidsPage()),
+                ),
               if (folders.isEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -407,6 +418,13 @@ class FocusHome extends StatelessWidget {
             ],
           ),
         ),
+        const SizedBox(height: 6),
+        // ---- v1.5：AI 学习工具 ----
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 10, 6, 4),
+          child: Text('AI 帮你学', style: Theme.of(context).textTheme.titleMedium),
+        ),
+        AiLearnCard(myMid: myMid),
         const SizedBox(height: 6),
         // ---- 笔记 ----
         Card(

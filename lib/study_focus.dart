@@ -6,6 +6,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import 'api.dart';
 import 'store.dart';
 
 /// 「2026-12-20」这样的日期键（本机时间）
@@ -219,6 +220,62 @@ class StudyFocus extends ChangeNotifier {
     await Store.I.setStr(
       'focusFolders',
       jsonEncode([for (final f in l) f.toJson()]),
+    );
+    notifyListeners();
+  }
+
+  // ---------------- v1.5：收藏夹整理挑出来的网课 ----------------
+
+  /// 科目 → 视频（只存在本机，不改 B站 收藏夹）
+  Map<String, List<VideoItem>> get courseVids {
+    try {
+      final m = jsonDecode(Store.I.str('focusCourseVids', '{}')) as Map;
+      return {
+        for (final e in m.entries)
+          '${e.key}': [
+            for (final v in (e.value as List? ?? const []))
+              if (v is Map) VideoItem.fromJson(Map<String, dynamic>.from(v)),
+          ],
+      }..removeWhere((_, l) => l.isEmpty);
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// 加进来（同一个视频不重复），返回加了几个
+  Future<int> addCourseVids(Map<String, List<VideoItem>> add) async {
+    final m = courseVids;
+    var n = 0;
+    final have = {
+      for (final l in m.values)
+        for (final v in l) v.bvid,
+    };
+    for (final e in add.entries) {
+      for (final v in e.value) {
+        if (have.add(v.bvid)) {
+          (m[e.key] ??= []).add(v);
+          n++;
+        }
+      }
+    }
+    await _saveCourseVids(m);
+    return n;
+  }
+
+  Future<void> removeCourseVid(String bvid) async {
+    final m = courseVids;
+    for (final l in m.values) {
+      l.removeWhere((v) => v.bvid == bvid);
+    }
+    await _saveCourseVids(m..removeWhere((_, l) => l.isEmpty));
+  }
+
+  Future<void> _saveCourseVids(Map<String, List<VideoItem>> m) async {
+    await Store.I.setStr(
+      'focusCourseVids',
+      jsonEncode({
+        for (final e in m.entries) e.key: [for (final v in e.value) v.toJson()],
+      }),
     );
     notifyListeners();
   }

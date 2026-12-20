@@ -8,6 +8,7 @@ import '../api.dart';
 import '../gaokao.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import '../ai_learn.dart';
 import '../words.dart';
 import 'study_page.dart' show errText;
 
@@ -337,6 +338,11 @@ class _WordsPageState extends State<WordsPage> {
                 ),
               ),
               subtitle: _hideMeaning ? null : Text(c.m),
+              trailing: IconButton(
+                tooltip: '听读音',
+                icon: const Icon(Icons.volume_up_outlined, size: 20),
+                onPressed: () => WordVoice.say(c.w),
+              ),
             ),
         ],
       ),
@@ -460,10 +466,26 @@ class _WordSessionPageState extends State<WordSessionPage> {
   }
 
   Widget _card(BuildContext context, WordCard c, ColorScheme cs) {
-    final word = Text(
-      c.w,
-      textAlign: TextAlign.center,
-      style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w700),
+    // v1.5：单词旁边能点着听读音
+    final word = Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Flexible(
+          child: Text(
+            c.w,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w700),
+          ),
+        ),
+        IconButton(
+          tooltip: '听读音',
+          icon: const Icon(Icons.volume_up_rounded),
+          onPressed: () async {
+            final err = await WordVoice.say(c.w);
+            if (err != null && context.mounted) toast(context, err);
+          },
+        ),
+      ],
     );
     final meaning = Column(
       children: [

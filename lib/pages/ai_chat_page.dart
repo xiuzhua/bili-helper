@@ -1105,6 +1105,11 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
   );
   late final _fast = TextEditingController(text: _c.fastModel);
   late final _asr = TextEditingController(text: Store.I.str('aiAsrModel', ''));
+  // v1.5：语音合成（复习音频用）
+  late final _tts = TextEditingController(text: Store.I.str('aiTtsModel', ''));
+  late final _ttsVoice = TextEditingController(
+    text: Store.I.str('aiTtsVoice', ''),
+  );
   late final _base = TextEditingController(text: _c.base);
   late final _key = TextEditingController(text: _c.key);
   late final _model = TextEditingController(text: _c.model);
@@ -1177,6 +1182,8 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
     _pull();
     await _c.save();
     await Store.I.setStr('aiAsrModel', _asr.text.trim());
+    await Store.I.setStr('aiTtsModel', _tts.text.trim());
+    await Store.I.setStr('aiTtsVoice', _ttsVoice.text.trim());
     if (!mounted) return;
     Navigator.pop(context, true);
   }
@@ -1331,6 +1338,30 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
                 hint: 'whisper-1',
                 helper: '没字幕的视频先用它把声音转成文字，再做总结、笔记、测验',
               ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: TextField(
+                    controller: _tts,
+                    decoration: dec(
+                      azure ? '语音合成的部署名（可空）' : '语音合成模型（可空）',
+                      hint: 'tts-1',
+                      helper: '把网课笔记读成复习音频用',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 2,
+                  child: TextField(
+                    controller: _ttsVoice,
+                    decoration: dec('声音', hint: 'alloy'),
+                  ),
+                ),
+              ],
             ),
           ],
           const SizedBox(height: 18),

@@ -6,10 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../ai.dart';
+import '../ai_learn.dart';
 import '../ai_study.dart';
 import '../api.dart';
 import '../md_view.dart';
 import '../widgets.dart';
+import 'ai_learn_pages.dart';
 import 'player_page.dart';
 
 void openStudy(BuildContext context, VideoItem v, {int cid = 0}) =>
@@ -32,7 +34,7 @@ class _StudyPageState extends State<StudyPage> {
   String? err;
   CancelToken? _cancel;
 
-  static const tabs = ['章节', '问答', '笔记', '导图', '测验', '评论弹幕', '文章'];
+  static const tabs = ['章节', '问答', '笔记', '板书', '导图', '测验', '评论弹幕', '文章'];
 
   @override
   void initState() {
@@ -93,6 +95,19 @@ class _StudyPageState extends State<StudyPage> {
             overflow: TextOverflow.ellipsis,
           ),
           actions: [
+            // v1.5：一步步讲题（带上这个视频的字幕当参考）
+            if (s != null && s.ok)
+              IconButton(
+                tooltip: '一步步讲题',
+                icon: const Icon(Icons.psychology_alt_outlined),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        TutorPage(context: s.prompt(maxChars: 12000)),
+                  ),
+                ),
+              ),
             IconButton(
               tooltip: '错题本',
               icon: const Icon(Icons.menu_book_outlined),
@@ -125,6 +140,7 @@ class _StudyPageState extends State<StudyPage> {
                     jump,
                     emptyHint: '把视频整理成考试能用的笔记：知识点、公式、例子、易错点、自测题',
                   ),
+                  BoardView(s, jump: jump), // v1.5：读板书 / PPT
                   _MindTab(s, jump),
                   _QuizTab(s, jump),
                   _TalkTab(s),
@@ -142,12 +158,31 @@ class _StudyPageState extends State<StudyPage> {
 
   Widget _noSub(StudySrc s) {
     final can = Study.asrModel.isNotEmpty;
-    return msgView(
-      can
-          ? '这个视频没有字幕。可以先把音轨转成文字（用你 AI 服务的语音转文字，按时长计费），之后的功能都能用。'
-          : '这个视频没有字幕。在「AI 设置」里填上语音转文字模型（如 whisper-1）后，就能先把声音转成文字再学。',
-      action: can ? '转文字' : null,
-      onAction: can ? () => _load(asr: true) : null,
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        msgView(
+          can
+              ? '这个视频没有字幕。可以先把音轨转成文字（用你 AI 服务的语音转文字，按时长计费），之后的功能都能用。'
+              : '这个视频没有字幕。在「AI 设置」里填上语音转文字模型（如 whisper-1）后，就能先把声音转成文字再学。',
+          action: can ? '转文字' : null,
+          onAction: can ? () => _load(asr: true) : null,
+        ),
+        // v1.5：没字幕也能读画面里的板书 / PPT
+        TextButton.icon(
+          icon: const Icon(Icons.photo_library_outlined),
+          label: const Text('先读画面里的板书 / PPT'),
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => Scaffold(
+                appBar: AppBar(title: const Text('读板书和 PPT')),
+                body: BoardView(s, jump: jump),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1014,6 +1049,16 @@ class _WrongBookPageState extends State<WrongBookPage> {
       appBar: AppBar(
         title: Text('错题本（${all.length}）'),
         actions: [
+          // v1.5：按考点诊断
+          if (all.isNotEmpty)
+            IconButton(
+              tooltip: '考点诊断',
+              icon: const Icon(Icons.insights_rounded),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const DiagnosisPage()),
+              ),
+            ),
           if (picks.isNotEmpty)
             TextButton(
               onPressed: () => setState(() {
@@ -1073,15 +1118,29 @@ class _WrongBookPageState extends State<WrongBookPage> {
                               ),
                             ),
                           ),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: TextButton(
-                              onPressed: () async {
-                                await WrongBook.remove(all[i].key);
-                                setState(() => all = WrongBook.all());
-                              },
-                              child: const Text('掌握了，拿走'),
-                            ),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              // v1.5：一步步讲这道题
+                              TextButton(
+                                onPressed: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => TutorPage(
+                                      seed: Tutor.fromWrong(all[i]),
+                                    ),
+                                  ),
+                                ),
+                                child: const Text('一步步讲'),
+                              ),
+                              TextButton(
+                                onPressed: () async {
+                                  await WrongBook.remove(all[i].key);
+                                  setState(() => all = WrongBook.all());
+                                },
+                                child: const Text('掌握了，拿走'),
+                              ),
+                            ],
                           ),
                         ],
                       ),

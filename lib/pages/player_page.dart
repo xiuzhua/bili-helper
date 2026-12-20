@@ -7,6 +7,8 @@ import 'package:video_player/video_player.dart';
 
 import '../api.dart';
 import '../lan_sync.dart';
+import '../ai_learn.dart';
+import '../ai_study.dart';
 import '../lesson.dart';
 import '../cast.dart';
 import '../media.dart';
@@ -18,6 +20,7 @@ import '../sleep_timer.dart';
 import '../store.dart';
 import '../study_focus.dart';
 import '../widgets.dart';
+import 'ai_learn_pages.dart';
 import 'audio_page.dart';
 import 'clip_page.dart';
 import 'cast_sheet.dart';
@@ -75,6 +78,8 @@ class _PlayerPageState extends State<PlayerPage> {
   bool _endSent = false; // 「播完这一个就停」只报一次
   bool _lessonChecked = false; // v1.5：看到九成时问一次要不要出课后小结
   bool _lessonAsk = false;
+  bool _subOn = false; // v1.5：下面显示字幕（英文可以点词）
+  List<SubLine>? _subs;
   bool _armed = false; // 按 Home 自动进小窗
   bool _pipOk = false;
   String _hint = '';
@@ -202,6 +207,46 @@ class _PlayerPageState extends State<PlayerPage> {
     _autoHide();
   }
 
+  // v1.5：边看边问
+  Future<void> _liveAsk() async {
+    final c = _c;
+    if (c == null) return;
+    final at = c.value.position.inMilliseconds / 1000;
+    final was = c.value.isPlaying;
+    await c.pause();
+    if (!mounted) return;
+    final v = widget.video;
+    final cid = _cid;
+    await showLiveAsk(
+      context,
+      title: _title,
+      at: at,
+      frames: () async => v != null
+          ? (_src?.urls ?? await FrameGrab.urlsOf(v.bvid, cid))
+          : [widget.path],
+      lines: v == null
+          ? null
+          : () async =>
+                _subs ?? (await Study.load(v, cid: cid, extras: false)).lines,
+      jump: (s) => c.seekTo(Duration(seconds: s)),
+    );
+    if (was && mounted && identical(c, _c)) await c.play();
+  }
+
+  // v1.5：字幕面板
+  Future<void> _toggleSubs() async {
+    setState(() => _subOn = !_subOn);
+    final v = widget.video;
+    if (!_subOn || _subs != null || v == null) return;
+    final cid = _cid;
+    try {
+      final l = (await Study.load(v, cid: cid, extras: false)).lines;
+      if (mounted && cid == _cid) setState(() => _subs = l);
+    } catch (_) {
+      if (mounted && cid == _cid) setState(() => _subs = const []);
+    }
+  }
+
   void _fail(String m) {
     if (mounted) {
       setState(() {
@@ -296,6 +341,7 @@ class _PlayerPageState extends State<PlayerPage> {
       if (qn != null) _qn = qn;
       if (cid != null) {
         _cid = cid;
+        _subs = null; // v1.5：换了分P，字幕重新读
         _c?.removeListener(_onTick);
         _lessonChecked = false;
         _lessonAsk = false;
@@ -550,6 +596,64 @@ class _PlayerPageState extends State<PlayerPage> {
                   ],
                 ),
               ),
+            ),
+          // v1.5：边看边问 / 字幕（英文能点词）
+          if (c != null && c.value.isInitialized)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      icon: const Icon(Icons.question_answer_outlined),
+                      label: const Text('边看边问'),
+                      onPressed: _liveAsk,
+                    ),
+                  ),
+                  if (_online) ...[
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        icon: Icon(
+                          _subOn
+                              ? Icons.subtitles_off_outlined
+                              : Icons.subtitles_outlined,
+                        ),
+                        label: Text(_subOn ? '收起字幕' : '字幕 · 点词'),
+                        onPressed: _toggleSubs,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          if (_subOn && c != null)
+            ValueListenableBuilder<VideoPlayerValue>(
+              valueListenable: c,
+              builder: (_, v, _) {
+                final l = _subs;
+                if (l == null) {
+                  return const Padding(
+                    padding: EdgeInsets.fromLTRB(16, 10, 16, 0),
+                    child: LinearProgressIndicator(),
+                  );
+                }
+                if (l.isEmpty) {
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                    child: Text(
+                      '这个视频没有字幕',
+                      style: TextStyle(color: cs.onSurfaceVariant),
+                    ),
+                  );
+                }
+                return SubtitlePanel(
+                  lines: l,
+                  pos: v.position.inMilliseconds / 1000,
+                  seek: (s) =>
+                      c.seekTo(Duration(milliseconds: (s * 1000).round())),
+                );
+              },
             ),
           if (_online) ...[
             Padding(
