@@ -638,6 +638,8 @@ Future<DlPlan?> pickDlPlan(
   BuildContext context, {
   bool withFace = false,
   bool variants = true,
+  Future<DlSizes?>? sizes,
+  String sizeNote = '',
 }) {
   final st = Store.I;
   final kinds = [
@@ -762,12 +764,21 @@ Future<DlPlan?> pickDlPlan(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          chips<int>(
-                            dlQnChoices,
-                            qns,
-                            (q) => q > 80 ? '${qnLabel(q)} ★' : qnLabel(q),
-                            qMulti,
-                            (v) => qMulti = v,
+                          FutureBuilder<DlSizes?>(
+                            future: sizes,
+                            builder: (_, snap) => chips<int>(
+                              dlQnChoices,
+                              qns,
+                              (q) {
+                                final base = q > 80
+                                    ? '${qnLabel(q)} ★'
+                                    : qnLabel(q);
+                                final b = snap.data?.video[q] ?? 0;
+                                return b > 0 ? '$base · ${sizeText(b)}' : base;
+                              },
+                              qMulti,
+                              (v) => qMulti = v,
+                            ),
                           ),
                           hint(qMulti, qns.length, () {
                             qMulti = false;
@@ -785,12 +796,24 @@ Future<DlPlan?> pickDlPlan(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          chips<String>(
-                            const ['mp3', 'm4a'],
-                            fmts,
-                            (f) => f == 'mp3' ? 'MP3（转码，哪都能放）' : 'M4A（不转码，最快）',
-                            fMulti,
-                            (v) => fMulti = v,
+                          FutureBuilder<DlSizes?>(
+                            future: sizes,
+                            builder: (_, snap) => chips<String>(
+                              const ['mp3', 'm4a'],
+                              fmts,
+                              (f) {
+                                final d = snap.data;
+                                final b = d == null
+                                    ? 0
+                                    : (f == 'mp3' ? d.mp3 : d.m4a);
+                                final base = f == 'mp3'
+                                    ? 'MP3（转码，哪都能放）'
+                                    : 'M4A（不转码，最快）';
+                                return b > 0 ? '$base · ${sizeText(b)}' : base;
+                              },
+                              fMulti,
+                              (v) => fMulti = v,
+                            ),
                           ),
                           hint(fMulti, fmts.length, () {
                             fMulti = false;
@@ -803,6 +826,28 @@ Future<DlPlan?> pickDlPlan(
                       ),
                     ),
                 ],
+                // v1.6：大小是估的
+                if (variants &&
+                    sizes != null &&
+                    (sel.contains(JobKind.video) || sel.contains(JobKind.mp3)))
+                  FutureBuilder<DlSizes?>(
+                    future: sizes,
+                    builder: (_, snap) => Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                      child: Text(
+                        snap.connectionState != ConnectionState.done
+                            ? '正在估每档大概多大…'
+                            : snap.data == null
+                            ? '这个视频估不出大小'
+                            : '大小按 B站 给的码率估算，实际可能差一两成$sizeNote；'
+                                  '没标大小的档这个账号拿不到',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
                 if (variants &&
                     sel.contains(JobKind.video) &&
                     qns.any((q) => q > 80))
@@ -997,7 +1042,29 @@ Future<int?> downloadFlow(
   String extra = '',
 }) async {
   if (vs.isEmpty) return null;
-  final plan = await pickDlPlan(context);
+  // v1.6：只下一个视频时，清晰度旁边标上大概多大
+  Future<DlSizes?>? sizes;
+  var note = '';
+  if (vs.length == 1) {
+    final v = vs.first;
+    if (v.cids.length > 1) note = '（按第 1P 估）';
+    sizes = () async {
+      var cid = v.cids.isEmpty ? 0 : v.cids.first;
+      if (cid == 0) {
+        final pages = await BiliApi.I.videoPages(v.aid);
+        if (pages.isEmpty) return null;
+        cid = pages.first.$1;
+      }
+      return BiliApi.I.dlSizes(
+        v.bvid,
+        cid,
+        codec: Store.I.dlCodec,
+        mp3Kbps: Store.I.mp3Kbps,
+      );
+    }().catchError((_) => null);
+  }
+  if (!context.mounted) return null;
+  final plan = await pickDlPlan(context, sizes: sizes, sizeNote: note);
   if (plan == null || plan.kinds.isEmpty || !context.mounted) return null;
   final more = [
     if (plan.qns.isNotEmpty && plan.kinds.contains(JobKind.video))

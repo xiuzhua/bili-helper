@@ -370,6 +370,66 @@ class PlayPick {
   }
 }
 
+/// v1.6：每档清晰度估出来的大小（字节）
+class DlSizes {
+  /// 清晰度 qn → 视频 + 音轨一共多大
+  final Map<int, int> video;
+
+  /// 只要音频：M4A（不转码，就是 B站 的音轨）/ MP3（按设置的码率）
+  final int m4a;
+  final int mp3;
+  final double seconds;
+  const DlSizes(this.video, this.m4a, this.mp3, this.seconds);
+}
+
+/// 按码率 × 时长估大小。同一档有好几种编码时，挑和下载设置一样的那种（和真正下载时挑的一致）
+DlSizes? estimateSizes(Map data, {String codec = 'avc', int mp3Kbps = 320}) {
+  final dash = data['dash'];
+  if (dash is! Map) return null;
+  var sec = toInt(dash['duration']).toDouble();
+  if (sec <= 0) sec = toInt(data['timelength']) / 1000;
+  if (sec <= 0) return null;
+  final videos = ((dash['video'] as List?) ?? const []).whereType<Map>();
+  final audios = ((dash['audio'] as List?) ?? const []).whereType<Map>().toList()
+    ..sort((a, b) => toInt(b['bandwidth']).compareTo(toInt(a['bandwidth'])));
+  final aBw = audios.isEmpty ? 0 : toInt(audios.first['bandwidth']);
+  int bytes(int bw) => (bw * sec / 8).round();
+  final want = switch (codec) {
+    'hevc' => ['hev', 'hvc'],
+    'av1' => ['av01'],
+    _ => ['avc'],
+  };
+  final byQn = <int, List<Map>>{};
+  for (final v in videos) {
+    byQn.putIfAbsent(toInt(v['id']), () => []).add(v);
+  }
+  final out = <int, int>{};
+  for (final e in byQn.entries) {
+    if (e.key <= 0) continue;
+    final pick = e.value.firstWhere(
+      (v) => want.any((p) => '${v['codecs'] ?? ''}'.startsWith(p)),
+      orElse: () => e.value.reduce(
+        (a, b) => toInt(a['bandwidth']) >= toInt(b['bandwidth']) ? a : b,
+      ),
+    );
+    final bw = toInt(pick['bandwidth']);
+    if (bw > 0) out[e.key] = bytes(bw + aBw);
+  }
+  return DlSizes(out, bytes(aBw), bytes(mp3Kbps * 1000), sec);
+}
+
+/// 「约 230 MB」
+String sizeText(int b) {
+  if (b <= 0) return '';
+  if (b >= 1024 * 1024 * 1024) {
+    return '约 ${(b / 1024 / 1024 / 1024).toStringAsFixed(1)} GB';
+  }
+  final mb = b / 1024 / 1024;
+  if (mb >= 10) return '约 ${mb.round()} MB';
+  if (mb >= 1) return '约 ${mb.toStringAsFixed(1)} MB';
+  return '约 ${(b / 1024).round().clamp(1, 1023)} KB';
+}
+
 /// 从取流接口的 data / result 里挑清晰度、编码、音轨（普通视频和番剧共用）
 PlayPick pickFromPlayData(
   Map data,
@@ -1844,7 +1904,34 @@ class BiliApi {
     final d = _json(r.data);
     if (toInt(d['code']) == 87008) throw ApiError(87008, '充电专属视频，没充电下不了');
     _check(d);
-    return pickFromPlayData(dataOf(d), qn, codec: codec, hiRes: hiRes);
+    final data = dataOf(d);
+    if (_lastPlayData.length > 30) _lastPlayData.clear();
+    _lastPlayData['${bvid}_$cid'] = data;
+    return pickFromPlayData(data, qn, codec: codec, hiRes: hiRes);
+  }
+
+  /// v1.6：最近一次取流拿到的原始数据（估大小时不用再请求一次）
+  final _lastPlayData = <String, Map>{};
+
+  /// v1.6：下载面板里每档清晰度大概多大。取一次流（要最高档，B站 会把能拿到的各档都列出来），
+  /// 按码率 × 时长 / 8 估。拿不到返回 null，面板照常用
+  Future<DlSizes?> dlSizes(
+    String bvid,
+    int cid, {
+    String codec = 'avc',
+    int mp3Kbps = 320,
+  }) async {
+    try {
+      var data = _lastPlayData['${bvid}_$cid'];
+      if (data == null) {
+        await playPick(bvid, cid, 127, codec: codec);
+        data = _lastPlayData['${bvid}_$cid'];
+      }
+      if (data == null) return null;
+      return estimateSizes(data, codec: codec, mp3Kbps: mp3Kbps);
+    } catch (_) {
+      return null;
+    }
   }
 
   /// 只要音轨（给 MP3 用）
