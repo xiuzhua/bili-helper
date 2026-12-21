@@ -6,6 +6,7 @@ import 'package:bili_helper/api.dart';
 import 'package:bili_helper/lyrics.dart';
 import 'package:bili_helper/media.dart';
 import 'package:bili_helper/music.dart';
+import 'package:bili_helper/pages/ai_open.dart' show aiPageNames;
 import 'package:bili_helper/song_meta.dart';
 import 'package:bili_helper/store.dart';
 import 'package:bili_helper/third_party/just_audio_bg.dart' show compactIndices;
@@ -200,6 +201,12 @@ void main() {
       expect(guessGroups('今天打卡了吗', const []), contains('study'));
       expect(guessGroups('你好', const []), isEmpty);
       expect(guessGroups('你好', const ['coin']), contains('interact'));
+    });
+
+    test('open_page 能选的页面和真正能打开的一一对应', () {
+      final t = aiMoreTools.firstWhere((t) => t.name == 'open_page');
+      final opts = ((t.props['page'] as Map)['enum'] as List).toSet();
+      expect(opts, aiPageNames.keys.toSet());
     });
 
     test('目录里每组都有，打开的标出来', () {
