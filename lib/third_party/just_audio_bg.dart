@@ -1,5 +1,7 @@
 // 改自 just_audio_background 0.0.1-beta.17（MIT License，Copyright (c) 2021 Ryan Heise and the project contributors）
 // 喵载 v1.4 改动：通知栏和锁屏加「快退 / 快进」按钮（参考 bmsc 的做法）。原许可证见 LICENSE-just_audio_background。
+// 喵载 v1.6 改动：「上一首 / 下一首」一直在（没有下一首时绕回第一首，没有上一首时回到开头），
+// 收起时显示「上一首 / 暂停 / 下一首」；时长未知时快退快进不再崩。
 // ignore_for_file: type=lint
 import 'dart:async';
 import 'dart:math';
@@ -657,14 +659,20 @@ class _PlayerAudioHandler extends BaseAudioHandler
   Future<void> skipToNext() async {
     if (hasNext) {
       await skipToQueueItem(nextIndex!);
+    } else if (currentQueue.length > 1 && effectiveIndices.isNotEmpty) {
+      // v1.6：放到最后一首再点下一首，回到第一首（锁屏上的按钮不会点了没反应）
+      await skipToQueueItem(effectiveIndices.first);
     }
   }
 
   @override
   Future<void> skipToPrevious() async {
-    if (hasPrevious) {
-      await skipToQueueItem(previousIndex!);
+    // v1.6：放了 3 秒以上先回到这首开头（常见播放器都这样），再点才是上一首
+    if (currentPosition > const Duration(seconds: 3) || !hasPrevious) {
+      await (await _player).seek(SeekRequest(position: Duration.zero));
+      return;
     }
+    await skipToQueueItem(previousIndex!);
   }
 
   @override
@@ -781,9 +789,8 @@ class _PlayerAudioHandler extends BaseAudioHandler
     var newPosition = currentPosition + offset;
     // Make sure we don't jump out of bounds.
     if (newPosition < Duration.zero) newPosition = Duration.zero;
-    if (newPosition > currentMediaItem!.duration!) {
-      newPosition = currentMediaItem!.duration!;
-    }
+    final dur = currentMediaItem?.duration;
+    if (dur != null && newPosition > dur) newPosition = dur;
     // Perform the jump via a seek.
     await (await _player).seek(SeekRequest(position: newPosition));
   }
@@ -793,7 +800,7 @@ class _PlayerAudioHandler extends BaseAudioHandler
   /// intervals of 1 second in app time.
   void _seekContinuously(bool begin, int direction) {
     _seeker?.stop();
-    if (begin) {
+    if (begin && currentMediaItem?.duration != null) {
       _seeker = _Seeker(
         this,
         Duration(seconds: 10 * direction),
@@ -811,12 +818,13 @@ class _PlayerAudioHandler extends BaseAudioHandler
 
   /// Broadcasts the current state to all clients.
   void _broadcastState() {
+    // v1.6：展开时 上一首 / 快退 / 暂停 / 快进 / 下一首（系统最多画 5 个，关闭靠暂停后划掉）
     final controls = [
-      if (hasPrevious) MediaControl.skipToPrevious,
+      MediaControl.skipToPrevious,
       MediaControl.rewind,
       if (_playing) MediaControl.pause else MediaControl.play,
       MediaControl.fastForward,
-      if (hasNext) MediaControl.skipToNext,
+      MediaControl.skipToNext,
       MediaControl.stop,
     ];
     playbackState.add(
@@ -827,17 +835,8 @@ class _PlayerAudioHandler extends BaseAudioHandler
           MediaAction.seekForward,
           MediaAction.seekBackward,
         },
-        // 收起时只显示 快退 / 播放暂停 / 快进 三个
-        androidCompactActionIndices: [
-          for (var i = 0; i < controls.length; i++)
-            if (const {
-              MediaAction.rewind,
-              MediaAction.play,
-              MediaAction.pause,
-              MediaAction.fastForward,
-            }.contains(controls[i].action))
-              i,
-        ],
+        // v1.6：收起时（锁屏上大多是收起的样子）显示 上一首 / 播放暂停 / 下一首
+        androidCompactActionIndices: compactIndices(controls),
         processingState: _justAudioEvent.errorCode != null
             ? AudioProcessingState.error
             : const {
@@ -867,6 +866,18 @@ class _PlayerAudioHandler extends BaseAudioHandler
     );
   }
 }
+
+/// v1.6：收起时显示哪几个按钮：上一首、播放 / 暂停、下一首（最多 3 个）
+List<int> compactIndices(List<MediaControl> controls) => [
+  for (var i = 0; i < controls.length; i++)
+    if (const {
+      MediaAction.skipToPrevious,
+      MediaAction.play,
+      MediaAction.pause,
+      MediaAction.skipToNext,
+    }.contains(controls[i].action))
+      i,
+].take(3).toList();
 
 class _Seeker {
   final _PlayerAudioHandler handler;

@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../media.dart';
+import '../song_meta.dart';
 import '../ui.dart';
 import 'lyrics_view.dart';
 import 'music_page.dart';
@@ -49,12 +52,7 @@ class AudioPage extends StatelessWidget {
                                   color: cs.onSurfaceVariant,
                                 ),
                         )
-                      : Image.network(
-                          httpsUrl(cur.cover),
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) =>
-                              Container(color: cs.surfaceContainerHighest),
-                        ),
+                      : _bigCover(cur.cover, cs),
                 ),
               ),
               const SizedBox(height: 16),
@@ -219,4 +217,25 @@ class AudioPage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// v1.6：「正在听」的大封面。本机图片（下载时存的封面）直接读文件；网上的先用本机缓存
+Widget _bigCover(String c, ColorScheme cs) {
+  Widget empty() => Container(color: cs.surfaceContainerHighest);
+  final local = c.startsWith('http') || c.startsWith('//')
+      ? CoverCache.cachedSync(c)
+      : c;
+  if (local != null && local.isNotEmpty && File(local).existsSync()) {
+    return Image.file(
+      File(local),
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => empty(),
+    );
+  }
+  if (!c.startsWith('http') && !c.startsWith('//')) return empty();
+  return Image.network(
+    httpsUrl(c),
+    fit: BoxFit.cover,
+    errorBuilder: (_, _, _) => empty(),
+  );
 }

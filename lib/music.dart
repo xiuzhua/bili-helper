@@ -14,6 +14,7 @@ import 'ai_cache.dart';
 import 'api.dart';
 import 'dl_recover.dart';
 import 'media.dart';
+import 'song_meta.dart';
 import 'store.dart';
 
 /// 一首歌：本地文件，或 B站 上的一个视频（在线放 / 边听边存）
@@ -77,7 +78,7 @@ class Song {
       path: p,
       bvid: b,
       cid: (j['c'] as num?)?.toInt() ?? 0,
-      title: '${j['t'] ?? ''}',
+      title: cleanSongTitle('${j['t'] ?? ''}'),
       artist: '${j['a'] ?? ''}',
       cover: '${j['v'] ?? ''}',
       ts: (j['ts'] as num?)?.toInt() ?? 0,
@@ -213,17 +214,28 @@ class Music {
     final ok = exists ?? (p) => File(p).existsSync();
     final seen = <String>{};
     final out = <Song>[];
-    for (final r in Store.I.dlHistory) {
+    final hist = Store.I.dlHistory;
+    for (final r in hist) {
       for (final p in r.paths) {
         if (!isAudioPath(p) || !seen.add(p) || !ok(p)) continue;
         final meta = DlRecover.fromName(p);
+        var title = r.title.isNotEmpty ? r.title : meta.title;
+        var artist = r.upName.isNotEmpty ? r.upName : meta.up;
+        var cover = r.cover;
+        // v1.6：找回的老文件没有 UP / 封面时，再去同一个视频的其他下载记录、旁边的封面图里找
+        if (artist.isEmpty || cover.isEmpty) {
+          final m = SongMetaFinder.of(p, history: hist);
+          if (artist.isEmpty) artist = m.artist;
+          if (cover.isEmpty) cover = m.cover;
+          if (r.title.isEmpty) title = m.title;
+        }
         out.add(
           Song(
             path: p,
             bvid: meta.bvid,
-            title: r.title.isNotEmpty ? r.title : meta.title,
-            artist: r.upName.isNotEmpty ? r.upName : meta.up,
-            cover: r.cover,
+            title: cleanSongTitle(title),
+            artist: artist,
+            cover: cover,
             ts: r.ts,
           ),
         );
@@ -244,7 +256,7 @@ class Music {
     path: e.path,
     bvid: e.bvid,
     cid: e.cid,
-    title: e.title,
+    title: cleanSongTitle(e.title),
     artist: e.artist,
     cover: e.cover,
     ts: DateTime.now().millisecondsSinceEpoch,

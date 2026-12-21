@@ -13,6 +13,7 @@ import 'api.dart';
 import 'audio_cache.dart';
 import 'plat.dart';
 import 'sleep_timer.dart';
+import 'song_meta.dart';
 import 'store.dart';
 
 const _videoExt = {'mp4', 'mkv', 'flv', 'webm', 'mov', '3gp', 'm4v'};
@@ -46,18 +47,95 @@ class AudioEntry {
     this.cid = 0,
   });
 
+  /// v1.6：本地文件。没给标题 / UP / 封面时，从下载记录和文件名里找（不再直接用文件名）
   factory AudioEntry.file(
     String path, {
     String title = '',
     String artist = '',
     String cover = '',
-  }) => AudioEntry(
-    id: path,
-    title: title.isEmpty ? path.split(RegExp(r'[/\\]')).last : title,
-    artist: artist,
-    cover: cover,
-    path: path,
+  }) {
+    if (title.isNotEmpty && artist.isNotEmpty && cover.isNotEmpty) {
+      return AudioEntry(
+        id: path,
+        title: cleanSongTitle(title),
+        artist: artist,
+        cover: cover,
+        path: path,
+      );
+    }
+    final m = SongMetaFinder.of(path);
+    return AudioEntry(
+      id: path,
+      title: cleanSongTitle(title.isEmpty ? m.title : title),
+      artist: artist.isEmpty ? m.artist : artist,
+      cover: cover.isEmpty ? m.cover : cover,
+      path: path,
+      bvid: m.bvid,
+    );
+  }
+
+  AudioEntry copyWith({String? title, String? artist, String? cover, String? bvid}) =>
+      AudioEntry(
+        id: id,
+        title: title ?? this.title,
+        artist: artist ?? this.artist,
+        cover: cover ?? this.cover,
+        path: path,
+        bvid: bvid ?? this.bvid,
+        cid: cid,
+      );
+
+  /// v1.6：本地歌缺 UP / 封面、标题带「.mp3」时补齐（锁屏、通知、「正在听」都用这份）
+  AudioEntry filled() {
+    if (path.isEmpty) {
+      final t = cleanSongTitle(title);
+      return t == title ? this : copyWith(title: t);
+    }
+    final needMeta =
+        artist.isEmpty ||
+        cover.isEmpty ||
+        title.isEmpty ||
+        title == path.split(RegExp(r'[/\\]')).last;
+    if (!needMeta) {
+      final t = cleanSongTitle(title);
+      return t == title ? this : copyWith(title: t);
+    }
+    final m = SongMetaFinder.of(path);
+    final named = title.isEmpty || title == path.split(RegExp(r'[/\\]')).last;
+    return copyWith(
+      title: cleanSongTitle(named ? m.title : title),
+      artist: artist.isEmpty ? m.artist : artist,
+      cover: cover.isEmpty ? m.cover : cover,
+      bvid: bvid.isEmpty ? m.bvid : bvid,
+    );
+  }
+}
+
+/// v1.6：交给系统（锁屏、通知、蓝牙）的那一份。
+/// 没有作者时专辑也留空：不然系统会拿专辑名「喵载」当第二行
+MediaItem mediaItemOf(AudioEntry e) {
+  final art = artUriOf(e.cover);
+  return MediaItem(
+    id: e.id,
+    title: e.title,
+    artist: e.artist.isEmpty ? null : e.artist,
+    album: e.artist.isEmpty ? null : '喵载',
+    artUri: art,
   );
+}
+
+/// 封面 → 给系统用的地址：本机图片用 file://；网上的图先用本机缓存，没缓存就给缩略图地址
+Uri? artUriOf(String cover) {
+  if (cover.isEmpty) return null;
+  if (cover.startsWith('http') || cover.startsWith('//')) {
+    final local = CoverCache.cachedSync(cover);
+    if (local != null) return Uri.file(local);
+    return Uri.tryParse(CoverCache.small(cover));
+  }
+  try {
+    if (File(cover).existsSync()) return Uri.file(cover);
+  } catch (_) {}
+  return null;
 }
 
 /// 全局只有一个音频播放器
@@ -69,6 +147,7 @@ class AudioHub {
 
   /// main() 里调一次。失败（比如原生部分没接好）也不影响 App 其它功能，只是不能后台放
   static Future<void> initBackground() async {
+    unawaited(CoverCache.init());
     // 电脑版窗口开着就能放，不用后台服务；Windows 也没有 audio_service 的实现
     if (Plat.desktop) return;
     try {
@@ -78,7 +157,12 @@ class AudioHub {
         androidNotificationOngoing: true,
         fastForwardInterval: const Duration(seconds: 15),
         rewindInterval: const Duration(seconds: 15),
+        // v1.6：封面缩到 512 以内再交给系统。原图（1920×1080）太大时，
+        // 有的手机锁屏会直接不画封面，甚至退成普通通知
+        artDownscaleWidth: 512,
+        artDownscaleHeight: 512,
       );
+
       _bgReady = true;
     } catch (e) {
       await Store.I.addLog('后台播放初始化失败：$e');
@@ -158,6 +242,13 @@ class AudioHub {
   /// 放一串（本地连播 / 在线单个）。在线的先换成真实地址，带上 B站 要的请求头
   Future<void> play(List<AudioEntry> items, {int start = 0}) async {
     if (items.isEmpty) return;
+    items = [for (final e in items) e.filled()];
+    // 封面先下到本机（下次锁屏、通知不用联网也有图）；这次来不及的先用网上的缩略图
+    for (final e in items.take(60)) {
+      if (e.cover.startsWith('http') && CoverCache.cachedSync(e.cover) == null) {
+        unawaited(CoverCache.fetch(e.cover));
+      }
+    }
     final my = ++_seq;
     bool stale() => my != _seq;
     final alt = <int, List<String>>{};
@@ -188,15 +279,7 @@ class AudioHub {
     for (var i = 0; i < items.length; i++) {
       final e = items[i];
       if (i == start) at = kept.length;
-      final tag = MediaItem(
-        id: e.id,
-        title: e.title,
-        artist: e.artist.isEmpty ? null : e.artist,
-        album: '喵载',
-        artUri: e.cover.startsWith('http')
-            ? Uri.tryParse(httpsUrl(e.cover))
-            : null,
-      );
+      final tag = mediaItemOf(e);
       try {
         final cached = e.path.isEmpty
             ? await AudioCache.hit(e.bvid, e.cid)
