@@ -22,7 +22,9 @@ import 'devtools.dart';
 import 'mcp.dart';
 import 'native.dart';
 import 'net_guard.dart';
+import 'ai_more.dart';
 import 'pages/ai_chat_page.dart';
+import 'pages/ai_open.dart';
 import 'pages/discover_tab.dart';
 import 'pages/downloads_page.dart';
 import 'pages/home_tab.dart';
@@ -72,6 +74,7 @@ Future<void> main() async {
   AiMemory.I.load(); // v1.3：全局记忆
   AiAgent.I.memoryPrompt = AiMemory.I.prompt;
   AiAgent.I.onTurnDone = AiMemory.I.learn;
+  AiMore.openPage = openAiPage; // v1.6：AI 的 open_page
   AiAgent.I.onPlay = (v, start) => appNav.currentState?.push(
     MaterialPageRoute(builder: (_) => PlayerPage.online(v, start: start)),
   );

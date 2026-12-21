@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
+
 import 'third_party/just_audio_bg.dart';
 
 import 'api.dart';
@@ -74,16 +75,20 @@ class AudioEntry {
     );
   }
 
-  AudioEntry copyWith({String? title, String? artist, String? cover, String? bvid}) =>
-      AudioEntry(
-        id: id,
-        title: title ?? this.title,
-        artist: artist ?? this.artist,
-        cover: cover ?? this.cover,
-        path: path,
-        bvid: bvid ?? this.bvid,
-        cid: cid,
-      );
+  AudioEntry copyWith({
+    String? title,
+    String? artist,
+    String? cover,
+    String? bvid,
+  }) => AudioEntry(
+    id: id,
+    title: title ?? this.title,
+    artist: artist ?? this.artist,
+    cover: cover ?? this.cover,
+    path: path,
+    bvid: bvid ?? this.bvid,
+    cid: cid,
+  );
 
   /// v1.6：本地歌缺 UP / 封面、标题带「.mp3」时补齐（锁屏、通知、「正在听」都用这份）
   AudioEntry filled() {
@@ -245,7 +250,8 @@ class AudioHub {
     items = [for (final e in items) e.filled()];
     // 封面先下到本机（下次锁屏、通知不用联网也有图）；这次来不及的先用网上的缩略图
     for (final e in items.take(60)) {
-      if (e.cover.startsWith('http') && CoverCache.cachedSync(e.cover) == null) {
+      if (e.cover.startsWith('http') &&
+          CoverCache.cachedSync(e.cover) == null) {
         unawaited(CoverCache.fetch(e.cover));
       }
     }

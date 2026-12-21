@@ -161,7 +161,9 @@ class CoverCache {
 
   static Future<String> _folder() async {
     if (_dir != null) return _dir!;
-    final d = Directory('${(await getApplicationSupportDirectory()).path}/covers');
+    final d = Directory(
+      '${(await getApplicationSupportDirectory()).path}/covers',
+    );
     await d.create(recursive: true);
     return _dir = d.path;
   }

@@ -390,8 +390,10 @@ DlSizes? estimateSizes(Map data, {String codec = 'avc', int mp3Kbps = 320}) {
   if (sec <= 0) sec = toInt(data['timelength']) / 1000;
   if (sec <= 0) return null;
   final videos = ((dash['video'] as List?) ?? const []).whereType<Map>();
-  final audios = ((dash['audio'] as List?) ?? const []).whereType<Map>().toList()
-    ..sort((a, b) => toInt(b['bandwidth']).compareTo(toInt(a['bandwidth'])));
+  final audios =
+      ((dash['audio'] as List?) ?? const []).whereType<Map>().toList()..sort(
+        (a, b) => toInt(b['bandwidth']).compareTo(toInt(a['bandwidth'])),
+      );
   final aBw = audios.isEmpty ? 0 : toInt(audios.first['bandwidth']);
   int bytes(int bw) => (bw * sec / 8).round();
   final want = switch (codec) {
@@ -1448,9 +1450,9 @@ class BiliApi {
     final ss = ((d['data']?['session_list'] as List?) ?? const [])
         .whereType<Map>()
         .toList();
-    final ids = [
-      for (final s in ss) toInt(s['talker_id']),
-    ].where((e) => e > 0).toList();
+    final ids = [for (final s in ss) toInt(s['talker_id'])]
+        .where((e) => e > 0)
+        .toList();
     final names = <int, String>{};
     if (ids.isNotEmpty) {
       try {

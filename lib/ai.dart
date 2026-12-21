@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import 'ai_assist.dart';
+import 'ai_more.dart';
 import 'ai_img.dart';
 import 'ai_usage.dart';
 import 'api.dart';
@@ -1393,6 +1394,8 @@ final aiTools = <AiTool>[
     ['topic'],
   ),
   const AiTool('up_digest', '做一次「关注更新摘要」：关注的人上次之后新发的视频，每个读字幕写几句话', {}),
+  // ---------------- v1.6：歌单、播放器、学习、打开页面、按组加载（ai_more.dart） ----------------
+  ...aiMoreTools,
 ];
 
 // ----------------------------- 可被 AI 读写的设置 -----------------------------
@@ -1784,6 +1787,49 @@ final aiSettings = <AiSetting>[
     (v) => Store.I.setFlag('aiCompress', v),
   ),
   AiSetting(
+    'aiToolGroups',
+    'AI 工具按组按需加载（省 token，工具多时更不容易挑错）',
+    () => Store.I.flag('aiToolGroups', true),
+    (v) => Store.I.setFlag('aiToolGroups', v),
+  ),
+  // v1.6：睡前和单词卡也让 AI 能改
+  AiSetting(
+    'bedOn',
+    '每晚提醒放下手机',
+    () => Store.I.flag('bedOn', true),
+    (v) => Store.I.setFlag('bedOn', v),
+  ),
+  AiSetting(
+    'bedAt',
+    '睡前提醒时间（从 0 点起的分钟数，23:00 = 1380）',
+    () => Store.I.integer('bedAt', 23 * 60),
+    (v) => Store.I.setInteger('bedAt', v),
+    lo: 0,
+    hi: 24 * 60 - 1,
+  ),
+  AiSetting(
+    'bedAutoSleep',
+    '到点还在听歌时自动定时关闭几分钟（0 = 只提醒）',
+    () => Store.I.integer('bedAutoSleep', 15),
+    (v) => Store.I.setInteger('bedAutoSleep', v),
+    hi: 180,
+  ),
+  AiSetting(
+    'sleepFade',
+    '定时关闭最后慢慢变小声几秒（0 = 直接停）',
+    () => Store.I.integer('sleepFade', 60),
+    (v) => Store.I.setInteger('sleepFade', v),
+    hi: 600,
+  ),
+  AiSetting(
+    'wordDaily',
+    '每天几个新单词',
+    () => Store.I.integer('wordDaily', 20),
+    (v) => Store.I.setInteger('wordDaily', v),
+    lo: 5,
+    hi: 100,
+  ),
+  AiSetting(
     'aiPlan',
     'AI 一次要改好几样东西时先列计划给我看',
     () => Store.I.flag('aiPlan', true),
@@ -1792,6 +1838,8 @@ final aiSettings = <AiSetting>[
 ];
 
 String toolLabel(AiCall c) {
+  final more = moreToolLabel(c);
+  if (more != null) return more;
   final a = c.args;
   String t() {
     final b = (a['bvids'] as List?)?.length ?? 0;
@@ -2129,6 +2177,23 @@ class AiAgent extends ChangeNotifier {
     );
   }
 
+  /// v1.6：每个对话打开了哪些工具组（只在这次运行里记，重开 App 会按对话内容重新猜）
+  final _openGroups = <String, Set<String>>{};
+
+  Set<String> _groups(AiChat c) {
+    final set = _openGroups.putIfAbsent(c.id, () => <String>{});
+    final lastUser = c.msgs.lastWhere(
+      (m) => m.role == 'user',
+      orElse: () => AiMsg('user', ''),
+    );
+    final used = [
+      for (final m in c.msgs.skip(c.cut))
+        for (final k in m.calls) k.name,
+    ];
+    set.addAll(guessGroups(lastUser.text, used));
+    return set;
+  }
+
   /// v1.3：全局记忆，每次对话前带进去相关的几条（由 main.dart 接上 AiMemory）
   String Function(String query)? memoryPrompt;
 
@@ -2151,7 +2216,10 @@ class AiAgent extends ChangeNotifier {
 7. @ 别人用 at_users（真正的 @，对方会收到提醒），不要在 comment 文字里手打 @昵称。私信用 dm_send。
 8. 设置 / 自动轮询（pollMin、autoGapMin）/ 下载规格（dlQn、dlCodec、mp3Kbps、字幕格式…）先 get_settings 再 set_setting。
 9. 用户问「你能做什么 / 有哪些功能」时，按类别完整列出你的全部工具能力（含插件），不要只挑几个。
-App 功能一览：首页概览（等级、硬币、每日任务、巡检）、UP 主批量处理（点赞 / 投币 / 下载 / @ / 动态原图）、发现（推荐 / 热门 / 搜索）、任务队列、我的主页（历史 / 投币 / 点赞 / 收藏 / 合集）、已下载、B站 分享链接直达、设置。${Mcp.servers.any((s) => s.on && s.tools.isNotEmpty) ? '\n已接入插件：${Mcp.servers.where((s) => s.on && s.tools.isNotEmpty).map((s) => s.name).join('、')}（工具名以 mcp_ 开头）。' : ''}
+10. 听歌：用户说「暂停」「下一首」「放我喜欢的」这类，直接用 player / music_play；建歌单、加歌、删歌、排顺序用 playlist（先 show 看序号再删 / 挪）；按心情建歌单用 playlist_auto。只动本机歌单，删歌单会问用户。
+11. 只有页面能做的事（只下载一段、抓取评论、主题、备份、切换账号…）用 open_page 打开，告诉用户点哪里。
+App 功能一览：首页概览（等级、硬币、每日任务、巡检）、UP 主批量处理（点赞 / 投币 / 下载 / @ / 动态原图）、发现（推荐 / 热门 / 搜索）、任务队列、我的主页（历史 / 投币 / 点赞 / 收藏 / 合集）、已下载、听歌区（歌单、自动合集、睡前模式、歌词）、学习（专注模式、高考打卡、单词卡、网课笔记、学习笔记本、错题本、AI 帮你学）、只下载一段、抓取评论、B站 分享链接直达、设置。${Mcp.servers.any((s) => s.on && s.tools.isNotEmpty) ? '\n已接入插件：${Mcp.servers.where((s) => s.on && s.tools.isNotEmpty).map((s) => s.name).join('、')}（工具名以 mcp_ 开头）。' : ''}
+${Store.I.flag('aiToolGroups', true) && c != null ? toolCatalog(_groups(c)) : ''}
 今天是 ${now.year}-${now.month}-${now.day}。$mem${CatFood.on ? CatFood.aiPersona : ''}''';
   }
 
@@ -2163,9 +2231,8 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
   /// 之后只发「摘要 + 最近几轮」。界面上的消息全保留，只是不再发给模型。
   Future<void> _compress(AiChat c) async {
     if (!Store.I.flag('aiCompress', true)) return;
-    final live = [
-      for (var i = c.cut; i < c.msgs.length; i++) i,
-    ].where((i) => c.msgs[i].role != 'error');
+    final live = [for (var i = c.cut; i < c.msgs.length; i++) i]
+        .where((i) => c.msgs[i].role != 'error');
     final total = live.fold<int>(0, (s, i) => s + _size(c.msgs[i]));
     if (total < 24000 && live.length < 60) return;
     // 留最近 3 次用户提问开始的部分；切点必须落在 user 消息上（工具调用和结果不能拆开）
@@ -2259,13 +2326,19 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
     var ok = false;
     _status('思考中…');
     try {
-      final tools = [
-        // v1.4：电脑版不给 AI 批量互动类工具
+      // v1.4：电脑版不给 AI 批量互动类工具
+      final all = [
         for (final t in aiTools)
           if (!Plat.desktop || !Plat.desktopSkipTools.contains(t.name)) t,
-        ...Mcp.aiTools(),
       ];
+      // v1.6：工具按组按需加载。用户这句话的意思、这段对话用过的工具会自动打开对应的组；
+      // 其它组模型要用时先 open_tools。关掉开关就和以前一样全带上
+      final open = _groups(c);
       for (var round = 0; round < 12 && !_stop; round++) {
+        final tools = [
+          ...(Store.I.flag('aiToolGroups', true) ? pickTools(all, open) : all),
+          ...Mcp.aiTools(),
+        ];
         try {
           await _compress(c);
         } on DioException catch (e) {
@@ -2423,6 +2496,30 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
     if (Store.I.readOnly && readOnlyBlocked.contains(k.name)) {
       return '只读模式开着，这一步会改动账号，没做。要用的话请用户去 设置 → 只读模式 关掉';
     }
+    if (k.name == 'open_tools') {
+      final rc = _rc;
+      final c =
+          runs.entries.where((e) => identical(e.value, rc)).firstOrNull?.key ??
+          cur;
+      final got = <String>[];
+      for (final g in (a['groups'] as List?) ?? const []) {
+        final grp = aiGroupOf('$g');
+        if (grp == null) continue;
+        if (c != null) _groups(c).add(grp.key);
+        got.add('${grp.name}：${grp.tools.join('、')}');
+      }
+      if (got.isEmpty) {
+        return '没有这样的组。有：${aiToolGroups.map((g) => g.key).join('、')}';
+      }
+      return '打开了，下一步就能用：\n${got.join('\n')}';
+    }
+    final more = await AiMore.run(
+      k,
+      confirm: _confirm,
+      status: _status,
+      cancel: _cancel,
+    );
+    if (more != null) return more;
     switch (k.name) {
       case 'unlike':
         final vs = await _targets(a);
@@ -3087,9 +3184,9 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
         return 'kind 不对';
 
       case 'manage_ups':
-        final add = [
-          for (final m in (a['add'] as List?) ?? const []) toInt(m),
-        ].where((e) => e > 0).toSet();
+        final add = [for (final m in (a['add'] as List?) ?? const []) toInt(m)]
+            .where((e) => e > 0)
+            .toSet();
         final rm = [
           for (final m in (a['remove'] as List?) ?? const []) toInt(m),
         ].toSet();
