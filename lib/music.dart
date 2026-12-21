@@ -405,6 +405,70 @@ class Music {
     return n;
   }
 
+  // ------------------------- v1.7：复习音频混进歌单 -------------------------
+
+  /// 复习音频的「歌手」名，靠它认出哪些是复习音频
+  static const reviewArtist = '喵载复习';
+
+  static bool isReview(Song s) => s.artist == reviewArtist;
+
+  /// 把复习音频穿插进歌里：每 [every] 首歌后面放一段复习，复习用完了剩下的歌照排；
+  /// 歌不够时多出来的复习接在最后。原来歌单里的复习音频先拿出来重新排
+  static List<Song> interleave(
+    List<Song> songs,
+    List<Song> reviews, {
+    int every = 3,
+  }) {
+    final music = [
+      for (final s in songs)
+        if (!isReview(s)) s,
+    ];
+    final rev = _dedup([
+      ...reviews,
+      for (final s in songs)
+        if (isReview(s)) s,
+    ]);
+    final n = max(1, every);
+    final out = <Song>[];
+    var r = 0;
+    for (var i = 0; i < music.length; i++) {
+      out.add(music[i]);
+      if ((i + 1) % n == 0 && r < rev.length) out.add(rev[r++]);
+    }
+    out.addAll(rev.skip(r));
+    return out;
+  }
+
+  /// 把复习音频放进歌单；[mix] = 穿插在歌中间（歌单改成「自己排的顺序」），否则加在最后
+  Future<Playlist> addReview(
+    String playlistId,
+    Song review, {
+    bool mix = false,
+    int every = 3,
+  }) async {
+    final l = playlists;
+    final p = l.firstWhere(
+      (x) => x.id == playlistId,
+      orElse: () => throw StateError('歌单不在了'),
+    );
+    final s = Song.fromJson({
+      ...review.toJson(),
+      'a': reviewArtist,
+      'ts': DateTime.now().millisecondsSinceEpoch,
+    })!;
+    final kept = [
+      for (final x in p.songs)
+        if (x.id != s.id) x,
+    ];
+    final next = mix ? interleave(kept, [s], every: every) : [...kept, s];
+    p.songs
+      ..clear()
+      ..addAll(next);
+    if (mix) p.sort = SongSort.custom;
+    await _savePls(l);
+    return p;
+  }
+
   static List<Song> _dedup(List<Song> l) {
     final seen = <String>{};
     return [

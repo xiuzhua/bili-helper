@@ -51,6 +51,8 @@ class MainActivity : AudioServiceActivity() {
     private var channel: MethodChannel? = null
     private var pendingShare: String? = null
     private val worker = Executors.newSingleThreadExecutor()
+    // v1.7：朗读一段可能要几十秒，单独一个线程，不堵住别的后台活
+    private val ttsWorker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -86,6 +88,17 @@ class MainActivity : AudioServiceActivity() {
     /** 慢的活（Keystore、遍历解码器）放后台线程，做完回主线程回结果 */
     private fun bg(result: MethodChannel.Result, block: () -> Any?) {
         worker.execute {
+            try {
+                val r = block()
+                main.post { result.success(r) }
+            } catch (e: Throwable) {
+                main.post { result.error("ERR", e.message ?: e.toString(), null) }
+            }
+        }
+    }
+
+    private fun bgTts(result: MethodChannel.Result, block: () -> Any?) {
+        ttsWorker.execute {
             try {
                 val r = block()
                 main.post { result.success(r) }
@@ -213,6 +226,15 @@ class MainActivity : AudioServiceActivity() {
                         val hdr = call.argument<Boolean>("hdr") ?: false
                         bg(result) { MediaCaps.canDecode(mime, w, h, fps, hdr) }
                     }
+                    // ---- v1.7：手机自带的语音朗读（复习音频） ----
+                    "ttsStatus" -> bgTts(result) { SysTts.status(applicationContext) }
+                    "ttsToFile" -> {
+                        val text = call.argument<String>("text") ?: ""
+                        val path = call.argument<String>("path") ?: ""
+                        val rate = (call.argument<Double>("rate") ?: 1.0).toFloat()
+                        val pitch = (call.argument<Double>("pitch") ?: 1.0).toFloat()
+                        bgTts(result) { SysTts.toFile(applicationContext, text, path, rate, pitch) }
+                    }
                     else -> result.notImplemented()
                 }
             } catch (e: Exception) {
@@ -277,6 +299,8 @@ class MainActivity : AudioServiceActivity() {
         multicast(false)
         channel = null
         worker.shutdown() // v1.4-B2：后台线程池跟着关
+        ttsWorker.shutdown()
+        SysTts.shutdown()
         super.onDestroy()
     }
 

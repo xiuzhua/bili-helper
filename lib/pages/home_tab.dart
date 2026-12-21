@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../ai_study.dart' show WrongBook;
 import '../api.dart';
+import '../gaokao.dart';
+import '../learn_along.dart' show LiveQuiz;
+import '../study_plan.dart';
 import '../batch.dart';
 import '../plat.dart';
 import '../logsafe.dart';
@@ -12,6 +16,7 @@ import '../widgets.dart';
 import 'at_lists_page.dart';
 import 'downloads_page.dart';
 import 'focus_page.dart';
+import 'study_plan_page.dart';
 import 'login_warn.dart';
 import 'me_page.dart';
 import 'music_page.dart';
@@ -58,10 +63,17 @@ class HomeDashboard extends StatefulWidget {
 class _HomeDashboardState extends State<HomeDashboard> {
   List<Color> get _tints {
     final t = context.tint;
-    return [t.terracotta, t.indigo, t.plum, const Color(0xFF2E7D5B), t.slate];
+    return [
+      t.terracotta,
+      const Color(0xFF3A7CA5), // v1.7：本周学习
+      t.indigo,
+      t.plum,
+      const Color(0xFF2E7D5B),
+      t.slate,
+    ];
   }
 
-  static const _names = ['账号', '今日经验', '累计战绩', '任务队列', '巡检计划'];
+  static const _names = ['账号', '本周学习', '今日经验', '累计战绩', '任务队列', '巡检计划'];
   final _scroll = ScrollController();
   int _card = 0;
 
@@ -166,6 +178,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                     onPage: (i) => setState(() => _card = i),
                     cards: [
                       _accountCard(context),
+                      _studyCard(context),
                       _todayCard(context),
                       _totalCard(context),
                       _queueCard(context),
@@ -328,7 +341,82 @@ class _HomeDashboardState extends State<HomeDashboard> {
     );
   }
 
-  /// 第 2 张：今日经验（登录 / 观看 / 分享 / 投币）
+  /// v1.7 第 2 张：本周学习（学习计划进度、今天要复习的错题、边看边测）
+  Widget _studyCard(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final p = StudyPlan.current();
+    final (d, t) = p == null ? (0, 0) : StudyPlan.progress(p);
+    final due = WrongBook.due().length;
+    final (qr, qn) = LiveQuiz.today();
+    final subs = p == null
+        ? const <String, (int, int)>{}
+        : StudyPlan.bySubject(p);
+    final exam = Gaokao.next();
+    return Ticket(
+      axis: Axis.horizontal,
+      cut: -64,
+      radius: 24,
+      stubColor: _stub(const Color(0xFF3A7CA5)),
+      onTap: () => openStudyPlan(context),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _cardTitle(
+              Icons.event_note_rounded,
+              '本周学习',
+              const Color(0xFF3A7CA5),
+            ),
+            const SizedBox(height: 14),
+            if (p == null)
+              Text('还没排', style: serifStyle(30, color: cs.onSurface))
+            else
+              RollingNum(d, suffix: ' / $t 节', size: 36),
+            const SizedBox(height: 2),
+            Text(
+              p == null
+                  ? '点这里录月考成绩，按弱项排网课'
+                  : subs.isEmpty
+                  ? '没挑到网课，点进去看看'
+                  : subs.entries
+                        .map((e) => '${e.key} ${e.value.$1}/${e.value.$2}')
+                        .join(' · '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+            ),
+            const SizedBox(height: 8),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: LinearProgressIndicator(
+                value: t == 0 ? 0 : d / t,
+                minHeight: 6,
+                color: const Color(0xFF3A7CA5),
+                backgroundColor: cs.onSurface.withValues(alpha: 0.08),
+              ),
+            ),
+            const Spacer(),
+            SizedBox(
+              height: 64,
+              child: Row(
+                children: [
+                  _cell('$due', '今天错题'),
+                  _cell(qn == 0 ? '-' : '$qr/$qn', '边看边测'),
+                  _cell(
+                    exam == null ? '-' : '${Gaokao.daysLeft(exam)}',
+                    '距${exam?.name ?? '高考'}',
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 第 3 张：今日经验（登录 / 观看 / 分享 / 投币）
   Widget _todayCard(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final r = widget.reward;

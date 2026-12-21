@@ -1,5 +1,5 @@
 # CI 在 `flutter create` 之后运行：把 android_src 里的原生代码接进生成的安卓工程
-#  1. 所有 .kt（MainActivity、后台下载服务、登录信息加密、解码能力检测）
+#  1. 所有 .kt（MainActivity、后台下载服务、登录信息加密、解码能力检测、系统语音朗读）
 #  2. Manifest：FileProvider、前台服务、通知 / 唤醒锁 / 电池优化权限、接收分享（SEND text/plain）、画中画、多播
 #  3. FileProvider 能访问的目录 xml
 #  4. androidx.core 依赖（FileProvider、NotificationCompat、ServiceCompat 在这里面）
@@ -116,6 +116,18 @@ if 'android.intent.action.SEND' not in s:
     start = s.index(act2)
     end = s.index('</activity>', start)
     s = s[:end] + share + '\n        ' + s[end:]
+
+# v1.7：安卓 11+ 要声明才能找到手机里的语音朗读引擎（复习音频用系统 TTS）
+if 'android.intent.action.TTS_SERVICE' not in s:
+    q = (
+        '\n    <queries>\n'
+        '        <intent>\n'
+        '            <action android:name="android.intent.action.TTS_SERVICE"/>\n'
+        '        </intent>\n'
+        '    </queries>\n'
+    )
+    i = s.rindex('</manifest>')
+    s = s[:i] + q + s[i:]
 
 # 安卓 10 及以下读写公共目录（安卓 11+ 写 Movies / Music / Pictures 不需要权限）
 s = re.sub(r'(android\.permission\.READ_EXTERNAL_STORAGE"\s+android:maxSdkVersion=")29(")', r'\g<1>32\2', s)

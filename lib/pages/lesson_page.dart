@@ -13,6 +13,7 @@ import '../md_view.dart';
 import '../store.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import 'ai_learn_pages.dart' show ReviewAudioPage;
 import 'player_page.dart';
 import 'study_page.dart';
 
@@ -307,6 +308,29 @@ class _LessonPageState extends State<LessonPage> {
               style: TextStyle(color: cs.onSurfaceVariant),
             ),
           const SizedBox(height: 8),
+          // v1.7：这节课做成几分钟的复习音频，放进歌单
+          OutlinedButton.icon(
+            icon: const Icon(Icons.headphones_rounded),
+            label: const Text('做成复习音频，放进歌单'),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => ReviewAudioPage(
+                  only:
+                      Lessons.find(s.v.bvid, s.cid) ??
+                      LessonRec(
+                        bvid: s.v.bvid,
+                        cid: s.cid,
+                        aid: s.v.aid,
+                        title: s.v.title,
+                        up: s.v.upName,
+                        cover: s.v.cover,
+                        at: DateTime.now().millisecondsSinceEpoch,
+                      ),
+                ),
+              ),
+            ),
+          ),
           OutlinedButton.icon(
             icon: const Icon(Icons.school_outlined),
             label: const Text('想学得更细：章节、问答、导图'),

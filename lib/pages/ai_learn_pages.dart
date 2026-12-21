@@ -17,6 +17,7 @@ import '../lesson.dart';
 import '../md_view.dart';
 import '../music.dart';
 import '../native.dart';
+import '../store.dart';
 import '../study_focus.dart';
 import '../widgets.dart';
 import '../words.dart';
@@ -1278,7 +1279,9 @@ class _SnapPageState extends State<SnapPage> {
 // ============================ 7. 复习音频 ============================
 
 class ReviewAudioPage extends StatefulWidget {
-  const ReviewAudioPage({super.key});
+  /// v1.7：从某一节课点进来，只勾这一节
+  final LessonRec? only;
+  const ReviewAudioPage({super.key, this.only});
   @override
   State<ReviewAudioPage> createState() => _ReviewAudioPageState();
 }
@@ -1292,16 +1295,28 @@ class _ReviewAudioPageState extends State<ReviewAudioPage> {
   String _status = '';
   String _err = '';
   String? _out;
+  String _outList = '';
   CancelToken? _cancel;
+
+  /// 放进哪个歌单（空 = 「睡前复习」，没有就新建）
+  String _pl = Store.I.str('reviewPlaylist', '');
+  bool _mix = Store.I.flag('reviewMix', false);
+  (bool, bool)? _sys;
 
   @override
   void initState() {
     super.initState();
-    if (_days.isNotEmpty) {
+    final o = widget.only;
+    if (o != null) {
+      _pick.add('${o.bvid}_${o.cid}');
+    } else if (_days.isNotEmpty) {
       for (final r in _days.first.$2) {
         _pick.add('${r.bvid}_${r.cid}');
       }
     }
+    Native.ttsStatus().then((v) {
+      if (mounted) setState(() => _sys = v);
+    });
   }
 
   @override
@@ -1310,12 +1325,22 @@ class _ReviewAudioPageState extends State<ReviewAudioPage> {
     super.dispose();
   }
 
-  Future<void> _make() async {
-    final recs = [
-      for (final (_, l) in _days)
-        for (final r in l)
-          if (_pick.contains('${r.bvid}_${r.cid}')) r,
+  List<LessonRec> get _recs {
+    final all = [
+      for (final (_, l) in _days) ...l,
+      if (widget.only case final o?) o,
     ];
+    final seen = <String>{};
+    return [
+      for (final r in all)
+        if (_pick.contains('${r.bvid}_${r.cid}') &&
+            seen.add('${r.bvid}_${r.cid}'))
+          r,
+    ];
+  }
+
+  Future<void> _make() async {
+    final recs = _recs;
     if (recs.isEmpty) return;
     final c = _cancel = CancelToken();
     setState(() {
@@ -1331,19 +1356,24 @@ class _ReviewAudioPageState extends State<ReviewAudioPage> {
           if (mounted) setState(() => _status = s);
         },
       );
-      // 放进「睡前复习」歌单
       final song = Song(
         path: p,
         title: p.split(RegExp(r'[/\\]')).last.replaceAll('.mp3', ''),
-        artist: '喵载复习',
+        artist: Music.reviewArtist,
         ts: DateTime.now().millisecondsSinceEpoch,
       );
       final pls = Music.I.playlists;
       final pl =
+          pls.where((x) => x.id == _pl).firstOrNull ??
           pls.where((x) => x.name == '睡前复习').firstOrNull ??
           await Music.I.createPlaylist('睡前复习', desc: '复习音频');
-      await Music.I.addTo(pl.id, [song]);
-      if (mounted) setState(() => _out = p);
+      await Music.I.addReview(pl.id, song, mix: _mix);
+      if (mounted) {
+        setState(() {
+          _out = p;
+          _outList = pl.name;
+        });
+      }
     } catch (e) {
       if (mounted && !c.isCancelled) setState(() => _err = errText(e));
     }
@@ -1352,7 +1382,13 @@ class _ReviewAudioPageState extends State<ReviewAudioPage> {
 
   @override
   Widget build(BuildContext context) {
-    final ready = AiConfig.current.ready && Tts.model.isNotEmpty;
+    final cs = Theme.of(context).colorScheme;
+    final sysTts = ReviewAudio.useSystem;
+    final sysOk = _sys?.$1 ?? false;
+    final ready =
+        AiConfig.current.ready && (sysTts ? sysOk : Tts.model.isNotEmpty);
+    final pls = Music.I.playlists;
+    final only = widget.only;
     return Scaffold(
       appBar: AppBar(title: const Text('复习音频')),
       body: ListView(
@@ -1360,18 +1396,119 @@ class _ReviewAudioPageState extends State<ReviewAudioPage> {
         children: [
           _note(
             context,
-            '把勾上的网课（用它们的课后小结）写成 3～6 分钟的口播复习稿，再用你 AI 服务的语音合成读出来，'
-            '存成 MP3 放进听歌区的「睡前复习」歌单，睡前模式里可以选它。',
+            '把勾上的网课（用它们的课后小结，还有做错过的题）写成 3～6 分钟的口播复习稿，读成 MP3 放进歌单，'
+            '走路、吃饭、睡前都能听。没出过小结的课会先自动出一份。',
           ),
-          if (!AiConfig.current.ready)
-            _note(context, AiConfig.notReadyWhy)
-          else if (Tts.model.isEmpty)
-            _note(
-              context,
-              '还没设语音合成模型：在 AI 设置里填「语音合成模型」（比如 tts-1）和声音。你的 AI 服务要支持 /audio/speech。',
+          if (!AiConfig.current.ready) _note(context, AiConfig.notReadyWhy),
+          // ---- 用谁来读 ----
+          Text('用谁来读', style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final (k, t) in const [
+                ('auto', '自动'),
+                ('system', '手机自带朗读'),
+                ('ai', 'AI 语音'),
+              ])
+                ChoiceChip(
+                  label: Text(t),
+                  selected: ReviewAudio.engine == k,
+                  onSelected: _busy
+                      ? null
+                      : (_) async {
+                          await ReviewAudio.setEngine(k);
+                          setState(() {});
+                        },
+                ),
+            ],
+          ),
+          _note(
+            context,
+            sysTts
+                ? (_sys == null
+                      ? '在看手机有没有朗读引擎…'
+                      : !sysOk
+                      ? '这台手机没找到能用的朗读引擎。可以在系统设置「文字转语音」里装一个，或者换成 AI 语音。'
+                      : _sys!.$2
+                      ? '用手机自带的朗读：不花钱，声音没 AI 的自然。'
+                      : '手机自带的朗读引擎好像不带中文，读出来可能不对。可以在系统设置「文字转语音」里换引擎。')
+                : Tts.model.isEmpty
+                ? '还没设语音合成模型：在 AI 设置里填「语音合成模型」（比如 tts-1）。你的 AI 服务要支持 /audio/speech。'
+                : '用你 AI 服务的语音合成（${Tts.model}），声音更自然，会花一点额度。',
+          ),
+          if (sysTts && sysOk)
+            Row(
+              children: [
+                const Text('语速'),
+                Expanded(
+                  child: Slider(
+                    value: ReviewAudio.sysRate,
+                    min: 0.6,
+                    max: 1.6,
+                    divisions: 10,
+                    label: '${ReviewAudio.sysRate.toStringAsFixed(1)} 倍',
+                    onChanged: _busy
+                        ? null
+                        : (v) async {
+                            await Store.I.setInteger(
+                              'reviewTtsRate',
+                              (v * 100).round(),
+                            );
+                            setState(() {});
+                          },
+                  ),
+                ),
+                Text('${ReviewAudio.sysRate.toStringAsFixed(1)} 倍'),
+              ],
             ),
           const SizedBox(height: 8),
-          if (_days.isEmpty) _note(context, '还没有网课笔记。看完一节网课做个课后小结再来。'),
+          // ---- 放进哪个歌单 ----
+          Text('放进歌单', style: Theme.of(context).textTheme.titleSmall),
+          DropdownButton<String>(
+            isExpanded: true,
+            value: pls.any((p) => p.id == _pl) ? _pl : '',
+            items: [
+              const DropdownMenuItem(value: '', child: Text('睡前复习（没有就新建）')),
+              for (final p in pls)
+                if (p.name != '睡前复习' || p.id == _pl)
+                  DropdownMenuItem(value: p.id, child: Text(p.name)),
+            ],
+            onChanged: _busy
+                ? null
+                : (v) async {
+                    setState(() => _pl = v ?? '');
+                    await Store.I.setStr('reviewPlaylist', _pl);
+                  },
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _mix,
+            title: const Text('穿插在歌中间'),
+            subtitle: const Text('每 3 首歌放一段复习（歌单会改成「自己排的顺序」）；关掉就加在最后'),
+            onChanged: _busy
+                ? null
+                : (v) async {
+                    setState(() => _mix = v);
+                    await Store.I.setFlag('reviewMix', v);
+                  },
+          ),
+          const Divider(),
+          if (only != null &&
+              !_days.any((d) => d.$2.any((r) => r.bvid == only.bvid)))
+            CheckboxListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              value: _pick.contains('${only.bvid}_${only.cid}'),
+              title: Text(
+                only.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              onChanged: null,
+            ),
+          if (_days.isEmpty && only == null)
+            _note(context, '还没有网课笔记。看完一节网课做个课后小结再来。'),
           for (final (day, l) in _days.take(7)) ...[
             Padding(
               padding: const EdgeInsets.only(top: 10, bottom: 2),
@@ -1406,16 +1543,16 @@ class _ReviewAudioPageState extends State<ReviewAudioPage> {
             const SizedBox(height: 10),
             const LinearProgressIndicator(),
             _note(context, _status),
-          ],
-          if (_err.isNotEmpty)
-            Text(
-              _err,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            TextButton(
+              onPressed: () => _cancel?.cancel(),
+              child: const Text('不做了'),
             ),
+          ],
+          if (_err.isNotEmpty) Text(_err, style: TextStyle(color: cs.error)),
           if (_out != null) ...[
             const SizedBox(height: 12),
             Text(
-              '做好了，放进了「睡前复习」歌单',
+              '做好了，放进了「$_outList」歌单${_mix ? '，穿插在歌中间' : ''}',
               style: Theme.of(context).textTheme.titleSmall,
             ),
             const SizedBox(height: 6),

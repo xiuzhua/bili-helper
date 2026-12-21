@@ -707,6 +707,9 @@ class WrongQ {
   /// 又做错 / 做对了几次
   int wrong;
   int right;
+
+  /// v1.7：哪天该复习（那天 0 点的毫秒）；0 = 老数据，按「进本子的第二天」算
+  int due;
   WrongQ(
     this.bvid,
     this.cid,
@@ -715,9 +718,21 @@ class WrongQ {
     this.ts, {
     this.wrong = 1,
     this.right = 0,
+    this.due = 0,
   });
 
   String get key => '$bvid|${q.q}';
+
+  /// 该复习的那天
+  DateTime get dueDay {
+    if (due > 0) return DateTime.fromMillisecondsSinceEpoch(due);
+    final t = DateTime.fromMillisecondsSinceEpoch(ts);
+    return DateTime(t.year, t.month, t.day + 1);
+  }
+
+  /// 今天（或之前拖下的）该复习了吗
+  bool isDue(DateTime now) =>
+      !dueDay.isAfter(DateTime(now.year, now.month, now.day));
 
   Map<String, dynamic> toJson() => {
     'bvid': bvid,
@@ -727,6 +742,7 @@ class WrongQ {
     'ts': ts,
     'wrong': wrong,
     'right': right,
+    if (due > 0) 'due': due,
   };
 
   static WrongQ? fromJson(Object? j) {
@@ -742,14 +758,33 @@ class WrongQ {
       n(j['ts']),
       wrong: n(j['wrong']),
       right: n(j['right']),
+      due: n(j['due']),
     );
   }
 }
 
-/// 错题本：测验做错的题自动进来；连续做对 2 次算掌握，自动拿走
+/// 错题本：测验做错的题自动进来；连续做对 2 次算掌握，自动拿走。
+/// v1.7：做错的题第二天推给你复习，做对一次隔 2 天再来（像 Leitner 卡片盒：错了回第一格，对了往后挪一格）
 class WrongBook {
   static const _key = 'studyWrong';
   static const masterAfter = 2;
+
+  /// 做对第 n 次后隔几天再复习（[0] = 刚做错，第二天）
+  static const gaps = [1, 2, 4];
+
+  static int _dueAfter(DateTime now, int right) {
+    final g = gaps[min(right, gaps.length - 1)];
+    return DateTime(now.year, now.month, now.day + g).millisecondsSinceEpoch;
+  }
+
+  /// 今天该复习的错题（拖下的也算），最早该复习的在前
+  static List<WrongQ> due({DateTime? now}) {
+    final t = now ?? DateTime.now();
+    return [
+      for (final w in all())
+        if (w.isDue(t)) w,
+    ]..sort((a, b) => a.dueDay.compareTo(b.dueDay));
+  }
 
   static List<WrongQ> all() {
     try {
@@ -769,8 +804,10 @@ class WrongBook {
     int cid,
     String title,
     QuizQ q,
-    bool right,
-  ) async {
+    bool right, {
+    DateTime? now,
+  }) async {
+    final t = now ?? DateTime.now();
     final l = all();
     final key = '$bvid|${q.q}';
     final i = l.indexWhere((w) => w.key == key);
@@ -778,14 +815,23 @@ class WrongBook {
       if (i >= 0) {
         l[i].wrong++;
         l[i].right = 0;
+        l[i].due = _dueAfter(t, 0);
       } else {
         l.insert(
           0,
-          WrongQ(bvid, cid, title, q, DateTime.now().millisecondsSinceEpoch),
+          WrongQ(
+            bvid,
+            cid,
+            title,
+            q,
+            t.millisecondsSinceEpoch,
+            due: _dueAfter(t, 0),
+          ),
         );
       }
     } else if (i >= 0) {
       l[i].right++;
+      l[i].due = _dueAfter(t, l[i].right);
       if (l[i].right >= masterAfter) l.removeAt(i);
     }
     if (l.length > 500) l.removeRange(500, l.length);

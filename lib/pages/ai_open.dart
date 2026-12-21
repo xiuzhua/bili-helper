@@ -29,6 +29,7 @@ import 'notebook_page.dart';
 import 'plan_page.dart';
 import 'settings_page.dart';
 import 'sleep_sheet.dart';
+import 'study_plan_page.dart' show StudyPlanPage;
 import 'study_page.dart';
 import 'subs_page.dart';
 import 'theme_page.dart';
@@ -61,7 +62,9 @@ const aiPageNames = {
   'notebooks': '学习笔记本',
   'wrong_book': '错题本',
   'diagnosis': '错题考点诊断',
-  'plan': '学习计划',
+  'plan': '明天预告（App 接下来自动做的事）',
+  'study_plan': '每周学习计划（按月考分数和弱项排网课）',
+  'review_audio': '复习音频',
   'local_search': '在下载里找',
   'research': '深度调研',
   'sleep_timer': '定时关闭',
@@ -141,7 +144,11 @@ Future<String> openAiPage(String page, Map<String, dynamic> a) async {
     case 'notebooks':
       return push(const NotebooksPage());
     case 'wrong_book':
-      return push(const WrongBookPage());
+      return push(const WrongBookPage(today: true));
+    case 'study_plan':
+      return push(const StudyPlanPage());
+    case 'review_audio':
+      return push(const ReviewAudioPage());
     case 'diagnosis':
       return push(const DiagnosisPage());
     case 'plan':

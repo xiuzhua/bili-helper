@@ -260,12 +260,15 @@ class Review {
     final key = '${t.year}-${t.month}-${t.day}';
     if (Store.I.str('studyRemindDay', '') == key) return;
     final d = due(Notebooks.all(), now: t);
-    final wrong = WrongBook.all().length;
-    if (d.isEmpty) return;
+    // v1.7：昨天做错的题今天推给你
+    final wrong = WrongBook.due(now: t).length;
+    if (d.isEmpty && wrong == 0) return;
     await Store.I.setStr('studyRemindDay', key);
     await Native.notifyResult(
-      '今天有 ${d.length} 个视频该复习了',
-      '${d.first.$2.title}${d.length > 1 ? ' 等' : ''}${wrong > 0 ? '；错题本里还有 $wrong 道题' : ''}',
+      d.isEmpty ? '今天有 $wrong 道错题该复习了' : '今天有 ${d.length} 个视频该复习了',
+      d.isEmpty
+          ? '之前做错的题，再做一遍就记牢了'
+          : '${d.first.$2.title}${d.length > 1 ? ' 等' : ''}${wrong > 0 ? '；还有 $wrong 道错题该复习' : ''}',
     );
   }
 }

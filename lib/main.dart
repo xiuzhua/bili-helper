@@ -41,6 +41,7 @@ import 'win.dart';
 import 'runner.dart';
 import 'login_watch.dart';
 import 'store.dart';
+import 'study_plan.dart';
 import 'study_focus.dart';
 import 'bedtime.dart';
 import 'catfood.dart';
@@ -86,6 +87,8 @@ Future<void> main() async {
   unawaited(DlRecover.autoOnce());
   // v1.4-C3：今天有该复习的视频就发一条通知
   unawaited(Future.delayed(const Duration(seconds: 8), Review.remindOnce));
+  // v1.7：换了一周，学习计划按上周没看完的 + 本地网课自动排一份（不联网；点进计划页会再读收藏夹）
+  unawaited(StudyPlan.rollOver());
   AudioHub.onPlayed = (e) => unawaited(Music.I.played(Music.idOf(e)));
   unawaited(StudyFocus.I.resume()); // v1.5：上次没结束的专注接着算
 }

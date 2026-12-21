@@ -1034,20 +1034,39 @@ class _TalkTabState extends State<_TalkTab> with AutomaticKeepAliveClientMixin {
 // ----------------------------- 错题本 -----------------------------
 
 class WrongBookPage extends StatefulWidget {
-  const WrongBookPage({super.key});
+  /// v1.7：一打开只看今天该复习的
+  final bool today;
+  const WrongBookPage({super.key, this.today = false});
   @override
   State<WrongBookPage> createState() => _WrongBookPageState();
 }
 
+/// 「今天」「明天」「12月23日」
+String dueText(DateTime d, {DateTime? now}) {
+  final t = now ?? DateTime.now();
+  final n = DateTime(
+    d.year,
+    d.month,
+    d.day,
+  ).difference(DateTime(t.year, t.month, t.day)).inDays;
+  if (n <= 0) return '今天';
+  if (n == 1) return '明天';
+  if (n == 2) return '后天';
+  return '${d.month}月${d.day}日';
+}
+
 class _WrongBookPageState extends State<WrongBookPage> {
-  late List<WrongQ> all = WrongBook.all();
+  late bool today = widget.today && WrongBook.due().isNotEmpty;
+  late List<WrongQ> all = _load();
   final picks = <String, int>{};
+
+  List<WrongQ> _load() => today ? WrongBook.due() : WrongBook.all();
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('错题本（${all.length}）'),
+        title: Text(today ? '今天复习（${all.length}）' : '错题本（${all.length}）'),
         actions: [
           // v1.5：按考点诊断
           if (all.isNotEmpty)
@@ -1063,14 +1082,48 @@ class _WrongBookPageState extends State<WrongBookPage> {
             TextButton(
               onPressed: () => setState(() {
                 picks.clear();
-                all = WrongBook.all();
+                all = _load();
               }),
               child: const Text('刷新'),
             ),
         ],
+        // v1.7：今天该复习的 / 全部
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(44),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+            child: Row(
+              children: [
+                ChoiceChip(
+                  label: Text('今天该复习 ${WrongBook.due().length}'),
+                  selected: today,
+                  onSelected: (_) => setState(() {
+                    today = true;
+                    picks.clear();
+                    all = _load();
+                  }),
+                ),
+                const SizedBox(width: 8),
+                ChoiceChip(
+                  label: const Text('全部'),
+                  selected: !today,
+                  onSelected: (_) => setState(() {
+                    today = false;
+                    picks.clear();
+                    all = _load();
+                  }),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
       body: all.isEmpty
-          ? msgView('还没有错题。在视频的「学习」里做测验，做错的会自动放进来，连续做对两次就算掌握。')
+          ? msgView(
+              today
+                  ? '今天该复习的错题都做完啦。做错的题第二天会再出现，做对一次隔两天再来，连续做对两次就算掌握。'
+                  : '还没有错题。看网课时的小题、视频「学习」里的测验，做错的都会自动放进来，第二天推给你复习。',
+            )
           : ListView(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
               children: [
@@ -1087,7 +1140,7 @@ class _WrongBookPageState extends State<WrongBookPage> {
                             q: all[i].q,
                             picked: picks[all[i].key],
                             from:
-                                '${all[i].title} · 错过 ${all[i].wrong} 次${all[i].right > 0 ? ' · 已连对 ${all[i].right} 次' : ''}',
+                                '${all[i].title} · 错过 ${all[i].wrong} 次${all[i].right > 0 ? ' · 已连对 ${all[i].right} 次' : ''} · ${dueText(all[i].dueDay)}复习',
                             onPick: (k) {
                               final w = all[i];
                               setState(() => picks[w.key] = k);

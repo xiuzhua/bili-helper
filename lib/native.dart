@@ -135,6 +135,40 @@ class Native {
   /// 现在是不是在小窗里（原生在进出小窗时推过来）
   static final inPip = ValueNotifier<bool>(false);
 
+  // ---------------- v1.7：手机自带的语音朗读 ----------------
+
+  /// 能不能用系统朗读：(能用, 有中文)。电脑版 / 没装引擎 = (false, false)
+  static Future<(bool, bool)> ttsStatus() async {
+    if (Plat.desktop) return (false, false);
+    try {
+      final m = await _c.invokeMapMethod<String, Object?>('ttsStatus');
+      return (m?['ok'] == true, m?['zh'] == true);
+    } catch (_) {
+      return (false, false);
+    }
+  }
+
+  /// 把一段字读成 WAV 存到 [path]；成功返回 true
+  static Future<bool> ttsToFile(
+    String text,
+    String path, {
+    double rate = 1.0,
+    double pitch = 1.0,
+  }) async {
+    if (Plat.desktop) return false;
+    try {
+      return await _c.invokeMethod<bool>('ttsToFile', {
+            'text': text,
+            'path': path,
+            'rate': rate,
+            'pitch': pitch,
+          }) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<bool> pipSupported() async {
     if (Plat.desktop) return true; // 电脑版：缩成置顶小窗
     try {

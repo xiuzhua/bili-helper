@@ -16,6 +16,7 @@ import 'package:dio/dio.dart';
 import 'package:just_audio/just_audio.dart';
 
 import 'ai.dart';
+import 'ai_study.dart' show WrongBook;
 import 'api.dart';
 import 'bedtime.dart';
 import 'gaokao.dart';
@@ -27,6 +28,7 @@ import 'notebook.dart';
 import 'sleep_timer.dart';
 import 'song_meta.dart';
 import 'study_focus.dart';
+import 'study_plan.dart';
 import 'words.dart';
 
 // ----------------------------- 工具分组 -----------------------------
@@ -338,11 +340,19 @@ final aiMoreTools = <AiTool>[
     'study',
     '学习：status 高考倒计时、今天打卡、连续天数、专注、单词进度 / tick 勾掉（或取消）今天的一项打卡 / '
         'focus_start 开始专注（minutes，0 = 不限时；结束要用户自己在 App 里点）/ lessons 最近学过的网课和小测 / '
-        'notebooks 学习笔记本列表',
+        'notebooks 学习笔记本列表 / plan 这周的学习计划和进度（按月考分数排的网课）/ review 今天该复习的错题',
     {
       'action': {
         'type': 'string',
-        'enum': ['status', 'tick', 'focus_start', 'lessons', 'notebooks'],
+        'enum': [
+          'status',
+          'tick',
+          'focus_start',
+          'lessons',
+          'notebooks',
+          'plan',
+          'review',
+        ],
       },
       'item': {'type': 'string', 'description': 'tick 用：打卡项的名字，比如「物理」'},
       'done': {
@@ -402,6 +412,8 @@ final aiMoreTools = <AiTool>[
           'wrong_book',
           'diagnosis',
           'plan',
+          'study_plan',
+          'review_audio',
           'local_search',
           'research',
           'sleep_timer',
@@ -416,7 +428,8 @@ final aiMoreTools = <AiTool>[
             'settings 设置 / theme 主题 / ai_settings AI 模型 / ai_usage AI 花费 / memory AI 记忆 / backup 备份 / '
             'cache 缓存 / lan 局域网传输 / accounts 切换账号 / update 检查更新 / subs 订阅 / focus 开始专注 / '
             'words 单词卡 / wrong_words 错词本 / gaokao 高考打卡 / lessons 网课笔记 / notebooks 学习笔记本 / '
-            'wrong_book 错题本 / diagnosis 错题考点诊断 / plan 学习计划 / local_search 在下载里找（query）/ '
+            'wrong_book 错题本（先看今天该复习的）/ diagnosis 错题考点诊断 / plan 明天预告（App 自动做的事）/ '
+            'study_plan 每周学习计划 / review_audio 复习音频 / local_search 在下载里找（query）/ '
             'research 深度调研（query）/ sleep_timer 定时关闭 / bedtime 睡前提醒设置 / '
             'clip 只下载一段（bvid）/ cmt_scrape 抓取评论（bvid）/ study_video 用这个视频学习（bvid）/ dsh 插件库',
       },
@@ -477,10 +490,9 @@ String _playerVerb(String a) => switch (a) {
 
 // ----------------------------- 找歌 -----------------------------
 
-String _norm(String s) =>
-    cleanSongTitle(s)
-        .toLowerCase()
-        .replaceAll(RegExp(r'[\s\-_·・|【】\[\]（）()《》「」]'), '');
+String _norm(String s) => cleanSongTitle(
+  s,
+).toLowerCase().replaceAll(RegExp(r'[\s\-_·・|【】\[\]（）()《》「」]'), '');
 
 /// 按关键词在一堆歌里挑最像的一首：整句包含 > 每个词都包含；同样像时挑标题短的（多半是原曲不是合集）
 Song? matchSong(List<Song> pool, String query) {
@@ -1063,6 +1075,36 @@ class AiMore {
               return '${d.month}-${d.day} | ${r.title}${r.up.isEmpty ? '' : ' | ${r.up}'}${r.total > 0 ? ' | 小测 ${r.right}/${r.total}' : ''} | ${r.bvid}';
             })
             .join('\n');
+      case 'plan':
+        final p = StudyPlan.current(now: now);
+        final e = StudyPlan.latest;
+        final head = [
+          if (e != null)
+            '最近一次${e.name}：${e.scores.entries.map((x) => '${x.key} ${x.value}/${e.fullOf(x.key)}').join('、')}',
+          if (StudyPlan.weak.isNotEmpty) '自己勾的弱项：${StudyPlan.weak.join('、')}',
+          '每周 ${StudyPlan.weekMin} 分钟',
+        ];
+        if (p == null) {
+          return [
+            ...head,
+            '这周还没排计划（可以用 open_page study_plan 打开让用户排）',
+          ].join('\n');
+        }
+        final (d, t) = StudyPlan.progress(p);
+        return [
+          ...head,
+          '这周看完 $d / $t 节；${StudyPlan.bySubject(p).entries.map((x) => '${x.key} ${x.value.$1}/${x.value.$2}').join('、')}',
+          for (final v in p.items)
+            '${StudyPlan.isDone(p, v) ? '✓' : '○'} ${v.subject} | ${v.title} | ${v.bvid}',
+          if (p.gaps.isNotEmpty) '收藏里没找到网课的科目：${p.gaps.join('、')}',
+        ].join('\n');
+      case 'review':
+        final l = WrongBook.due(now: now);
+        if (l.isEmpty) return '今天没有该复习的错题（错题本一共 ${WrongBook.all().length} 道）';
+        return [
+          '今天该复习 ${l.length} 道（让用户在错题本里自己做，别直接给答案）：',
+          for (final w in l.take(20)) '- ${w.q.q}（${w.title}，错过 ${w.wrong} 次）',
+        ].join('\n');
       case 'notebooks':
         final l = Notebooks.all();
         if (l.isEmpty) return '还没有学习笔记本（可以用 make_notebook 建）';

@@ -798,57 +798,176 @@ class ReviewAudio {
   ReviewAudio._();
 
   static const sys =
-      '把下面学过的网课内容改写成一段 3～6 分钟的口播复习稿（800～1500 字），给准备高考的高中生睡前听。'
+      '把下面学过的网课内容改写成一段 3～6 分钟的口播复习稿（800～1500 字），给准备高考的高中生走路、吃饭、睡前听。'
       '像老师聊天一样自然，按知识点一个个讲清楚，重要的公式用口语读出来（如「F 等于 m 乘 a」）。'
+      '如果给了「做错过的题」，挑最要紧的一两道讲讲错在哪、该怎么想。'
       '不要用 Markdown、列表符号、表格和括号注释，不要念时间点。开头一句说今天复习什么，'
-      '结尾提两三个问题让人在脑子里回答，再说一句晚安。用简体中文。';
+      '结尾提两三个问题让人在脑子里回答。用简体中文。';
 
-  static Future<String> material(List<LessonRec> recs) async {
+  /// v1.7：用哪个读：'auto'（AI 服务有语音合成就用它，没有用手机自带的）/ 'ai' / 'system'
+  static String get engine => Store.I.str('reviewTtsEngine', 'auto');
+  static Future<void> setEngine(String e) =>
+      Store.I.setStr('reviewTtsEngine', e);
+
+  /// 这次实际用哪个：true = 手机自带
+  static bool get useSystem => switch (engine) {
+    'system' => true,
+    'ai' => false,
+    _ => Tts.model.isEmpty,
+  };
+
+  /// 手机自带朗读的语速（0.5～2.0）
+  static double get sysRate =>
+      (Store.I.integer('reviewTtsRate', 100) / 100).clamp(0.5, 2.0);
+
+  /// 读一节课的课后小结（和网课笔记页用同一份缓存）
+  static Future<String?> lessonNote(LessonRec r) => AiCache.get(
+    'lesson',
+    '${r.bvid}_${r.cid}',
+    model: AiConfig.current.label,
+    ver: Study.ver,
+  );
+
+  /// v1.7：这几节课做错过的题（讲稿里带上），最多 [max] 道
+  static String wrongOf(
+    List<LessonRec> recs,
+    List<WrongQ> wrong, {
+    int max = 5,
+  }) {
+    final ids = {for (final r in recs) r.bvid};
+    final l = wrong.where((w) => ids.contains(w.bvid)).take(max).toList();
+    if (l.isEmpty) return '';
+    final b = StringBuffer('## 做错过的题\n');
+    for (final w in l) {
+      final q = w.q;
+      b.writeln('题：${q.q}');
+      b.writeln(
+        '正确答案：${q.options[q.answer]}${q.explain.isEmpty ? '' : '（${q.explain}）'}',
+      );
+    }
+    return b.toString();
+  }
+
+  static Future<String> material(
+    List<LessonRec> recs, {
+    bool makeMissing = false,
+    void Function(String)? onStatus,
+    CancelToken? cancel,
+  }) async {
     final b = StringBuffer();
+    var got = 0;
     for (final r in recs) {
-      final hit = await AiCache.get('lesson', '${r.bvid}_${r.cid}');
-      b.writeln('## ${r.title}');
-      if (hit != null) {
-        final t = hit.length > 3000 ? hit.substring(0, 3000) : hit;
-        b.writeln(
-          t
-              .split('\n')
-              .where(
-                (l) => !l.trim().startsWith('{') && !l.trim().startsWith('['),
-              )
-              .join('\n'),
-        );
+      var hit = await lessonNote(r);
+      // v1.7：还没出过小结的课，先出小结（要读字幕，花一点 AI 额度）
+      if (hit == null && makeMissing) {
+        onStatus?.call('先给「${r.title}」出课后小结…');
+        try {
+          final src = await Study.load(
+            r.video,
+            cid: r.cid,
+            extras: false,
+            cancel: cancel,
+          );
+          if (src.ok) hit = await Study.make('lesson', src, cancel: cancel);
+        } catch (e) {
+          if (cancel?.isCancelled ?? false) rethrow;
+        }
       }
+      if (hit == null) continue;
+      got++;
+      b.writeln('## ${r.title}');
+      final t = hit.length > 3000 ? hit.substring(0, 3000) : hit;
+      b.writeln(
+        t
+            .split('\n')
+            .where(
+              (l) => !l.trim().startsWith('{') && !l.trim().startsWith('['),
+            )
+            .join('\n'),
+      );
       b.writeln();
     }
+    if (got == 0) return '';
     return b.toString();
   }
 
   static Future<String> script(
     List<LessonRec> recs, {
     String extra = '',
+    void Function(String)? onStatus,
     CancelToken? cancel,
   }) async {
     final c = AiConfig.current;
     if (!c.ready) throw StateError(AiConfig.notReadyWhy);
-    final m = '${await material(recs)}\n$extra'.trim();
-    if (m.isEmpty) throw StateError('今天还没有课后小结，先看完一节网课做个小结');
+    final note = await material(
+      recs,
+      makeMissing: recs.length <= 3,
+      onStatus: onStatus,
+      cancel: cancel,
+    );
+    if (note.isEmpty) {
+      throw StateError('这几节课还没有课后小结（或者视频没有字幕），先在网课笔记里出个小结');
+    }
+    onStatus?.call('AI 在写复习稿…');
+    final m = '$note\n${wrongOf(recs, WrongBook.all())}\n$extra'.trim();
     final r = await AiClient(
       c,
     ).chatFull(sys, [AiMsg('user', m)], const [], cancel: cancel, think: false);
     return r.text.trim();
   }
 
-  /// 稿子读成 MP3，存到下载的音频文件夹里的「复习音频」，再放进「睡前复习」歌单。返回文件路径
+  /// 文件名：一节课用课名，几节课用「复习 时分」
+  static String fileName(List<LessonRec> recs, DateTime now) {
+    String two(int x) => '$x'.padLeft(2, '0');
+    final day = '${now.year}-${two(now.month)}-${two(now.day)}';
+    if (recs.length == 1) {
+      var t = Batch.safeName(recs.first.title);
+      if (t.length > 40) t = t.substring(0, 40);
+      return '$day 复习 $t.mp3';
+    }
+    return '$day 复习 ${two(now.hour)}${two(now.minute)}.mp3';
+  }
+
+  /// ffmpeg：把几段（MP3 或 WAV）拼成一个 MP3
+  static List<String> joinArgs(String list, String out, {required bool copy}) =>
+      [
+        '-y',
+        '-f',
+        'concat',
+        '-safe',
+        '0',
+        '-i',
+        list,
+        if (copy) ...['-c', 'copy'] else ...['-c:a', 'libmp3lame', '-q:a', '5'],
+        out,
+      ];
+
+  /// 稿子读成 MP3，存到下载的音频文件夹里的「复习音频」。返回文件路径
   static Future<String> make(
     List<LessonRec> recs, {
     String extra = '',
     void Function(String)? onStatus,
     CancelToken? cancel,
   }) async {
+    final sysTts = useSystem;
+    if (sysTts) {
+      final (ok, _) = await Native.ttsStatus();
+      if (!ok) {
+        throw StateError(
+          '这台手机没有能用的语音朗读引擎。可以在系统设置里装一个（比如「讯飞语记」「谷歌语音服务」），或者在 AI 设置里填语音合成模型',
+        );
+      }
+    } else if (Tts.model.isEmpty) {
+      throw StateError('还没设语音合成模型。可以改用「手机自带朗读」');
+    }
     onStatus?.call('AI 在写复习稿…');
-    final text = await script(recs, extra: extra, cancel: cancel);
-    final parts = Tts.chunks(text);
+    final text = await script(
+      recs,
+      extra: extra,
+      onStatus: onStatus,
+      cancel: cancel,
+    );
+    final parts = Tts.chunks(text, max: sysTts ? 900 : 1200);
     final tmp = Directory(
       '${(await getTemporaryDirectory()).path}/review_${DateTime.now().millisecondsSinceEpoch}',
     );
@@ -856,37 +975,33 @@ class ReviewAudio {
     try {
       final files = <String>[];
       for (final (i, p) in parts.indexed) {
+        if (cancel?.isCancelled ?? false) throw StateError('取消了');
         onStatus?.call('在读成语音 ${i + 1}/${parts.length}…');
-        final f = File('${tmp.path}/$i.mp3');
-        await f.writeAsBytes(await Tts.speak(p, cancel: cancel));
-        files.add(f.path);
+        if (sysTts) {
+          final f = '${tmp.path}/$i.wav';
+          if (!await Native.ttsToFile(p, f, rate: sysRate)) {
+            throw StateError('手机自带朗读没读出来（第 ${i + 1} 段）。换个朗读引擎，或者改用 AI 语音试试');
+          }
+          files.add(f);
+        } else {
+          final f = File('${tmp.path}/$i.mp3');
+          await f.writeAsBytes(await Tts.speak(p, cancel: cancel));
+          files.add(f.path);
+        }
       }
       var dir = await Batch.destDir(JobKind.mp3);
       dir = '$dir/复习音频';
-      if (!await Batch.ensureWritable(dir, ext: 'mp3'))
+      if (!await Batch.ensureWritable(dir, ext: 'mp3')) {
         throw StateError('没有存储权限，存不了');
-      final now = DateTime.now();
-      String two(int x) => '$x'.padLeft(2, '0');
-      final out =
-          '$dir/${now.year}-${two(now.month)}-${two(now.day)} 复习 ${two(now.hour)}${two(now.minute)}.mp3';
-      if (files.length == 1) {
+      }
+      final out = '$dir/${fileName(recs, DateTime.now())}';
+      if (files.length == 1 && !sysTts) {
         await File(files.first).copy(out);
       } else {
-        onStatus?.call('拼起来…');
+        onStatus?.call(sysTts ? '转成 MP3…' : '拼起来…');
         final list = File('${tmp.path}/list.txt');
         await list.writeAsString(files.map((p) => "file '$p'").join('\n'));
-        final t = await Ff.start([
-          '-y',
-          '-f',
-          'concat',
-          '-safe',
-          '0',
-          '-i',
-          list.path,
-          '-c',
-          'copy',
-          out,
-        ]);
+        final t = await Ff.start(joinArgs(list.path, out, copy: !sysTts));
         final r = await t.done;
         if (!r.ok) throw StateError('拼音频失败：${r.tail}');
       }

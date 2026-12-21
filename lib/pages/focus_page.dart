@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../ai_study.dart' show WrongBook;
 import '../api.dart';
 import '../gaokao.dart';
 import '../lesson.dart';
@@ -20,6 +21,7 @@ import 'me_page.dart' show FolderPage;
 import 'music_page.dart';
 import 'notebook_page.dart';
 import 'study_page.dart' show WrongBookPage, errText;
+import 'study_plan_page.dart' show StudyPlanTile;
 import 'words_page.dart';
 
 /// 开始专注：选多久、提前结束要等几秒、藏哪些
@@ -331,6 +333,7 @@ class FocusHome extends StatelessWidget {
                 '今天打卡 ${blocks.where((b) => done.contains(b.id)).length} / ${blocks.length}',
                 () => _push(context, const GaokaoPage()),
               ),
+              const StudyPlanTile(), // v1.7：这周的学习计划
               tile(
                 Icons.style_rounded,
                 '每日单词卡',
@@ -447,8 +450,10 @@ class FocusHome extends StatelessWidget {
               tile(
                 Icons.menu_book_outlined,
                 '错题本',
-                '小测做错的题',
-                () => _push(context, const WrongBookPage()),
+                WrongBook.due().isEmpty
+                    ? '小测做错的题，第二天推给你复习'
+                    : '今天要复习 ${WrongBook.due().length} 道',
+                () => _push(context, const WrongBookPage(today: true)),
               ),
               tile(
                 Icons.headphones_rounded,
