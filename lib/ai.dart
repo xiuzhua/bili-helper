@@ -1830,6 +1830,13 @@ final aiSettings = <AiSetting>[
     hi: 100,
   ),
   AiSetting(
+    'notifStyle',
+    '通知栏 / 锁屏的播放卡片：auto 自动（安卓 9 及以下用喵载样式）/ custom 喵载样式（带进度条）/ system 系统样式',
+    () => NotifStyle.value,
+    (v) => NotifStyle.set('$v'),
+    opts: NotifStyle.values,
+  ),
+  AiSetting(
     'aiPlan',
     'AI 一次要改好几样东西时先列计划给我看',
     () => Store.I.flag('aiPlan', true),

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../ai.dart';
 import '../app_font.dart';
 import '../api.dart';
+import '../media.dart';
 import '../batch.dart';
 import '../ff.dart';
 import '../plat.dart';
@@ -1454,11 +1455,53 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         (v) => st.dlNotify = v,
       ),
     ]),
+    // v1.7.1：通知栏 / 锁屏的播放卡片
+    if (!Plat.desktop)
+      SettingGroup('听歌的通知栏', [
+        _link(
+          Icons.queue_music_rounded,
+          '播放卡片样式',
+          NotifStyle.label(NotifStyle.value),
+          _pickNotifStyle,
+          keys: '通知栏 锁屏 进度条 播放 按钮 小米 MIUI 安卓9 下一首 暂停',
+          key: const ValueKey('notifStyle'),
+        ),
+      ]),
     if (!Plat.desktop)
       const SettingGroup('后台运行', [
         SettingItem('电池优化 后台 被杀 锁屏 应用详情 启动管理 自启动 华为 小米 OPPO', _BatteryTile()),
       ]),
   ];
+
+  Future<void> _pickNotifStyle() async {
+    final cur = NotifStyle.value;
+    final v = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final x in NotifStyle.values)
+              ListTile(
+                leading: Icon(
+                  x == cur
+                      ? Icons.radio_button_checked_rounded
+                      : Icons.radio_button_unchecked_rounded,
+                ),
+                title: Text(NotifStyle.label(x)),
+                subtitle: Text(NotifStyle.sub(x)),
+                onTap: () => Navigator.pop(ctx, x),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (v == null || v == cur) return;
+    await NotifStyle.set(v);
+    if (mounted) setState(() {});
+  }
 
   List<SettingGroup> _device() => [
     SettingGroup('本机 / 兼容性', [

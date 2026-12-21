@@ -25,6 +25,8 @@ import 'net_guard.dart';
 import 'ai_more.dart';
 import 'pages/ai_chat_page.dart';
 import 'pages/ai_open.dart';
+import 'pages/music_page.dart';
+import 'pages/audio_page.dart';
 import 'pages/discover_tab.dart';
 import 'pages/downloads_page.dart';
 import 'pages/home_tab.dart';
@@ -1263,6 +1265,55 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     '已下载',
                     () => _push(const DownloadsPage()),
                   ),
+                ],
+                // ---- v1.7.1：听歌（歌单放到侧栏，不用先进听歌区） ----
+                group(
+                  'music',
+                  '听歌',
+                  trailing: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () async {
+                      final n = await askText(context, '新建歌单', hint: '歌单名字');
+                      if (n == null || n.trim().isEmpty) return;
+                      final p = await Music.I.createPlaylist(n.trim());
+                      if (mounted) _push(PlaylistPage(id: p.id));
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(2),
+                      child: Icon(
+                        Icons.add_rounded,
+                        size: 18,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
+                if (opened('music')) ...[
+                  item(
+                    Icons.library_music_outlined,
+                    '听歌区',
+                    () => _push(const MusicHomePage()),
+                  ),
+                  if (AudioHub.I.active)
+                    item(
+                      Icons.graphic_eq_rounded,
+                      '正在听',
+                      () => _push(const AudioPage()),
+                    ),
+                  if (Music.I.liked.isNotEmpty)
+                    item(
+                      Icons.favorite_border_rounded,
+                      '我喜欢',
+                      () => _push(
+                        SongListPage(title: '我喜欢', songs: Music.I.liked),
+                      ),
+                    ),
+                  for (final p in Music.I.playlists.take(30))
+                    item(
+                      Icons.queue_music_rounded,
+                      p.name,
+                      () => _push(PlaylistPage(id: p.id)),
+                    ),
                 ],
                 // ---- v1.5：学习 ----
                 group('study', '学习'),

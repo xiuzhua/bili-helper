@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 喵载 v1.7.1：收起时的播放通知（安卓 9 及以下系统通知没有进度条，所以自己画一个）。
+     思路参考 StarrySky（EspoirX/StarrySky，MIT）的 CustomNotification：RemoteViews + 每秒刷新进度 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="64dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="12dp"
+    android:paddingEnd="4dp">
+
+    <ImageView
+        android:id="@+id/miao_art"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:scaleType="centerCrop" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/miao_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:singleLine="true"
+            android:textAppearance="@style/TextAppearance.Compat.Notification.Title" />
+
+        <TextView
+            android:id="@+id/miao_sub"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:singleLine="true"
+            android:textAppearance="@style/TextAppearance.Compat.Notification.Info" />
+
+        <ProgressBar
+            android:id="@+id/miao_progress"
+            style="@android:style/Widget.Material.ProgressBar.Horizontal"
+            android:layout_width="match_parent"
+            android:layout_height="4dp"
+            android:layout_marginTop="4dp"
+            android:max="1000" />
+    </LinearLayout>
+
+    <ImageView
+        android:id="@+id/miao_prev"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:contentDescription="上一首"
+        android:padding="8dp"
+        android:src="@drawable/audio_service_skip_previous" />
+
+    <ImageView
+        android:id="@+id/miao_play"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:contentDescription="播放 / 暂停"
+        android:padding="8dp"
+        android:src="@drawable/audio_service_pause" />
+
+    <ImageView
+        android:id="@+id/miao_next"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:contentDescription="下一首"
+        android:padding="8dp"
+        android:src="@drawable/audio_service_skip_next" />
+</LinearLayout>

@@ -1,7 +1,7 @@
 name: bili_helper
 description: 喵载 MiaoLoad：B站 视频下载、AI 助手、媒体管理（GPL-3.0）
 publish_to: 'none'
-version: 1.7.0+20
+version: 1.7.1+21
 
 environment:
   sdk: ^3.11.0
@@ -33,6 +33,12 @@ dependencies:
   ffi: ^2.2.0
   image: ^4.13.1
   tray_manager: ^0.5.0
+# v1.7.1：用仓库里改过的 audio_service（third_party/audio_service，MIT）：
+# 安卓 9 及以下（比如小米 6）系统媒体通知没有进度条，改成自己画的带进度条的通知
+dependency_overrides:
+  audio_service:
+    path: third_party/audio_service
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

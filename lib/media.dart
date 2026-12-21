@@ -143,6 +143,42 @@ Uri? artUriOf(String cover) {
   return null;
 }
 
+/// v1.7.1：通知栏 / 锁屏的播放卡片用哪种样式。
+/// 安卓 9 及以下（比如小米 6）系统的媒体通知没有进度条，喵载自己画一个带进度条的；
+/// 安卓原生代码（third_party/audio_service 里的 MiaoNotification）直接读这个设置
+class NotifStyle {
+  NotifStyle._();
+  static const key = 'notifStyle';
+  static const values = ['auto', 'custom', 'system'];
+
+  static String get value {
+    final v = Store.I.str(key, 'auto');
+    return values.contains(v) ? v : 'auto';
+  }
+
+  static String label(String v) => switch (v) {
+    'custom' => '喵载样式（带进度条）',
+    'system' => '系统样式',
+    _ => '自动（安卓 9 及以下用喵载样式）',
+  };
+
+  static String sub(String v) => switch (v) {
+    'custom' => '封面、歌名、UP、进度条和时间，上一首 / 快退 / 暂停 / 快进 / 下一首 / 关闭',
+    'system' => '手机自带的媒体通知；安卓 10 起有能拖的进度条，安卓 9 及以下没有',
+    _ => '安卓 10 起用系统的（能拖进度），安卓 9 及以下用喵载自己画的（有进度条）',
+  };
+
+  /// 改了马上让正在放的那条通知重画（跳到当前位置会让后台服务刷新一次）
+  static Future<void> set(String v) async {
+    await Store.I.setStr(key, values.contains(v) ? v : 'auto');
+    final hub = AudioHub.I;
+    if (!hub.active) return;
+    try {
+      await hub.player.seek(hub.player.position);
+    } catch (_) {}
+  }
+}
+
 /// 全局只有一个音频播放器
 class AudioHub {
   AudioHub._();
