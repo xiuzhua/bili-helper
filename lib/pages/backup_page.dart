@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../backup.dart';
+import 'import_confirm.dart';
 import '../plat.dart';
 import '../widgets.dart';
 import 'lan_page.dart';
@@ -43,26 +44,6 @@ class _BackupPageState extends State<BackupPage> {
     if (mounted) setState(() => _busy = false);
   }
 
-  Future<bool> _confirmRestore() async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('用备份覆盖现在的设置？'),
-          content: const Text('备份里有的设置会替换现在的；登录、AI Key 不受影响。恢复后重开一次 App 全部生效。'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('恢复'),
-            ),
-          ],
-        ),
-      ) ??
-      false;
-
   Future<String> _toFile() async {
     final uri = await FilePicker.saveFile(
       dialogTitle: '把设置备份存到哪',
@@ -82,11 +63,12 @@ class _BackupPageState extends State<BackupPage> {
 
   Future<String> _fromFile() async {
     final fs = await FilePicker.pickFiles(dialogTitle: '选设置备份（.json）');
-    if (fs.isEmpty || !await _confirmRestore()) return '';
-    final n = await Backup.importText(
+    if (fs.isEmpty || !mounted) return '';
+    final n = await confirmAndImport(
+      context,
       utf8.decode(await fs.first.readAsBytes()),
     );
-    return '恢复了 $n 项设置，重开 App 全部生效';
+    return n == null ? '' : '恢复了 $n 项设置，重开 App 全部生效';
   }
 
   Future<void> _saveDav() => Backup.saveDav(_url.text, _user.text, _pass.text);
@@ -180,9 +162,10 @@ class _BackupPageState extends State<BackupPage> {
                     label: const Text('从 WebDAV 恢复'),
                     onPressed: () => _run(() async {
                       await _saveDav();
-                      if (!await _confirmRestore()) return '';
-                      final n = await Backup.davRestore();
-                      return '恢复了 $n 项设置，重开 App 全部生效';
+                      final text = await Backup.davFetch();
+                      if (!context.mounted) return '';
+                      final n = await confirmAndImport(context, text);
+                      return n == null ? '' : '恢复了 $n 项设置，重开 App 全部生效';
                     }),
                   ),
                 ),

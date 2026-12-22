@@ -18,6 +18,8 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 
+import 'dl_guard.dart';
+
 const kMinChunk = 1 << 20; // 每段至少 1MB
 const kSlowBytesPerSec = 150 * 1024;
 
@@ -202,7 +204,9 @@ class CdnRank {
     } finally {
       try {
         tok.cancel();
-      } catch (_) {}
+      } catch (e) {
+        DlGuard.warn('测速后断开连接', e);
+      }
       sub?.ignore();
     }
   }
@@ -221,6 +225,9 @@ class FastDownloader {
   final int slowBytesPerSec;
   final int maxErrors;
 
+  /// v1.4-B：开始写盘前调一次，参数是还要下多少字节；空间不够时在里面抛 [NoSpace]
+  final Future<void> Function(int left)? beforeWrite;
+
   FastDownloader({
     required this.dio,
     required this.urls,
@@ -232,6 +239,7 @@ class FastDownloader {
     this.minChunk = kMinChunk,
     this.slowBytesPerSec = kSlowBytesPerSec,
     int? maxErrors,
+    this.beforeWrite,
   }) : maxErrors = maxErrors ?? 8 + conns * 2;
 
   String get statePath => '$path.part.json';
@@ -263,10 +271,12 @@ class FastDownloader {
     if (_userCancelled) _throwCancel();
     if (!ok || total <= 0) {
       ranged = false;
+      if (total > 0) await beforeWrite?.call(total);
       await _single();
       return;
     }
     _total = total;
+    await beforeWrite?.call(_total - await _haveBytes());
     await _prepare();
     final cancelSub = cancel?.whenCancel.then((_) {
       _stop = true;
@@ -301,14 +311,18 @@ class FastDownloader {
         try {
           await File(path).delete();
           await File(statePath).delete();
-        } catch (_) {}
+        } catch (e) {
+          DlGuard.warn('删掉大小不对的文件', e);
+        }
         throw DlError(-1, '文件大小对不上（$len / $_total），已删掉重下');
       }
       onProgress?.call(_total, _total);
       await _saveChain; // 等排队中的进度写完再删，免得删完又被写出来
       try {
         await File(statePath).delete();
-      } catch (_) {}
+      } catch (e) {
+        DlGuard.warn('删进度文件', e);
+      }
       return;
     }
     await _saveState();
@@ -376,13 +390,36 @@ class FastDownloader {
   static Future<void> _drain(Response<ResponseBody> r, CancelToken tok) async {
     try {
       tok.cancel();
-    } catch (_) {}
+    } catch (e) {
+      DlGuard.warn('断开探测连接', e);
+    }
     try {
       await r.data?.stream.listen((_) {}).cancel();
-    } catch (_) {}
+    } catch (e) {
+      DlGuard.warn('丢弃探测响应', e);
+    }
   }
 
   /// 读上次的进度；对不上就重新开始
+  /// 上次已经下好的字节数（只粗看进度文件，查空间用；拿不准就当 0）
+  Future<int> _haveBytes() async {
+    try {
+      final st = File(statePath);
+      if (!await st.exists() || !await File(path).exists()) return 0;
+      final j = jsonDecode(await st.readAsString()) as Map;
+      if (j['total'] != _total) return 0;
+      var n = 0;
+      for (final e in (j['segs'] as List)) {
+        final g = Seg.fromJson(e as Map);
+        n += max(0, g.committed - g.start);
+      }
+      return n.clamp(0, _total);
+    } catch (e) {
+      DlGuard.warn('读下载进度', e);
+      return 0;
+    }
+  }
+
   Future<void> _prepare() async {
     final f = File(path);
     final st = File(statePath);
@@ -422,6 +459,11 @@ class FastDownloader {
       final raf = await f.open(mode: FileMode.write);
       try {
         await raf.truncate(_total); // 预分配
+      } on FileSystemException catch (e) {
+        if (DlGuard.isNoSpace(e)) {
+          throw NoSpace('存储空间不够：这个文件要 ${DlGuard.mb(_total)}，放不下。清理一下空间再点「重试」');
+        }
+        rethrow;
       } finally {
         await raf.close();
       }
@@ -442,7 +484,9 @@ class FastDownloader {
     return _saveChain = _saveChain.then((_) async {
       try {
         await File(statePath).writeAsString(snap, flush: true);
-      } catch (_) {}
+      } catch (e) {
+        DlGuard.warn('存下载进度', e);
+      }
     });
   }
 
@@ -497,6 +541,12 @@ class FastDownloader {
           _errors = max(0, _errors - 1);
         } catch (e) {
           if (_userCancelled || _stop) break;
+          if (DlGuard.isNoSpace(e)) {
+            // 磁盘满了：所有连接都停，不再换地址硬试
+            _fatal = DlGuard.noSpaceMidway();
+            _stop = true;
+            break;
+          }
           if (w.aborted) {
             w.aborted = false;
             w.urlIdx++; // 太慢：换个地址
@@ -607,7 +657,9 @@ class FastDownloader {
       await raf.close();
       try {
         tok.cancel();
-      } catch (_) {}
+      } catch (e) {
+        DlGuard.warn('断开分段连接', e);
+      }
     }
     if (_stop && !s.done) throw DlError(-1, '已停止');
     if (!s.done) throw DlError(-1, '连接提前断了');
@@ -618,7 +670,9 @@ class FastDownloader {
     Object? last;
     try {
       await File(statePath).delete();
-    } catch (_) {}
+    } catch (e) {
+      DlGuard.warn('删进度文件', e);
+    }
     for (final u in urls) {
       try {
         final r = await dio.download(
@@ -637,6 +691,7 @@ class FastDownloader {
         return;
       } on DioException catch (e) {
         if (e.type == DioExceptionType.cancel || _userCancelled) rethrow;
+        if (DlGuard.isNoSpace(e)) throw DlGuard.noSpaceMidway();
         last = e;
       } on DlError catch (e) {
         last = e;
@@ -654,6 +709,8 @@ Future<void> removePartial(String path) async {
     try {
       final f = File(p);
       if (await f.exists()) await f.delete();
-    } catch (_) {}
+    } catch (e) {
+      DlGuard.warn('删半成品', e);
+    }
   }
 }

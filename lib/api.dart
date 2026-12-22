@@ -13,6 +13,7 @@ import 'package:dio/dio.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'dl_guard.dart';
 import 'danmaku.dart';
 import 'dl_meta.dart';
 import 'native.dart';
@@ -20,7 +21,16 @@ import 'pgc.dart';
 import 'secure_cookie.dart';
 import 'store.dart';
 import 'usage.dart';
+import 'clip.dart';
 import 'wbi.dart';
+
+/// v1.4：B站 偶尔回 code 0 但 data 是 null / 不是对象（风控、接口改版）。
+/// 以前硬转换直接崩，现在报一个看得懂的错
+Map<String, dynamic> dataOf(Map d) {
+  final v = d['data'];
+  if (v is Map) return v.cast<String, dynamic>();
+  throw ApiError(-1, 'B站 这次没返回内容，稍后再试');
+}
 
 class ApiError implements Exception {
   final int code;
@@ -321,6 +331,10 @@ class PlayPick {
 
   /// 这个视频一共有哪些清晰度（含要登录 / 大会员的档）；判断「是不是被降画质了」用
   final List<int> acceptQn;
+
+  /// v1.5：DASH 画面 / 声音的初始化段和索引位置（只下其中一段时用）；拿不到是 null
+  final SegBase? videoSeg;
+  final SegBase? audioSeg;
   PlayPick({
     required this.isDash,
     this.videoUrls = const [],
@@ -334,6 +348,8 @@ class PlayPick {
     this.fps = '',
     this.aacUrls = const [],
     this.acceptQn = const [],
+    this.videoSeg,
+    this.audioSeg,
   });
 
   bool get isHevc => codecs.startsWith('hev') || codecs.startsWith('hvc');
@@ -352,6 +368,68 @@ class PlayPick {
     final c = codecLabel(codecs);
     return c.isEmpty ? qnLabel(qn) : '${qnLabel(qn)} · $c';
   }
+}
+
+/// v1.6：每档清晰度估出来的大小（字节）
+class DlSizes {
+  /// 清晰度 qn → 视频 + 音轨一共多大
+  final Map<int, int> video;
+
+  /// 只要音频：M4A（不转码，就是 B站 的音轨）/ MP3（按设置的码率）
+  final int m4a;
+  final int mp3;
+  final double seconds;
+  const DlSizes(this.video, this.m4a, this.mp3, this.seconds);
+}
+
+/// 按码率 × 时长估大小。同一档有好几种编码时，挑和下载设置一样的那种（和真正下载时挑的一致）
+DlSizes? estimateSizes(Map data, {String codec = 'avc', int mp3Kbps = 320}) {
+  final dash = data['dash'];
+  if (dash is! Map) return null;
+  var sec = toInt(dash['duration']).toDouble();
+  if (sec <= 0) sec = toInt(data['timelength']) / 1000;
+  if (sec <= 0) return null;
+  final videos = ((dash['video'] as List?) ?? const []).whereType<Map>();
+  final audios =
+      ((dash['audio'] as List?) ?? const []).whereType<Map>().toList()..sort(
+        (a, b) => toInt(b['bandwidth']).compareTo(toInt(a['bandwidth'])),
+      );
+  final aBw = audios.isEmpty ? 0 : toInt(audios.first['bandwidth']);
+  int bytes(int bw) => (bw * sec / 8).round();
+  final want = switch (codec) {
+    'hevc' => ['hev', 'hvc'],
+    'av1' => ['av01'],
+    _ => ['avc'],
+  };
+  final byQn = <int, List<Map>>{};
+  for (final v in videos) {
+    byQn.putIfAbsent(toInt(v['id']), () => []).add(v);
+  }
+  final out = <int, int>{};
+  for (final e in byQn.entries) {
+    if (e.key <= 0) continue;
+    final pick = e.value.firstWhere(
+      (v) => want.any((p) => '${v['codecs'] ?? ''}'.startsWith(p)),
+      orElse: () => e.value.reduce(
+        (a, b) => toInt(a['bandwidth']) >= toInt(b['bandwidth']) ? a : b,
+      ),
+    );
+    final bw = toInt(pick['bandwidth']);
+    if (bw > 0) out[e.key] = bytes(bw + aBw);
+  }
+  return DlSizes(out, bytes(aBw), bytes(mp3Kbps * 1000), sec);
+}
+
+/// 「约 230 MB」
+String sizeText(int b) {
+  if (b <= 0) return '';
+  if (b >= 1024 * 1024 * 1024) {
+    return '约 ${(b / 1024 / 1024 / 1024).toStringAsFixed(1)} GB';
+  }
+  final mb = b / 1024 / 1024;
+  if (mb >= 10) return '约 ${mb.round()} MB';
+  if (mb >= 1) return '约 ${mb.toStringAsFixed(1)} MB';
+  return '约 ${(b / 1024).round().clamp(1, 1023)} KB';
 }
 
 /// 从取流接口的 data / result 里挑清晰度、编码、音轨（普通视频和番剧共用）
@@ -433,6 +511,8 @@ PlayPick pickFromPlayData(
       height: toInt(pick['height']),
       fps: '${pick['frameRate'] ?? pick['frame_rate'] ?? ''}',
       acceptQn: accept,
+      videoSeg: SegBase.of(pick),
+      audioSeg: audio == null ? null : SegBase.of(audio),
     );
   }
 
@@ -926,7 +1006,7 @@ class BiliApi {
       'qrcode_key': key,
     });
     _check(d);
-    final data = d['data'] as Map<String, dynamic>;
+    final data = dataOf(d);
     final code = toInt(data['code']);
     if (code == 0) await _saveCookiesFromUrl('${data['url'] ?? ''}');
     return code;
@@ -962,7 +1042,24 @@ class BiliApi {
     }
   }
 
-  Future<void> logout() async => _jar.deleteAll();
+  /// v1.4：退出登录。[server] 为 true 时先请求 B站 让这份登录在服务器上失效
+  /// （拷走的 Cookie 也跟着作废），失败也照样删本机 Cookie。
+  /// 切换账号时要留着旧账号的登录，所以传 false。
+  Future<void> logout({bool server = true}) async {
+    if (server) {
+      try {
+        final csrf = await _csrf();
+        await _dio.post(
+          '$_passport/login/exit/v2',
+          data: {'biliCSRF': csrf},
+          options: Options(contentType: Headers.formUrlEncodedContentType),
+        );
+      } catch (_) {
+        // 没网 / 已经失效：只删本机
+      }
+    }
+    await _jar.deleteAll();
+  }
 
   /// v1.3：多账号切换用。只是把当前登录 Cookie 存一份 / 换回去，不在账号之间做任何操作
   Future<List<String>> snapshotCookies() async {
@@ -1070,7 +1167,7 @@ class BiliApi {
     );
     final d = _json(r.data);
     _check(d);
-    final data = d['data'] as Map<String, dynamic>;
+    final data = dataOf(d);
     return DailyReward(
       data['login'] == true,
       data['watch'] == true,
@@ -1083,7 +1180,7 @@ class BiliApi {
   Future<(int, int, bool)> videoView(int aid) async {
     final d = await _get('$_api/x/web-interface/view', {'aid': aid});
     _check(d);
-    final data = d['data'] as Map<String, dynamic>;
+    final data = dataOf(d);
     return (
       toInt(data['cid']),
       toInt(data['duration']),
@@ -1178,7 +1275,7 @@ class BiliApi {
     });
     if (toInt(d['code']) == 4101132) return (<DynPost>[], '', false);
     _check(d);
-    final data = d['data'] as Map<String, dynamic>;
+    final data = dataOf(d);
     final out = <DynPost>[];
     for (final it in (data['items'] as List?) ?? const []) {
       final m = it['modules'];
@@ -1353,9 +1450,9 @@ class BiliApi {
     final ss = ((d['data']?['session_list'] as List?) ?? const [])
         .whereType<Map>()
         .toList();
-    final ids = [
-      for (final s in ss) toInt(s['talker_id']),
-    ].where((e) => e > 0).toList();
+    final ids = [for (final s in ss) toInt(s['talker_id'])]
+        .where((e) => e > 0)
+        .toList();
     final names = <int, String>{};
     if (ids.isNotEmpty) {
       try {
@@ -1471,13 +1568,14 @@ class BiliApi {
     String offset,
   ) async {
     final d = await _get('$_api/x/polymer/web-dynamic/v1/feed/all', {
-      'host_mid': mid,
+      // v1.4-C4：mid <= 0 = 我关注的所有人的视频动态
+      if (mid > 0) 'host_mid': mid else 'type': 'video',
       'features': 'itemOpusStyle',
       if (offset.isNotEmpty) 'offset': offset,
     });
     if (toInt(d['code']) == 4101132) return (<VideoItem>[], '', false); // 没有数据
     _check(d);
-    final data = d['data'] as Map<String, dynamic>;
+    final data = dataOf(d);
     final out = <VideoItem>[];
     for (final it in (data['items'] as List?) ?? const []) {
       final m = it['modules'];
@@ -1586,7 +1684,7 @@ class BiliApi {
     );
     final d = _json(r.data);
     _check(d);
-    final data = d['data'] as Map<String, dynamic>;
+    final data = dataOf(d);
     final out = <VideoItem>[];
     for (final e in (data['list']?['vlist'] as List?) ?? const []) {
       final aid = toInt(e['aid']);
@@ -1614,7 +1712,7 @@ class BiliApi {
   Future<List<(int, String)>> videoPages(int aid) async {
     final d = await _get('$_api/x/web-interface/view', {'aid': aid});
     _check(d);
-    final data = d['data'] as Map<String, dynamic>;
+    final data = dataOf(d);
     final pages = (data['pages'] as List?) ?? const [];
     final out = <(int, String)>[
       for (final p in pages) (toInt(p['cid']), '${p['part'] ?? ''}'),
@@ -1651,13 +1749,20 @@ class BiliApi {
     return SteinNode.parse((d['data'] as Map?) ?? const {});
   }
 
+  /// v1.4-B2：B站 对下架 / 风控 / 仅自己可见的视频有时回 code=0、data=null，别崩成类型错误
+  static Map viewData(Map d) {
+    final m = d['data'];
+    if (m is Map && m.isNotEmpty) return m;
+    throw ApiError(-404, '这个视频看不了：可能已删除、下架或设了仅自己可见');
+  }
+
   /// 视频详情：本身 + 分P 列表 + 所属合集（字段对照 PiliPlus models_new/video/video_detail）
   Future<VideoDetail> videoDetail({String bvid = '', int aid = 0}) async {
     final d = await _get('$_api/x/web-interface/view', {
       if (bvid.isNotEmpty) 'bvid': bvid else 'aid': aid,
     });
     _check(d);
-    final data = d['data'] as Map;
+    final data = viewData(d);
     final video = _fromArchive(data);
     final pages = <VideoPart>[
       for (final p in ((data['pages'] as List?) ?? const []).whereType<Map>())
@@ -1801,12 +1906,34 @@ class BiliApi {
     final d = _json(r.data);
     if (toInt(d['code']) == 87008) throw ApiError(87008, '充电专属视频，没充电下不了');
     _check(d);
-    return pickFromPlayData(
-      d['data'] as Map<String, dynamic>,
-      qn,
-      codec: codec,
-      hiRes: hiRes,
-    );
+    final data = dataOf(d);
+    if (_lastPlayData.length > 30) _lastPlayData.clear();
+    _lastPlayData['${bvid}_$cid'] = data;
+    return pickFromPlayData(data, qn, codec: codec, hiRes: hiRes);
+  }
+
+  /// v1.6：最近一次取流拿到的原始数据（估大小时不用再请求一次）
+  final _lastPlayData = <String, Map>{};
+
+  /// v1.6：下载面板里每档清晰度大概多大。取一次流（要最高档，B站 会把能拿到的各档都列出来），
+  /// 按码率 × 时长 / 8 估。拿不到返回 null，面板照常用
+  Future<DlSizes?> dlSizes(
+    String bvid,
+    int cid, {
+    String codec = 'avc',
+    int mp3Kbps = 320,
+  }) async {
+    try {
+      var data = _lastPlayData['${bvid}_$cid'];
+      if (data == null) {
+        await playPick(bvid, cid, 127, codec: codec);
+        data = _lastPlayData['${bvid}_$cid'];
+      }
+      if (data == null) return null;
+      return estimateSizes(data, codec: codec, mp3Kbps: mp3Kbps);
+    } catch (_) {
+      return null;
+    }
   }
 
   /// 只要音轨（给 MP3 用）
@@ -1836,7 +1963,7 @@ class BiliApi {
     final d = _json(r.data);
     if (toInt(d['code']) == 87008) throw ApiError(87008, '充电专属视频，没充电看不了');
     _check(d);
-    final data = d['data'] as Map<String, dynamic>;
+    final data = dataOf(d);
     final durl = ((data['durl'] as List?) ?? const [])
         .whereType<Map>()
         .toList();
@@ -2104,6 +2231,7 @@ class BiliApi {
         return;
       } on DioException catch (e) {
         if (e.type == DioExceptionType.cancel) rethrow;
+        if (DlGuard.isNoSpace(e)) throw DlGuard.noSpaceMidway();
         lastErr = e;
       } on ApiError catch (e) {
         lastErr = e;
@@ -2268,7 +2396,7 @@ class BiliApi {
       'aid': aid,
     });
     _check(d);
-    final data = d['data'] as Map<String, dynamic>;
+    final data = dataOf(d);
     return (data['like'] == true, toInt(data['coin']));
   }
 
@@ -2611,7 +2739,7 @@ class BiliApi {
       if (bvid.isNotEmpty) 'bvid': bvid else 'aid': aid,
     });
     _check(d);
-    final m = d['data'] as Map;
+    final m = viewData(d);
     final owner = (m['owner'] as Map?) ?? const {};
     final parts = <int, int>{
       for (final p in ((m['pages'] as List?) ?? const []).whereType<Map>())
@@ -2762,6 +2890,9 @@ class BiliApi {
 
 /// v1.3：把错误翻译成人话（不显示一长串 DioException）
 String friendly(Object e) {
+  if (DlGuard.isNoSpace(e)) {
+    return e is NoSpace ? e.message : DlGuard.noSpaceMidway().message;
+  }
   // v1.3：存不进去时说清楚是哪里（link-downloader v2.5.6：保存位置不可用会卡住队列）
   if (e is FileSystemException) {
     return '保存位置写不进去（没权限、被占用或空间满了）：${e.path ?? ''}';

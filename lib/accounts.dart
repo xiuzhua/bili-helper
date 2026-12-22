@@ -100,7 +100,7 @@ class Accounts {
   static Future<void> addAnother() async {
     _stopAccountJobs();
     await saveCurrent();
-    await BiliApi.I.logout();
+    await BiliApi.I.logout(server: false); // 旧账号存着还要切回来，服务器上不能注销
     appReboot?.call();
   }
 

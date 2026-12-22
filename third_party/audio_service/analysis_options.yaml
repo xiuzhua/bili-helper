@@ -1,0 +1,4 @@
+# 喵载：这是改过的 audio_service（MIT）。不 include flutter_lints（喵载没有这个依赖），也不检查这个目录
+analyzer:
+  exclude:
+    - '**'

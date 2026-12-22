@@ -6,10 +6,12 @@ import 'package:flutter/services.dart';
 import '../ai.dart';
 import '../app_font.dart';
 import '../api.dart';
+import '../media.dart';
 import '../batch.dart';
 import '../ff.dart';
 import '../plat.dart';
 import '../native.dart';
+import '../net_guard.dart';
 import '../sched.dart';
 import 'dl_stats_page.dart';
 import 'accounts_page.dart';
@@ -18,12 +20,23 @@ import '../store.dart';
 import '../theme.dart';
 import '../theme_ctl.dart';
 import '../version.dart';
+import 'update_page.dart';
+import '../wipe.dart';
+import '../accounts.dart' show appReboot;
 import 'ai_chat_page.dart';
+import 'ai_usage_page.dart';
 import 'backup_page.dart';
 import 'cache_page.dart';
+import 'guide_page.dart';
 import 'dev_page.dart';
 import 'subs_page.dart';
 import 'theme_page.dart';
+import '../catfood.dart';
+import '../audio_cache.dart';
+import '../dl_recover.dart';
+import 'assist_page.dart';
+import 'music_page.dart';
+import 'notebook_page.dart';
 
 // v1.6.0：设置从一长页拆成「设置中心」：顶上搜索框 + 7 个分类，各分类一页。
 // 结构参考 Seal（设置首页按类别分组，点进二级页）。侧栏、主页都没动。
@@ -132,8 +145,38 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
     );
   }
 
+  /// v1.7.2：教程、说明、更新内容，搜索也找得到
+  List<SettingItem> _help() => [
+    _link(
+      Icons.flag_outlined,
+      '新手教程',
+      '几页看完怎么登录、下载、听歌',
+      () => _push(const GuidePage()),
+      keys: '帮助 入门 怎么用',
+    ),
+    _link(
+      Icons.menu_book_outlined,
+      '使用说明',
+      '按功能查，常见问题也在里面',
+      () => _push(const ManualPage()),
+      keys: '帮助 教程 怎么用',
+    ),
+    _link(
+      Icons.campaign_outlined,
+      '更新内容',
+      '这一版改了什么',
+      () => _push(const WhatsNewPage()),
+      keys: '帮助 公告 新功能',
+    ),
+  ];
+
   List<Widget> _results() {
     final out = <Widget>[];
+    final help = [
+      for (final it in _help())
+        if (settingMatches(_query, it.text)) it.w,
+    ];
+    if (help.isNotEmpty) out.add(section('帮助', help));
     for (final c in SettingsCat.values) {
       for (final g in groupsOf(c)) {
         final hit = [
@@ -204,6 +247,8 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
           else ...[
             for (final (title, cats) in settingsHubGroups)
               section(title, [for (final c in cats) _catTile(c)]),
+            section('帮助', [for (final it in _help()) it.w]), // v1.7.2
+            section('更新', [const UpdateTile()]), // v1.5
             aboutLine(),
           ],
         ],
@@ -649,6 +694,11 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
     }
     setState(() => st.dlDir = dir);
     _snack('以后下载都存到：$dir');
+    // v1.4-C1：新目录里有以前下的文件就顺手找回记录
+    try {
+      final r = await DlRecover.run();
+      if (r.added > 0 && mounted) _snack('在这个目录里找回了 ${r.added} 条以前的下载记录');
+    } catch (_) {}
   }
 
   /// v1.4 电脑版：手动选 ffmpeg.exe
@@ -704,30 +754,57 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
     );
   }
 
+  Future<bool> _sure(String title, String body, String yes) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(title),
+          content: Text(body),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: Colors.red),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(yes),
+            ),
+          ],
+        ),
+      ) ==
+      true;
+
+  /// v1.4：只退出登录。这份登录在 B站 服务器上也会失效；设置、AI、记录都留着
   Future<void> _logout() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('确定退出？'),
-        content: const Text('会清掉登录状态、选好的 UP 和日志，累计统计保留。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('退出'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true) return;
+    if (!await _sure(
+      '确定退出登录？',
+      '这台设备上的登录会在 B站 那边一起失效。设置、AI 对话和下载记录都保留。',
+      '退出',
+    )) {
+      return;
+    }
     Batch.I.cancelAll();
     await BiliApi.I.logout();
     await st.clearAll();
     // 回到主页（主页发现没登录会显示扫码页）
     if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+  }
+
+  /// v1.4：清空全部数据（退出登录 + 删掉 App 里存的一切，下载好的文件不删）
+  Future<void> _wipe() async {
+    if (!await _sure(
+      '清空全部数据？',
+      '会退出登录，并删掉：所有设置、存着的其他账号、AI Key、AI 对话和记忆、插件、WebDAV、'
+          '下载和观看记录、草稿、缓存。\n\n已经下载到手机 / 电脑里的视频和音乐不会删。删了找不回来。',
+      '全部删掉',
+    )) {
+      return;
+    }
+    await wipeAllData();
+    if (!mounted) return;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    appReboot?.call();
   }
 
   // ---------------- 每个分类有哪些项 ----------------
@@ -752,6 +829,16 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         () => _push(const ThemePage()),
         keys: '外观 配色 颜色 深色 暗色 夜间 纯黑 壁纸取色',
         key: const ValueKey('themeEntry'),
+      ),
+    ]),
+    SettingGroup('猫粮模式', [
+      _switch(
+        '猫粮模式',
+        '界面换成猫娘贴纸和口吻，AI 也会发表情包',
+        CatFood.on,
+        (v) => CatFood.on = v,
+        icon: Icons.pets_rounded,
+        keys: '猫娘 表情包 贴纸 看板娘',
       ),
     ]),
     // v1.2.0：自定义字体（字体文件只留在这台手机上）
@@ -800,6 +887,50 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         (v) => st.aiMode = v,
         icon: Icons.chat_bubble_outline,
         enabled: AiConfig.current.ready,
+      ),
+      _link(
+        Icons.auto_awesome_outlined,
+        'AI 工具箱',
+        '深度调研、按意思搜下过的、关注更新摘要',
+        () => _push(const AssistHubPage()),
+        keys: 'AI 调研 报告 搜索 已下载 关注 摘要 更新 定时',
+      ),
+      _link(
+        Icons.library_music_outlined,
+        '听歌区',
+        '歌单、自动合集、AI 按心情挑歌',
+        () => _push(const MusicHomePage()),
+        keys: '听歌 音乐 歌单 合集 MP3 喜欢 随机 循环',
+      ),
+      _link(
+        Icons.school_outlined,
+        '学习',
+        '笔记本、今天要复习的视频、错题本',
+        () => _push(const NotebooksPage()),
+        keys: '学习 笔记本 复习 错题 测验 计划',
+      ),
+      _switch(
+        '复习提醒',
+        '学完的视频按第 1、2、4、7、15 天提醒复习，每天最多一条通知',
+        st.flag('studyRemind', true),
+        (v) => st.setFlag('studyRemind', v),
+        icon: Icons.event_repeat,
+        keys: '复习 提醒 通知 遗忘曲线',
+      ),
+      _link(
+        Icons.bar_chart_outlined,
+        'AI 用量和缓存',
+        '每天用了多少 token、各模型占多少；清空 AI 结果缓存',
+        () => _push(const AiUsagePage()),
+        keys: '用量 token 花费 缓存 账单',
+      ),
+      _switch(
+        '多步操作先给我看计划',
+        'AI 一次要下载、改设置、点赞等两样以上时，先列出来让你勾选',
+        st.flag('aiPlan', true),
+        (v) => st.setFlag('aiPlan', v),
+        icon: Icons.checklist_outlined,
+        keys: '计划 确认 批量',
       ),
     ]),
     const SettingGroup('插件 / 对话', [
@@ -1119,6 +1250,14 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         }, (v) => st.dmFontPct = v),
       ]),
       SettingGroup('文件', [
+        // v1.5：用流量时先问我 / 照常下载 / 只用 Wi-Fi
+        _dropdown<NetMode>(
+          '用手机流量时',
+          NetGuard.desc(NetGuard.mode),
+          NetGuard.mode,
+          {for (final m in NetMode.values) m: NetGuard.label(m)},
+          (v) => NetGuard.setMode(v),
+        ),
         _stepper(
           '同时下载几个',
           '太多会抢网速，手机也会烫（1～6）',
@@ -1292,6 +1431,26 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         icon: Icons.picture_in_picture_alt_outlined,
         keys: '画中画 小窗 悬浮',
       ),
+      _switch(
+        '边听边存',
+        '只听声音时顺手存一份，再听不用联网；最多占 300 MB，满了先删最久没听的',
+        st.flag('audioCache', true),
+        (v) => st.setFlag('audioCache', v),
+        icon: Icons.offline_pin_outlined,
+        keys: '缓存 离线 音频 听过',
+      ),
+      _switch(
+        '用流量时也边听边存',
+        '默认只在 Wi-Fi 下存，打开后用手机流量时也会多下一份',
+        st.flag('audioCacheMetered', false),
+        (v) => st.setFlag('audioCacheMetered', v),
+        icon: Icons.signal_cellular_alt,
+        keys: '缓存 流量 移动数据 音频',
+      ),
+      _link(Icons.cleaning_services_outlined, '清空听过的缓存', '', () async {
+        await AudioCache.clear();
+        if (mounted) _snack('缓存清空了');
+      }, keys: '缓存 清理 音频'),
     ]),
     SettingGroup('工具', [
       _link(
@@ -1328,11 +1487,53 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         (v) => st.dlNotify = v,
       ),
     ]),
+    // v1.7.1：通知栏 / 锁屏的播放卡片
+    if (!Plat.desktop)
+      SettingGroup('听歌的通知栏', [
+        _link(
+          Icons.queue_music_rounded,
+          '播放卡片样式',
+          NotifStyle.label(NotifStyle.value),
+          _pickNotifStyle,
+          keys: '通知栏 锁屏 进度条 播放 按钮 小米 MIUI 安卓9 下一首 暂停',
+          key: const ValueKey('notifStyle'),
+        ),
+      ]),
     if (!Plat.desktop)
       const SettingGroup('后台运行', [
         SettingItem('电池优化 后台 被杀 锁屏 应用详情 启动管理 自启动 华为 小米 OPPO', _BatteryTile()),
       ]),
   ];
+
+  Future<void> _pickNotifStyle() async {
+    final cur = NotifStyle.value;
+    final v = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final x in NotifStyle.values)
+              ListTile(
+                leading: Icon(
+                  x == cur
+                      ? Icons.radio_button_checked_rounded
+                      : Icons.radio_button_unchecked_rounded,
+                ),
+                title: Text(NotifStyle.label(x)),
+                subtitle: Text(NotifStyle.sub(x)),
+                onTap: () => Navigator.pop(ctx, x),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (v == null || v == cur) return;
+    await NotifStyle.set(v);
+    if (mounted) setState(() {});
+  }
 
   List<SettingGroup> _device() => [
     SettingGroup('本机 / 兼容性', [
@@ -1368,12 +1569,23 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         keys: '多账号 小号',
       ),
       SettingItem(
-        '退出登录并清空数据 注销 账号',
+        '退出登录 注销 账号',
         ListTile(
           key: const ValueKey('logout'),
           leading: const Icon(Icons.logout, color: Colors.red),
-          title: const Text('退出登录并清空数据', style: TextStyle(color: Colors.red)),
+          title: const Text('退出登录', style: TextStyle(color: Colors.red)),
+          subtitle: const Text('B站 那边的登录也一起失效，设置都留着'),
           onTap: _logout,
+        ),
+      ),
+      SettingItem(
+        '清空全部数据 删除 重置 隐私',
+        ListTile(
+          key: const ValueKey('wipe'),
+          leading: const Icon(Icons.delete_forever_outlined, color: Colors.red),
+          title: const Text('清空全部数据', style: TextStyle(color: Colors.red)),
+          subtitle: const Text('退出登录并删掉 App 里存的一切，下载好的文件不删'),
+          onTap: _wipe,
         ),
       ),
     ]),

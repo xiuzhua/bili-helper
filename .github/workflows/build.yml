@@ -5,6 +5,10 @@ on:
     branches: [main]
     tags: ['v*']
     paths-ignore: ['docs/**', 'tools/**', 'README.md']
+  # v1.4：合并前先跑测试和代码检查；PR 构建不签名、不碰密钥、不发 Release
+  pull_request:
+    branches: [main]
+    paths-ignore: ['docs/**', 'tools/**', 'README.md']
   workflow_dispatch:
 
 permissions:
@@ -89,6 +93,9 @@ jobs:
       - name: 离线测试
         run: flutter test test/
 
+      - name: 代码检查
+        run: flutter analyze --no-fatal-infos
+
       # v1.3 升级依赖后，lint 解析 webview_flutter_android 会崩（JavaDocParser NoSuchMethodError: parseDataItem）
       # 发布构建不需要 lintVital，直接在根工程里把各模块的 lintVital* 任务关掉
       - name: 关掉会崩的 Lint
@@ -125,6 +132,7 @@ jobs:
         run: flutter build apk --release --build-number=${{ github.run_number }} --target-platform android-arm,android-arm64
 
       - name: 用固定签名重新签名
+        if: github.event_name != 'pull_request'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -146,9 +154,12 @@ jobs:
           "$ANDROID_HOME/build-tools/$BT/apksigner" verify --min-sdk-version 21 --verbose "out/bili-helper-${{ github.run_number }}.apk" | tee "$RUNNER_TEMP/sig.txt"
           grep -q "v1 scheme (JAR signing): true" "$RUNNER_TEMP/sig.txt" || { echo "缺 v1 签名"; exit 1; }
           grep -q "v2 scheme (APK Signature Scheme v2): true" "$RUNNER_TEMP/sig.txt" || { echo "缺 v2 签名"; exit 1; }
+          # v1.4-B2：v3 也看一下；缺了先只提醒不拦（老安卓不需要 v3）
+          grep -q "v3 scheme (APK Signature Scheme v3): true" "$RUNNER_TEMP/sig.txt" || echo "::warning::APK 没有 v3 签名"
           ls -la out
 
       - uses: actions/upload-artifact@v7.0.2
+        if: github.event_name != 'pull_request'
         with:
           name: bili-helper-${{ github.run_number }}
           path: out/*.apk
@@ -164,10 +175,27 @@ jobs:
           cp out/*.apk "out/bili-helper-$TAG.apk"
           NOTES="docs/releases/$TAG.md"
           [ -f "$NOTES" ] || { echo "自动编译 run ${{ github.run_number }}" > "$RUNNER_TEMP/n.md"; NOTES="$RUNNER_TEMP/n.md"; }
+          # v1.5：App 里「检查更新」读的 latest.json（版本、更新说明、APK 名字和 SHA-256）
+          SHA=$(sha256sum "out/bili-helper-$TAG.apk" | cut -d' ' -f1)
+          TAG="$TAG" SHA="$SHA" NOTES="$NOTES" python3 - <<'PY'
+          import json, os
+          tag = os.environ['TAG']
+          notes = open(os.environ['NOTES'], encoding='utf-8').read()
+          info = {
+              'tag': tag,
+              'version': tag.lstrip('v'),
+              'apk': f'bili-helper-{tag}.apk',
+              'sha256': os.environ['SHA'],
+              'win': f'bili-helper-{tag}-windows-x64.zip',
+              'notes': notes[:6000],
+          }
+          open('out/latest.json', 'w', encoding='utf-8').write(json.dumps(info, ensure_ascii=False, indent=1))
+          print(json.dumps({k: v for k, v in info.items() if k != 'notes'}, ensure_ascii=False))
+          PY
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "out/bili-helper-$TAG.apk" --clobber
+            gh release upload "$TAG" "out/bili-helper-$TAG.apk" out/latest.json --clobber
           else
-            gh release create "$TAG" "out/bili-helper-$TAG.apk" --title "$TAG" --notes-file "$NOTES" --latest
+            gh release create "$TAG" "out/bili-helper-$TAG.apk" out/latest.json --title "$TAG" --notes-file "$NOTES" --latest
           fi
 
   # v1.4.0：Windows 电脑版测试包（Windows 10 / 11，64 位）。和上面的安卓编译互不影响，不用签名密钥
@@ -214,7 +242,14 @@ jobs:
         shell: pwsh
         run: |
           $rel = "build\windows\x64\runner\Release"
-          Invoke-WebRequest -Uri "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip" -OutFile "$env:RUNNER_TEMP\ff.zip"
+          # v1.4-B2：用 8.1 稳定分支（不再用每天变的 master），并按 BtbN 同一发布里的 checksums.sha256 核对
+          $ffzip = "ffmpeg-n8.1-latest-win64-gpl-8.1.zip"
+          $ffbase = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest"
+          Invoke-WebRequest -Uri "$ffbase/$ffzip" -OutFile "$env:RUNNER_TEMP\ff.zip"
+          Invoke-WebRequest -Uri "$ffbase/checksums.sha256" -OutFile "$env:RUNNER_TEMP\ff.sha256"
+          $want = (Select-String -Path "$env:RUNNER_TEMP\ff.sha256" -Pattern "  $ffzip$" | Select-Object -First 1).Line.Split(' ')[0]
+          $got = (Get-FileHash "$env:RUNNER_TEMP\ff.zip" -Algorithm SHA256).Hash.ToLower()
+          if (-not $want -or $got -ne $want.ToLower()) { throw "ffmpeg 下载校验失败：$got / $want" }
           Expand-Archive "$env:RUNNER_TEMP\ff.zip" -DestinationPath "$env:RUNNER_TEMP\ff"
           $ffdir = Get-ChildItem "$env:RUNNER_TEMP\ff" -Directory | Select-Object -First 1
           New-Item -ItemType Directory -Force "$rel\ffmpeg" | Out-Null

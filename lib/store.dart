@@ -97,12 +97,16 @@ class Store {
 
   Future<void> drop(String k) => _p.remove(k);
 
+  /// v1.5：存一串字符串
+  List<String> list(String k) => _p.getStringList(k) ?? const [];
+  Future<void> setList(String k, List<String> v) => _p.setStringList(k, v);
+
   /// 主页模式：AI 对话（没配好模型时自动退回普通模式）
   bool get aiMode => flag('aiMode');
   set aiMode(bool v) => setFlag('aiMode', v);
 
   // ---------- 设置 ----------
-  bool get autoLike => _p.getBool('autoLike') ?? true;
+  bool get autoLike => _p.getBool('autoLike') ?? false; // v1.4：默认关
   set autoLike(bool v) => _p.setBool('autoLike', v);
 
   bool get autoCoin => _p.getBool('autoCoin') ?? false;
@@ -394,8 +398,6 @@ class Store {
   set atGapSec(int v) => _p.setInt('atGapSec', v);
 
   /// 用名单 @ 时不再弹确认框（20 条以内）
-  bool get atSkipConfirm => _p.getBool('atSkipConfirm') ?? false;
-  set atSkipConfirm(bool v) => _p.setBool('atSkipConfirm', v);
 
   /// 保存的 @ 名单
   List<AtList> get atLists {
@@ -445,7 +447,17 @@ class Store {
     Usage.add(bytes: bytes, files: 1);
     final h = dlHistory;
     h.insert(0, r);
-    if (h.length > 500) h.removeRange(500, h.length);
+    if (h.length > 2000) h.removeRange(2000, h.length);
+    await _saveHist();
+  }
+
+  /// v1.4-C1：从下载目录找回的记录一次加进去（不算今天的下载量）
+  Future<void> addDlRecords(List<DlRecord> rs) async {
+    final h = dlHistory;
+    final have = {for (final r in h) r.id};
+    h.addAll(rs.where((r) => have.add(r.id)));
+    h.sort((a, b) => b.ts.compareTo(a.ts));
+    if (h.length > 2000) h.removeRange(2000, h.length);
     await _saveHist();
   }
 
@@ -542,6 +554,9 @@ class Store {
   }
 
   Future<void> clearLogs() => _p.remove('logs');
+
+  /// v1.4：清空全部设置和记录（「清空全部数据」用）。下载好的文件不在这里
+  Future<void> wipeAll() => _p.clear();
 
   Future<void> clearAll() async {
     for (final k in [

@@ -19,8 +19,13 @@ class Runner {
     return '${s ~/ 86400} 天前';
   }
 
-  /// 返回本次的简短结果
-  static Future<String> runOnce({void Function(String)? onProgress}) async {
+  /// 返回本次的简短结果。
+  /// v1.4：先把要点赞 / 投币的视频列成清单，交给 [confirm] 给用户看，同意了才动手。
+  /// 没传 [confirm]（或用户不同意）就一个都不点。
+  static Future<String> runOnce({
+    void Function(String)? onProgress,
+    Future<bool> Function(List<String> plan)? confirm,
+  }) async {
     if (Plat.desktop) return '电脑版不带自动点赞投币，巡检请用手机版';
     if (Store.I.readOnly) return '只读模式开着，巡检不点赞也不投币（设置里可以关）';
     if (running) return '正在巡检中，别急嘛';
@@ -55,13 +60,16 @@ class Runner {
       );
       final done = st.doneAids;
       var money = nav.money;
+      var quota = st.coinPerDay - st.coinsUsedToday;
       var coinStopNoted = false;
       VideoItem? anyVideo; // 给每日任务用
+      final plan = <_Plan>[];
 
+      // ---- 第一步：只看不动，列清单 ----
       for (final up in ups) {
         if (!st.autoLike && !st.autoCoin) break; // 只跑每日任务
         if (handled >= st.maxPerRun) {
-          await log('本次已处理 ${st.maxPerRun} 个视频，剩下的下次再处理');
+          await log('本次最多处理 ${st.maxPerRun} 个视频，剩下的下次再处理');
           break;
         }
         await _pause(1500, 2000);
@@ -82,7 +90,7 @@ class Runner {
           handled++;
           final name = '「${v.upName}」${v.title}（${_ago(v.pubTs)}）';
 
-          await _pause();
+          await _pause(1500, 2500);
           final (isLiked, coinCount) = await api.relation(v.aid);
 
           // 这个视频应该投到几个币：设置值，且原创最多 2、转载最多 1
@@ -92,61 +100,81 @@ class Runner {
             if (!original) target = 1;
           }
 
-          var likeOk = !st.autoLike || isLiked;
-          var coinOk = coinCount >= target;
-          if (likeOk && coinOk) {
-            already++;
-            await log('之前已赞/已投 $name');
-          }
-
-          if (!likeOk) {
-            await _pause();
-            try {
-              await api.like(v.aid);
-              liked++;
-              await st.addLike();
-              await log('点赞 $name');
-            } on ApiError catch (e) {
-              if (e.isRiskControl) rethrow;
-              await log('点赞失败 $name：${e.message}（${e.code}）');
-            }
-            likeOk = true;
-          }
-
-          if (!coinOk) {
-            final need = target - coinCount;
-            final quota = st.coinPerDay - st.coinsUsedToday;
+          final like = st.autoLike && !isLiked;
+          var n = 0;
+          var coinLeft = false; // 因额度 / 硬币不够没投齐，下次补
+          if (coinCount < target) {
             final spare = money.floor() - st.coinReserve;
-            final n = min(need, min(quota, spare));
-            if (n <= 0) {
-              if (!coinStopNoted) {
-                await log(
-                  quota <= 0
-                      ? '今日投币额度（${st.coinPerDay}）用完，没投的下次补上'
-                      : '硬币不够了（要保留 ${st.coinReserve} 个），后面只点赞不投币',
-                );
-                coinStopNoted = true;
-              }
-            } else {
-              await _pause();
-              try {
-                await api.coin(v.aid, multiply: n);
-                coined += n;
-                money -= n;
-                await st.addCoinUsed(n);
-                await log('投币 ×$n $name');
-                coinOk = coinCount + n >= target; // 只投了一部分的，下次补齐
-              } on ApiError catch (e) {
-                if (e.isRiskControl) rethrow;
-                await log('投币失败 $name：${e.message}（${e.code}）');
-                coinOk = true; // B站 明确拒绝（如已投满），不再重试
-              }
+            n = min(target - coinCount, min(quota, spare));
+            if (n < 0) n = 0;
+            coinLeft = coinCount + n < target;
+            if (n == 0 && !coinStopNoted) {
+              await log(
+                quota <= 0
+                    ? '今日投币额度（${st.coinPerDay}）用完，没投的下次补上'
+                    : '硬币不够了（要保留 ${st.coinReserve} 个），后面只点赞不投币',
+              );
+              coinStopNoted = true;
             }
+            money -= n;
+            quota -= n;
           }
-
-          // 点赞、投币都落实了才记为完成；因额度 / 硬币不够没投的，下次巡检会补
-          if (likeOk && coinOk) await st.addDone(v.aid);
+          if (!like && n == 0) {
+            if (!coinLeft) {
+              already++;
+              await log('之前已赞/已投 $name');
+              await st.addDone(v.aid);
+            }
+            continue;
+          }
+          plan.add(_Plan(v, name, like, n, coinLeft));
         }
+      }
+
+      // ---- 第二步：给你看清单，同意了才动手 ----
+      if (plan.isNotEmpty) {
+        final lines = [
+          for (final p in plan)
+            '${[if (p.like) '点赞', if (p.coin > 0) '投币 ×${p.coin}'].join(' + ')}  ${p.name}',
+        ];
+        final ok = confirm != null && await confirm(lines);
+        if (!ok) {
+          final msg = '清单里 ${plan.length} 个视频，你没同意，这次一个都没点';
+          await log(msg);
+          return msg;
+        }
+      }
+
+      for (final p in plan) {
+        var likeOk = !p.like, coinOk = p.coin == 0;
+        if (p.like) {
+          await _pause();
+          try {
+            await api.like(p.v.aid);
+            liked++;
+            await st.addLike();
+            await log('点赞 ${p.name}');
+          } on ApiError catch (e) {
+            if (e.isRiskControl) rethrow;
+            await log('点赞失败 ${p.name}：${e.message}（${e.code}）');
+          }
+          likeOk = true;
+        }
+        if (p.coin > 0) {
+          await _pause();
+          try {
+            await api.coin(p.v.aid, multiply: p.coin);
+            coined += p.coin;
+            await st.addCoinUsed(p.coin);
+            await log('投币 ×${p.coin} ${p.name}');
+          } on ApiError catch (e) {
+            if (e.isRiskControl) rethrow;
+            await log('投币失败 ${p.name}：${e.message}（${e.code}）');
+          }
+          coinOk = true; // B站 明确拒绝（如已投满）也不再重试
+        }
+        // 点赞、投币都落实了才记为完成；没投齐的下次巡检会补
+        if (likeOk && coinOk && !p.coinLeft) await st.addDone(p.v.aid);
       }
 
       if (st.dailyTask) {
@@ -236,4 +264,13 @@ class Runner {
       }
     }
   }
+}
+
+class _Plan {
+  final VideoItem v;
+  final String name;
+  final bool like;
+  final int coin;
+  final bool coinLeft;
+  const _Plan(this.v, this.name, this.like, this.coin, this.coinLeft);
 }

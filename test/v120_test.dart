@@ -171,7 +171,8 @@ void main() {
             ],
           )
           ..perm = perm
-          ..ro = ['read_it'];
+          ..ro = ['read_it']
+          ..ok = ['read_it']; // v1.4：只读还要用户亲手勾过
 
     test('每次问：都给 AI；只读：只给只读工具；禁用：都不给', () {
       expect(Mcp.allowed(s('ask'), 'write_it'), isTrue);

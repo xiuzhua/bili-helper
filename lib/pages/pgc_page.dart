@@ -8,6 +8,7 @@ import '../login_watch.dart';
 import '../pgc.dart';
 import '../transcode.dart';
 import '../widgets.dart';
+import '../catfood.dart';
 
 /// 「我的」页里的「追番」栏：追番 / 追剧切换
 class PgcFollowTab extends StatefulWidget {
@@ -104,8 +105,9 @@ class _PgcFollowTabState extends State<PgcFollowTab>
               child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: _loading
-                    ? const CircularProgressIndicator()
-                    : Text(
+                    ? const CatLoading()
+                    : CatText(
+                        sticker: _err.isNotEmpty ? 'shy' : 'sleep',
                         _err.isNotEmpty
                             ? _err
                             : '还没有追${_type == 1 ? '番' : '剧'}\n也可以点右上角，粘贴番剧页的链接（ep / ss 开头的）',

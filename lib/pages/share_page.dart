@@ -8,6 +8,7 @@ import 'at_page.dart';
 import 'episodes_page.dart';
 import 'pgc_page.dart';
 import 'videos_page.dart';
+import 'notebook_page.dart';
 
 /// 从 B站 App / 浏览器「分享 → 喵载」进来：认出里面的视频 / UP 主，直接下载、点赞、投币、@。
 /// 分享入口的做法参考 link-downloader（GPL-3.0）的 ACTION_SEND 处理。
@@ -233,6 +234,7 @@ class _SharePageState extends State<SharePage> {
               onAct: _act,
               onDownload: _download,
               onAt: _at,
+              onStudy: () => studyPicked(context, _picked),
               count: _sel.length,
             ),
     );

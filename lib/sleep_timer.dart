@@ -18,6 +18,14 @@ class SleepTimer extends ChangeNotifier {
   /// 到点要停的东西（音频播放器、视频页各自登记一个）
   final Map<String, Future<void> Function()> _stoppers = {};
 
+  /// v1.5：调音量的（最后几十秒慢慢变小声，不是一下掐断）
+  final Map<String, Future<void> Function(double)> _volumes = {};
+
+  /// v1.5：最后多久开始变小声；0 = 不淡出
+  Duration _fade = Duration.zero;
+  Duration get fade => _fade;
+  double _vol = 1;
+
   SleepMode get mode => _mode;
   bool get active => _mode != SleepMode.off;
 
@@ -31,17 +39,45 @@ class SleepTimer extends ChangeNotifier {
 
   void register(String key, Future<void> Function() stop) =>
       _stoppers[key] = stop;
-  void unregister(String key) => _stoppers.remove(key);
+  void unregister(String key) {
+    _stoppers.remove(key);
+    _volumes.remove(key);
+  }
 
-  /// [minutes] 分钟后全部暂停
-  void startTimer(Duration after) {
+  /// v1.5：登记音量（0～1），淡出时用
+  void registerVolume(String key, Future<void> Function(double) set) =>
+      _volumes[key] = set;
+
+  /// 现在该是多大声（淡出时从 1 慢慢降到 0.05）
+  double volumeAt(Duration left) {
+    if (_mode != SleepMode.timer || _fade <= Duration.zero) return 1;
+    if (left >= _fade) return 1;
+    final v = left.inMilliseconds / _fade.inMilliseconds;
+    return v.clamp(0.05, 1.0);
+  }
+
+  Future<void> _setVol(double v) async {
+    if ((v - _vol).abs() < 0.02) return;
+    _vol = v;
+    for (final s in _volumes.values.toList()) {
+      try {
+        await s(v);
+      } catch (_) {}
+    }
+  }
+
+  /// [after] 之后全部暂停；[fade] = 最后多久开始慢慢变小声（v1.5）
+  void startTimer(Duration after, {Duration fade = Duration.zero}) {
     cancel(notify: false);
     _mode = SleepMode.timer;
     _endAt = DateTime.now().add(after);
+    _fade = fade > after ? after : fade;
     _timer = Timer.periodic(_tickEvery, (_) {
-      if (left == Duration.zero) {
+      final l = left;
+      if (l == Duration.zero) {
         fire();
       } else {
+        if (_fade > Duration.zero) _setVol(volumeAt(l));
         notifyListeners();
       }
     });
@@ -62,20 +98,30 @@ class SleepTimer extends ChangeNotifier {
 
   /// 时间到：所有登记的播放器都暂停
   Future<void> fire() async {
-    cancel(notify: false);
+    // 先停（这时还是小声），再把状态和音量还原，下次放歌不会是小声
+    _timer?.cancel();
+    _timer = null;
     for (final s in _stoppers.values.toList()) {
       try {
         await s();
       } catch (_) {}
     }
+    cancel(notify: false);
+    await _setVol(1);
     notifyListeners();
+    onFired?.call();
   }
+
+  /// v1.5：定时到点、已经停了（睡前模式接一句「晚安」）
+  void Function()? onFired;
 
   void cancel({bool notify = true}) {
     _timer?.cancel();
     _timer = null;
     _endAt = null;
     _mode = SleepMode.off;
+    _fade = Duration.zero;
+    if (_vol != 1) _setVol(1);
     if (notify) notifyListeners();
   }
 

@@ -1,7 +1,6 @@
 // v1.3：让 AI「看」视频。不下载视频：用 B站 进度条预览图（videoshot 拼图）按时间均匀抽几帧，
 // 裁出来拼成带时间点的截图，连同字幕一起发给能看图的模型。
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';

@@ -7,6 +7,8 @@ import '../ui.dart' show afterRouteIn;
 import '../widgets.dart';
 import 'at_page.dart';
 import 'video_menu.dart';
+import '../catfood.dart';
+import 'notebook_page.dart';
 
 /// 某个 UP 的全部投稿：可多选，批量点赞 / 投币 / 下载（视频、MP3、封面）/ @
 class VideosPage extends StatefulWidget {
@@ -191,7 +193,7 @@ class _VideosPageState extends State<VideosPage> {
             child: _items.isEmpty && _loading
                 ? const Center(child: CircularProgressIndicator())
                 : _items.isEmpty
-                ? const Center(child: Text('这个 UP 还没有视频'))
+                ? const Center(child: CatText('这个 UP 还没有视频'))
                 : CustomScrollView(
                     controller: _scroll,
                     slivers: [
@@ -240,6 +242,7 @@ class _VideosPageState extends State<VideosPage> {
               onAct: _act,
               onDownload: _download,
               onAt: _at,
+              onStudy: () => studyPicked(context, _picked),
               count: _sel.length,
             )
           : null,

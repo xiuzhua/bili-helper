@@ -5,11 +5,23 @@ import 'dart:math';
 
 import 'api.dart';
 
+/// v1.5：评论里的一张图
+class CmtPic {
+  final String url;
+  final int w, h;
+  const CmtPic(this.url, this.w, this.h);
+  bool get isGif => url.toLowerCase().split('?').first.endsWith('.gif');
+}
+
 class Cmt {
   final int rpid, root, parent, mid, like, rcount, ts;
   final String uname, text;
   final List<Cmt> subs;
   final bool top;
+
+  /// v1.5：头像、评论里的图（抓取评论导出时用）
+  final String face;
+  final List<CmtPic> pics;
   Cmt({
     required this.rpid,
     required this.root,
@@ -22,6 +34,8 @@ class Cmt {
     this.ts = 0,
     List<Cmt>? subs,
     this.top = false,
+    this.face = '',
+    this.pics = const [],
   }) : subs = subs ?? [];
 
   factory Cmt.parse(Map e, {bool top = false}) => Cmt(
@@ -35,6 +49,17 @@ class Cmt {
     rcount: toInt(e['rcount']),
     ts: toInt(e['ctime']),
     top: top,
+    face: '${(e['member'] as Map?)?['avatar'] ?? ''}',
+    pics: [
+      for (final p
+          in ((e['content'] as Map?)?['pictures'] as List?) ?? const [])
+        if (p is Map && '${p['img_src'] ?? ''}'.startsWith('http'))
+          CmtPic(
+            '${p['img_src']}'.replaceFirst('http://', 'https://'),
+            toInt(p['img_width']),
+            toInt(p['img_height']),
+          ),
+    ],
     subs: [
       for (final s in (e['replies'] as List?) ?? const [])
         if (s is Map) Cmt.parse(s),
@@ -59,6 +84,23 @@ class Cmt {
     toInt(cur['all_count']),
   );
 }
+
+/// v1.4：一页评论里点赞最多的 [n] 条（置顶的也算，按赞数排），给 AI 看视频时一起参考
+List<Cmt> topLiked(List<Cmt> l, [int n = 5]) {
+  final seen = <int>{};
+  final u = [
+    for (final c in l)
+      if (seen.add(c.rpid)) c,
+  ]..sort((a, b) => b.like.compareTo(a.like));
+  return u.take(n).toList();
+}
+
+/// 热评的简短文字：「1. 名字（👍123）：内容」，每条最多 200 字
+String topCmtsText(List<Cmt> l) => [
+  for (final (i, c) in l.indexed)
+    '${i + 1}. ${c.uname}（${c.like} 赞）：'
+        '${c.text.length > 200 ? '${c.text.substring(0, 200)}…' : c.text}',
+].join('\n');
 
 /// 给 AI 看的文字：#rpid 名字（赞）：内容，楼中楼缩进
 String cmtsForAi(List<Cmt> l, {int maxChars = 30000}) {

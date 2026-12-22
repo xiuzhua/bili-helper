@@ -13,11 +13,20 @@ import 'pages/player_page.dart';
 import 'api.dart';
 import 'app_font.dart';
 import 'batch.dart';
+import 'dl_recover.dart';
+import 'pages/assist_page.dart';
+import 'media.dart';
+import 'music.dart';
+import 'notebook.dart';
 import 'devtools.dart';
 import 'mcp.dart';
-import 'media.dart';
 import 'native.dart';
+import 'net_guard.dart';
+import 'ai_more.dart';
 import 'pages/ai_chat_page.dart';
+import 'pages/ai_open.dart';
+import 'pages/music_page.dart';
+import 'pages/audio_page.dart';
 import 'pages/discover_tab.dart';
 import 'pages/downloads_page.dart';
 import 'pages/home_tab.dart';
@@ -34,10 +43,24 @@ import 'win.dart';
 import 'runner.dart';
 import 'login_watch.dart';
 import 'store.dart';
+import 'study_plan.dart';
+import 'study_focus.dart';
+import 'bedtime.dart';
+import 'catfood.dart';
+import 'sleep_timer.dart';
+import 'pages/bedtime_page.dart';
+import 'pages/focus_page.dart';
+import 'pages/gaokao_page.dart';
+import 'pages/guide_page.dart';
+import 'pages/lesson_page.dart';
+import 'pages/notebook_page.dart';
+import 'pages/words_page.dart';
+import 'pages/update_page.dart';
 import 'subs.dart';
 import 'theme_ctl.dart';
 import 'share_parse.dart';
 import 'ui.dart';
+import 'whats_new.dart';
 import 'widgets.dart';
 
 Future<void> main() async {
@@ -46,6 +69,7 @@ Future<void> main() async {
   if (Plat.desktop) await DeskTray.I.init(); // v1.3：托盘图标，关窗口缩到托盘
   CrashLog.install(); // v1.2.0：没接住的错误记下来（开发者选项里看）
   await Store.I.init();
+  await WhatsNew.prepare(); // v1.7.2：要在别的代码写 Store 之前看是不是刚装好
   if (Plat.desktop) await DeskTray.I.init(); // v1.3：托盘图标，关窗口缩到托盘
   await ThemeCtl.I.load();
   await AppFont.load(); // v1.2.0：自选字体
@@ -56,12 +80,22 @@ Future<void> main() async {
   AiMemory.I.load(); // v1.3：全局记忆
   AiAgent.I.memoryPrompt = AiMemory.I.prompt;
   AiAgent.I.onTurnDone = AiMemory.I.learn;
+  AiMore.openPage = openAiPage; // v1.6：AI 的 open_page
   AiAgent.I.onPlay = (v, start) => appNav.currentState?.push(
     MaterialPageRoute(builder: (_) => PlayerPage.online(v, start: start)),
   );
   Mcp.load();
+  await Mcp.loadSecrets();
   await Batch.I.restore(); // 上次没下完的下载恢复成「已暂停」
   runApp(const BiliHelperApp());
+  // v1.4-C1：重装后第一次打开，已下载是空的就从下载目录悄悄找回记录（只做一次，不弹权限）
+  unawaited(DlRecover.autoOnce());
+  // v1.4-C3：今天有该复习的视频就发一条通知
+  unawaited(Future.delayed(const Duration(seconds: 8), Review.remindOnce));
+  // v1.7：换了一周，学习计划按上周没看完的 + 本地网课自动排一份（不联网；点进计划页会再读收藏夹）
+  unawaited(StudyPlan.rollOver());
+  AudioHub.onPlayed = (e) => unawaited(Music.I.played(Music.idOf(e)));
+  unawaited(StudyFocus.I.resume()); // v1.5：上次没结束的专注接着算
 }
 
 /// v1.4.0：鼠标侧键「后退」= 返回上一页
@@ -149,7 +183,89 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    StudyFocus.I.addListener(_onFocus); // v1.5：专注模式开关时主页换样子
+    StudyFocus.I.onTimeUp = () {
+      final c = appNav.currentContext;
+      if (_foreground && c != null && c.mounted) {
+        toast(c, '专注时间到啦，休息一下吧 (ﾉ>ω<)ﾉ');
+      } else {
+        Native.notifyResult('专注时间到啦', '休息一下，喝口水、看看远处');
+      }
+    };
+    // v1.5：用流量时「先问我」
+    NetGuard.I.onAsk = _askCellular;
+    NetGuard.I.start();
     _boot();
+  }
+
+  Future<bool> _askCellular() async {
+    final c = appNav.currentContext;
+    if (!_foreground || c == null || !c.mounted) {
+      await Native.notifyResult('下载先停了', '换到手机流量了，打开喵载选要不要继续用流量下');
+      // 回到前台再问
+      while (!_foreground) {
+        await Future.delayed(const Duration(seconds: 2));
+        if (!mounted) return false;
+      }
+    }
+    final c2 = appNav.currentContext;
+    if (c2 == null || !c2.mounted) return false;
+    final ok = await showDialog<bool>(
+      context: c2,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.signal_cellular_alt_rounded),
+        title: const Text('现在用的是手机流量'),
+        content: const Text('下载先停下了，半成品都留着。要继续用流量下，还是等连上 Wi-Fi 自动接着下？'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('等 Wi-Fi'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('用流量下'),
+          ),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
+  bool _focusWas = StudyFocus.I.on;
+  void _onFocus() {
+    if (!mounted) return;
+    final on = StudyFocus.I.on;
+    if (on != _focusWas) {
+      _focusWas = on;
+      if (on && _tab == 1 && StudyFocus.I.upsHidden) _tab = 0;
+      setState(() {});
+    }
+  }
+
+  /// v1.5：每分钟看一眼该不该提醒睡觉
+  Future<void> _bedCheck() async {
+    final a = await Bedtime.check(DateTime.now(), foreground: _foreground);
+    if (a == BedAction.none) return;
+    // 在听歌、又没开定时：顺手开一个，慢慢停掉
+    final m = Bedtime.autoSleepMin;
+    if (m > 0 &&
+        AudioHub.I.active &&
+        AudioHub.I.player.playing &&
+        !SleepTimer.I.active) {
+      SleepTimer.I.startTimer(
+        Duration(minutes: m),
+        fade: Duration(seconds: Bedtime.fadeSec),
+      );
+    }
+    final tail = m > 0 && SleepTimer.I.active
+        ? '（歌会在 ${SleepTimer.I.label.replaceAll(' 后停', '')} 后慢慢停掉）'
+        : '';
+    if (a == BedAction.dialog) {
+      final c = appNav.currentContext;
+      if (c != null && c.mounted) await showBedtimeDialog(c);
+    } else {
+      await Native.notifyResult(Bedtime.title, Bedtime.body(Bedtime.at) + tail);
+    }
   }
 
   @override
@@ -157,6 +273,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _poll?.cancel();
     _schedTimer?.cancel();
     _subsTimer?.cancel();
+    StudyFocus.I.removeListener(_onFocus);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -164,7 +281,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
-    if (_foreground) {
+    if (_foreground && !_introHold) {
       _autoRunIfDue();
       _checkClipboard();
       if (_nav?.isLogin == true) {
@@ -223,6 +340,30 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
+  // ---------------- 新手教程 / 更新公告（v1.7.2） ----------------
+  /// 教程或公告还没看完：剪贴板、巡检这些弹窗先等着
+  bool _introHold = WhatsNew.pending != Intro.none;
+  bool _introOpen = false;
+  bool _introCut = false; // 看到一半被分享进来的链接关掉了，下次再给看
+
+  Future<void> _intro() async {
+    final what = WhatsNew.pending;
+    if (what == Intro.none || _introOpen || _pendingShare != null) return;
+    if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
+    _introOpen = true;
+    _introCut = false;
+    var guide = what == Intro.guide;
+    if (!guide) guide = await showWhatsNew(context);
+    if (guide && mounted) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const GuidePage()),
+      );
+    }
+    _introOpen = false;
+    if (!_introCut) await WhatsNew.done(what);
+  }
+
   Future<void> _boot() async {
     appReboot = () {
       _boot();
@@ -239,8 +380,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     Native.listenShared(_openShare);
     final s = await Native.sharedText();
     if (s != null) {
-      _openShare(s);
+      _openShare(s); // 先办正事，教程 / 公告留到下次打开
+      _introHold = false;
     } else {
+      await _intro(); // 看完再问剪贴板、巡检、检查更新，不叠着弹
+      _introHold = false;
+      if (!mounted) return;
       _checkClipboard();
     }
     await _autoRunIfDue();
@@ -248,6 +393,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       LoginWatch.I.check();
       SubWatch.I.checkIfDue();
     }
+    // v1.5：一天一次悄悄看有没有新版（走镜像），有才弹
+    unawaited(
+      Future.delayed(const Duration(seconds: 6), () {
+        final c = appNav.currentContext;
+        if (c != null && c.mounted && _foreground) return autoCheckUpdate(c);
+      }),
+    );
     _subsTimer ??= Timer.periodic(const Duration(minutes: 30), (_) {
       if (_foreground && _nav?.isLogin == true) SubWatch.I.checkIfDue();
     });
@@ -265,6 +417,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       setState(() => _status = '先扫码登录（或点「先不登录」），之后会自动打开分享的链接');
       return;
     }
+    if (_introOpen) _introCut = true;
     Navigator.of(context).popUntil((r) => r.isFirst);
     Navigator.push(
       context,
@@ -277,10 +430,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// App 开着时按「定时巡检」间隔自动跑（安卓不允许普通 App 后台常驻，所以只在前台有效）
   void _setupPoll() {
     // v1.3：按时刻定时（每分钟看一眼到点没）
-    _schedTimer ??= Timer.periodic(
-      const Duration(minutes: 1),
-      (_) => _schedIfDue(),
-    );
+    _schedTimer ??= Timer.periodic(const Duration(minutes: 1), (_) {
+      _schedIfDue();
+      // v1.5：专注时不推关注摘要
+      if (_foreground && _nav?.isLogin == true && !StudyFocus.I.on) {
+        digestIfDue();
+      }
+      _bedCheck();
+    });
     final m = Store.I.pollMin;
     if (m == _pollMin && (_poll != null || m <= 0)) return;
     _poll?.cancel();
@@ -288,6 +445,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _pollMin = m;
     if (m <= 0) return;
     _poll = Timer.periodic(Duration(minutes: m), (_) {
+      if (_introHold) return;
       if (!_foreground || _nav?.isLogin != true || Store.I.selectedUps.isEmpty)
         return;
       _run();
@@ -323,6 +481,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   /// v1.3：到了设定的时刻就巡检一次（当天只跑一次；错过了就等下次打开 App 补上）
   Future<void> _schedIfDue() async {
+    if (_introHold) return;
     if (!_foreground || _nav?.isLogin != true || Store.I.selectedUps.isEmpty)
       return;
     final now = DateTime.now();
@@ -348,9 +507,45 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       onProgress: (s) {
         if (mounted) setState(() => _status = s);
       },
+      confirm: _confirmPatrol,
     );
     await _refreshNav();
     if (mounted) setState(() => _status = r);
+  }
+
+  /// v1.4：巡检先列清单，你点「同意」才点赞 / 投币
+  Future<bool> _confirmPatrol(List<String> plan) async {
+    if (!mounted) return false;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('巡检找到 ${plan.length} 个视频要处理'),
+        content: SizedBox(
+          width: 460,
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              for (final l in plan)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Text(l),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('这次不要'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('同意'),
+          ),
+        ],
+      ),
+    );
+    return ok == true;
   }
 
   Future<void> _openSettings() async {
@@ -490,6 +685,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     onPlus: () => _plusMenu(context),
                     onMode: () => _pickMode(context),
                   )
+                : StudyFocus.I.on
+                ? FocusHome(
+                    myMid: _nav!.mid,
+                    onSearch: () {
+                      setState(() => _tab = 2);
+                      DiscoverTab.wantSearch.value++;
+                    },
+                  )
                 : HomeDashboard(
                     nav: _nav!,
                     stat: _stat,
@@ -504,11 +707,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ),
           TabReveal(
             active: _tab == 1,
-            child: UpsTab(
-              myMid: _nav!.mid,
-              onGoTasks: goTasks,
-              onSettings: _openSettings,
-            ),
+            child: StudyFocus.I.upsHidden
+                ? _focusHidden(context, 'UP 主和动态')
+                : UpsTab(
+                    myMid: _nav!.mid,
+                    onGoTasks: goTasks,
+                    onSettings: _openSettings,
+                  ),
           ),
           TabReveal(
             active: _tab == 2,
@@ -528,6 +733,57 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             )
           : null,
     );
+  }
+
+  /// v1.5：专注模式藏起来的页面
+  Widget _focusHidden(BuildContext context, String what) {
+    final cs = Theme.of(context).colorScheme;
+    return SafeArea(
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (CatFood.on)
+                const CatSticker('read', size: 96)
+              else
+                Icon(
+                  Icons.center_focus_strong_rounded,
+                  size: 48,
+                  color: cs.primary,
+                ),
+              const SizedBox(height: 12),
+              Text(
+                '专注中，$what先藏起来了',
+                style: serifStyle(18, color: cs.onSurface),
+              ),
+              const SizedBox(height: 6),
+              Text('学完再来看喵～', style: TextStyle(color: cs.onSurfaceVariant)),
+              const SizedBox(height: 16),
+              FilledButton.tonal(
+                onPressed: () => setState(() => _tab = 0),
+                child: const Text('回到学习页'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// v1.5：开始 / 结束专注
+  Future<void> _toggleFocus() async {
+    if (StudyFocus.I.on) {
+      await stopFocus(context);
+      return;
+    }
+    if (await showFocusStart(context) && mounted) {
+      setState(() {
+        Store.I.aiMode = false; // 主页换成学习页
+        _tab = 0;
+      });
+    }
   }
 
   /// 输入框发送：认出 B站 链接 / BV 号就打开分享页，否则当关键词去「发现」搜
@@ -677,6 +933,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               onTap: () => Navigator.pop(ctx, 'dl'),
             ),
             ListTile(
+              leading: const Icon(Icons.auto_awesome_outlined),
+              title: const Text('AI 工具箱（调研、搜下过的、关注摘要）'),
+              onTap: () => Navigator.pop(ctx, 'assist'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.center_focus_strong_rounded),
+              title: Text(StudyFocus.I.on ? '结束专注' : '开始专注（只留网课）'),
+              onTap: () => Navigator.pop(ctx, 'focus'),
+            ),
+            ListTile(
               leading: const Icon(Icons.swap_horiz_rounded),
               title: Text(_ai ? '切回普通模式' : '切到 AI 模式'),
               onTap: () => Navigator.pop(ctx, 'mode'),
@@ -695,6 +961,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         DiscoverTab.wantSearch.value++;
       case 'ups':
         setState(() => _tab = 1);
+      case 'assist':
+        openAssist(context);
+      case 'focus':
+        await _toggleFocus();
       case 'dl':
         Navigator.push(
           context,
@@ -999,12 +1269,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     _ai ? () => _push(_overviewPage()) : () => _go(0),
                     on: !_ai && _tab == 0,
                   ),
-                  item(
-                    Icons.people_outline,
-                    'UP 主',
-                    () => _go(1),
-                    on: _tab == 1,
-                  ),
+                  if (!StudyFocus.I.upsHidden)
+                    item(
+                      Icons.people_outline,
+                      'UP 主',
+                      () => _go(1),
+                      on: _tab == 1,
+                    ),
                   item(
                     Icons.explore_outlined,
                     '发现',
@@ -1029,8 +1300,91 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     () => _push(const DownloadsPage()),
                   ),
                 ],
-                if (ups.isNotEmpty) group('ups', '关注的 UP'),
-                if (opened('ups'))
+                // ---- v1.7.1：听歌（歌单放到侧栏，不用先进听歌区） ----
+                group(
+                  'music',
+                  '听歌',
+                  trailing: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () async {
+                      final n = await askText(context, '新建歌单', hint: '歌单名字');
+                      if (n == null || n.trim().isEmpty) return;
+                      final p = await Music.I.createPlaylist(n.trim());
+                      if (mounted) _push(PlaylistPage(id: p.id));
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(2),
+                      child: Icon(
+                        Icons.add_rounded,
+                        size: 18,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
+                if (opened('music')) ...[
+                  item(
+                    Icons.library_music_outlined,
+                    '听歌区',
+                    () => _push(const MusicHomePage()),
+                  ),
+                  if (AudioHub.I.active)
+                    item(
+                      Icons.graphic_eq_rounded,
+                      '正在听',
+                      () => _push(const AudioPage()),
+                    ),
+                  if (Music.I.liked.isNotEmpty)
+                    item(
+                      Icons.favorite_border_rounded,
+                      '我喜欢',
+                      () => _push(
+                        SongListPage(title: '我喜欢', songs: Music.I.liked),
+                      ),
+                    ),
+                  for (final p in Music.I.playlists.take(30))
+                    item(
+                      Icons.queue_music_rounded,
+                      p.name,
+                      () => _push(PlaylistPage(id: p.id)),
+                    ),
+                ],
+                // ---- v1.5：学习 ----
+                group('study', '学习'),
+                if (opened('study')) ...[
+                  item(
+                    Icons.center_focus_strong_rounded,
+                    StudyFocus.I.on ? '结束专注' : '专注模式',
+                    () {
+                      _closeDrawer();
+                      _toggleFocus();
+                    },
+                    on: StudyFocus.I.on,
+                  ),
+                  item(
+                    Icons.event_available_rounded,
+                    '高考打卡',
+                    () => _push(const GaokaoPage()),
+                  ),
+                  item(
+                    Icons.style_rounded,
+                    '每日单词卡',
+                    () => _push(const WordsPage()),
+                  ),
+                  item(
+                    Icons.task_alt_rounded,
+                    '网课笔记',
+                    () => _push(const LessonsPage()),
+                  ),
+                  item(
+                    Icons.school_outlined,
+                    '学习笔记本',
+                    () => _push(const NotebooksPage()),
+                  ),
+                ],
+                if (ups.isNotEmpty && !StudyFocus.I.upsHidden)
+                  group('ups', '关注的 UP'),
+                if (opened('ups') && !StudyFocus.I.upsHidden)
                   for (final u in ups)
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -1202,6 +1556,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 TextButton(
                   onPressed: _enterGuest,
                   child: const Text('先不登录，随便看看'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const GuidePage()),
+                  ),
+                  child: const Text('新手教程'),
                 ),
                 if (_status.isNotEmpty)
                   Padding(

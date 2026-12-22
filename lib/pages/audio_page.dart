@@ -1,10 +1,15 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../media.dart';
+import '../song_meta.dart';
 import '../ui.dart';
 import 'lyrics_view.dart';
+import 'music_page.dart';
 import 'sleep_sheet.dart';
+import '../catfood.dart';
 
 /// 打开「正在听」页
 void openAudioPage(BuildContext context) => Navigator.push(
@@ -37,18 +42,17 @@ class AudioPage extends StatelessWidget {
                   child: cur == null || cur.cover.isEmpty
                       ? Container(
                           color: cs.surfaceContainerHighest,
-                          child: Icon(
-                            Icons.headphones_rounded,
-                            size: 72,
-                            color: cs.onSurfaceVariant,
-                          ),
+                          child: CatFood.on
+                              ? const Center(
+                                  child: CatSticker('audio', size: 150),
+                                )
+                              : Icon(
+                                  Icons.headphones_rounded,
+                                  size: 72,
+                                  color: cs.onSurfaceVariant,
+                                ),
                         )
-                      : Image.network(
-                          httpsUrl(cur.cover),
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) =>
-                              Container(color: cs.surfaceContainerHighest),
-                        ),
+                      : _bigCover(cur.cover, cs),
                 ),
               ),
               const SizedBox(height: 16),
@@ -67,7 +71,7 @@ class AudioPage extends StatelessWidget {
                   ),
                 ),
               if (cur != null) ...[
-                const SizedBox(height: 8),
+                NowPlayingActions(cur, key: ValueKey(cur.id)),
                 LyricsView(entry: cur, player: p),
               ],
               const SizedBox(height: 12),
@@ -213,4 +217,25 @@ class AudioPage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// v1.6：「正在听」的大封面。本机图片（下载时存的封面）直接读文件；网上的先用本机缓存
+Widget _bigCover(String c, ColorScheme cs) {
+  Widget empty() => Container(color: cs.surfaceContainerHighest);
+  final local = c.startsWith('http') || c.startsWith('//')
+      ? CoverCache.cachedSync(c)
+      : c;
+  if (local != null && local.isNotEmpty && File(local).existsSync()) {
+    return Image.file(
+      File(local),
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => empty(),
+    );
+  }
+  if (!c.startsWith('http') && !c.startsWith('//')) return empty();
+  return Image.network(
+    httpsUrl(c),
+    fit: BoxFit.cover,
+    errorBuilder: (_, _, _) => empty(),
+  );
 }

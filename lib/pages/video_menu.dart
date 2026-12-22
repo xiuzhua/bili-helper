@@ -3,15 +3,22 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../media.dart';
 import '../store.dart';
+import '../study_focus.dart';
 import '../widgets.dart';
 import 'ai_summary_sheet.dart';
+import 'study_page.dart';
 import 'audio_page.dart';
+import 'clip_page.dart';
+import 'cmt_scrape_page.dart';
 import 'comments_page.dart';
 import 'edit_my_video_page.dart';
 import 'episodes_page.dart';
+import 'lesson_page.dart';
+import 'music_page.dart';
 import 'player_page.dart';
 import 'share_card_page.dart';
 import 'stein_page.dart';
+import 'words_page.dart';
 
 /// v1.2.0：长按视频弹出的菜单：在线预览 / AI 总结（v1.3.0）/ 只听声音 / 分享卡片 / 选集分P
 Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
@@ -43,6 +50,16 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
               );
             },
           ),
+          // v1.5：只下载其中一段
+          ListTile(
+            leading: const Icon(Icons.content_cut_rounded),
+            title: const Text('只下载其中一段'),
+            subtitle: const Text('填开始和结束时间，或让 AI 从字幕里挑'),
+            onTap: () {
+              Navigator.pop(ctx);
+              openClip(context, v);
+            },
+          ),
           ListTile(
             leading: const Icon(Icons.auto_awesome_outlined),
             title: const Text('AI 总结'),
@@ -50,6 +67,34 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
             onTap: () {
               Navigator.pop(ctx);
               showAiSummary(context, v);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.school_outlined),
+            title: const Text('用这个视频学习'),
+            subtitle: const Text('章节、问答、笔记、导图、测验和错题本'),
+            onTap: () {
+              Navigator.pop(ctx);
+              openStudy(context, v);
+            },
+          ),
+          // v1.5：网课笔记 / 单词卡
+          ListTile(
+            leading: const Icon(Icons.task_alt_rounded),
+            title: const Text('课后小结'),
+            subtitle: const Text('看完这节课：AI 出知识点小结和几道小测，记进网课笔记'),
+            onTap: () {
+              Navigator.pop(ctx);
+              openLesson(context, v);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.style_outlined),
+            title: const Text('挑生词做单词卡'),
+            subtitle: const Text('英文视频：从字幕里挑高考生词，加进每日单词卡'),
+            onTap: () {
+              Navigator.pop(ctx);
+              wordsFromVideo(context, v);
             },
           ),
           // v1.3：自己的投稿可以改标题 / 封面
@@ -141,18 +186,29 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
               );
             },
           ),
-          ListTile(
-            leading: const Icon(Icons.forum_outlined),
-            title: const Text('评论区'),
-            subtitle: const Text('看全部评论和楼中楼，可以一条条回复'),
-            onTap: () {
-              Navigator.pop(ctx);
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => CommentsPage(video: v)),
-              );
-            },
-          ),
+          if (!StudyFocus.I.commentsHidden) // v1.5：专注时藏起评论区
+            ListTile(
+              leading: const Icon(Icons.forum_outlined),
+              title: const Text('评论区'),
+              subtitle: const Text('看全部评论和楼中楼，可以一条条回复'),
+              onTap: () {
+                Navigator.pop(ctx);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => CommentsPage(video: v)),
+                );
+              },
+            ),
+          if (!StudyFocus.I.commentsHidden)
+            ListTile(
+              leading: const Icon(Icons.save_alt_rounded),
+              title: const Text('抓取评论'),
+              subtitle: const Text('导出成网页 / Excel / CSV，可以让 AI 总结大家在说什么'),
+              onTap: () {
+                Navigator.pop(ctx);
+                openCmtScrape(context, v);
+              },
+            ),
           ListTile(
             leading: const Icon(Icons.headphones_rounded),
             title: const Text('只听声音'),
@@ -160,6 +216,18 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
             onTap: () async {
               Navigator.pop(ctx);
               await listenOnline(context, v);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.playlist_add_rounded),
+            title: const Text('加到歌单'),
+            subtitle: const Text('在线的歌也能放进听歌区的歌单'),
+            onTap: () async {
+              Navigator.pop(ctx);
+              final s = await songOfVideo(context, v);
+              if (s != null && context.mounted) {
+                await addToPlaylistSheet(context, [s]);
+              }
             },
           ),
           ListTile(

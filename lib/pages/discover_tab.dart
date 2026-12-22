@@ -4,11 +4,13 @@ import '../api.dart';
 import '../batch.dart';
 import '../discover_filter.dart';
 import '../store.dart';
+import '../study_focus.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import 'at_page.dart';
 import 'video_menu.dart';
 import 'toy_page.dart';
+import 'notebook_page.dart';
 
 /// 「发现」页：推荐 / 热门 / 搜索，都能多选后点赞、投币、下载、@ 关注的人
 class DiscoverTab extends StatefulWidget {
@@ -60,9 +62,20 @@ class _DiscoverTabState extends State<DiscoverTab> {
     );
   }
 
+  /// v1.5：专注模式藏起推荐和热门，只留搜索
+  bool get _focusOn => StudyFocus.I.feedHidden;
+
+  void _onFocus() {
+    if (!mounted) return;
+    if (_focusOn && _src != _Src.search) _src = _Src.search;
+    setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
+    if (_focusOn) _src = _Src.search;
+    StudyFocus.I.addListener(_onFocus);
     _scroll.addListener(() {
       if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 400)
         _more();
@@ -90,6 +103,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
   void dispose() {
     DiscoverTab.wantSearch.removeListener(_onWantSearch);
     DiscoverTab.searchText.removeListener(_onSearchText);
+    StudyFocus.I.removeListener(_onFocus);
     _scroll.dispose();
     _kw.dispose();
     _focus.dispose();
@@ -252,7 +266,9 @@ class _DiscoverTabState extends State<DiscoverTab> {
                 focusNode: _focus,
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
-                  hintText: '搜视频，比如：抽象 / 鬼畜 / 搞笑',
+                  hintText: _focusOn
+                      ? '搜网课，比如：高中物理 动量守恒'
+                      : '搜视频，比如：抽象 / 鬼畜 / 搞笑',
                   prefixIcon: const Icon(Icons.search_rounded),
                   suffixIcon: IconButton(
                     icon: const Icon(Icons.arrow_forward_rounded),
@@ -268,29 +284,42 @@ class _DiscoverTabState extends State<DiscoverTab> {
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 children: [
-                  tab(_Src.rcmd, '推荐', Icons.auto_awesome),
-                  tab(_Src.hot, '热门', Icons.local_fire_department),
+                  if (!_focusOn) ...[
+                    tab(_Src.rcmd, '推荐', Icons.auto_awesome),
+                    tab(_Src.hot, '热门', Icons.local_fire_department),
+                  ],
                   tab(
                     _Src.search,
                     _keyword.isEmpty ? '搜索' : '搜「$_keyword」',
                     Icons.search,
                   ),
                   // v1.5.0：B站 Toy 小游戏 / 测试，单独一页
-                  ActionChip(
-                    avatar: Icon(
-                      Icons.videogame_asset_outlined,
-                      size: 16,
-                      color: cs.primary,
+                  if (_focusOn)
+                    Center(
+                      child: Text(
+                        '专注中：推荐、热门先藏起来了',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    )
+                  else
+                    ActionChip(
+                      avatar: Icon(
+                        Icons.videogame_asset_outlined,
+                        size: 16,
+                        color: cs.primary,
+                      ),
+                      label: const Text('Toy 小游戏'),
+                      shape: StadiumBorder(
+                        side: BorderSide(color: glassEdge(context)),
+                      ),
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const ToyHubPage()),
+                      ),
                     ),
-                    label: const Text('Toy 小游戏'),
-                    shape: StadiumBorder(
-                      side: BorderSide(color: glassEdge(context)),
-                    ),
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const ToyHubPage()),
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -352,7 +381,9 @@ class _DiscoverTabState extends State<DiscoverTab> {
                               _items.isNotEmpty
                                   ? '加载的 ${_items.length} 个都被筛掉了，改改筛选或往下加载'
                                   : _src == _Src.search
-                                  ? '输入关键词搜一搜'
+                                  ? (_focusOn
+                                        ? '专注中，推荐和热门先藏起来了。\n搜你要学的课吧喵'
+                                        : '输入关键词搜一搜')
                                   : '没有内容，点右边刷新',
                             ),
                     )
@@ -406,6 +437,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
               onAct: _act,
               onDownload: _download,
               onAt: _at,
+              onStudy: () => studyPicked(context, _picked),
               count: _sel.length,
             )
           : null,

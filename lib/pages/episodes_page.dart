@@ -5,6 +5,7 @@ import '../batch.dart';
 import '../dl_rules.dart';
 import '../widgets.dart';
 import 'at_page.dart';
+import 'notebook_page.dart';
 
 /// 长按视频 / 分享页点「选集」：先拿详情，有分P或合集就打开选集页，没有就提示一句
 Future<void> openEpisodes(BuildContext context, VideoItem v, int myMid) async {
@@ -271,6 +272,7 @@ class _EpisodesPageState extends State<EpisodesPage> {
               onAct: _act,
               onDownload: _download,
               onAt: _at,
+              onStudy: () => studyPicked(context, _picked),
               count: _tab == _Tab.season ? _count : 1,
             )
           : null,

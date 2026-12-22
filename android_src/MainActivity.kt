@@ -51,6 +51,8 @@ class MainActivity : AudioServiceActivity() {
     private var channel: MethodChannel? = null
     private var pendingShare: String? = null
     private val worker = Executors.newSingleThreadExecutor()
+    // v1.7：朗读一段可能要几十秒，单独一个线程，不堵住别的后台活
+    private val ttsWorker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -86,6 +88,17 @@ class MainActivity : AudioServiceActivity() {
     /** 慢的活（Keystore、遍历解码器）放后台线程，做完回主线程回结果 */
     private fun bg(result: MethodChannel.Result, block: () -> Any?) {
         worker.execute {
+            try {
+                val r = block()
+                main.post { result.success(r) }
+            } catch (e: Throwable) {
+                main.post { result.error("ERR", e.message ?: e.toString(), null) }
+            }
+        }
+    }
+
+    private fun bgTts(result: MethodChannel.Result, block: () -> Any?) {
+        ttsWorker.execute {
             try {
                 val r = block()
                 main.post { result.success(r) }
@@ -172,6 +185,13 @@ class MainActivity : AudioServiceActivity() {
                         pipH = call.argument<Int>("h") ?: 9
                         result.success(null)
                     }
+                    // v1.4-B：下载前查剩余空间（文件夹还没建时往上找）
+                    "freeBytes" -> bg(result) {
+                        var f: File? = File(call.argument<String>("path") ?: "")
+                        while (f != null && !f.exists()) f = f.parentFile
+                        if (f == null) null else android.os.StatFs(f.path).availableBytes
+                    }
+                    "metered" -> result.success(metered())
                     "multicastLock" -> {
                         multicast(call.argument<Boolean>("on") ?: false)
                         result.success(null)
@@ -205,6 +225,15 @@ class MainActivity : AudioServiceActivity() {
                         val fps = call.argument<Double>("fps") ?: 30.0
                         val hdr = call.argument<Boolean>("hdr") ?: false
                         bg(result) { MediaCaps.canDecode(mime, w, h, fps, hdr) }
+                    }
+                    // ---- v1.7：手机自带的语音朗读（复习音频） ----
+                    "ttsStatus" -> bgTts(result) { SysTts.status(applicationContext) }
+                    "ttsToFile" -> {
+                        val text = call.argument<String>("text") ?: ""
+                        val path = call.argument<String>("path") ?: ""
+                        val rate = (call.argument<Double>("rate") ?: 1.0).toFloat()
+                        val pitch = (call.argument<Double>("pitch") ?: 1.0).toFloat()
+                        bgTts(result) { SysTts.toFile(applicationContext, text, path, rate, pitch) }
                     }
                     else -> result.notImplemented()
                 }
@@ -269,6 +298,9 @@ class MainActivity : AudioServiceActivity() {
     override fun onDestroy() {
         multicast(false)
         channel = null
+        worker.shutdown() // v1.4-B2：后台线程池跟着关
+        ttsWorker.shutdown()
+        SysTts.shutdown()
         super.onDestroy()
     }
 
@@ -309,8 +341,25 @@ class MainActivity : AudioServiceActivity() {
         e.message ?: "打不开"
     }
 
-    private fun uriOf(path: String): Uri =
-        FileProvider.getUriForFile(this, "$packageName.files", File(path))
+    private fun uriOf(path: String): Uri {
+        // v1.4-B2：App 私有目录（登录文件、设置、数据库）不许打开 / 分享出去；只放行缓存目录（分享卡片图片）
+        require(shareable(path)) { "这个文件在 App 私有目录里，不能打开或分享" }
+        return FileProvider.getUriForFile(this, "$packageName.files", File(path))
+    }
+
+    private fun shareable(path: String): Boolean {
+        val c = File(path).canonicalPath
+        fun under(d: File?) = d != null && (c + "/").startsWith(d.canonicalPath + "/")
+        if (under(cacheDir) || under(externalCacheDir)) return true
+        val data = File(applicationInfo.dataDir)
+        return !(under(data) || under(filesDir.parentFile) || under(noBackupFilesDir))
+    }
+
+    /** v1.4-B2：现在是不是按流量计费的网络（手机流量、个人热点） */
+    private fun metered(): Boolean {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+        return cm?.isActiveNetworkMetered ?: false
+    }
 
     private fun scan(paths: List<String>) {
         if (paths.isEmpty()) return
@@ -323,6 +372,7 @@ class MainActivity : AudioServiceActivity() {
     private fun open(path: String): String {
         val f = File(path)
         if (!f.exists()) return "文件不在了（可能被删了或移走了）"
+        if (!shareable(path)) return "这个文件在 App 私有目录里，不能打开"
         val intent = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uriOf(path), mimeOfPath(path))
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -352,8 +402,8 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun share(paths: List<String>): String {
-        val files = paths.filter { File(it).exists() }
-        if (files.isEmpty()) return "文件都不在了"
+        val files = paths.filter { File(it).exists() && shareable(it) }
+        if (files.isEmpty()) return "文件都不在了，或在 App 私有目录里不能分享"
         val uris = ArrayList(files.map { uriOf(it) })
         val mimes = files.map { mimeOfPath(it) }.distinct()
         val type = when {

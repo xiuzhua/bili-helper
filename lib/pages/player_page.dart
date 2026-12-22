@@ -7,6 +7,11 @@ import 'package:video_player/video_player.dart';
 
 import '../api.dart';
 import '../lan_sync.dart';
+import '../ai.dart';
+import '../ai_learn.dart';
+import '../ai_study.dart';
+import '../lesson.dart';
+import '../learn_along.dart';
 import '../cast.dart';
 import '../media.dart';
 import '../native.dart';
@@ -15,10 +20,16 @@ import '../player_keys.dart';
 import '../win.dart';
 import '../sleep_timer.dart';
 import '../store.dart';
+import '../study_focus.dart';
 import '../widgets.dart';
+import 'ai_learn_pages.dart';
 import 'audio_page.dart';
+import 'clip_page.dart';
 import 'cast_sheet.dart';
+import 'lesson_page.dart';
+import 'learn_along_page.dart';
 import 'sleep_sheet.dart';
+import '../catfood.dart';
 
 /// v1.2.0：App 内看视频。两种来源：
 ///  - 本地文件（下载好的 MP4 / MKV）
@@ -68,6 +79,19 @@ class _PlayerPageState extends State<PlayerPage> {
 
   bool _firstOpen = true;
   bool _endSent = false; // 「播完这一个就停」只报一次
+  bool _lessonChecked = false; // v1.5：看到九成时问一次要不要出课后小结
+  bool _lessonAsk = false;
+  bool _subOn = false; // v1.5：下面显示字幕（英文可以点词）
+  List<SubLine>? _subs;
+  // v1.7：边看边测（看网课时每过一段停下来做两道题）
+  late bool _lq = LiveQuiz.on;
+  List<Checkpoint>? _cps;
+  List<SubLine> _lqLines = const [];
+  bool _lqLoading = false;
+  final _lqDone = <String>{};
+  final _lqJobs = <String, Future<List<QuizQ>>>{};
+  double _lqPrev = 0;
+  bool _lqShowing = false;
   bool _armed = false; // 按 Home 自动进小窗
   bool _pipOk = false;
   String _hint = '';
@@ -85,6 +109,10 @@ class _PlayerPageState extends State<PlayerPage> {
   void initState() {
     super.initState();
     SleepTimer.I.register('video', () async => _c?.pause());
+    SleepTimer.I.registerVolume(
+      'video',
+      (v) async => _c?.setVolume(v),
+    ); // v1.5：淡出
     Native.pipSupported().then((v) {
       if (mounted) setState(() => _pipOk = v);
     });
@@ -191,6 +219,149 @@ class _PlayerPageState extends State<PlayerPage> {
     _autoHide();
   }
 
+  // v1.5：边看边问
+  Future<void> _liveAsk() async {
+    final c = _c;
+    if (c == null) return;
+    final at = c.value.position.inMilliseconds / 1000;
+    final was = c.value.isPlaying;
+    await c.pause();
+    if (!mounted) return;
+    final v = widget.video;
+    final cid = _cid;
+    await showLiveAsk(
+      context,
+      title: _title,
+      at: at,
+      frames: () async => v != null
+          ? (_src?.urls ?? await FrameGrab.urlsOf(v.bvid, cid))
+          : [widget.path],
+      lines: v == null
+          ? null
+          : () async =>
+                _subs ?? (await Study.load(v, cid: cid, extras: false)).lines,
+      jump: (s) => c.seekTo(Duration(seconds: s)),
+    );
+    if (was && mounted && identical(c, _c)) await c.play();
+  }
+
+  // v1.5：字幕面板
+  Future<void> _toggleSubs() async {
+    setState(() => _subOn = !_subOn);
+    final v = widget.video;
+    if (!_subOn || _subs != null || v == null) return;
+    final cid = _cid;
+    try {
+      final l = (await Study.load(v, cid: cid, extras: false)).lines;
+      if (mounted && cid == _cid) setState(() => _subs = l);
+    } catch (_) {
+      if (mounted && cid == _cid) setState(() => _subs = const []);
+    }
+  }
+
+  // ---------------- v1.7：边看边测 ----------------
+
+  /// 读字幕、算出在哪几处停
+  Future<void> _lqPrepare() async {
+    final v = widget.video;
+    if (!_lq || v == null || _cps != null || _lqLoading) return;
+    _lqLoading = true;
+    final cid = _cid;
+    try {
+      final src = await Study.load(v, cid: cid, extras: false);
+      if (!mounted || cid != _cid) return;
+      _lqLines = src.lines;
+      final cps = checkpoints(
+        src.lines,
+        every: LiveQuiz.everyMin * 60.0,
+        chapterStarts: [for (final c in src.upChapters) c.from.round()],
+      );
+      setState(() => _cps = cps);
+    } catch (_) {
+      if (mounted && cid == _cid) setState(() => _cps = const []);
+    } finally {
+      _lqLoading = false;
+    }
+  }
+
+  Future<List<QuizQ>> _lqJob(Checkpoint c) {
+    final v = widget.video!;
+    return _lqJobs[c.id] ??= LiveQuiz.make(
+      bvid: v.bvid,
+      cid: _cid,
+      title: v.title,
+      lines: _lqLines,
+      c: c,
+    );
+  }
+
+  void _lqTick(VideoPlayerValue v) {
+    if (!_lq || !_online || _lqShowing) return;
+    final pos = v.position.inMilliseconds / 1000;
+    final prev = _lqPrev;
+    _lqPrev = pos;
+    if (_cps == null) {
+      if (pos > 3) _lqPrepare();
+      return;
+    }
+    final cps = _cps!;
+    if (cps.isEmpty || !v.isPlaying || !AiConfig.current.ready) return;
+    // 快到了先出题
+    final up = upcoming(cps, pos, started: _lqJobs.keys.toSet());
+    if (up != null) _lqJob(cps[up]).ignore();
+    final i = crossed(cps, prev, pos, done: _lqDone);
+    if (i != null) _lqStop(cps[i]);
+  }
+
+  Future<void> _lqStop(Checkpoint cp) async {
+    final c = _c;
+    if (c == null || _lqShowing) return;
+    _lqDone.add(cp.id);
+    _lqShowing = true;
+    await c.pause();
+    if (!mounted) return;
+    final v = widget.video!;
+    final job = _lqJob(cp);
+    // 出题失败了下次到这里还能再试
+    job.catchError((_) {
+      _lqJobs.remove(cp.id);
+      return <QuizQ>[];
+    }).ignore();
+    var jumped = false;
+    await showStopQuiz(
+      context,
+      qs: job,
+      bvid: v.bvid,
+      cid: _cid,
+      title: v.title,
+      range: '${mmss(cp.from)}～${mmss(cp.to)}',
+      jump: (s) {
+        jumped = true;
+        c.seekTo(Duration(seconds: s));
+      },
+    );
+    _lqShowing = false;
+    _lqPrev = c.value.position.inMilliseconds / 1000;
+    if (jumped) _lqDone.remove(cp.id); // 回去再看，看完这段再问一次
+    if (mounted && identical(c, _c)) await c.play();
+  }
+
+  Future<void> _lqToggle() async {
+    setState(() => _lq = !_lq);
+    if (_lq) {
+      if (!AiConfig.current.ready) {
+        toast(context, AiConfig.notReadyWhy);
+        return;
+      }
+      _lqPrev = _c?.value.position.inMilliseconds.toDouble() ?? 0;
+      _lqPrev /= 1000;
+      await _lqPrepare();
+      if (!mounted) return;
+      final n = _cps?.length ?? 0;
+      toast(context, n == 0 ? '这个视频没有字幕（或太短），出不了题' : '开了：这节课会停 $n 次，每次两道题');
+    }
+  }
+
   void _fail(String m) {
     if (mounted) {
       setState(() {
@@ -214,6 +385,21 @@ class _PlayerPageState extends State<PlayerPage> {
       } else if (!ended) {
         _endSent = false;
       }
+      // v1.5：网课看到九成，问一句要不要出课后小结和小测
+      if (_online && !_lessonChecked && v.duration > Duration.zero) {
+        final total = v.duration.inSeconds.toDouble();
+        final w = v.position.inSeconds.toDouble();
+        if (total >= 180 && w >= total * 0.9) {
+          _lessonChecked = true;
+          _lessonAsk = Lessons.shouldAsk(
+            watched: w,
+            total: total,
+            focusOn: StudyFocus.I.on,
+            logged: Lessons.find(widget.video!.bvid, _cid) != null,
+          );
+        }
+      }
+      _lqTick(v);
       // 正在放时按 Home 自动进小窗（设置里可关）
       final want = _pipOk && v.isPlaying && Store.I.flag('pipAuto', true);
       if (want != _armed) {
@@ -223,6 +409,16 @@ class _PlayerPageState extends State<PlayerPage> {
       }
     }
     if (mounted) setState(() {});
+  }
+
+  String _lqStatus(double pos) {
+    if (!_lq) return '看一段停一下，做两道题';
+    final cps = _cps;
+    if (cps == null) return '在读字幕…';
+    if (cps.isEmpty) return '这个视频没有字幕，出不了题';
+    final next = cps.where((c) => !_lqDone.contains(c.id) && c.to > pos);
+    if (next.isEmpty) return '这节课的小题都做过了';
+    return '下一次在 ${mmss(next.first.to)} · 共 ${cps.length} 次';
   }
 
   (int, int) _ratio(VideoPlayerValue v) {
@@ -271,7 +467,14 @@ class _PlayerPageState extends State<PlayerPage> {
       if (qn != null) _qn = qn;
       if (cid != null) {
         _cid = cid;
+        _subs = null; // v1.5：换了分P，字幕重新读
         _c?.removeListener(_onTick);
+        _lessonChecked = false;
+        _lessonAsk = false;
+        _cps = null; // v1.7：换了分P，停点重新算
+        _lqDone.clear();
+        _lqJobs.clear();
+        _lqPrev = 0;
       }
     });
     if (cid != null) {
@@ -409,6 +612,22 @@ class _PlayerPageState extends State<PlayerPage> {
               onPressed: _pip,
             ),
           const SleepButton(),
+          // v1.5：从现在放到的地方开始，只下一段
+          if (_online)
+            IconButton(
+              tooltip: '只下载其中一段',
+              icon: const Icon(Icons.content_cut_rounded),
+              onPressed: () {
+                final v = widget.video!;
+                final at = (c?.value.position.inSeconds ?? 0).toDouble();
+                openClip(
+                  context,
+                  _cid > 0 ? v.withCids([_cid]) : v,
+                  from: at,
+                  to: at + 60,
+                );
+              },
+            ),
           if (_online && src != null && src.accept.length > 1)
             PopupMenuButton<int>(
               tooltip: '清晰度',
@@ -474,6 +693,133 @@ class _PlayerPageState extends State<PlayerPage> {
                     ),
             ),
           ),
+          if (_online && _lessonAsk)
+            Card(
+              margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+              color: cs.primaryContainer,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 8, 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '这节课快看完啦，要出一份课后小结和几道小测吗？',
+                      style: TextStyle(color: cs.onPrimaryContainer),
+                    ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton(
+                          onPressed: () => setState(() => _lessonAsk = false),
+                          child: const Text('不用'),
+                        ),
+                        FilledButton(
+                          onPressed: () {
+                            setState(() => _lessonAsk = false);
+                            _c?.pause();
+                            openLesson(context, widget.video!, cid: _cid);
+                          },
+                          child: const Text('出小结'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          // v1.5：边看边问 / 字幕（英文能点词）
+          if (c != null && c.value.isInitialized)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      icon: const Icon(Icons.question_answer_outlined),
+                      label: const Text('边看边问'),
+                      onPressed: _liveAsk,
+                    ),
+                  ),
+                  if (_online) ...[
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        icon: Icon(
+                          _subOn
+                              ? Icons.subtitles_off_outlined
+                              : Icons.subtitles_outlined,
+                        ),
+                        label: Text(_subOn ? '收起字幕' : '字幕 · 点词'),
+                        onPressed: _toggleSubs,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          // v1.7：边看边测
+          if (_online && c != null && c.value.isInitialized)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+              child: Row(
+                children: [
+                  FilterChip(
+                    avatar: const Icon(Icons.quiz_outlined, size: 18),
+                    label: const Text('边看边测'),
+                    selected: _lq,
+                    onSelected: (_) => _lqToggle(),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _lqStatus(c.value.position.inSeconds.toDouble()),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: cs.onSurfaceVariant,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '边看边测设置',
+                    icon: const Icon(Icons.tune_rounded, size: 20),
+                    onPressed: () async {
+                      await showLiveQuizSettings(context);
+                      if (mounted) setState(() {});
+                    },
+                  ),
+                ],
+              ),
+            ),
+          if (_subOn && c != null)
+            ValueListenableBuilder<VideoPlayerValue>(
+              valueListenable: c,
+              builder: (_, v, _) {
+                final l = _subs;
+                if (l == null) {
+                  return const Padding(
+                    padding: EdgeInsets.fromLTRB(16, 10, 16, 0),
+                    child: LinearProgressIndicator(),
+                  );
+                }
+                if (l.isEmpty) {
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                    child: Text(
+                      '这个视频没有字幕',
+                      style: TextStyle(color: cs.onSurfaceVariant),
+                    ),
+                  );
+                }
+                return SubtitlePanel(
+                  lines: l,
+                  pos: v.position.inMilliseconds / 1000,
+                  seek: (s) =>
+                      c.seekTo(Duration(milliseconds: (s * 1000).round())),
+                );
+              },
+            ),
           if (_online) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
@@ -502,8 +848,10 @@ class _PlayerPageState extends State<PlayerPage> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: OutlinedButton.icon(
-                      icon: const Icon(Icons.headphones_rounded),
-                      label: const Text('只听声音'),
+                      icon: CatFood.on
+                          ? const CatSticker('audio', size: 28)
+                          : const Icon(Icons.headphones_rounded),
+                      label: Text(CatFood.on ? '只听声音喵' : '只听声音'),
                       onPressed: () async {
                         await _c?.pause();
                         final v = widget.video!;

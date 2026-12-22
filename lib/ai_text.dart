@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 //  - 视频没有 B站 官方总结时，读字幕写总结
 //  - 下载字幕时翻译成另一种语言，做双语字幕
 import 'ai.dart';
+import 'ai_cache.dart';
 import 'api.dart';
 
 String _mmss(double s) {
@@ -73,15 +74,31 @@ Future<AiSummary> summarizeWithMyAi(
   List<SubLine> lines, {
   void Function(String soFar)? onText,
   CancelToken? cancel,
+  String cacheId = '',
+  bool fresh = false,
 }) async {
   final c = AiConfig.current;
-  if (!c.ready) return const AiSummary(ok: false, why: '还没配置 AI 模型');
+  if (!c.ready) return AiSummary(ok: false, why: AiConfig.notReadyWhy);
+  // v1.4-C1：同一个视频总结过就直接用存下的，不再花钱
+  final model = c.light.label;
+  if (!fresh && cacheId.isNotEmpty) {
+    final hit = await AiCache.get('sum', cacheId, model: model);
+    if (hit != null) return parseMySummary(hit);
+  }
   if (lines.isEmpty) return const AiSummary(ok: false, why: '这个视频没有字幕，没法读');
   final msgs = [AiMsg('user', '视频标题：$title\n\n字幕：\n${subsForPrompt(lines)}')];
-  final cli = AiClient(c);
+  final cli = AiClient(c.light);
+  Future<AiSummary> keep(String text) async {
+    final s = parseMySummary(text);
+    if (s.ok && cacheId.isNotEmpty) {
+      await AiCache.put('sum', cacheId, text, model: model);
+    }
+    return s;
+  }
+
   if (onText == null) {
     final (text, _) = await cli.chat(_sumPrompt, msgs, const []);
-    return parseMySummary(text);
+    return keep(text);
   }
   final buf = StringBuffer();
   final r = await cli.chatStream(
@@ -95,7 +112,7 @@ Future<AiSummary> summarizeWithMyAi(
       onText(buf.toString());
     },
   );
-  return parseMySummary(r.text.isNotEmpty ? r.text : buf.toString());
+  return keep(r.text.isNotEmpty ? r.text : buf.toString());
 }
 
 /// v1.3：字幕里找词（几个词都出现才算），返回「[mm:ss] 那句话」
@@ -144,7 +161,7 @@ Future<List<String>> translateWithMyAi(
   void Function(double)? onProgress,
 }) async {
   final c = AiConfig.current;
-  if (!c.ready) throw StateError('还没配置 AI 模型');
+  if (!c.ready) throw StateError(AiConfig.notReadyWhy);
   final out = <String>[];
   for (var i = 0; i < lines.length; i += translateBatch) {
     final part = lines.skip(i).take(translateBatch).toList();
@@ -152,7 +169,7 @@ Future<List<String>> translateWithMyAi(
       for (var k = 0; k < part.length; k++)
         '${k + 1}|${part[k].text.replaceAll('\n', ' ')}',
     ].join('\n');
-    final (text, _) = await AiClient(c).chat(
+    final (text, _) = await AiClient(c.light).chat(
       '你是字幕翻译。把每一行翻译成$target，保持编号，输出格式「编号|译文」，一行一句，不要解释。',
       [AiMsg('user', body)],
       const [],

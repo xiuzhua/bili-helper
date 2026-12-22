@@ -6,11 +6,17 @@ import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
+import 'ai_assist.dart';
+import 'ai_more.dart';
 import 'ai_img.dart';
+import 'ai_usage.dart';
 import 'api.dart';
 import 'batch.dart';
 import 'dsh.dart';
 import 'mcp.dart';
+import 'media.dart';
+import 'music.dart';
+import 'notebook.dart';
 import 'native.dart';
 import 'plat.dart';
 import 'runner.dart';
@@ -19,6 +25,7 @@ import 'subs.dart';
 import 'ai_text.dart';
 import 'comments.dart';
 import 'video_eye.dart';
+import 'catfood.dart';
 
 // =====================================================================
 // AI 助手：全在手机上跑，App 直接请求用户自己填的模型接口，不经过任何中转服务器。
@@ -49,6 +56,10 @@ class AiConfig {
 
   /// v1.3：思考强度：'' 自动（不传）/ low / medium / high
   String effort;
+
+  /// v1.4-C1：做小活（总结、翻译、压缩上下文、记忆）用的模型；空 = 和主模型一样。
+  /// 同一个接口、同一个 Key，只换模型名（Azure 是部署名）
+  String fastModel;
   AiConfig({
     this.provider = AiProvider.openai,
     this.base = '',
@@ -58,7 +69,27 @@ class AiConfig {
     this.apiVersion = '2024-10-21',
     List<String>? models,
     this.effort = '',
+    this.fastModel = '',
   }) : models = models ?? [];
+
+  AiConfig copy({String? model, String? deployment}) => AiConfig(
+    provider: provider,
+    base: base,
+    key: key,
+    model: model ?? this.model,
+    deployment: deployment ?? this.deployment,
+    apiVersion: apiVersion,
+    models: List.of(models),
+    effort: effort,
+    fastModel: fastModel,
+  );
+
+  /// v1.4-C1：小活用的配置（没填小模型就是自己）
+  AiConfig get light {
+    final f = fastModel.trim();
+    if (f.isEmpty) return this;
+    return provider == AiProvider.azure ? copy(deployment: f) : copy(model: f);
+  }
 
   /// 可切换的全部模型（当前的在第一个，去重）
   List<String> get allModels {
@@ -90,6 +121,13 @@ class AiConfig {
 
   static AiConfig current = AiConfig();
 
+  /// v1.4-B2：本机加密存的 AI Key 解不开了
+  static bool keyLost = false;
+
+  /// AI 用不了时给用户看的原因
+  static String get notReadyWhy =>
+      keyLost ? '本机存的 AI Key 解不开了（换过手机、恢复过系统或清过数据），请在设置里重新填 Key' : '还没配置 AI 模型';
+
   static Future<AiConfig> load() async {
     final st = Store.I;
     final c = AiConfig(
@@ -106,13 +144,19 @@ class AiConfig {
           .where((e) => e.isNotEmpty)
           .toList(),
       effort: efforts.containsKey(st.str('aiEffort')) ? st.str('aiEffort') : '',
+      fastModel: st.str('aiFast'),
     );
     var k = st.str('aiKey');
     final enc = st.str('aiKeyEnc');
     if (enc.isNotEmpty) {
       try {
         k = utf8.decode(base64.decode(await Native.decrypt(enc)));
-      } catch (_) {}
+        keyLost = false;
+      } catch (e) {
+        // v1.4-B2：解不开（换过手机、恢复过系统、清过数据）时说清楚，别让人以为是 Key 填错了
+        keyLost = true;
+        await st.addLog('AI Key 解不开了，需要重新填：$e');
+      }
     }
     c.key = k;
     return current = c;
@@ -131,6 +175,7 @@ class AiConfig {
       models.map((e) => e.trim()).where((e) => e.isNotEmpty).join('\n'),
     );
     await st.setStr('aiEffort', effort);
+    await st.setStr('aiFast', fastModel.trim());
     var done = false;
     if (key.isNotEmpty && await Native.secureOk()) {
       try {
@@ -226,7 +271,31 @@ class AiReply {
   final List<AiCall> calls;
   final String think;
   final List<Map<String, dynamic>> raw;
-  const AiReply(this.text, this.calls, {this.think = '', this.raw = const []});
+
+  /// v1.4-C1：接口报的用量（0 = 没报）
+  final int inTok;
+  final int outTok;
+  const AiReply(
+    this.text,
+    this.calls, {
+    this.think = '',
+    this.raw = const [],
+    this.inTok = 0,
+    this.outTok = 0,
+  });
+}
+
+/// v1.4-C1：从接口返回里读用量，OpenAI 兼容和 Anthropic 都认
+(int, int) usageOf(Object? u) {
+  if (u is! Map) return (0, 0);
+  int n(Object? v) => v is num ? v.toInt() : 0;
+  final i =
+      n(u['prompt_tokens']) +
+      n(u['input_tokens']) +
+      n(u['cache_read_input_tokens']) +
+      n(u['cache_creation_input_tokens']);
+  final o = n(u['completion_tokens']) + n(u['output_tokens']);
+  return (i, o);
 }
 
 class AiChat {
@@ -350,7 +419,92 @@ class AiClient {
     return (r.text, r.calls);
   }
 
+  /// v1.4-C1：限流、服务器忙、超时这类临时错误自动再试（最多 [retries] 次，等 2 秒、6 秒）
+  static int retries = 2;
+  static Duration Function(int n) backoff = (n) =>
+      Duration(seconds: n == 1 ? 2 : 6);
+
+  static bool temporary(Object e) {
+    if (e is DioException) {
+      return const {
+        DioExceptionType.connectionTimeout,
+        DioExceptionType.receiveTimeout,
+        DioExceptionType.sendTimeout,
+        DioExceptionType.connectionError,
+      }.contains(e.type);
+    }
+    if (e is ApiError) {
+      return const {
+        408,
+        409,
+        425,
+        429,
+        500,
+        502,
+        503,
+        504,
+        529,
+      }.contains(e.code);
+    }
+    return false;
+  }
+
+  Future<T> _retry<T>(
+    Future<T> Function() f,
+    CancelToken? cancel, {
+    bool Function()? started,
+  }) async {
+    for (var n = 0; ; n++) {
+      try {
+        return await f();
+      } catch (e) {
+        final again =
+            n < retries &&
+            temporary(e) &&
+            !(cancel?.isCancelled ?? false) &&
+            !(started?.call() ?? false);
+        if (!again) rethrow;
+        await Future.delayed(backoff(n + 1));
+        if (cancel?.isCancelled ?? false) rethrow;
+      }
+    }
+  }
+
+  void _record(String system, List<AiMsg> msgs, AiReply r) {
+    unawaited(
+      AiUsage.add(
+        c.label,
+        inTok: r.inTok,
+        outTok: r.outTok,
+        inText: () {
+          final b = StringBuffer(system);
+          for (final m in msgs) {
+            b.write(m.text);
+          }
+          return b.toString();
+        }(),
+        outText:
+            '${r.think}${r.text}${r.calls.map((k) => jsonEncode(k.args)).join()}',
+      ).catchError((_) {}),
+    );
+  }
+
   Future<AiReply> chatFull(
+    String system,
+    List<AiMsg> msgs,
+    List<AiTool> tools, {
+    CancelToken? cancel,
+    bool think = true,
+  }) async {
+    final r = await _retry(
+      () => _chatFull(system, msgs, tools, cancel: cancel, think: think),
+      cancel,
+    );
+    _record(system, msgs, r);
+    return r;
+  }
+
+  Future<AiReply> _chatFull(
     String system,
     List<AiMsg> msgs,
     List<AiTool> tools, {
@@ -376,7 +530,41 @@ class AiClient {
   }
 
   /// v1.3：流式版，边生成边回调 [onText] / [onThink]。接口不认流式时自动退回普通请求。
+  /// v1.4-C1：还没吐出字之前遇到临时错误会自动再试；记用量
   Future<AiReply> chatStream(
+    String system,
+    List<AiMsg> msgs,
+    List<AiTool> tools, {
+    CancelToken? cancel,
+    bool think = true,
+    required void Function(String delta) onText,
+    void Function(String delta)? onThink,
+  }) async {
+    var got = false;
+    final r = await _retry(
+      () => _chatStream(
+        system,
+        msgs,
+        tools,
+        cancel: cancel,
+        think: think,
+        onText: (d) {
+          got = true;
+          onText(d);
+        },
+        onThink: (d) {
+          got = true;
+          onThink?.call(d);
+        },
+      ),
+      cancel,
+      started: () => got,
+    );
+    _record(system, msgs, r);
+    return r;
+  }
+
+  Future<AiReply> _chatStream(
     String system,
     List<AiMsg> msgs,
     List<AiTool> tools, {
@@ -406,7 +594,7 @@ class AiClient {
       // 有的中转站不认 stream 参数：退回普通请求
       if (const {400, 404, 405, 415, 422, 501}.contains(code) &&
           msg.contains('stream')) {
-        final out = await chatFull(
+        final out = await _chatFull(
           system,
           msgs,
           tools,
@@ -570,10 +758,13 @@ class AiClient {
         ),
       );
     }
+    final (ti, to) = usageOf(d['usage']);
     return AiReply(
       '${m['content'] ?? ''}'.trim(),
       calls,
       think: '${m['reasoning_content'] ?? m['reasoning'] ?? ''}'.trim(),
+      inTok: ti,
+      outTok: to,
     );
   }
 
@@ -651,11 +842,14 @@ class AiClient {
         calls.add(AiCall('${b['id']}', '${b['name']}', _args(b['input'])));
       }
     }
+    final (ti, to) = usageOf(d['usage']);
     return AiReply(
       text.toString().trim(),
       calls,
       think: think.toString().trim(),
       raw: raw,
+      inTok: ti,
+      outTok: to,
     );
   }
 
@@ -681,6 +875,10 @@ class AiStreamAcc {
   final _blocks = <int, Map<String, dynamic>>{};
   String? error;
   bool done = false;
+
+  /// v1.4-C1：流里带的用量（OpenAI 兼容最后一块的 usage；Anthropic 的 message_start / message_delta）
+  int inTok = 0;
+  int outTok = 0;
 
   /// 喂一行 SSE；返回这一行新增的文字
   String feed(String line) => feed2(line).$1;
@@ -708,6 +906,7 @@ class AiStreamAcc {
       done = true;
       return ('', '');
     }
+    _usage(j);
     final (t, th) = anth ? _anthLine(j) : _oaiLine(j);
     _text.write(t);
     _think.write(th);
@@ -715,6 +914,15 @@ class AiStreamAcc {
   }
 
   _Slot _slot(int i) => _calls.putIfAbsent(i, _Slot.new);
+
+  void _usage(Map j) {
+    final u =
+        j['usage'] ??
+        (j['message'] is Map ? (j['message'] as Map)['usage'] : null);
+    final (i, o) = usageOf(u);
+    if (i > inTok) inTok = i;
+    if (o > outTok) outTok = o;
+  }
 
   (String, String) _oaiLine(Map j) {
     final ch = (j['choices'] as List?)?.firstOrNull;
@@ -800,6 +1008,8 @@ class AiStreamAcc {
       calls,
       think: _think.toString().trim(),
       raw: [for (final k in bk) _blocks[k]!],
+      inTok: inTok,
+      outTok: outTok,
     );
   }
 }
@@ -878,7 +1088,7 @@ final aiTools = <AiTool>[
   ),
   const AiTool(
     'watch_video',
-    '「看」一个视频：按时间均匀抽几张截图（带时间点）连同字幕一起给你看。用户想知道画面内容、'
+    '「看」一个视频：按时间均匀抽几张截图（带时间点）连同字幕、点赞最多的 5 条热评一起给你看。用户想知道画面内容、'
         '视频里出现了什么、没有字幕的视频讲了什么时用。需要当前模型能看图片',
     {
       'bvid': {'type': 'string'},
@@ -1130,6 +1340,62 @@ final aiTools = <AiTool>[
       },
     },
   ),
+  // ---------------- v1.4-C4：听歌、学习、调研 ----------------
+  const AiTool('music_library', '看听歌区：曲库有几首、自动合集和歌单的名字与首数', {}),
+  const AiTool(
+    'music_play',
+    '在 App 里放歌：按歌单 / 合集的名字放，或者按心情、场景让 AI 从曲库和歌单里挑（mood）。会直接开始播放',
+    {
+      'name': {
+        'type': 'string',
+        'description': '歌单或合集的名字，比如「我喜欢」「最近下载」「学习时听」「今日推荐」；和 mood 二选一',
+      },
+      'mood': {'type': 'string', 'description': '想听的心情或场景，比如「写作业听的纯音乐」'},
+      'mode': {
+        'type': 'string',
+        'enum': ['order', 'loopAll', 'loopOne', 'shuffle'],
+        'description': '播放方式；不填 = 用上次的',
+      },
+    },
+  ),
+  const AiTool(
+    'add_to_playlist',
+    '把视频（当在线的歌）加到听歌区的歌单；没有这个名字的歌单就新建一个',
+    {
+      'playlist': {'type': 'string', 'description': '歌单名字'},
+      ..._vidTargets,
+    },
+    ['playlist'],
+  ),
+  const AiTool(
+    'search_downloads',
+    '按意思在已下载里找（歌、视频、字幕等），返回标题、类型、UP、文件名',
+    {
+      'query': {'type': 'string', 'description': '要找什么，比如「放松的歌」「讲导数的」'},
+    },
+    ['query'],
+  ),
+  const AiTool(
+    'make_notebook',
+    '把几个视频做成学习笔记本（能跨视频问答带出处、排学习计划、复习提醒），用户在「学习」里打开',
+    {
+      'name': {'type': 'string', 'description': '笔记本名字'},
+      ..._vidTargets,
+    },
+    ['name'],
+  ),
+  const AiTool(
+    'research',
+    '深度调研：拆搜索词搜 B站、挑有字幕的视频做成笔记本、写带出处的调研报告（要一两分钟）。报告全文会返回',
+    {
+      'topic': {'type': 'string', 'description': '调研题目'},
+      'n': {'type': 'integer', 'description': '读几个视频，4～8，默认 6'},
+    },
+    ['topic'],
+  ),
+  const AiTool('up_digest', '做一次「关注更新摘要」：关注的人上次之后新发的视频，每个读字幕写几句话', {}),
+  // ---------------- v1.6：歌单、播放器、学习、打开页面、按组加载（ai_more.dart） ----------------
+  ...aiMoreTools,
 ];
 
 // ----------------------------- 可被 AI 读写的设置 -----------------------------
@@ -1520,9 +1786,67 @@ final aiSettings = <AiSetting>[
     () => Store.I.flag('aiCompress', true),
     (v) => Store.I.setFlag('aiCompress', v),
   ),
+  AiSetting(
+    'aiToolGroups',
+    'AI 工具按组按需加载（省 token，工具多时更不容易挑错）',
+    () => Store.I.flag('aiToolGroups', true),
+    (v) => Store.I.setFlag('aiToolGroups', v),
+  ),
+  // v1.6：睡前和单词卡也让 AI 能改
+  AiSetting(
+    'bedOn',
+    '每晚提醒放下手机',
+    () => Store.I.flag('bedOn', true),
+    (v) => Store.I.setFlag('bedOn', v),
+  ),
+  AiSetting(
+    'bedAt',
+    '睡前提醒时间（从 0 点起的分钟数，23:00 = 1380）',
+    () => Store.I.integer('bedAt', 23 * 60),
+    (v) => Store.I.setInteger('bedAt', v),
+    lo: 0,
+    hi: 24 * 60 - 1,
+  ),
+  AiSetting(
+    'bedAutoSleep',
+    '到点还在听歌时自动定时关闭几分钟（0 = 只提醒）',
+    () => Store.I.integer('bedAutoSleep', 15),
+    (v) => Store.I.setInteger('bedAutoSleep', v),
+    hi: 180,
+  ),
+  AiSetting(
+    'sleepFade',
+    '定时关闭最后慢慢变小声几秒（0 = 直接停）',
+    () => Store.I.integer('sleepFade', 60),
+    (v) => Store.I.setInteger('sleepFade', v),
+    hi: 600,
+  ),
+  AiSetting(
+    'wordDaily',
+    '每天几个新单词',
+    () => Store.I.integer('wordDaily', 20),
+    (v) => Store.I.setInteger('wordDaily', v),
+    lo: 5,
+    hi: 100,
+  ),
+  AiSetting(
+    'notifStyle',
+    '通知栏 / 锁屏的播放卡片：auto 自动（安卓 9 及以下用喵载样式）/ custom 喵载样式（带进度条）/ system 系统样式',
+    () => NotifStyle.value,
+    (v) => NotifStyle.set('$v'),
+    opts: NotifStyle.values,
+  ),
+  AiSetting(
+    'aiPlan',
+    'AI 一次要改好几样东西时先列计划给我看',
+    () => Store.I.flag('aiPlan', true),
+    (v) => Store.I.setFlag('aiPlan', v),
+  ),
 ];
 
 String toolLabel(AiCall c) {
+  final more = moreToolLabel(c);
+  if (more != null) return more;
   final a = c.args;
   String t() {
     final b = (a['bvids'] as List?)?.length ?? 0;
@@ -1566,6 +1890,13 @@ String toolLabel(AiCall c) {
     'manage_ups' => '调整关注的 UP',
     'queue' => '任务队列：${a['action'] ?? ''}',
     'dsh_plugins' => '搜 Dsh 插件：${a['keyword'] ?? '全部'}',
+    'music_library' => '看听歌区',
+    'music_play' => '放歌：${a['name'] ?? a['mood'] ?? ''}',
+    'add_to_playlist' => '加到歌单「${a['playlist'] ?? ''}」',
+    'search_downloads' => '搜下过的：${a['query'] ?? ''}',
+    'make_notebook' => '做学习笔记本「${a['name'] ?? ''}」',
+    'research' => '深度调研：${a['topic'] ?? ''}',
+    'up_digest' => '关注更新摘要',
     'subs' => switch ('${a['action']}') {
       'add' => '订阅 UP（${(a['mids'] as List?)?.length ?? 0} 位）',
       'remove' => '取消订阅（${(a['mids'] as List?)?.length ?? 0} 位）',
@@ -1618,6 +1949,18 @@ const readOnlyBlocked = {
   'fav',
 };
 
+/// v1.4-C1：会改东西的工具。一轮里有两个以上时，先给用户看计划
+bool planWorthy(AiCall k) {
+  if (readOnlyBlocked.contains(k.name)) return true;
+  final act = '${k.args['action'] ?? ''}';
+  return switch (k.name) {
+    'download' || 'dyn_images' || 'save_note' || 'set_setting' => true,
+    'subs' => act == 'add' || act == 'remove',
+    'queue' => act.isNotEmpty && act != 'status',
+    _ => false,
+  };
+}
+
 class AiAgent extends ChangeNotifier {
   AiAgent._();
   static final AiAgent I = AiAgent._();
@@ -1659,6 +2002,21 @@ class AiAgent extends ChangeNotifier {
   final Map<String, VideoItem> _vids = {};
   final Map<int, List<VideoItem>> _upAll = {};
   final Map<int, ReplyNotice> _notices = {};
+
+  /// v1.4「清空全部数据」：停掉所有对话，内存里的对话和缓存也清掉（不再写回存储）
+  void forgetAll() {
+    for (final r in runs.values.toList()) {
+      _stopRun(r);
+    }
+    runs.clear();
+    chats.clear();
+    cur = null;
+    _vids.clear();
+    _upAll.clear();
+    _notices.clear();
+    userMid = 0;
+    notifyListeners();
+  }
 
   Future<void> load() async {
     chats.clear();
@@ -1761,6 +2119,33 @@ class AiAgent extends ChangeNotifier {
     return ok;
   }
 
+  /// v1.4-C1：一轮里要改两样以上东西时，先列计划让用户勾选；返回被去掉的调用 id。
+  /// 每一步自己的确认（点赞、投币、下载清单等）照样会再问。
+  Future<Set<String>> _plan(List<AiCall> calls) async {
+    final steps = [
+      for (final k in calls)
+        if (planWorthy(k)) k,
+    ];
+    if (steps.length < 2 || _stop || !Store.I.flag('aiPlan', true)) return {};
+    final r = _rc;
+    if (r == null) return {};
+    final a = AiAsk(
+      '接下来要做 ${steps.length} 件事',
+      '先看一眼计划，不想做的可以去掉。每一步该确认的地方还会单独问你。',
+      items: [for (final k in steps) toolLabel(k)],
+    );
+    r.ask = a;
+    r.status = '等你看计划…';
+    notifyListeners();
+    final ok = await a.done.future;
+    r.ask = null;
+    notifyListeners();
+    return {
+      for (var i = 0; i < steps.length; i++)
+        if (!ok || !a.picked.contains(i)) steps[i].id,
+    };
+  }
+
   void _status(String s) {
     final r = _rc;
     if (r == null) return;
@@ -1799,6 +2184,23 @@ class AiAgent extends ChangeNotifier {
     );
   }
 
+  /// v1.6：每个对话打开了哪些工具组（只在这次运行里记，重开 App 会按对话内容重新猜）
+  final _openGroups = <String, Set<String>>{};
+
+  Set<String> _groups(AiChat c) {
+    final set = _openGroups.putIfAbsent(c.id, () => <String>{});
+    final lastUser = c.msgs.lastWhere(
+      (m) => m.role == 'user',
+      orElse: () => AiMsg('user', ''),
+    );
+    final used = [
+      for (final m in c.msgs.skip(c.cut))
+        for (final k in m.calls) k.name,
+    ];
+    set.addAll(guessGroups(lastUser.text, used));
+    return set;
+  }
+
   /// v1.3：全局记忆，每次对话前带进去相关的几条（由 main.dart 接上 AiMemory）
   String Function(String query)? memoryPrompt;
 
@@ -1821,8 +2223,11 @@ class AiAgent extends ChangeNotifier {
 7. @ 别人用 at_users（真正的 @，对方会收到提醒），不要在 comment 文字里手打 @昵称。私信用 dm_send。
 8. 设置 / 自动轮询（pollMin、autoGapMin）/ 下载规格（dlQn、dlCodec、mp3Kbps、字幕格式…）先 get_settings 再 set_setting。
 9. 用户问「你能做什么 / 有哪些功能」时，按类别完整列出你的全部工具能力（含插件），不要只挑几个。
-App 功能一览：首页概览（等级、硬币、每日任务、巡检）、UP 主批量处理（点赞 / 投币 / 下载 / @ / 动态原图）、发现（推荐 / 热门 / 搜索）、任务队列、我的主页（历史 / 投币 / 点赞 / 收藏 / 合集）、已下载、B站 分享链接直达、设置。${Mcp.servers.any((s) => s.on && s.tools.isNotEmpty) ? '\n已接入插件：${Mcp.servers.where((s) => s.on && s.tools.isNotEmpty).map((s) => s.name).join('、')}（工具名以 mcp_ 开头）。' : ''}
-今天是 ${now.year}-${now.month}-${now.day}。$mem''';
+10. 听歌：用户说「暂停」「下一首」「放我喜欢的」这类，直接用 player / music_play；建歌单、加歌、删歌、排顺序用 playlist（先 show 看序号再删 / 挪）；按心情建歌单用 playlist_auto。只动本机歌单，删歌单会问用户。
+11. 只有页面能做的事（只下载一段、抓取评论、主题、备份、切换账号…）用 open_page 打开，告诉用户点哪里。
+App 功能一览：首页概览（等级、硬币、每日任务、巡检）、UP 主批量处理（点赞 / 投币 / 下载 / @ / 动态原图）、发现（推荐 / 热门 / 搜索）、任务队列、我的主页（历史 / 投币 / 点赞 / 收藏 / 合集）、已下载、听歌区（歌单、自动合集、睡前模式、歌词）、学习（专注模式、高考打卡、单词卡、网课笔记、学习笔记本、错题本、AI 帮你学）、只下载一段、抓取评论、B站 分享链接直达、设置。${Mcp.servers.any((s) => s.on && s.tools.isNotEmpty) ? '\n已接入插件：${Mcp.servers.where((s) => s.on && s.tools.isNotEmpty).map((s) => s.name).join('、')}（工具名以 mcp_ 开头）。' : ''}
+${Store.I.flag('aiToolGroups', true) && c != null ? toolCatalog(_groups(c)) : ''}
+今天是 ${now.year}-${now.month}-${now.day}。$mem${CatFood.on ? CatFood.aiPersona : ''}''';
   }
 
   static int _size(AiMsg m) =>
@@ -1833,9 +2238,8 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
   /// 之后只发「摘要 + 最近几轮」。界面上的消息全保留，只是不再发给模型。
   Future<void> _compress(AiChat c) async {
     if (!Store.I.flag('aiCompress', true)) return;
-    final live = [
-      for (var i = c.cut; i < c.msgs.length; i++) i,
-    ].where((i) => c.msgs[i].role != 'error');
+    final live = [for (var i = c.cut; i < c.msgs.length; i++) i]
+        .where((i) => c.msgs[i].role != 'error');
     final total = live.fold<int>(0, (s, i) => s + _size(c.msgs[i]));
     if (total < 24000 && live.length < 60) return;
     // 留最近 3 次用户提问开始的部分；切点必须落在 user 消息上（工具调用和结果不能拆开）
@@ -1860,7 +2264,7 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
       buf.writeln('${m.role}：$t${calls.isEmpty ? '' : '（调用：$calls）'}');
     }
     _status('对话太长，自动压缩上下文…');
-    final (s, _) = await AiClient(AiConfig.current).chat(
+    final (s, _) = await AiClient(AiConfig.current.light).chat(
       '你负责压缩对话记录。用简体中文写一份不超过 800 字的摘要，保留：用户的目标和偏好、'
       '已经做完的操作及结果、提到过的 UP 名字和 mid、BV 号、收藏夹 / 名单名字、未完成的事。不要客套。',
       [AiMsg('user', buf.toString())],
@@ -1929,13 +2333,19 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
     var ok = false;
     _status('思考中…');
     try {
-      final tools = [
-        // v1.4：电脑版不给 AI 批量互动类工具
+      // v1.4：电脑版不给 AI 批量互动类工具
+      final all = [
         for (final t in aiTools)
           if (!Plat.desktop || !Plat.desktopSkipTools.contains(t.name)) t,
-        ...Mcp.aiTools(),
       ];
+      // v1.6：工具按组按需加载。用户这句话的意思、这段对话用过的工具会自动打开对应的组；
+      // 其它组模型要用时先 open_tools。关掉开关就和以前一样全带上
+      final open = _groups(c);
       for (var round = 0; round < 12 && !_stop; round++) {
+        final tools = [
+          ...(Store.I.flag('aiToolGroups', true) ? pickTools(all, open) : all),
+          ...Mcp.aiTools(),
+        ];
         try {
           await _compress(c);
         } on DioException catch (e) {
@@ -1971,9 +2381,12 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
           ok = true;
           break;
         }
+        final cut = await _plan(calls);
         for (final k in calls) {
           var out = '用户中止了';
-          if (!_stop) {
+          if (!_stop && cut.contains(k.id)) {
+            out = '用户在计划里去掉了这一步，不要再做';
+          } else if (!_stop) {
             _status('${toolLabel(k)}…');
             try {
               out = await _run(k);
@@ -2090,6 +2503,30 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
     if (Store.I.readOnly && readOnlyBlocked.contains(k.name)) {
       return '只读模式开着，这一步会改动账号，没做。要用的话请用户去 设置 → 只读模式 关掉';
     }
+    if (k.name == 'open_tools') {
+      final rc = _rc;
+      final c =
+          runs.entries.where((e) => identical(e.value, rc)).firstOrNull?.key ??
+          cur;
+      final got = <String>[];
+      for (final g in (a['groups'] as List?) ?? const []) {
+        final grp = aiGroupOf('$g');
+        if (grp == null) continue;
+        if (c != null) _groups(c).add(grp.key);
+        got.add('${grp.name}：${grp.tools.join('、')}');
+      }
+      if (got.isEmpty) {
+        return '没有这样的组。有：${aiToolGroups.map((g) => g.key).join('、')}';
+      }
+      return '打开了，下一步就能用：\n${got.join('\n')}';
+    }
+    final more = await AiMore.run(
+      k,
+      confirm: _confirm,
+      status: _status,
+      cancel: _cancel,
+    );
+    if (more != null) return more;
     switch (k.name) {
       case 'unlike':
         final vs = await _targets(a);
@@ -2216,7 +2653,7 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
         final ok = await _confirm(
           '看视频截图',
           '「${v.title}」\n抽 $n 张截图（每 4 张拼成一张，共 ${(n + 3) ~/ 4} 张图，约 ${(n + 3) ~/ 4 * 60} KB），'
-              '加上字幕一起发给模型。\n每张图大约消耗几百到一千多 token；模型要支持看图。',
+              '加上字幕和点赞最多的 5 条热评一起发给模型。\n每张图大约消耗几百到一千多 token；模型要支持看图。',
         );
         if (!ok) return '用户没同意看截图';
         _status('抽截图…');
@@ -2238,6 +2675,28 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
           }
         } catch (_) {
           buf.writeln('字幕没读到，只能看截图。');
+        }
+        // v1.4：顺带读第一页热评，挑点赞最多的 5 条一起给模型（只多一次请求）
+        _status('读热评…');
+        try {
+          final (l, _, _, all) = parseCmtPage(
+            await api.replyMainRaw(v.aid, ''),
+          );
+          final top = topLiked(l);
+          for (final c in top) {
+            _cmts[c.rpid] = (v, c);
+          }
+          buf.writeln(
+            top.isEmpty
+                ? '评论区：还没有评论，或者评论区关了。'
+                : '评论区共约 $all 条，点赞最多的 ${top.length} 条：\n${topCmtsText(top)}',
+          );
+        } on ApiError catch (e) {
+          buf.writeln(
+            '评论区没读到：${e.isRiskControl ? '被 B站 风控拦了' : e.message}（${e.code}）。',
+          );
+        } catch (e) {
+          buf.writeln('评论区没读到：$e');
         }
         _rc?.extra.add(
           AiMsg(
@@ -2511,13 +2970,16 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
             '完成 ${cnt(JobState.done)}，失败 ${cnt(JobState.failed)}，暂停 ${cnt(JobState.paused)}。';
 
       case 'patrol':
-        if (!await _confirm(
-          '巡检一次',
-          '按设置给关注的 UP 最新视频点赞${Store.I.autoCoin ? ' / 投币' : ''}',
-        )) {
-          return '用户取消了';
-        }
-        return await Runner.runOnce(onProgress: _status);
+        // v1.4：先列清单，用户看过同意了才点赞 / 投币
+        return await Runner.runOnce(
+          onProgress: _status,
+          confirm: (plan) => _confirm(
+            '巡检：要处理这 ${plan.length} 个视频',
+            plan.length > 30
+                ? '${plan.take(30).join('\n')}\n…还有 ${plan.length - 30} 个'
+                : plan.join('\n'),
+          ),
+        );
 
       // ---------------- 私信 ----------------
       case 'dm_sessions':
@@ -2729,9 +3191,9 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
         return 'kind 不对';
 
       case 'manage_ups':
-        final add = [
-          for (final m in (a['add'] as List?) ?? const []) toInt(m),
-        ].where((e) => e > 0).toSet();
+        final add = [for (final m in (a['add'] as List?) ?? const []) toInt(m)]
+            .where((e) => e > 0)
+            .toSet();
         final rm = [
           for (final m in (a['remove'] as List?) ?? const []) toInt(m),
         ].toSet();
@@ -2828,6 +3290,109 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
         if (js.isEmpty) return '队列是空的';
         return '${b.actPaused ? '（点赞 / 评论类因风控暂停中）\n' : ''}'
             '${js.reversed.take(30).map((j) => '${j.kind.label} | ${j.state.name}${j.msg.isEmpty ? '' : '（${j.msg}）'} | ${j.v.title}').join('\n')}';
+
+      // ---------------- v1.4-C4 ----------------
+      case 'music_library':
+        final lib = Music.I.library();
+        final mixes = Music.I.autoMixes(lib);
+        final pls = Music.I.playlists;
+        return '曲库 ${lib.length} 首。\n自动合集：${mixes.map((m) => '${m.name}（${m.songs.length}）').join('、')}\n'
+            '歌单：${pls.isEmpty ? '还没有' : pls.map((p) => '${p.name}（${p.songs.length}）').join('、')}';
+
+      case 'music_play':
+        final lib = Music.I.library();
+        final mode = PlayMode.values
+            .where((m) => m.name == '${a['mode']}')
+            .firstOrNull;
+        final name = '${a['name'] ?? ''}'.trim();
+        final mood = '${a['mood'] ?? ''}'.trim();
+        if (name.isNotEmpty) {
+          final pl = Music.I.playlists.where((p) => p.name == name).firstOrNull;
+          final mix = Music.I
+              .autoMixes(lib)
+              .where((m) => m.name == name)
+              .firstOrNull;
+          final songs =
+              pl?.sorted(Music.I.plays) ?? mix?.songs ?? const <Song>[];
+          if (songs.isEmpty)
+            return '没有叫「$name」的歌单或合集（或者是空的），先用 music_library 看看有哪些';
+          await Music.I.play(songs, mode: mode);
+          return '开始放「$name」，${songs.length} 首${AudioHub.I.lastSkipped > 0 ? '（跳过了 ${AudioHub.I.lastSkipped} 首放不了的）' : ''}';
+        }
+        if (mood.isEmpty) return '要说歌单名字（name）或想听什么（mood）';
+        final pool = <String, Song>{for (final x in lib) x.id: x};
+        for (final p in Music.I.playlists) {
+          for (final x in p.songs) {
+            pool.putIfAbsent(x.id, () => x);
+          }
+        }
+        _status('挑歌…');
+        final (pn, songs, why) = await Music.I.aiPick(
+          pool.values.toList(),
+          mood,
+          cancel: _cancel,
+        );
+        await Music.I.play(songs, mode: mode);
+        return '挑了 ${songs.length} 首，正在放「$pn」：$why\n${songs.take(20).map((x) => x.title).join('、')}\n'
+            '想留着的话，用户可以在听歌区说同样的话，挑出来后点「存成歌单」';
+
+      case 'add_to_playlist':
+        final plName = '${a['playlist'] ?? ''}'.trim();
+        if (plName.isEmpty) return '歌单名字是空的';
+        var vs = await _targets(a);
+        if (vs.isEmpty) return '没有视频';
+        if (vs.length > 50) vs = vs.sublist(0, 50);
+        final songs = <Song>[];
+        for (final v in vs) {
+          var cid = v.cids.isEmpty ? 0 : v.cids.first;
+          if (cid == 0) {
+            try {
+              final pages = await api.videoPages(v.aid);
+              if (pages.isNotEmpty) cid = pages.first.$1;
+            } on ApiError catch (e) {
+              if (e.isRiskControl) rethrow;
+            }
+          }
+          if (cid > 0) songs.add(Song.ofVideo(v, cid: cid));
+        }
+        final pl = Music.I.playlists.where((p) => p.name == plName).firstOrNull;
+        if (pl == null) {
+          await Music.I.createPlaylist(plName, songs: songs);
+          return '新建了歌单「$plName」，放进 ${songs.length} 首';
+        }
+        final n = await Music.I.addTo(pl.id, songs);
+        return '加到「$plName」$n 首（重复的跳过了）';
+
+      case 'search_downloads':
+        _status('在已下载里找…');
+        final (hits, more) = await LocalSearch.search('${a['query'] ?? ''}');
+        if (hits.isEmpty)
+          return '已下载里没找到${more.isEmpty ? '' : '（还试了：${more.join('、')}）'}';
+        return '找到 ${hits.length} 条${more.isEmpty ? '' : '（还试了：${more.join('、')}）'}：\n'
+            '${hits.take(20).map((h) => '${h.rec.kindLabel} | ${h.rec.title} | ${h.rec.upName} | ${h.path.split('/').last}').join('\n')}';
+
+      case 'make_notebook':
+        var vs = await _targets(a);
+        if (vs.isEmpty) return '没有视频';
+        final nb = await Notebooks.create('${a['name'] ?? '笔记本'}'.trim(), vs);
+        return '建好了学习笔记本「${nb.name}」，${nb.srcs.length} 个视频。用户在 首页 → 学习 里打开，能跨视频问答、做学习指南和计划';
+
+      case 'research':
+        final want = toInt(a['n']);
+        final r = await Research.run(
+          '${a['topic'] ?? ''}',
+          n: want == 0 ? 6 : want.clamp(4, 8),
+          onStep: _status,
+          cancel: _cancel,
+        );
+        return '做好了，笔记本「${r.nb.name}」（${r.nb.srcs.length} 个视频）在「学习」里，报告也存在笔记本的「指南 → 调研报告」。\n\n${r.report}';
+
+      case 'up_digest':
+        final (md, items) = await UpDigest.run(
+          onStep: _status,
+          cancel: _cancel,
+        );
+        return items.isEmpty ? '上次之后关注的人没有发新视频' : md;
     }
     // ---------------- Dsh 插件库 ----------------
     if (k.name == 'dsh_plugins') {
@@ -2841,7 +3406,7 @@ App 功能一览：首页概览（等级、硬币、每日任务、巡检）、U
     }
     // ---------------- 插件 ----------------
     if (Mcp.find(k.name) case (final s, final t)?) {
-      if (s.perm != 'read' || !s.ro.contains(t)) {
+      if (!Mcp.trustedRead(s, t)) {
         final args = const JsonEncoder.withIndent(' ').convert(a);
         if (!await _confirm(
           '让插件「${s.name}」执行 $t',

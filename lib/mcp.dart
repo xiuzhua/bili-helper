@@ -4,7 +4,9 @@ import 'package:dio/dio.dart';
 
 import 'ai.dart';
 import 'api.dart';
+import 'backup.dart' show mcpUrlNoSecret, mcpUrlSecret;
 import 'dsh.dart';
+import 'native.dart';
 import 'store.dart';
 import 'version.dart';
 
@@ -27,8 +29,11 @@ class McpServer {
   /// v1.2.0 插件权限：ask 每次问（默认）/ read 只读（只给标了只读的工具，不用问）/ off 禁用
   String perm;
 
-  /// 服务器标了 readOnlyHint 的工具名（「只读」模式只放这些）
+  /// 服务器标了 readOnlyHint 的工具名（只是插件自己说的，不能全信）
   List<String> ro;
+
+  /// v1.4：用户亲手确认过的只读工具。「只读」模式只放 ro 和 ok 都有的，调用才不问
+  List<String> ok;
   McpServer({
     required this.id,
     required this.name,
@@ -40,6 +45,7 @@ class McpServer {
     this.blocked = const [],
     this.perm = 'ask',
     this.ro = const [],
+    this.ok = const [],
   });
 
   Map<String, dynamic> toJson() => {
@@ -52,6 +58,7 @@ class McpServer {
     if (blocked.isNotEmpty) 'x': blocked,
     if (perm != 'ask') 'pm': perm,
     if (ro.isNotEmpty) 'ro': ro,
+    if (ok.isNotEmpty) 'ok': ok,
     't': [
       for (final t in tools)
         {'n': t.name, 'd': t.desc, 'p': t.props, 'r': t.required},
@@ -68,6 +75,7 @@ class McpServer {
     blocked: [for (final x in (j['x'] as List?) ?? const []) '$x'],
     perm: McpPerm.of('${j['pm'] ?? 'ask'}'),
     ro: [for (final x in (j['ro'] as List?) ?? const []) '$x'],
+    ok: [for (final x in (j['ok'] as List?) ?? const []) '$x'],
     tools: [
       for (final t in (j['t'] as List?) ?? const [])
         AiTool(
@@ -85,7 +93,7 @@ class McpPerm {
   static const labels = {'ask': '每次问', 'read': '只读', 'off': '禁用'};
   static const help = {
     'ask': 'AI 每次调用这个插件的工具都先弹确认',
-    'read': '只给插件标了「只读」的工具，调用不用问；其它工具 AI 看不到',
+    'read': '只给你亲手勾过的只读工具，调用不用问；其它工具 AI 看不到',
     'off': 'AI 用不了这个插件的任何工具',
   };
   static String of(String v) => labels.containsKey(v) ? v : 'ask';
@@ -179,10 +187,65 @@ class Mcp {
     } catch (_) {}
   }
 
-  static Future<void> save() => Store.I.setStr(
-    'mcpServers',
-    jsonEncode(servers.map((e) => e.toJson()).toList()),
-  );
+  /// v1.4：插件的 Key（地址里的 ?key= 和请求头里的 Token）单独加密存在 mcpSecrets，
+  /// mcpServers 里只留去掉 Key 的配置（备份 / 局域网同步也只拿得到这份）
+  static Future<void> save() async {
+    final secrets = <String, dynamic>{
+      for (final s in servers)
+        if (s.headers.isNotEmpty || mcpUrlSecret(s.url))
+          s.id: {'u': s.url, 'h': s.headers},
+    };
+    await Store.I.setStr(
+      'mcpServers',
+      jsonEncode([
+        for (final s in servers)
+          {
+            ...s.toJson(),
+            'url': mcpUrlNoSecret(s.url),
+            'h': <String, String>{},
+          },
+      ]),
+    );
+    if (secrets.isEmpty) {
+      await Store.I.drop('mcpSecrets');
+      return;
+    }
+    final b64 = base64Encode(utf8.encode(jsonEncode(secrets)));
+    var blob = 'p:$b64';
+    if (await Native.secureOk()) {
+      try {
+        blob = 'e:${await Native.encrypt(b64)}';
+      } catch (_) {}
+    }
+    await Store.I.setStr('mcpSecrets', blob);
+  }
+
+  /// 启动时在 [load] 之后调用：把加密存的 Key 合回去；老版本明文存的顺手迁移
+  static Future<void> loadSecrets() async {
+    final blob = Store.I.str('mcpSecrets');
+    if (blob.length > 2) {
+      try {
+        final b64 = blob.startsWith('e:')
+            ? await Native.decrypt(blob.substring(2))
+            : blob.substring(2);
+        final m = jsonDecode(utf8.decode(base64Decode(b64))) as Map;
+        for (final s in servers) {
+          final x = m[s.id];
+          if (x is! Map) continue;
+          s.url = '${x['u'] ?? s.url}';
+          s.headers = ((x['h'] as Map?) ?? const {}).map(
+            (k, v) => MapEntry('$k', '$v'),
+          );
+        }
+      } catch (_) {
+        // 解不开（换机 / 恢复系统）：插件 Key 要重新填
+      }
+    }
+    if (!Store.I.flag('mcpSecretsV1')) {
+      await save(); // 老版本：mcpServers 里还有明文 Key，迁移一次
+      await Store.I.setFlag('mcpSecretsV1', true);
+    }
+  }
 
   static String newId() =>
       DateTime.now().millisecondsSinceEpoch.toRadixString(36).substring(3);
@@ -307,6 +370,11 @@ class Mcp {
     }
     s.tools = out;
     s.ro = ro;
+    // 工具列表变了：确认过的只保留还在且仍标只读的，新工具要重新确认
+    s.ok = [
+      for (final t in s.ok)
+        if (ro.contains(t) && out.any((x) => x.name == t)) t,
+    ];
     await save();
     return out.length;
   }
@@ -325,9 +393,19 @@ class Mcp {
   /// 权限：禁用的一个都不给；只读的只给标了只读的
   static bool allowed(McpServer s, String tool) => switch (s.perm) {
     'off' => false,
-    'read' => s.ro.contains(tool),
+    'read' => trustedRead(s, tool),
     _ => true,
   };
+
+  /// 只读模式下能免确认的：插件标了只读，并且用户亲手勾过
+  static bool trustedRead(McpServer s, String tool) =>
+      s.perm == 'read' && s.ro.contains(tool) && s.ok.contains(tool);
+
+  /// 名字看着像会改东西的，给用户勾选时默认不勾
+  static bool looksWrite(String name) => RegExp(
+    r'(write|creat|updat|delet|remov|edit|post|send|reply|comment|like|coin|follow|upload|publish|set|add|pay|buy|move|rename)',
+    caseSensitive: false,
+  ).hasMatch(name);
 
   static List<AiTool> aiTools() => [
     for (final s in servers.where((e) => e.on))

@@ -323,10 +323,21 @@ void main() {
     await _phone(t);
     await t.pumpWidget(_app(const AiSettingsPage()));
     await t.pump(const Duration(milliseconds: 300));
+    // v1.4-C1：多了「小活用的模型」一栏，按钮可能在下面，滚过去看
+    expect(find.text('小活用的模型（可空）'), findsOneWidget);
+    await t.scrollUntilVisible(find.text('测试连接'), 200, scrollable: _vScroll());
     expect(find.text('测试连接'), findsOneWidget);
+    await t.drag(find.byType(ListView).first, const Offset(0, 3000));
+    await t.pump(const Duration(milliseconds: 300));
     await t.tap(find.text('Azure OpenAI'));
     await t.pump(const Duration(milliseconds: 300));
+    await t.scrollUntilVisible(
+      find.text('api-version'),
+      200,
+      scrollable: _vScroll(),
+    );
     expect(find.text('api-version'), findsOneWidget);
+    expect(find.text('小活用的部署名（可空）'), findsOneWidget);
   });
 
   testWidgets('AI 插件页 + 市场', (t) async {
@@ -386,3 +397,10 @@ void main() {
     expect(aiSettings.map((e) => e.key).toSet().length, aiSettings.length);
   });
 }
+
+/// 页面主体那个竖着滚的列表（不是横着的标签条）
+Finder _vScroll() => find
+    .byWidgetPredicate(
+      (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+    )
+    .first;

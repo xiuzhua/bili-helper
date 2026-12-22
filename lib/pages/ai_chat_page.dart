@@ -10,10 +10,13 @@ import '../ai_home.dart';
 import '../ai_img.dart';
 import '../batch.dart';
 import '../mcp.dart';
+import 'image_viewer.dart';
 import '../store.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import '../md_view.dart';
 import 'dsh_page.dart';
+import '../catfood.dart';
 
 /// AI 模式的主页：Claude 手机端那样的对话页（消息流 + 底部输入框）
 class AiChatView extends StatefulWidget {
@@ -637,19 +640,23 @@ class _AiChatViewState extends State<AiChatView> {
                         spacing: 6,
                         runSpacing: 6,
                         children: [
-                          for (final p in m.imgs)
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
-                              child: Image.file(
-                                File(p),
-                                width: 96,
-                                height: 96,
-                                fit: BoxFit.cover,
-                                cacheWidth: 240,
-                                errorBuilder: (_, _, _) => const SizedBox(
+                          for (final (k, p) in m.imgs.indexed)
+                            GestureDetector(
+                              // v1.4：点开全屏看，能放大、左右滑、存相册
+                              onTap: () => openImages(context, m.imgs, k),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: Image.file(
+                                  File(p),
                                   width: 96,
                                   height: 96,
-                                  child: Icon(Icons.broken_image_outlined),
+                                  fit: BoxFit.cover,
+                                  cacheWidth: 240,
+                                  errorBuilder: (_, _, _) => const SizedBox(
+                                    width: 96,
+                                    height: 96,
+                                    child: Icon(Icons.broken_image_outlined),
+                                  ),
                                 ),
                               ),
                             ),
@@ -675,8 +682,8 @@ class _AiChatViewState extends State<AiChatView> {
               // v1.3：长按弹菜单（复制全文 / 选一部分）。以前直接在气泡里拖选，
               // 多段文字 + 列表滚动时复制出来会缺字、尾巴重复好几遍
               child: GestureDetector(
-                onLongPress: () => copyMenu(context, m.text),
-                child: _Md(m.text),
+                onLongPress: () => copyMenu(context, CatFood.strip(m.text)),
+                child: _catMd(m.text),
               ),
             ),
           for (final k in m.calls)
@@ -1053,94 +1060,24 @@ class _ToolRowState extends State<_ToolRow> {
 }
 
 /// 极简 Markdown：标题 / 列表 / **粗体** / `代码`，够看就行（不引第三方包）
-class _Md extends StatelessWidget {
-  final String text;
-  const _Md(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final base = TextStyle(fontSize: 15, height: 1.6, color: cs.onSurface);
-    final out = <Widget>[];
-    for (final raw in text.split('\n')) {
-      final line = raw.trimRight();
-      if (line.trim().isEmpty) {
-        out.add(const SizedBox(height: 6));
-        continue;
-      }
-      final h = RegExp(r'^(#{1,4})\s+(.*)$').firstMatch(line);
-      if (h != null) {
-        out.add(
+/// v1.4 猫粮模式：AI 回复里的 [喵:开心] 换成贴纸；模式关着就把标记去掉
+Widget _catMd(String text) {
+  if (!CatFood.tagRe.hasMatch(text)) return MdView(text);
+  if (!CatFood.on) return MdView(CatFood.strip(text));
+  final parts = CatFood.split(text);
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      for (final p in parts)
+        if (p.sticker != null)
           Padding(
-            padding: const EdgeInsets.only(top: 6, bottom: 2),
-            child: Text.rich(
-              _inline(h.group(2)!, base),
-              style: serifStyle(
-                h.group(1)!.length <= 2 ? 20 : 17,
-                color: cs.onSurface,
-              ),
-            ),
-          ),
-        );
-        continue;
-      }
-      final li = RegExp(r'^(\s*)([-*•]|\d+[.、)])\s+(.*)$').firstMatch(line);
-      if (li != null) {
-        final bullet = RegExp(r'\d').hasMatch(li.group(2)!)
-            ? li.group(2)!
-            : '•';
-        out.add(
-          Padding(
-            padding: EdgeInsets.only(
-              left: 4.0 + li.group(1)!.length * 6,
-              top: 1,
-              bottom: 1,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(width: 22, child: Text(bullet, style: base)),
-                Expanded(child: Text.rich(_inline(li.group(3)!, base))),
-              ],
-            ),
-          ),
-        );
-        continue;
-      }
-      out.add(Text.rich(_inline(line, base)));
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: out,
-    );
-  }
-
-  TextSpan _inline(String s, TextStyle base) {
-    final spans = <TextSpan>[];
-    final re = RegExp(r'\*\*(.+?)\*\*|`([^`]+)`');
-    var last = 0;
-    for (final m in re.allMatches(s)) {
-      if (m.start > last) spans.add(TextSpan(text: s.substring(last, m.start)));
-      spans.add(
-        m.group(1) != null
-            ? TextSpan(
-                text: m.group(1),
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              )
-            : TextSpan(
-                text: m.group(2),
-                style: TextStyle(
-                  fontFamily: 'monospace',
-                  fontSize: 13.5,
-                  color: base.color,
-                ),
-              ),
-      );
-      last = m.end;
-    }
-    if (last < s.length) spans.add(TextSpan(text: s.substring(last)));
-    return TextSpan(style: base, children: spans);
-  }
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: CatSticker(p.sticker!, size: 110),
+          )
+        else if (p.text!.trim().isNotEmpty)
+          MdView(p.text!.trim()),
+    ],
+  );
 }
 
 // =====================================================================
@@ -1161,6 +1098,17 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
     model: AiConfig.current.model,
     deployment: AiConfig.current.deployment,
     apiVersion: AiConfig.current.apiVersion,
+    // v1.4-C1：以前这里没带上，保存设置会把「其它模型」和思考强度清掉
+    models: List.of(AiConfig.current.models),
+    effort: AiConfig.current.effort,
+    fastModel: AiConfig.current.fastModel,
+  );
+  late final _fast = TextEditingController(text: _c.fastModel);
+  late final _asr = TextEditingController(text: Store.I.str('aiAsrModel', ''));
+  // v1.5：语音合成（复习音频用）
+  late final _tts = TextEditingController(text: Store.I.str('aiTtsModel', ''));
+  late final _ttsVoice = TextEditingController(
+    text: Store.I.str('aiTtsVoice', ''),
   );
   late final _base = TextEditingController(text: _c.base);
   late final _key = TextEditingController(text: _c.key);
@@ -1226,12 +1174,16 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
       ..key = _key.text.trim()
       ..model = _model.text.trim()
       ..deployment = _dep.text.trim()
-      ..apiVersion = _ver.text.trim();
+      ..apiVersion = _ver.text.trim()
+      ..fastModel = _fast.text.trim();
   }
 
   Future<void> _save() async {
     _pull();
     await _c.save();
+    await Store.I.setStr('aiAsrModel', _asr.text.trim());
+    await Store.I.setStr('aiTtsModel', _tts.text.trim());
+    await Store.I.setStr('aiTtsVoice', _ttsVoice.text.trim());
     if (!mounted) return;
     Navigator.pop(context, true);
   }
@@ -1368,6 +1320,50 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
                 helper: '要选支持工具调用（function calling）的模型',
               ),
             ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _fast,
+            decoration: dec(
+              azure ? '小活用的部署名（可空）' : '小活用的模型（可空）',
+              hint: azure ? 'gpt-4o-mini' : 'deepseek-chat / gpt-4o-mini',
+              helper: '总结、翻译、压缩对话、记忆用它，便宜又快；空着就都用上面的模型',
+            ),
+          ),
+          if (_c.provider != AiProvider.anthropic) ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: _asr,
+              decoration: dec(
+                azure ? '语音转文字的部署名（可空）' : '语音转文字模型（可空）',
+                hint: 'whisper-1',
+                helper: '没字幕的视频先用它把声音转成文字，再做总结、笔记、测验',
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: TextField(
+                    controller: _tts,
+                    decoration: dec(
+                      azure ? '语音合成的部署名（可空）' : '语音合成模型（可空）',
+                      hint: 'tts-1',
+                      helper: '把网课笔记读成复习音频用',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 2,
+                  child: TextField(
+                    controller: _ttsVoice,
+                    decoration: dec('声音', hint: 'alloy'),
+                  ),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 18),
           Row(
             children: [
@@ -1425,6 +1421,63 @@ class McpPage extends StatefulWidget {
 class _McpPageState extends State<McpPage> {
   final Set<String> _busy = {};
   final Map<String, String> _err = {};
+
+  /// v1.4：切到「只读」时让用户亲手勾哪些工具免确认。插件说的只读不能全信，
+  /// 名字像会改东西的默认不勾。取消返回 null（不切换）
+  Future<List<String>?> _pickReadTools(McpServer s) async {
+    final ro = s.ro.where((n) => s.tools.any((t) => t.name == n)).toList();
+    final pick = <String>{
+      for (final n in ro)
+        if (s.ok.contains(n) || !Mcp.looksWrite(n)) n,
+    };
+    return showDialog<List<String>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => AlertDialog(
+          title: Text('「${s.name}」哪些工具可以不问就用？'),
+          content: SizedBox(
+            width: 420,
+            child: ro.isEmpty
+                ? const Text('这个插件没有标只读的工具。切到只读后 AI 一个都用不了。')
+                : ListView(
+                    shrinkWrap: true,
+                    children: [
+                      const Text('插件自己标了只读，但不一定可信。只勾你确定只是读数据的：'),
+                      for (final n in ro)
+                        CheckboxListTile(
+                          dense: true,
+                          value: pick.contains(n),
+                          onChanged: (v) => set(
+                            () => v == true ? pick.add(n) : pick.remove(n),
+                          ),
+                          title: Text(n),
+                          subtitle: Mcp.looksWrite(n)
+                              ? const Text(
+                                  '名字像会改东西',
+                                  style: TextStyle(color: Colors.red),
+                                )
+                              : null,
+                        ),
+                    ],
+                  ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, [
+                for (final n in ro)
+                  if (pick.contains(n)) n,
+              ]),
+              child: const Text('确定'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Future<void> _refresh(McpServer s) async {
     setState(() {
@@ -1655,6 +1708,11 @@ class _McpPageState extends State<McpPage> {
                               ],
                               selected: {s.perm},
                               onSelectionChanged: (v) async {
+                                if (v.first == 'read') {
+                                  final pick = await _pickReadTools(s);
+                                  if (pick == null) return;
+                                  s.ok = pick;
+                                }
                                 setState(() => s.perm = v.first);
                                 await Mcp.save();
                               },
@@ -1665,7 +1723,7 @@ class _McpPageState extends State<McpPage> {
                       const SizedBox(height: 4),
                       Text(
                         '${McpPerm.help[s.perm]}'
-                        '${s.perm == 'read' ? '（这个插件标了只读的有 ${s.ro.length} 个）' : ''}',
+                        '${s.perm == 'read' ? '（你确认了 ${s.ok.where(s.ro.contains).length} 个）' : ''}',
                         style: sub,
                       ),
                     ],
