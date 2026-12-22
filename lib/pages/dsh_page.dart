@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../dsh.dart';
 import '../mcp.dart';
 import '../ui.dart';
+import '../adapt.dart';
 
 /// Dsh 插件库：浏览 DeepSeek Harness 社区插件 + 连电脑上的 DSH（经 MCP 桥）
 class DshHubPage extends StatefulWidget {
@@ -382,7 +383,7 @@ class _DshHubPageState extends State<DshHubPage> {
         ],
       ),
       body: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+        padding: padSafe(context, const EdgeInsets.fromLTRB(16, 4, 16, 32)),
         itemCount: head.length + shown.length,
         itemBuilder: (_, i) {
           if (i < head.length) return head[i];

@@ -89,6 +89,7 @@ Future<void> showSleepSheet(BuildContext context) async {
     final v = await showDialog<int>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: const Text('多少分钟后停'),
         content: TextField(
           controller: c,

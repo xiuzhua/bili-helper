@@ -18,6 +18,7 @@ import 'assist_page.dart';
 import 'audio_page.dart';
 import 'bedtime_page.dart';
 import 'study_page.dart' show errText, msgView;
+import '../adapt.dart';
 
 void openMusic(BuildContext context) => Navigator.push(
   context,
@@ -160,6 +161,7 @@ Future<String?> askText(
   return showDialog<String>(
     context: context,
     builder: (ctx) => AlertDialog(
+      scrollable: true,
       title: Text(title),
       content: TextField(
         controller: c,
@@ -272,7 +274,9 @@ class MiniPlayer extends StatelessWidget {
 
   Widget _bar(BuildContext context) {
     final hub = AudioHub.I;
-    if (!hub.active) return const SizedBox.shrink();
+    // 没在放：高度也要占住导航条那一截。有底栏的页面，列表自己不会再避让
+    const idle = SafeArea(top: false, child: SizedBox.shrink());
+    if (!hub.active) return idle;
     final p = hub.player;
     final cs = Theme.of(context).colorScheme;
     return SafeArea(
@@ -506,36 +510,39 @@ class _MusicHomePageState extends State<MusicHomePage> {
   Future<void> _playlistMenu(Playlist p) async {
     final i = _pls.indexWhere((x) => x.id == p.id);
     final a = await showModalBottomSheet<String>(
+      isScrollControlled: true,
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.edit_outlined),
-              title: const Text('改名字和说明'),
-              onTap: () => Navigator.pop(ctx, 'edit'),
-            ),
-            if (i > 0)
+        child: SheetScroll(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
               ListTile(
-                leading: const Icon(Icons.arrow_upward_rounded),
-                title: const Text('往上移'),
-                onTap: () => Navigator.pop(ctx, 'up'),
+                leading: const Icon(Icons.edit_outlined),
+                title: const Text('改名字和说明'),
+                onTap: () => Navigator.pop(ctx, 'edit'),
               ),
-            if (i < _pls.length - 1)
+              if (i > 0)
+                ListTile(
+                  leading: const Icon(Icons.arrow_upward_rounded),
+                  title: const Text('往上移'),
+                  onTap: () => Navigator.pop(ctx, 'up'),
+                ),
+              if (i < _pls.length - 1)
+                ListTile(
+                  leading: const Icon(Icons.arrow_downward_rounded),
+                  title: const Text('往下移'),
+                  onTap: () => Navigator.pop(ctx, 'down'),
+                ),
               ListTile(
-                leading: const Icon(Icons.arrow_downward_rounded),
-                title: const Text('往下移'),
-                onTap: () => Navigator.pop(ctx, 'down'),
+                leading: const Icon(Icons.delete_outline_rounded),
+                title: const Text('删掉这个歌单'),
+                subtitle: const Text('只删歌单，下载的文件不动'),
+                onTap: () => Navigator.pop(ctx, 'del'),
               ),
-            ListTile(
-              leading: const Icon(Icons.delete_outline_rounded),
-              title: const Text('删掉这个歌单'),
-              subtitle: const Text('只删歌单，下载的文件不动'),
-              onTap: () => Navigator.pop(ctx, 'del'),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -551,6 +558,7 @@ class _MusicHomePageState extends State<MusicHomePage> {
         final ok = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
+            scrollable: true,
             title: Text('删掉「${p.name}」？'),
             content: const Text('歌单里的歌和下载的文件都还在，只是这个歌单没了。'),
             actions: [
@@ -713,7 +721,7 @@ class _MusicHomePageState extends State<MusicHomePage> {
               Text('自动合集', style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 8),
               SizedBox(
-                height: 178,
+                height: 120 + tallFor(context, 58), // 封面 120，下面是字
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: _mixes.length,
@@ -950,43 +958,46 @@ Future<String?> _pickCover(BuildContext context, Playlist p) async {
       if (s.cover.isNotEmpty) s.cover,
   }.take(12).toList();
   final a = await showModalBottomSheet<String>(
+    isScrollControlled: true,
     context: context,
     showDragHandle: true,
     builder: (ctx) => SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.photo_outlined),
-              title: const Text('从手机里挑一张图'),
-              onTap: () => Navigator.pop(ctx, '@pick'),
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.restart_alt_rounded),
-              title: const Text('用第一首歌的封面'),
-              onTap: () => Navigator.pop(ctx, ''),
-            ),
-            if (covers.isNotEmpty) ...[
-              const Text('或者用歌单里某首的封面'),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final c in covers)
-                    InkWell(
-                      onTap: () => Navigator.pop(ctx, c),
-                      child: songCover(c, size: 64),
-                    ),
-                ],
+        child: SheetScroll(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.photo_outlined),
+                title: const Text('从手机里挑一张图'),
+                onTap: () => Navigator.pop(ctx, '@pick'),
               ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.restart_alt_rounded),
+                title: const Text('用第一首歌的封面'),
+                onTap: () => Navigator.pop(ctx, ''),
+              ),
+              if (covers.isNotEmpty) ...[
+                const Text('或者用歌单里某首的封面'),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final c in covers)
+                      InkWell(
+                        onTap: () => Navigator.pop(ctx, c),
+                        child: songCover(c, size: 64),
+                      ),
+                  ],
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     ),

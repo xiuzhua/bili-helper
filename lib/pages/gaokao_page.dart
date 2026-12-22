@@ -6,6 +6,7 @@ import '../study_focus.dart';
 import '../ui.dart';
 import '../words.dart';
 import 'words_page.dart';
+import '../adapt.dart';
 
 Future<void> openGaokao(BuildContext context) => Navigator.push<void>(
   context,
@@ -59,7 +60,7 @@ class _GaokaoPageState extends State<GaokaoPage> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 6, 14, 40),
+        padding: padSafe(context, const EdgeInsets.fromLTRB(14, 6, 14, 40)),
         children: [
           // ---- 倒计时 ----
           Card(
@@ -292,6 +293,7 @@ class _ExamsPageState extends State<_ExamsPage> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => AlertDialog(
+          scrollable: true,
           title: Text(old == null ? '加一个考试' : '改考试'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -351,7 +353,7 @@ class _ExamsPageState extends State<_ExamsPage> {
         onPressed: _edit,
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(8, 4, 8, 96),
+        padding: padSafe(context, const EdgeInsets.fromLTRB(8, 4, 8, 96)),
         children: [
           const Padding(
             padding: EdgeInsets.all(8),
@@ -413,6 +415,7 @@ class _BlocksPageState extends State<_BlocksPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: Text(old == null ? '加一小块' : '改这一块'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -473,7 +476,7 @@ class _BlocksPageState extends State<_BlocksPage> {
         onPressed: _edit,
       ),
       body: ReorderableListView(
-        padding: const EdgeInsets.fromLTRB(8, 4, 8, 96),
+        padding: padSafe(context, const EdgeInsets.fromLTRB(8, 4, 8, 96)),
         header: Padding(
           padding: const EdgeInsets.all(8),
           child: Text(

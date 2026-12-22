@@ -154,8 +154,7 @@ class DownloadService : Service() {
     override fun onCreate() {
         super.onCreate()
         ensureChannels(this)
-        goForeground()
-        running = true
+        running = goForeground()
         // 锁屏后 CPU 也保持运行，下载不会被系统挂起。
         // v1.4-B：每次只拿 30 分钟，还有任务就续期（tick 里），App 卡死也不会一直占着
         wakeLock = try {
@@ -187,9 +186,17 @@ class DownloadService : Service() {
         handler.postDelayed(tick, 1000)
     }
 
-    private fun goForeground() {
+    /**
+     * 返回 false = 系统不让转前台：安卓 12+ App 在后台、安卓 15+ 当天 6 小时用完。
+     * 这时服务停掉，下载在 App 里照常进行，只是没有保活；不接住的话整个 App 会崩
+     */
+    private fun goForeground(): Boolean = try {
         val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
         ServiceCompat.startForeground(this, ONGOING_ID, progress(this), type)
+        true
+    } catch (e: Exception) {
+        android.util.Log.w("DownloadService", "startForeground 失败", e)
+        false
     }
 
     private val tick = object : Runnable {
@@ -201,8 +208,11 @@ class DownloadService : Service() {
                     ServiceCompat.stopForeground(this@DownloadService, ServiceCompat.STOP_FOREGROUND_REMOVE)
                     if (stopSelfResult(lastStartId)) return
                     // 停的同时又来了新任务（startId 变了）：接着跑
-                    goForeground()
-                    running = true
+                    running = goForeground()
+                    if (!running) {
+                        stopSelf()
+                        return
+                    }
                     idle = 0
                 }
             } else {
@@ -224,9 +234,9 @@ class DownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
         // 每次 startForegroundService 之后都要在 5 秒内 startForeground，否则系统会让 App 崩溃
-        goForeground()
-        running = true
+        running = goForeground()
         idle = 0
+        if (!running) stopSelf()
         return START_NOT_STICKY
     }
 

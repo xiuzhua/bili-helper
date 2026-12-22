@@ -22,6 +22,7 @@ import 'lesson_page.dart';
 import 'player_page.dart';
 import 'study_page.dart';
 import 'words_page.dart';
+import '../adapt.dart';
 
 /// 从一组视频新建笔记本（收藏夹、合集、勾选的视频都走这里）
 Future<void> makeNotebook(
@@ -34,6 +35,7 @@ Future<void> makeNotebook(
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
+      scrollable: true,
       title: const Text('做成学习笔记本'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -110,7 +112,7 @@ class _NotebooksPageState extends State<NotebooksPage> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
+        padding: padSafe(context, const EdgeInsets.fromLTRB(12, 8, 12, 32)),
         children: [
           // v1.5：专注、打卡、单词卡、网课笔记
           const StudyHubCard(),
@@ -194,6 +196,7 @@ class _NotebooksPageState extends State<NotebooksPage> {
                   final y = await showDialog<bool>(
                     context: context,
                     builder: (ctx) => AlertDialog(
+                      scrollable: true,
                       title: Text('删掉「${nb.name}」？'),
                       content: const Text('只删笔记本和学习进度，视频和下载的文件都不动。'),
                       actions: [
@@ -308,6 +311,7 @@ class _NotebookPageState extends State<NotebookPage> {
                 final t = await showDialog<String>(
                   context: context,
                   builder: (ctx) => AlertDialog(
+                    scrollable: true,
                     title: const Text('笔记本名字'),
                     content: TextField(controller: c, autofocus: true),
                     actions: [
@@ -369,7 +373,7 @@ class _SrcList extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final d = data;
     return ListView(
-      padding: const EdgeInsets.only(bottom: 32),
+      padding: padSafe(context, const EdgeInsets.only(bottom: 32)),
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
@@ -557,7 +561,7 @@ class _NbAskState extends State<_NbAsk> with AutomaticKeepAliveClientMixin {
           ),
         ),
         SizedBox(
-          height: 44,
+          height: tallFor(context, 44),
           child: ListView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -683,7 +687,7 @@ class _NbDocsState extends State<_NbDocs> with AutomaticKeepAliveClientMixin {
     super.build(context);
     final t = texts[kind] ?? '';
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
+      padding: padSafe(context, const EdgeInsets.fromLTRB(12, 8, 12, 32)),
       children: [
         SegmentedButton<String>(
           segments: [
@@ -880,7 +884,7 @@ class _CardsState extends State<_Cards> with AutomaticKeepAliveClientMixin {
                 child: Card(
                   key: ValueKey('$k$back'),
                   color: back ? cs.secondaryContainer : cs.surfaceContainerHigh,
-                  child: Center(
+                  child: CenterScroll(
                     child: Padding(
                       padding: const EdgeInsets.all(24),
                       child: Column(
@@ -979,7 +983,7 @@ class _PlanTabState extends State<_PlanTab> {
         : makePlan(nb.srcs, start, nb.planMin, skip: nb.learned.keys.toSet());
     const wk = ['一', '二', '三', '四', '五', '六', '日'];
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
+      padding: padSafe(context, const EdgeInsets.fromLTRB(12, 8, 12, 32)),
       children: [
         Text('每天能学多久？', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 6),

@@ -9,6 +9,7 @@ import '../updater.dart';
 import '../version.dart';
 import '../widgets.dart';
 import 'study_page.dart' show errText;
+import '../adapt.dart';
 
 /// 打开 App 时调：今天还没看过就悄悄看一眼，有新版才弹
 Future<void> autoCheckUpdate(BuildContext context) async {
@@ -85,6 +86,7 @@ Future<void> _downloadAndInstall(BuildContext context, UpdateInfo info) async {
     context: context,
     barrierDismissible: false,
     builder: (ctx) => AlertDialog(
+      scrollable: true,
       title: const Text('在下载新版'),
       content: ValueListenableBuilder<double>(
         valueListenable: p,
@@ -180,6 +182,7 @@ class _UpdatePageState extends State<UpdatePage> {
     final t = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: const Text('镜像地址'),
         content: TextField(
           controller: c,
@@ -213,7 +216,7 @@ class _UpdatePageState extends State<UpdatePage> {
     return Scaffold(
       appBar: AppBar(title: const Text('检查更新')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
+        padding: padSafe(context, const EdgeInsets.fromLTRB(12, 8, 12, 32)),
         children: [
           Card(
             child: Padding(

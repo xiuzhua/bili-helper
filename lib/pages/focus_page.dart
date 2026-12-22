@@ -181,6 +181,7 @@ class _WaitDialogState extends State<_WaitDialog> {
   Widget build(BuildContext context) {
     final l = StudyFocus.I.left;
     return AlertDialog(
+      scrollable: true,
       title: const Text('现在就结束？'),
       content: Text(
         l == null

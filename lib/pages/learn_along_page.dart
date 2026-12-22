@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../ai_study.dart';
 import '../learn_along.dart';
 import 'study_page.dart' show QuizCard, errText;
+import '../adapt.dart';
 
 /// 停下来做题。[qs] 是正在出的题；做完 / 跳过后关掉，调用的地方接着放。
 /// [jump] 回到视频某秒再看（会先关掉这个弹窗）
@@ -162,6 +163,7 @@ class _StopQuizState extends State<StopQuiz> {
 /// 设置「边看边测」：什么时候出、几分钟一段
 Future<void> showLiveQuizSettings(BuildContext context) =>
     showModalBottomSheet<void>(
+      isScrollControlled: true,
       context: context,
       showDragHandle: true,
       builder: (context) => StatefulBuilder(
@@ -170,53 +172,55 @@ Future<void> showLiveQuizSettings(BuildContext context) =>
           return SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('边看边测', style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: 4),
-                  const Text('看网课时每过一段停一下，AI 按刚讲的内容出两道题。要用字幕和 AI。'),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      for (final (k, t) in const [
-                        ('focus', '专注模式时出'),
-                        ('always', '看视频都出'),
-                        ('off', '不出'),
-                      ])
-                        ChoiceChip(
-                          label: Text(t),
-                          selected: LiveQuiz.mode == k,
-                          onSelected: (_) async {
-                            await LiveQuiz.setMode(k);
-                            set(() {});
-                          },
+              child: SheetScroll(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('边看边测', style: Theme.of(context).textTheme.titleMedium),
+                    const SizedBox(height: 4),
+                    const Text('看网课时每过一段停一下，AI 按刚讲的内容出两道题。要用字幕和 AI。'),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final (k, t) in const [
+                          ('focus', '专注模式时出'),
+                          ('always', '看视频都出'),
+                          ('off', '不出'),
+                        ])
+                          ChoiceChip(
+                            label: Text(t),
+                            selected: LiveQuiz.mode == k,
+                            onSelected: (_) async {
+                              await LiveQuiz.setMode(k);
+                              set(() {});
+                            },
+                          ),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        const Text('每段多长'),
+                        Expanded(
+                          child: Slider(
+                            value: every.toDouble(),
+                            min: 2,
+                            max: 15,
+                            divisions: 13,
+                            label: '$every 分钟',
+                            onChanged: (v) async {
+                              await LiveQuiz.setEveryMin(v.round());
+                              set(() {});
+                            },
+                          ),
                         ),
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      const Text('每段多长'),
-                      Expanded(
-                        child: Slider(
-                          value: every.toDouble(),
-                          min: 2,
-                          max: 15,
-                          divisions: 13,
-                          label: '$every 分钟',
-                          onChanged: (v) async {
-                            await LiveQuiz.setEveryMin(v.round());
-                            set(() {});
-                          },
-                        ),
-                      ),
-                      Text('$every 分钟'),
-                    ],
-                  ),
-                  const Text('UP 分了章节的视频按章节停。', style: TextStyle(fontSize: 12)),
-                ],
+                        Text('$every 分钟'),
+                      ],
+                    ),
+                    const Text('UP 分了章节的视频按章节停。', style: TextStyle(fontSize: 12)),
+                  ],
+                ),
               ),
             ),
           );

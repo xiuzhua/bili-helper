@@ -5,6 +5,7 @@ import '../ai.dart';
 import '../ai_cache.dart';
 import '../ai_usage.dart';
 import '../widgets.dart';
+import '../adapt.dart';
 
 class AiUsagePage extends StatefulWidget {
   const AiUsagePage({super.key});
@@ -35,6 +36,7 @@ class _AiUsagePageState extends State<AiUsagePage> {
       await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
+          scrollable: true,
           title: Text(title),
           content: Text(body),
           actions: [
@@ -68,7 +70,7 @@ class _AiUsagePageState extends State<AiUsagePage> {
     return Scaffold(
       appBar: AppBar(title: const Text('AI 用量')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: padSafe(context, const EdgeInsets.all(16)),
         children: [
           Text('今天', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 6),

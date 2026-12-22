@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../kw_subs.dart';
 import '../subs.dart';
 import '../widgets.dart';
+import '../adapt.dart';
 
 class KwSubsPage extends StatefulWidget {
   const KwSubsPage({super.key});
@@ -71,7 +72,7 @@ class _KwSubsPageState extends State<KwSubsPage> {
               label: Text('下载 ${_sel.length} 个'),
             ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+        padding: padSafe(context, const EdgeInsets.fromLTRB(12, 12, 12, 96)),
         children: [
           Text(
             '和 UP 订阅一起按同样的间隔查，只看订阅之后新发布的。关键词结果比较杂，所以不自动下载：有新的会弹通知，在下面挑着下。',

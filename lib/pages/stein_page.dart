@@ -7,6 +7,7 @@ import '../api.dart';
 import '../native.dart';
 import '../store.dart';
 import 'player_page.dart';
+import '../adapt.dart';
 
 /// 走过的分支（节点 id），按视频存
 Set<int> steinSeen(String bvid) => Store.I
@@ -132,7 +133,7 @@ class _SteinPageState extends State<SteinPage> {
               ),
             )
           : ListView(
-              padding: const EdgeInsets.all(16),
+              padding: padSafe(context, const EdgeInsets.all(16)),
               children: [
                 Text(
                   widget.video.title,

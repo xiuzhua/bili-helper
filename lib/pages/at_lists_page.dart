@@ -4,6 +4,7 @@ import '../api.dart';
 import '../batch.dart';
 import '../store.dart';
 import '../widgets.dart';
+import '../adapt.dart';
 
 /// 发法的文字说明
 String atGroupLabel(int group, int people) {
@@ -54,6 +55,7 @@ class _AtListsPageState extends State<AtListsPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: const Text('删除名单？'),
         content: Text('「${_lists[i].name}」会被删掉（不影响关注）。'),
         actions: [
@@ -80,7 +82,7 @@ class _AtListsPageState extends State<AtListsPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('@ 名单')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+        padding: padSafe(context, const EdgeInsets.fromLTRB(16, 8, 16, 96)),
         children: [
           Text(
             '把常 @ 的人存成名单。以后在视频列表里多选视频 → 点「@ 名单」→ 点名单，就发出去了。',

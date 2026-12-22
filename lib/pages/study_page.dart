@@ -13,6 +13,7 @@ import '../md_view.dart';
 import '../widgets.dart';
 import 'ai_learn_pages.dart';
 import 'player_page.dart';
+import '../adapt.dart';
 
 void openStudy(BuildContext context, VideoItem v, {int cid = 0}) =>
     Navigator.push(
@@ -210,7 +211,7 @@ Widget msgView(
   VoidCallback? retry,
   String? action,
   VoidCallback? onAction,
-}) => Center(
+}) => CenterScroll(
   child: Padding(
     padding: const EdgeInsets.all(24),
     child: Column(
@@ -362,7 +363,7 @@ class _GenTabState extends State<_GenTab>
     super.build(context);
     if (text.isEmpty && !busy) return startView(widget.emptyHint);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      padding: padSafe(context, const EdgeInsets.fromLTRB(16, 8, 16, 32)),
       children: [
         Text(gsrc.viaLabel, style: Theme.of(context).textTheme.bodySmall),
         tools(context, saveAs: kind == 'notes' ? '学习笔记' : '文章'),
@@ -423,7 +424,7 @@ class _ChaptersTabState extends State<_ChaptersTab>
         ? ai
         : [for (final c in up) StudyChapter(c.from.round(), c.title, '')];
     return ListView(
-      padding: const EdgeInsets.only(bottom: 32),
+      padding: padSafe(context, const EdgeInsets.only(bottom: 32)),
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -486,7 +487,7 @@ class _MindTabState extends State<_MindTab>
       return startView('把整个视频画成一棵知识树，点开看细节，复制后能导入 XMind、幕布');
     final root = parseMindmap(text);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 32),
+      padding: padSafe(context, const EdgeInsets.fromLTRB(8, 8, 8, 32)),
       children: [
         tools(
           context,
@@ -707,7 +708,7 @@ class _AskTabState extends State<_AskTab> with AutomaticKeepAliveClientMixin {
           ),
         ),
         SizedBox(
-          height: 44,
+          height: tallFor(context, 44),
           child: ListView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -818,7 +819,7 @@ class _QuizTabState extends State<_QuizTab>
         if (qs[e.key].answer == e.value) 1,
     ].length;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
+      padding: padSafe(context, const EdgeInsets.fromLTRB(12, 8, 12, 32)),
       children: [
         Row(
           children: [
@@ -1014,7 +1015,7 @@ class _TalkTabState extends State<_TalkTab> with AutomaticKeepAliveClientMixin {
       );
     }
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      padding: padSafe(context, const EdgeInsets.fromLTRB(16, 8, 16, 32)),
       children: [
         Align(
           alignment: Alignment.centerLeft,
@@ -1125,7 +1126,10 @@ class _WrongBookPageState extends State<WrongBookPage> {
                   : '还没有错题。看网课时的小题、视频「学习」里的测验，做错的都会自动放进来，第二天推给你复习。',
             )
           : ListView(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
+              padding: padSafe(
+                context,
+                const EdgeInsets.fromLTRB(12, 8, 12, 32),
+              ),
               children: [
                 for (var i = 0; i < all.length; i++)
                   Card(

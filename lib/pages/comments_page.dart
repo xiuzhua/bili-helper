@@ -113,6 +113,7 @@ class _CommentsPageState extends State<CommentsPage> {
     final text = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: Text('回复 ${c.uname}'),
         content: Column(
           mainAxisSize: MainAxisSize.min,

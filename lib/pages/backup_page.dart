@@ -9,6 +9,7 @@ import 'import_confirm.dart';
 import '../plat.dart';
 import '../widgets.dart';
 import 'lan_page.dart';
+import '../adapt.dart';
 
 /// v1.3.0：设置备份与恢复（文件 / WebDAV）
 class BackupPage extends StatefulWidget {
@@ -81,7 +82,7 @@ class _BackupPageState extends State<BackupPage> {
       body: AbsorbPointer(
         absorbing: _busy,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          padding: padSafe(context, const EdgeInsets.fromLTRB(16, 8, 16, 32)),
           children: [
             if (_busy) const LinearProgressIndicator(),
             Text(

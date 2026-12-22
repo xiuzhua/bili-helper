@@ -37,6 +37,7 @@ import '../dl_recover.dart';
 import 'assist_page.dart';
 import 'music_page.dart';
 import 'notebook_page.dart';
+import '../adapt.dart';
 
 // v1.6.0：设置从一长页拆成「设置中心」：顶上搜索框 + 7 个分类，各分类一页。
 // 结构参考 Seal（设置首页按类别分组，点进二级页）。侧栏、主页都没动。
@@ -210,7 +211,7 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
     return Scaffold(
       appBar: AppBar(title: const Text('设置')),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 24),
+        padding: padSafe(context, const EdgeInsets.only(bottom: 24)),
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
@@ -272,7 +273,7 @@ class _SettingsCategoryPageState extends State<SettingsCategoryPage>
     return Scaffold(
       appBar: AppBar(title: Text(widget.cat.label)),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 24),
+        padding: padSafe(context, const EdgeInsets.only(bottom: 24)),
         children: [
           for (final g in groupsOf(widget.cat))
             section(g.title, [for (final it in g.items) it.w]),
@@ -435,6 +436,7 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => AlertDialog(
+          scrollable: true,
           title: const Text('按时刻定时巡检'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -496,6 +498,7 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
     return showDialog<int>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: Text(title),
         content: TextField(
           controller: ctl,
@@ -758,6 +761,7 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
       await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
+          scrollable: true,
           title: Text(title),
           content: Text(body),
           actions: [
@@ -1508,25 +1512,28 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
   Future<void> _pickNotifStyle() async {
     final cur = NotifStyle.value;
     final v = await showModalBottomSheet<String>(
+      isScrollControlled: true,
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final x in NotifStyle.values)
-              ListTile(
-                leading: Icon(
-                  x == cur
-                      ? Icons.radio_button_checked_rounded
-                      : Icons.radio_button_unchecked_rounded,
+        child: SheetScroll(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final x in NotifStyle.values)
+                ListTile(
+                  leading: Icon(
+                    x == cur
+                        ? Icons.radio_button_checked_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                  ),
+                  title: Text(NotifStyle.label(x)),
+                  subtitle: Text(NotifStyle.sub(x)),
+                  onTap: () => Navigator.pop(ctx, x),
                 ),
-                title: Text(NotifStyle.label(x)),
-                subtitle: Text(NotifStyle.sub(x)),
-                onTap: () => Navigator.pop(ctx, x),
-              ),
-            const SizedBox(height: 8),
-          ],
+              const SizedBox(height: 8),
+            ],
+          ),
         ),
       ),
     );

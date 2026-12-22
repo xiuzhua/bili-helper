@@ -18,6 +18,7 @@ import 'music_page.dart';
 import 'notebook_page.dart';
 import 'player_page.dart';
 import 'study_page.dart' show errText, msgView;
+import '../adapt.dart';
 
 void _push(BuildContext context, Widget page) =>
     Navigator.push(context, MaterialPageRoute(builder: (_) => page));
@@ -157,7 +158,7 @@ class _ResearchPageState extends State<ResearchPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('深度调研')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: padSafe(context, const EdgeInsets.fromLTRB(16, 8, 16, 32)),
         children: [
           TextField(
             controller: _q,
@@ -482,7 +483,7 @@ class _DigestPageState extends State<DigestPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('关注更新摘要')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+        padding: padSafe(context, const EdgeInsets.fromLTRB(16, 4, 16, 32)),
         children: [
           SwitchListTile(
             contentPadding: EdgeInsets.zero,

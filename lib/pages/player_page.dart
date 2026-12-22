@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -30,6 +31,7 @@ import 'lesson_page.dart';
 import 'learn_along_page.dart';
 import 'sleep_sheet.dart';
 import '../catfood.dart';
+import '../adapt.dart';
 
 /// v1.2.0：App 内看视频。两种来源：
 ///  - 本地文件（下载好的 MP4 / MKV）
@@ -518,13 +520,18 @@ class _PlayerPageState extends State<PlayerPage> {
     }
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     if (!mounted) return;
-    await Navigator.push(
-      context,
-      PageRouteBuilder(
-        opaque: true,
-        pageBuilder: (_, _, _) => _FullScreen(controller: c),
-      ),
-    );
+    SideInset.hold();
+    try {
+      await Navigator.push(
+        context,
+        PageRouteBuilder(
+          opaque: true,
+          pageBuilder: (_, _, _) => _FullScreen(controller: c),
+        ),
+      );
+    } finally {
+      SideInset.release();
+    }
     await SystemChrome.setPreferredOrientations([]);
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   }
@@ -649,7 +656,16 @@ class _PlayerPageState extends State<PlayerPage> {
       ),
       body: ListView(
         children: [
-          AspectRatio(
+          LimitedAspect(
+            // 横屏、平板上画面不能比屏幕还高
+            maxHeight: math.max(
+              120.0,
+              (MediaQuery.sizeOf(context).height -
+                      MediaQuery.paddingOf(context).top -
+                      kToolbarHeight) *
+                  0.9,
+            ),
+            color: Colors.black,
             aspectRatio:
                 c != null && c.value.isInitialized && c.value.aspectRatio > 0
                 ? c.value.aspectRatio.clamp(0.5, 2.4)
@@ -906,6 +922,10 @@ class _Controls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final v = controller.value;
+    // 全屏时进度条要避开刘海、挖孔和导航条；半屏时画面在页面中间，不用
+    final safe = onFull == null
+        ? MediaQuery.paddingOf(context) + const EdgeInsets.only(right: 8)
+        : EdgeInsets.zero;
     return DecoratedBox(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
@@ -931,9 +951,9 @@ class _Controls extends StatelessWidget {
             ),
           ),
           Positioned(
-            left: 8,
-            right: 0,
-            bottom: 0,
+            left: 8 + safe.left,
+            right: safe.right,
+            bottom: safe.bottom,
             child: Row(
               children: [
                 Text(
@@ -1050,11 +1070,13 @@ class _FullScreenState extends State<_FullScreen> {
   void initState() {
     super.initState();
     widget.controller.addListener(_tick);
+    Native.inPip.addListener(_tick);
   }
 
   @override
   void dispose() {
     _hintT?.cancel();
+    Native.inPip.removeListener(_tick);
     widget.controller.removeListener(_tick);
     super.dispose();
   }
@@ -1088,6 +1110,8 @@ class _FullScreenState extends State<_FullScreen> {
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
+    // 小窗里只留画面，按钮又小又点不到
+    final chrome = _chrome && !Native.inPip.value;
     return Focus(
       autofocus: true,
       onKeyEvent: (_, e) => _playerKey(
@@ -1111,8 +1135,8 @@ class _FullScreenState extends State<_FullScreen> {
                   child: VideoPlayer(c),
                 ),
               ),
-              if (_chrome) _Controls(controller: c),
-              if (_chrome)
+              if (chrome) _Controls(controller: c),
+              if (chrome)
                 Positioned(
                   top: 8,
                   left: 8,
@@ -1125,7 +1149,7 @@ class _FullScreenState extends State<_FullScreen> {
                     ),
                   ),
                 ),
-              if (_chrome && Plat.desktop)
+              if (chrome && Plat.desktop)
                 Positioned(
                   top: 8,
                   right: 8,
@@ -1140,7 +1164,7 @@ class _FullScreenState extends State<_FullScreen> {
                     onPressed: _toggleScreen,
                   ),
                 ),
-              if (_chrome && Plat.desktop)
+              if (chrome && Plat.desktop)
                 const Positioned(
                   left: 0,
                   right: 0,

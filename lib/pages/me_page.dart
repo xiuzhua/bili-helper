@@ -15,6 +15,7 @@ import 'video_menu.dart';
 import 'home_tab.dart' show squareFace, wanText;
 import '../catfood.dart';
 import 'notebook_page.dart';
+import '../adapt.dart';
 
 // ======================= 分页抽象 =======================
 
@@ -595,7 +596,7 @@ class _FeedViewState extends State<FeedView>
             if (widget.showUp && upCounts(_items).length > 1)
               SliverToBoxAdapter(
                 child: SizedBox(
-                  height: 48,
+                  height: tallFor(context, 48),
                   child: ListView(
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
@@ -883,7 +884,7 @@ class _FolderTabState extends State<FolderTab>
         cut: -64,
         onTap: () => _open(f),
         child: SizedBox(
-          height: 84,
+          height: tallFor(context, 84),
           child: Row(
             children: [
               Padding(
@@ -1054,6 +1055,7 @@ Future<List<VideoItem>?> loadAllWithDialog(
     context: context,
     barrierDismissible: false,
     builder: (ctx) => AlertDialog(
+      scrollable: true,
       title: Text('正在拉取「$title」', maxLines: 2, overflow: TextOverflow.ellipsis),
       content: ValueListenableBuilder<int>(
         valueListenable: n,

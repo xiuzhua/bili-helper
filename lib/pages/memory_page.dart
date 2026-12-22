@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../memory.dart';
+import '../adapt.dart';
 
 class MemoryPage extends StatefulWidget {
   const MemoryPage({super.key});
@@ -17,6 +18,7 @@ class _MemoryPageState extends State<MemoryPage> {
     return showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: Text(title),
         content: TextField(
           controller: ctl,
@@ -74,6 +76,7 @@ class _MemoryPageState extends State<MemoryPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: const Text('清空全部记忆？'),
         content: Text('${m.items.length} 条都会删掉，删了找不回来。'),
         actions: [
@@ -120,7 +123,7 @@ class _MemoryPageState extends State<MemoryPage> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),
           child: ListView(
-            padding: const EdgeInsets.only(bottom: 88),
+            padding: padSafe(context, const EdgeInsets.only(bottom: 88)),
             children: [
               SwitchListTile(
                 title: const Text('自动记住我'),

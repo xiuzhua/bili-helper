@@ -1,6 +1,7 @@
 // v1.5：AI 学习的 8 个改进的界面（逻辑在 ai_learn.dart）
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
@@ -24,6 +25,7 @@ import '../words.dart';
 import 'music_page.dart';
 import 'player_page.dart';
 import 'study_page.dart';
+import '../adapt.dart';
 
 void _push(BuildContext c, Widget w) =>
     Navigator.push(c, MaterialPageRoute(builder: (_) => w));
@@ -107,19 +109,34 @@ Future<void> showLiveAsk(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
-  builder: (_) => Padding(
-    padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-    child: SizedBox(
-      height: MediaQuery.of(context).size.height * 0.75,
-      child: _LiveAsk(
-        title: title,
-        at: at,
-        frames: frames,
-        lines: lines,
-        jump: jump,
+  builder: (ctx) {
+    final m = MediaQuery.of(ctx);
+    final kb = m.viewInsets.bottom;
+    // 键盘弹出来后剩多少用多少（留出状态栏和拖动条）；横屏剩得太少就能滚，先露出输入框
+    final room = math.max(
+      0.0,
+      math.min(m.size.height * 0.75, m.size.height - kb - 80),
+    );
+    return Padding(
+      padding: EdgeInsets.only(bottom: kb),
+      child: SizedBox(
+        height: room,
+        child: SingleChildScrollView(
+          reverse: true,
+          child: SizedBox(
+            height: math.max(room, 320.0),
+            child: _LiveAsk(
+              title: title,
+              at: at,
+              frames: frames,
+              lines: lines,
+              jump: jump,
+            ),
+          ),
+        ),
       ),
-    ),
-  ),
+    );
+  },
 );
 
 class _LiveAsk extends StatefulWidget {
@@ -411,7 +428,7 @@ class _BoardViewState extends State<BoardView>
     if (_loading) return busyView('读缓存…');
     final t = Theme.of(context).textTheme;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+      padding: padSafe(context, const EdgeInsets.fromLTRB(16, 12, 16, 32)),
       children: [
         Text('读板书和 PPT', style: t.titleMedium),
         _note(
@@ -537,7 +554,10 @@ class _DiagnosisPageState extends State<DiagnosisPage> {
       body: _all.isEmpty
           ? msgView('错题本还是空的。在视频的「学习」或课后小结里做小测，做错的会进错题本，攒几道再来看。')
           : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+              padding: padSafe(
+                context,
+                const EdgeInsets.fromLTRB(16, 12, 16, 32),
+              ),
               children: [
                 Text('一共 ${_all.length} 道错题', style: t.titleMedium),
                 if (untagged > 0) ...[
@@ -984,6 +1004,7 @@ Future<void> showWordSheet(
   String src = '',
 }) => showModalBottomSheet<void>(
   context: context,
+  isScrollControlled: true,
   showDragHandle: true,
   builder: (_) => _WordSheet(word: word, sentence: sentence, src: src),
 );
@@ -1049,69 +1070,71 @@ class _WordSheetState extends State<_WordSheet> {
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    ai?.$1 ?? _local?.w ?? widget.word,
-                    style: t.headlineSmall,
+        child: SheetScroll(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      ai?.$1 ?? _local?.w ?? widget.word,
+                      style: t.headlineSmall,
+                    ),
                   ),
-                ),
-                IconButton(
-                  tooltip: '听读音',
-                  icon: const Icon(Icons.volume_up_rounded),
-                  onPressed: () async {
-                    final err = await WordVoice.say(ai?.$1 ?? widget.word);
-                    if (err != null && context.mounted) toast(context, err);
-                  },
-                ),
+                  IconButton(
+                    tooltip: '听读音',
+                    icon: const Icon(Icons.volume_up_rounded),
+                    onPressed: () async {
+                      final err = await WordVoice.say(ai?.$1 ?? widget.word);
+                      if (err != null && context.mounted) toast(context, err);
+                    },
+                  ),
+                ],
+              ),
+              if (ai != null && ai.$2.isNotEmpty)
+                Text(ai.$2, style: t.bodyMedium),
+              const SizedBox(height: 6),
+              if (_local != null) Text(_local.m, style: t.bodyLarge),
+              if (ai != null) ...[
+                if (_local != null) _note(context, '在这句里：'),
+                Text(ai.$3, style: t.bodyLarge),
               ],
-            ),
-            if (ai != null && ai.$2.isNotEmpty)
-              Text(ai.$2, style: t.bodyMedium),
-            const SizedBox(height: 6),
-            if (_local != null) Text(_local.m, style: t.bodyLarge),
-            if (ai != null) ...[
-              if (_local != null) _note(context, '在这句里：'),
-              Text(ai.$3, style: t.bodyLarge),
+              if (_busy)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: LinearProgressIndicator(),
+                ),
+              if (_err.isNotEmpty)
+                Text(
+                  _err,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              if (_local == null && !AiConfig.current.ready)
+                _note(context, '自带词表里没有这个词。设好 AI 以后能查任何词在这句里的意思。'),
+              const SizedBox(height: 8),
+              Text('“${widget.sentence}”', style: t.bodySmall),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  if (_local != null && ai == null && AiConfig.current.ready)
+                    TextButton(
+                      onPressed: _busy ? null : _ask,
+                      child: const Text('看这句里的意思'),
+                    ),
+                  const Spacer(),
+                  FilledButton.icon(
+                    onPressed: _added || (ai == null && _local == null)
+                        ? null
+                        : _add,
+                    icon: const Icon(Icons.style_outlined),
+                    label: Text(_added ? '已加进单词卡' : '加进单词卡'),
+                  ),
+                ],
+              ),
             ],
-            if (_busy)
-              const Padding(
-                padding: EdgeInsets.only(top: 8),
-                child: LinearProgressIndicator(),
-              ),
-            if (_err.isNotEmpty)
-              Text(
-                _err,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            if (_local == null && !AiConfig.current.ready)
-              _note(context, '自带词表里没有这个词。设好 AI 以后能查任何词在这句里的意思。'),
-            const SizedBox(height: 8),
-            Text('“${widget.sentence}”', style: t.bodySmall),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                if (_local != null && ai == null && AiConfig.current.ready)
-                  TextButton(
-                    onPressed: _busy ? null : _ask,
-                    child: const Text('看这句里的意思'),
-                  ),
-                const Spacer(),
-                FilledButton.icon(
-                  onPressed: _added || (ai == null && _local == null)
-                      ? null
-                      : _add,
-                  icon: const Icon(Icons.style_outlined),
-                  label: Text(_added ? '已加进单词卡' : '加进单词卡'),
-                ),
-              ],
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -1194,7 +1217,7 @@ class _SnapPageState extends State<SnapPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('拍题找视频')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        padding: padSafe(context, const EdgeInsets.fromLTRB(16, 12, 16, 32)),
         children: [
           _note(
             context,
@@ -1392,7 +1415,7 @@ class _ReviewAudioPageState extends State<ReviewAudioPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('复习音频')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        padding: padSafe(context, const EdgeInsets.fromLTRB(16, 12, 16, 32)),
         children: [
           _note(
             context,
@@ -1680,7 +1703,7 @@ class _FavSortPageState extends State<FavSortPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('收藏夹整理')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+        padding: padSafe(context, const EdgeInsets.fromLTRB(16, 12, 16, 32)),
         children: [
           _note(
             context,

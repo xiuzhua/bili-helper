@@ -6,9 +6,16 @@ import 'package:flutter/material.dart';
 
 import '../batch.dart';
 import '../native.dart';
+import '../adapt.dart';
 
-Future<void> openImages(BuildContext context, List<String> paths, int start) =>
-    Navigator.push(
+Future<void> openImages(
+  BuildContext context,
+  List<String> paths,
+  int start,
+) async {
+  SideInset.hold(); // 看大图铺满整个屏幕
+  try {
+    await Navigator.push(
       context,
       PageRouteBuilder(
         opaque: false,
@@ -18,6 +25,10 @@ Future<void> openImages(BuildContext context, List<String> paths, int start) =>
             FadeTransition(opacity: a, child: child),
       ),
     );
+  } finally {
+    SideInset.release();
+  }
+}
 
 class ImageViewer extends StatefulWidget {
   final List<String> paths;

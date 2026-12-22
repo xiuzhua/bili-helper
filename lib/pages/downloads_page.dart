@@ -9,6 +9,7 @@ import '../widgets.dart';
 import 'assist_page.dart';
 import 'recover_ui.dart';
 import '../catfood.dart';
+import '../adapt.dart';
 
 /// 「已下载」：所有下好的视频 / MP3 / 封面 / 头像。
 /// 点一下打开；长按进入多选，可以一起分享 / 删除
@@ -98,22 +99,25 @@ class _DownloadsPageState extends State<DownloadsPage> {
   /// v1.3：批量重命名 / 转 MP3
   Future<void> _moreSel() async {
     final what = await showModalBottomSheet<String>(
+      isScrollControlled: true,
       context: context,
       builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.drive_file_rename_outline),
-              title: const Text('批量重命名'),
-              onTap: () => Navigator.pop(c, 'rename'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.audiotrack_outlined),
-              title: const Text('转成 MP3（原文件保留）'),
-              onTap: () => Navigator.pop(c, 'mp3'),
-            ),
-          ],
+        child: SheetScroll(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.drive_file_rename_outline),
+                title: const Text('批量重命名'),
+                onTap: () => Navigator.pop(c, 'rename'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.audiotrack_outlined),
+                title: const Text('转成 MP3（原文件保留）'),
+                onTap: () => Navigator.pop(c, 'mp3'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -126,6 +130,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
       final go = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
+          scrollable: true,
           title: Text('重命名 ${rs.length} 条'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -283,7 +288,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
           const Divider(height: 1),
           Expanded(
             child: list.isEmpty
-                ? Center(
+                ? CenterScroll(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -311,7 +316,10 @@ class _DownloadsPageState extends State<DownloadsPage> {
                     ),
                   )
                 : ListView.separated(
-                    padding: const EdgeInsets.only(bottom: 16),
+                    // 勾选时下面有操作条，它自己会避开导航条
+                    padding: selecting
+                        ? const EdgeInsets.only(bottom: 16)
+                        : padSafe(context, const EdgeInsets.only(bottom: 16)),
                     itemCount: list.length,
                     separatorBuilder: (_, _) => Divider(
                       height: 1,

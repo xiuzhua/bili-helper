@@ -7,6 +7,7 @@ import '../batch.dart';
 import '../transcode.dart';
 import '../widgets.dart';
 import '../catfood.dart';
+import '../adapt.dart';
 
 /// 「我的」页里的「已购课程」栏
 class CoursesTab extends StatefulWidget {
@@ -77,7 +78,7 @@ class _CoursesTabState extends State<CoursesTab>
     return RefreshIndicator(
       onRefresh: () => _more(reset: true),
       child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+        padding: padSafe(context, const EdgeInsets.fromLTRB(12, 4, 12, 24)),
         itemCount: _list.length + 1,
         itemBuilder: (_, i) {
           if (i == _list.length) {
@@ -184,24 +185,27 @@ class _CoursePageState extends State<CoursePage> {
     final c = _c;
     if (c == null || _sel.isEmpty) return;
     final kind = await showModalBottomSheet<JobKind>(
+      isScrollControlled: true,
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.movie_outlined),
-              title: const Text('下载视频'),
-              onTap: () => Navigator.pop(ctx, JobKind.video),
-            ),
-            ListTile(
-              leading: const Icon(Icons.music_note_outlined),
-              title: const Text('只要音频'),
-              onTap: () => Navigator.pop(ctx, JobKind.mp3),
-            ),
-            const SizedBox(height: 8),
-          ],
+        child: SheetScroll(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.movie_outlined),
+                title: const Text('下载视频'),
+                onTap: () => Navigator.pop(ctx, JobKind.video),
+              ),
+              ListTile(
+                leading: const Icon(Icons.music_note_outlined),
+                title: const Text('只要音频'),
+                onTap: () => Navigator.pop(ctx, JobKind.mp3),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
         ),
       ),
     );
@@ -240,7 +244,7 @@ class _CoursePageState extends State<CoursePage> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _err.isNotEmpty
-          ? Center(
+          ? CenterScroll(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -250,7 +254,7 @@ class _CoursePageState extends State<CoursePage> {
               ),
             )
           : ListView.builder(
-              padding: const EdgeInsets.only(bottom: 96),
+              padding: padSafe(context, const EdgeInsets.only(bottom: 96)),
               itemCount: _eps.length,
               itemBuilder: (_, i) {
                 final e = _eps[i];

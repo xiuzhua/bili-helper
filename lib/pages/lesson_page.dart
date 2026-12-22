@@ -16,6 +16,7 @@ import '../widgets.dart';
 import 'ai_learn_pages.dart' show ReviewAudioPage;
 import 'player_page.dart';
 import 'study_page.dart';
+import '../adapt.dart';
 
 void openLesson(BuildContext context, VideoItem v, {int cid = 0}) =>
     Navigator.push(
@@ -207,7 +208,7 @@ class _LessonPageState extends State<LessonPage> {
           if (e.key < quiz.length && quiz[e.key].answer == e.value) 1,
       ].length;
       body = ListView(
-        padding: const EdgeInsets.fromLTRB(14, 8, 14, 40),
+        padding: padSafe(context, const EdgeInsets.fromLTRB(14, 8, 14, 40)),
         children: [
           Row(
             children: [
@@ -454,7 +455,10 @@ class _LessonsPageState extends State<LessonsPage> {
               ),
             )
           : ListView(
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 32),
+              padding: padSafe(
+                context,
+                const EdgeInsets.fromLTRB(12, 4, 12, 32),
+              ),
               children: [
                 for (final (day, rs) in days) ...[
                   Padding(

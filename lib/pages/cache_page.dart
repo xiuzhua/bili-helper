@@ -8,6 +8,7 @@ import '../batch.dart';
 import '../cache_merge.dart';
 import '../plat.dart';
 import '../store.dart';
+import '../adapt.dart';
 
 /// v1.4.0：把 B站 App 的缓存（自己选的文件夹 / 文件）合成 mp4
 class CachePage extends StatefulWidget {
@@ -53,6 +54,41 @@ class _CachePageState extends State<CachePage> {
     });
   }
 
+  /// 安卓 11 起，缓存这类文件要「所有文件访问」才读得到。先说清楚再跳设置页；返回 true = 刚给了权限
+  Future<bool> _askAllFiles() async {
+    if (Plat.desktop || !mounted) return false;
+    try {
+      final st = await Permission.manageExternalStorage.status;
+      // restricted：安卓 10 及以下没有这个权限
+      if (st.isGranted || st.isRestricted || !mounted) return false;
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          scrollable: true,
+          title: const Text('没读到文件'),
+          content: const Text(
+            '安卓 11 起，读缓存文件夹要打开「所有文件访问」。去设置里打开后回来，会自动再找一遍。\n'
+            '不想给也行，改用「选文件」。',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('不了'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('去打开'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true) return false;
+      return (await Permission.manageExternalStorage.request()).isGranted;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> _pickDir() async {
     if (!Plat.desktop) {
       try {
@@ -69,7 +105,8 @@ class _CachePageState extends State<CachePage> {
       return;
     }
     setState(() => _info = '正在找…');
-    final files = await scanCacheDir(dir);
+    var files = await scanCacheDir(dir);
+    if (files.isEmpty && await _askAllFiles()) files = await scanCacheDir(dir);
     if (files.isEmpty) {
       if (!mounted) return;
       setState(
@@ -142,7 +179,7 @@ class _CachePageState extends State<CachePage> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 24),
+        padding: padSafe(context, const EdgeInsets.only(bottom: 24)),
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),

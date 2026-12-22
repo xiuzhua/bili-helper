@@ -12,6 +12,7 @@ import 'pages/player_page.dart';
 import 'store.dart';
 import 'ui.dart';
 import 'catfood.dart';
+import 'adapt.dart';
 
 const biliPink = Color(0xFFFB7299);
 
@@ -263,19 +264,9 @@ class VideoCard extends StatelessWidget {
   }
 }
 
-/// 双列网格的布局：每格宽度自适应，高度 = 封面 + 两行标题 + 一行信息
-SliverGridDelegate videoGridDelegate(BuildContext context) {
-  final w = MediaQuery.sizeOf(context).width;
-  final cols = w >= 900 ? 4 : (w >= 600 ? 3 : 2);
-  final cellW = (w - 12 * 2 - 10 * (cols - 1)) / cols;
-  final scale = MediaQuery.textScalerOf(context).scale(1);
-  return SliverGridDelegateWithFixedCrossAxisCount(
-    crossAxisCount: cols,
-    crossAxisSpacing: 10,
-    mainAxisSpacing: 10,
-    mainAxisExtent: cellW * 10 / 16 + 72 * scale,
-  );
-}
+/// 视频卡片网格的布局，列数和高度见 [CardGridDelegate]
+SliverGridDelegate videoGridDelegate(BuildContext context) =>
+    CardGridDelegate(MediaQuery.textScalerOf(context).scale(1));
 
 /// 列表里的一行（选集、分享页用）：圆角白卡 + 左封面 + 标题 + 信息，勾选圈压在封面上
 class VideoTile extends StatelessWidget {
@@ -937,24 +928,27 @@ Future<DlPlan?> pickDlPlan(
 /// v1.5：用手机流量时：先问我 / 照常下载 / 只用 Wi-Fi
 Future<void> pickNetMode(BuildContext context) async {
   final m = await showModalBottomSheet<NetMode>(
+    isScrollControlled: true,
     context: context,
     showDragHandle: true,
     builder: (ctx) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text('用手机流量时', style: Theme.of(ctx).textTheme.titleMedium),
-          for (final x in NetMode.values)
-            ListTile(
-              title: Text(NetGuard.label(x)),
-              subtitle: Text(NetGuard.desc(x)),
-              trailing: NetGuard.mode == x
-                  ? const Icon(Icons.check_rounded)
-                  : null,
-              onTap: () => Navigator.pop(ctx, x),
-            ),
-          const SizedBox(height: 8),
-        ],
+      child: SheetScroll(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('用手机流量时', style: Theme.of(ctx).textTheme.titleMedium),
+            for (final x in NetMode.values)
+              ListTile(
+                title: Text(NetGuard.label(x)),
+                subtitle: Text(NetGuard.desc(x)),
+                trailing: NetGuard.mode == x
+                    ? const Icon(Icons.check_rounded)
+                    : null,
+                onTap: () => Navigator.pop(ctx, x),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
       ),
     ),
   );
@@ -1091,35 +1085,38 @@ Future<int?> downloadFlow(
 /// 一键下载某 UP 动态里的全部原图：问范围 → 慢慢翻动态 → 确认 → 入队。返回入队数，null = 取消 / 出错
 Future<int?> dynImgFlow(BuildContext context, UpInfo up) async {
   final pages = await showModalBottomSheet<int>(
+    isScrollControlled: true,
     context: context,
     showDragHandle: true,
     builder: (ctx) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            '下载「${up.name}」动态里的原图',
-            style: Theme.of(ctx).textTheme.titleMedium,
-          ),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(24, 6, 24, 4),
-            child: Text(
-              '只挑图文动态（不含转发、视频），每条动态的图片按 日期_动态号_序号 存到 Pictures/B站小助手/动态/UP名。翻页会故意放慢，防止被风控。',
-              style: TextStyle(fontSize: 12),
+      child: SheetScroll(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '下载「${up.name}」动态里的原图',
+              style: Theme.of(ctx).textTheme.titleMedium,
             ),
-          ),
-          for (final e in const {
-            3: '最近 3 页（约 1～2 个月）',
-            10: '最近 10 页',
-            0: '全部动态（可能要翻很久）',
-          }.entries)
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: Text(e.value),
-              onTap: () => Navigator.pop(ctx, e.key),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(24, 6, 24, 4),
+              child: Text(
+                '只挑图文动态（不含转发、视频），每条动态的图片按 日期_动态号_序号 存到 Pictures/B站小助手/动态/UP名。翻页会故意放慢，防止被风控。',
+                style: TextStyle(fontSize: 12),
+              ),
             ),
-          const SizedBox(height: 8),
-        ],
+            for (final e in const {
+              3: '最近 3 页（约 1～2 个月）',
+              10: '最近 10 页',
+              0: '全部动态（可能要翻很久）',
+            }.entries)
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: Text(e.value),
+                onTap: () => Navigator.pop(ctx, e.key),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
       ),
     ),
   );
@@ -1148,6 +1145,7 @@ Future<int?> dynImgFlow(BuildContext context, UpInfo up) async {
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
+      scrollable: true,
       title: const Text('下载动态原图'),
       content: Text('找到 ${ps.length} 条带图动态，共 $n 张图。全部下载原图？'),
       actions: [
@@ -1240,6 +1238,7 @@ Future<bool> deleteFiles(BuildContext context, List<String> paths) async {
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
+      scrollable: true,
       title: const Text('删除文件？'),
       content: Text(
         paths.length == 1

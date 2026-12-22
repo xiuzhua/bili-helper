@@ -7,6 +7,7 @@ import '../logsafe.dart';
 import '../native.dart';
 import '../store.dart';
 import '../widgets.dart';
+import '../adapt.dart';
 
 /// v1.2.0：开发者选项（设置 → 本机与账号 → 版本号点 7 次打开）
 /// 只放排查问题用的东西：日志、崩溃记录、缓存。不能改接口地址之类会出事的东西。
@@ -127,7 +128,7 @@ class _DevPageState extends State<DevPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('开发者选项')),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 24),
+        padding: padSafe(context, const EdgeInsets.only(bottom: 24)),
         children: [
           const ListTile(
             dense: true,

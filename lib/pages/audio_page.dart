@@ -10,6 +10,7 @@ import 'lyrics_view.dart';
 import 'music_page.dart';
 import 'sleep_sheet.dart';
 import '../catfood.dart';
+import '../adapt.dart';
 
 /// 打开「正在听」页
 void openAudioPage(BuildContext context) => Navigator.push(
@@ -33,10 +34,11 @@ class AudioPage extends StatelessWidget {
         builder: (context, _) {
           final cur = hub.current;
           return ListView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+            padding: padSafe(context, const EdgeInsets.fromLTRB(20, 8, 20, 24)),
             children: [
-              AspectRatio(
+              LimitedAspect(
                 aspectRatio: 16 / 10,
+                maxHeight: MediaQuery.sizeOf(context).height * 0.45,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(16),
                   child: cur == null || cur.cover.isEmpty

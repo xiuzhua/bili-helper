@@ -11,6 +11,7 @@ import '../widgets.dart';
 import '../ai_learn.dart';
 import '../words.dart';
 import 'study_page.dart' show errText;
+import '../adapt.dart';
 
 Future<void> openWords(BuildContext context) => Navigator.push<void>(
   context,
@@ -66,6 +67,7 @@ class _WordsPageState extends State<WordsPage> {
     final topic = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: const Text('让 AI 再出 20 个词'),
         content: TextField(
           controller: c,
@@ -102,6 +104,7 @@ class _WordsPageState extends State<WordsPage> {
     final text = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: const Text('粘贴单词'),
         content: TextField(
           controller: c,
@@ -140,25 +143,28 @@ class _WordsPageState extends State<WordsPage> {
 
   Future<void> _setDaily() async {
     final v = await showModalBottomSheet<int>(
+      isScrollControlled: true,
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Padding(
-              padding: EdgeInsets.only(bottom: 6),
-              child: Text('每天背几个新词'),
-            ),
-            for (final n in const [10, 15, 20, 30, 50])
-              ListTile(
-                title: Text('$n 个'),
-                trailing: wb.daily == n
-                    ? const Icon(Icons.check_rounded)
-                    : null,
-                onTap: () => Navigator.pop(ctx, n),
+        child: SheetScroll(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(bottom: 6),
+                child: Text('每天背几个新词'),
               ),
-          ],
+              for (final n in const [10, 15, 20, 30, 50])
+                ListTile(
+                  title: Text('$n 个'),
+                  trailing: wb.daily == n
+                      ? const Icon(Icons.check_rounded)
+                      : null,
+                  onTap: () => Navigator.pop(ctx, n),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -218,7 +224,7 @@ class _WordsPageState extends State<WordsPage> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 6, 14, 40),
+        padding: padSafe(context, const EdgeInsets.fromLTRB(14, 6, 14, 40)),
         children: [
           Card(
             child: Padding(
@@ -433,7 +439,7 @@ class _WordSessionPageState extends State<WordSessionPage> {
   Widget _done(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final justDone = !_wasDone && WordBook.I.todayDone;
-    return Center(
+    return CenterScroll(
       child: Padding(
         padding: const EdgeInsets.all(32),
         child: Column(
@@ -647,7 +653,7 @@ class _WrongWordsPageState extends State<WrongWordsPage> {
               ),
             )
           : ListView(
-              padding: const EdgeInsets.fromLTRB(8, 4, 8, 96),
+              padding: padSafe(context, const EdgeInsets.fromLTRB(8, 4, 8, 96)),
               children: [
                 Padding(
                   padding: const EdgeInsets.all(8),

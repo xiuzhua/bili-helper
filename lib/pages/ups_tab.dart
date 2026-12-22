@@ -8,6 +8,7 @@ import '../ui.dart';
 import '../widgets.dart';
 import 'up_select_page.dart';
 import 'videos_page.dart';
+import '../adapt.dart';
 
 /// 「UP 主」页：关注的 UP 列表，点进去看全部视频；也能一键批量处理全部视频
 class UpsTab extends StatefulWidget {
@@ -72,40 +73,43 @@ class _UpsTabState extends State<UpsTab> {
 
   Future<void> _askKind(List<UpInfo> ups, String title) async {
     final pick = await showModalBottomSheet<String>(
+      isScrollControlled: true,
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(title, style: Theme.of(ctx).textTheme.titleMedium),
-            ),
-            if (!Plat.desktop) ...[
-              ListTile(
-                leading: const Icon(Icons.thumb_up_alt_outlined),
-                title: const Text('全部点赞'),
-                subtitle: const Text('已经赞过的会自动跳过'),
-                onTap: () => Navigator.pop(ctx, 'like'),
+        child: SheetScroll(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(title, style: Theme.of(ctx).textTheme.titleMedium),
               ),
+              if (!Plat.desktop) ...[
+                ListTile(
+                  leading: const Icon(Icons.thumb_up_alt_outlined),
+                  title: const Text('全部点赞'),
+                  subtitle: const Text('已经赞过的会自动跳过'),
+                  onTap: () => Navigator.pop(ctx, 'like'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.monetization_on_outlined),
+                  title: const Text('全部投币'),
+                  subtitle: const Text('按设置里的「每个视频投几个」，硬币用完自动停'),
+                  onTap: () => Navigator.pop(ctx, 'coin'),
+                ),
+              ],
               ListTile(
-                leading: const Icon(Icons.monetization_on_outlined),
-                title: const Text('全部投币'),
-                subtitle: const Text('按设置里的「每个视频投几个」，硬币用完自动停'),
-                onTap: () => Navigator.pop(ctx, 'coin'),
+                leading: const Icon(Icons.download),
+                title: const Text('全部下载…'),
+                subtitle: Text(
+                  '视频（${qnLabel(Store.I.dlQn)}）/ MP3 / 封面 / UP 头像，可多选',
+                ),
+                onTap: () => Navigator.pop(ctx, 'dl'),
               ),
+              const SizedBox(height: 8),
             ],
-            ListTile(
-              leading: const Icon(Icons.download),
-              title: const Text('全部下载…'),
-              subtitle: Text(
-                '视频（${qnLabel(Store.I.dlQn)}）/ MP3 / 封面 / UP 头像，可多选',
-              ),
-              onTap: () => Navigator.pop(ctx, 'dl'),
-            ),
-            const SizedBox(height: 8),
-          ],
+          ),
         ),
       ),
     );

@@ -9,6 +9,7 @@ import '../pgc.dart';
 import '../transcode.dart';
 import '../widgets.dart';
 import '../catfood.dart';
+import '../adapt.dart';
 
 /// 「我的」页里的「追番」栏：追番 / 追剧切换
 class PgcFollowTab extends StatefulWidget {
@@ -126,7 +127,10 @@ class _PgcFollowTabState extends State<PgcFollowTab>
           child: RefreshIndicator(
             onRefresh: () => _more(reset: true),
             child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+              padding: padSafe(
+                context,
+                const EdgeInsets.fromLTRB(12, 0, 12, 24),
+              ),
               itemCount: _list.length + 1,
               itemBuilder: (_, i) {
                 if (i == _list.length) {
@@ -189,6 +193,7 @@ Future<void> openPgcByLink(BuildContext context) async {
   final text = await showDialog<String>(
     context: context,
     builder: (ctx) => AlertDialog(
+      scrollable: true,
       title: const Text('番剧链接'),
       content: TextField(
         controller: c,
@@ -319,24 +324,27 @@ class _PgcPageState extends State<PgcPage> {
     final s = _s;
     if (s == null || _sel.isEmpty) return;
     final kind = await showModalBottomSheet<JobKind>(
+      isScrollControlled: true,
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.movie_outlined),
-              title: const Text('下载视频'),
-              onTap: () => Navigator.pop(ctx, JobKind.video),
-            ),
-            ListTile(
-              leading: const Icon(Icons.music_note_outlined),
-              title: const Text('只要音频'),
-              onTap: () => Navigator.pop(ctx, JobKind.mp3),
-            ),
-            const SizedBox(height: 8),
-          ],
+        child: SheetScroll(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.movie_outlined),
+                title: const Text('下载视频'),
+                onTap: () => Navigator.pop(ctx, JobKind.video),
+              ),
+              ListTile(
+                leading: const Icon(Icons.music_note_outlined),
+                title: const Text('只要音频'),
+                onTap: () => Navigator.pop(ctx, JobKind.mp3),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
         ),
       ),
     );
@@ -377,7 +385,7 @@ class _PgcPageState extends State<PgcPage> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _err.isNotEmpty
-          ? Center(
+          ? CenterScroll(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -387,7 +395,7 @@ class _PgcPageState extends State<PgcPage> {
               ),
             )
           : ListView.builder(
-              padding: const EdgeInsets.only(bottom: 96),
+              padding: padSafe(context, const EdgeInsets.only(bottom: 96)),
               itemCount: _eps.length + 1,
               itemBuilder: (_, i) {
                 if (i == 0) {

@@ -6,6 +6,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import '../native.dart';
 import '../toy.dart';
+import '../adapt.dart';
 
 /// v1.5.0：在 App 里玩一个 Toy 作品（系统 WebView 打开 www.bilibili.com/toy/<slug>/）。
 /// 用系统 WebView 自己的身份访问，不冒充 B站 App：作者设了「仅 App 内打开」的作品
@@ -50,6 +51,10 @@ class _ToyPlayPageState extends State<ToyPlayPage> {
 
   @override
   void dispose() {
+    // 正在拆页面，不能马上通知外层重画，等这一帧结束
+    if (_full) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => SideInset.release());
+    }
     // 退出时恢复：系统栏显示、方向跟随手机
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     SystemChrome.setPreferredOrientations(const []);
@@ -80,6 +85,7 @@ class _ToyPlayPageState extends State<ToyPlayPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
+        scrollable: true,
         title: const Text('去 B站 打开？'),
         content: Text(
           '作品想打开：\n$url',
@@ -114,6 +120,7 @@ class _ToyPlayPageState extends State<ToyPlayPage> {
 
   Future<void> _toggleFull() async {
     setState(() => _full = !_full);
+    _full ? SideInset.hold() : SideInset.release();
     await SystemChrome.setEnabledSystemUIMode(
       _full ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
     );
@@ -171,7 +178,7 @@ class _ToyPlayPageState extends State<ToyPlayPage> {
           Positioned.fill(
             child: ColoredBox(
               color: cs.surface,
-              child: Center(
+              child: CenterScroll(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
                   child: Column(

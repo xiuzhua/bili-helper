@@ -9,6 +9,7 @@ import '../api.dart';
 import '../store.dart';
 import '../usage.dart';
 import '../widgets.dart';
+import '../adapt.dart';
 
 /// 纯函数，方便测：返回 (月份列表[(yyyy-mm, 数量)], UP 前 N[(名字, 数量)])
 (List<(String, int)>, List<(String, int)>) dlStats(
@@ -126,7 +127,7 @@ class _DlStatsPageState extends State<DlStatsPage> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: padSafe(context, const EdgeInsets.all(16)),
         children: [
           Text(
             '每天用量（最近 14 天，本机记的）',

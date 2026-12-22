@@ -9,6 +9,7 @@ import '../subs.dart';
 import '../widgets.dart';
 import 'kw_subs_page.dart';
 import 'up_rules_page.dart';
+import '../adapt.dart';
 
 /// v1.4.0：订阅 UP 主，有新投稿自动下载
 class SubsPage extends StatefulWidget {
@@ -47,6 +48,7 @@ class _SubsPageState extends State<SubsPage> {
     final text = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: const Text('加 UP 主'),
         content: TextField(
           controller: c,
@@ -165,7 +167,7 @@ class _SubsPageState extends State<SubsPage> {
         label: const Text('从关注里选'),
       ),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 96),
+        padding: padSafe(context, const EdgeInsets.only(bottom: 96)),
         children: [
           SwitchListTile(
             title: const Text('自动下载新投稿'),

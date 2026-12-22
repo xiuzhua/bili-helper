@@ -5,6 +5,7 @@ import '../api.dart';
 import 'import_confirm.dart';
 import '../lan_sync.dart';
 import 'player_page.dart';
+import '../adapt.dart';
 
 class LanPage extends StatefulWidget {
   const LanPage({super.key});
@@ -106,7 +107,7 @@ class _LanPageState extends State<LanPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('局域网同步')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: padSafe(context, const EdgeInsets.all(16)),
         children: [
           Text(
             '两台设备连同一个 Wi-Fi。一台点「发送」，另一台输入它显示的地址和配对码。不经过任何服务器。',

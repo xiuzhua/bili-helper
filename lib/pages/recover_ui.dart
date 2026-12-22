@@ -15,6 +15,7 @@ Future<int> recoverDownloads(BuildContext context) async {
     context: context,
     barrierDismissible: false,
     builder: (c) => AlertDialog(
+      scrollable: true,
       content: Row(
         children: [
           const SizedBox(
@@ -60,6 +61,7 @@ Future<int> recoverDownloads(BuildContext context) async {
           await showDialog<bool>(
             context: context,
             builder: (c) => AlertDialog(
+              scrollable: true,
               title: const Text('要给「所有文件访问」权限吗？'),
               content: const Text(
                 '卸载重装以后，安卓不让 App 看到以前那次存的文件，所以找不到。'

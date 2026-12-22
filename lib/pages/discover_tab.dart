@@ -11,6 +11,7 @@ import 'at_page.dart';
 import 'video_menu.dart';
 import 'toy_page.dart';
 import 'notebook_page.dart';
+import '../adapt.dart';
 
 /// 「发现」页：推荐 / 热门 / 搜索，都能多选后点赞、投币、下载、@ 关注的人
 class DiscoverTab extends StatefulWidget {
@@ -279,7 +280,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
               ),
             ),
             SizedBox(
-              height: 40,
+              height: tallFor(context, 40),
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 14),

@@ -17,6 +17,7 @@ import '../widgets.dart';
 import '../md_view.dart';
 import 'dsh_page.dart';
 import '../catfood.dart';
+import '../adapt.dart';
 
 /// AI 模式的主页：Claude 手机端那样的对话页（消息流 + 底部输入框）
 class AiChatView extends StatefulWidget {
@@ -375,6 +376,7 @@ class _AiChatViewState extends State<AiChatView> {
     return showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: Text(title),
         content: TextField(
           controller: t,
@@ -1229,7 +1231,7 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 32),
+        padding: padSafe(context, const EdgeInsets.fromLTRB(18, 8, 18, 32)),
         children: [
           Text(
             'App 直接从手机请求你填的接口，不经过任何中转服务器。Key 用手机 Keystore 加密保存。',
@@ -1604,7 +1606,7 @@ class _McpPageState extends State<McpPage> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+        padding: padSafe(context, const EdgeInsets.fromLTRB(16, 4, 16, 32)),
         children: [
           Text(
             '插件用的是 MCP 协议（Claude / Cursor / Dify 都在用的那套）。手机上只能接「远程 MCP」（填网址就能连的），'

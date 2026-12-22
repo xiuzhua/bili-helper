@@ -146,4 +146,23 @@ void main() {
     debugPrint('量到 列表：播放条 $bar，整屏 800');
     expect(bar, inInclusiveRange(40, 100));
   });
+
+  testWidgets('没在放：底栏仍占住导航条那一截', (tester) async {
+    AudioHub.I.queue = const [];
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(bottom: 48);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          bottomNavigationBar: MiniPlayer(),
+          body: SizedBox.expand(key: _pageKey),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.getSize(find.byType(MiniPlayer)).height, 48);
+    expect(tester.getSize(find.byKey(_pageKey)).height, 752);
+  });
 }

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 import '../theme_ctl.dart';
+import '../adapt.dart';
 
 class ThemePage extends StatefulWidget {
   const ThemePage({super.key});
@@ -86,7 +87,7 @@ class _ThemePageState extends State<ThemePage> {
     return Scaffold(
       appBar: AppBar(title: const Text('外观')),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 24),
+        padding: padSafe(context, const EdgeInsets.only(bottom: 24)),
         children: [
           _section(context, '主题风格', [
             for (final s in AppStyle.values)

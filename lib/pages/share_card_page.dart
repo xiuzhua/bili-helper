@@ -12,6 +12,7 @@ import '../media.dart';
 import '../native.dart';
 import '../ui.dart';
 import '../widgets.dart';
+import '../adapt.dart';
 
 /// 视频的网页地址（分享卡片的二维码 / 文字用）
 String videoLink(VideoItem v) => v.isEpisode
@@ -94,7 +95,7 @@ class _ShareCardPageState extends State<ShareCardPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('分享卡片')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        padding: padSafe(context, const EdgeInsets.fromLTRB(20, 8, 20, 24)),
         children: [
           Center(
             child: RepaintBoundary(

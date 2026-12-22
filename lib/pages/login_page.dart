@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../adapt.dart';
 import '../api.dart';
 
 /// 扫码登录：用另一台手机上的 B站 App 扫，或截图后在 B站 App 里识别
@@ -84,7 +85,7 @@ class _LoginPageState extends State<LoginPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('扫码登录')),
-      body: Center(
+      body: CenterScroll(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
@@ -94,7 +95,14 @@ class _LoginPageState extends State<LoginPage> {
                 Container(
                   color: Colors.white,
                   padding: const EdgeInsets.all(12),
-                  child: QrImageView(data: _url!, size: 240),
+                  child: QrImageView(
+                    data: _url!,
+                    // 分屏、小屏放不下 240 就缩一点，别把码切掉
+                    size: (MediaQuery.sizeOf(context).width - 72).clamp(
+                      140.0,
+                      240.0,
+                    ),
+                  ),
                 )
               else
                 const SizedBox(

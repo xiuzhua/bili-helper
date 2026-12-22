@@ -21,6 +21,7 @@ import 'login_warn.dart';
 import 'me_page.dart';
 import 'music_page.dart';
 import 'notebook_page.dart';
+import '../adapt.dart';
 
 extension _OrElse on String {
   String ifEmpty(String other) => isEmpty ? other : this;
@@ -174,7 +175,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 children: [
                   FanCarousel(
                     cardWidth: 224,
-                    cardHeight: 240,
+                    cardHeight: tallFor(context, 240),
                     onPage: (i) => setState(() => _card = i),
                     cards: [
                       _accountCard(context),
@@ -257,7 +258,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final s = widget.stat;
     return Ticket(
       axis: Axis.horizontal,
-      cut: 160,
+      cut: tallFor(context, 160),
       radius: 24,
       stubColor: _stub(context.tint.peach),
       onTap: _openMe,
@@ -285,26 +286,30 @@ class _HomeDashboardState extends State<HomeDashboard> {
           ),
           const SizedBox(height: 6),
           SizedBox(
-            height: 22,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  'LV${nav.level}',
-                  style: TextStyle(
-                    color: context.tint.terracotta,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
+            height: tallFor(context, 22),
+            child: FittedBox(
+              // 大字号时会员标签放不下就整行缩小
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'LV${nav.level}',
+                    style: TextStyle(
+                      color: context.tint.terracotta,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
-                ),
-                if (nav.isVip) ...[
-                  const SizedBox(width: 6),
-                  Pill(
-                    nav.vipLabel.isEmpty ? '大会员' : nav.vipLabel,
-                    color: context.tint.plum,
-                  ),
+                  if (nav.isVip) ...[
+                    const SizedBox(width: 6),
+                    Pill(
+                      nav.vipLabel.isEmpty ? '大会员' : nav.vipLabel,
+                      color: context.tint.plum,
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
           Text(
@@ -354,7 +359,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final exam = Gaokao.next();
     return Ticket(
       axis: Axis.horizontal,
-      cut: -64,
+      cut: -tallFor(context, 64),
       radius: 24,
       stubColor: _stub(const Color(0xFF3A7CA5)),
       onTap: () => openStudyPlan(context),
@@ -398,7 +403,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
             ),
             const Spacer(),
             SizedBox(
-              height: 64,
+              height: tallFor(context, 64),
               child: Row(
                 children: [
                   _cell('$due', '今天错题'),
@@ -442,7 +447,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     );
     return Ticket(
       axis: Axis.horizontal,
-      cut: -64,
+      cut: -tallFor(context, 64),
       radius: 24,
       stubColor: _stub(context.tint.lavender),
       onTap: widget.onRefresh,
@@ -480,7 +485,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
             ),
             const Spacer(),
             SizedBox(
-              height: 64,
+              height: tallFor(context, 64),
               child: Row(
                 children: [
                   chip('登录', r?.login ?? false),
@@ -502,7 +507,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final st = Store.I;
     return Ticket(
       axis: Axis.horizontal,
-      cut: -64,
+      cut: -tallFor(context, 64),
       radius: 24,
       stubColor: _stub(context.tint.rose),
       child: Padding(
@@ -519,7 +524,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
             ),
             const Spacer(),
             SizedBox(
-              height: 64,
+              height: tallFor(context, 64),
               child: Row(
                 children: [
                   _cell(wanText(st.totalCoins), '投币'),
@@ -543,7 +548,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
         final b = Batch.I;
         return Ticket(
           axis: Axis.horizontal,
-          cut: -64,
+          cut: -tallFor(context, 64),
           radius: 24,
           stubColor: _stub(context.tint.mint),
           onTap: () => widget.onTab(3),
@@ -565,7 +570,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 ),
                 const Spacer(),
                 SizedBox(
-                  height: 64,
+                  height: tallFor(context, 64),
                   child: Row(
                     children: [
                       _cell('${b.count(JobState.running)}', '进行中'),
@@ -593,7 +598,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
           ).toString().substring(5, 16);
     return Ticket(
       axis: Axis.horizontal,
-      cut: -64,
+      cut: -tallFor(context, 64),
       radius: 24,
       stubColor: _stub(context.tint.sky),
       onTap: () => widget.onTab(1),
@@ -613,7 +618,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
             ),
             const Spacer(),
             SizedBox(
-              height: 64,
+              height: tallFor(context, 64),
               child: Row(
                 children: [
                   _cell('${st.perUp}', '每位视频'),
@@ -772,7 +777,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final st = Store.I;
     final cs = Theme.of(context).colorScheme;
     return SizedBox(
-      height: 64,
+      height: tallFor(context, 64),
       child: Row(
         children: [
           Expanded(

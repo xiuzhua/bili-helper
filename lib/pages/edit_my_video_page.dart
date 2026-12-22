@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../ai_img.dart';
 import '../api.dart';
+import '../adapt.dart';
 
 class EditMyVideoPage extends StatefulWidget {
   const EditMyVideoPage({super.key, required this.video});
@@ -75,6 +76,7 @@ class _EditMyVideoPageState extends State<EditMyVideoPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: const Text('确认修改这个稿件？'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -146,7 +148,7 @@ class _EditMyVideoPageState extends State<EditMyVideoPage> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 640),
                 child: ListView(
-                  padding: const EdgeInsets.all(16),
+                  padding: padSafe(context, const EdgeInsets.all(16)),
                   children: [
                     Container(
                       padding: const EdgeInsets.all(12),

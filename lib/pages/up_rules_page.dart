@@ -20,6 +20,7 @@ class _UpRulesPageState extends State<UpRulesPage> {
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, set) => AlertDialog(
+          scrollable: true,
           title: Text('「${r.name}」的规则'),
           content: Column(
             mainAxisSize: MainAxisSize.min,

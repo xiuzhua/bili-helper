@@ -62,6 +62,7 @@ import 'share_parse.dart';
 import 'ui.dart';
 import 'whats_new.dart';
 import 'widgets.dart';
+import 'adapt.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -118,7 +119,7 @@ class BiliHelperApp extends StatelessWidget {
           onPointerDown: (e) {
             if (isBackButton(e.buttons)) appNav.currentState?.maybePop();
           },
-          child: child,
+          child: SideInset(child: child ?? const SizedBox.shrink()),
         ),
         debugShowCheckedModeBanner: false,
         theme: t.theme(Brightness.light),
@@ -213,6 +214,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final ok = await showDialog<bool>(
       context: c2,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         icon: const Icon(Icons.signal_cellular_alt_rounded),
         title: const Text('现在用的是手机流量'),
         content: const Text('下载先停下了，半成品都留着。要继续用流量下，还是等连上 Wi-Fi 自动接着下？'),
@@ -311,6 +313,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
+          scrollable: true,
           title: const Text('剪贴板里有 B站 链接'),
           content: Text('「${clipPreview(text)}」\n\n要打开看看、下载吗？'),
           actions: [
@@ -591,7 +594,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     void goTasks() => setState(() => _tab = _tasksTab);
     // v1.4 电脑版：窗口宽于 900 时按 Claude 电脑端排：左边常驻侧栏（对话 + 功能），右边内容
     // v1.3：按宽度排版，平板 / 折叠屏横着也用左边常驻导航
-    _wide = MediaQuery.sizeOf(context).width >= (Plat.desktop ? 900 : 840);
+    _wide = wideLayout(
+      MediaQuery.sizeOf(context),
+      desktop: Plat.desktop,
+    );
     final page = _mainScaffold(context, goTasks);
     if (!_wide) return page;
     return Scaffold(
@@ -739,7 +745,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget _focusHidden(BuildContext context, String what) {
     final cs = Theme.of(context).colorScheme;
     return SafeArea(
-      child: Center(
+      child: CenterScroll(
         child: Padding(
           padding: const EdgeInsets.all(32),
           child: Column(
@@ -852,51 +858,54 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           onTap: tap,
         );
     await showModalBottomSheet<void>(
+      isScrollControlled: true,
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('主页模式', style: serifStyle(20, color: cs.onSurface)),
-            const SizedBox(height: 6),
-            opt(
-              Icons.space_dashboard_outlined,
-              '普通模式',
-              '概览 + 搜索框，和以前一样',
-              !_ai,
-              () {
-                Navigator.pop(ctx);
-                setState(() => Store.I.aiMode = false);
-              },
-            ),
-            opt(
-              Icons.auto_awesome_outlined,
-              'AI 模式',
-              ready ? '对话操控：${AiConfig.current.label}' : '还没配置模型，点这里去填 API',
-              _ai,
-              () {
-                Navigator.pop(ctx);
-                if (!ready) {
-                  _openAiSettings();
-                } else {
-                  setState(() => Store.I.aiMode = true);
-                }
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.tune_rounded),
-              title: const Text('AI 模型设置'),
-              subtitle: const Text(
-                'OpenAI 兼容 / Azure OpenAI / Anthropic，自定义地址和 Key',
+        child: SheetScroll(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('主页模式', style: serifStyle(20, color: cs.onSurface)),
+              const SizedBox(height: 6),
+              opt(
+                Icons.space_dashboard_outlined,
+                '普通模式',
+                '概览 + 搜索框，和以前一样',
+                !_ai,
+                () {
+                  Navigator.pop(ctx);
+                  setState(() => Store.I.aiMode = false);
+                },
               ),
-              onTap: () {
-                Navigator.pop(ctx);
-                _openAiSettings();
-              },
-            ),
-            const SizedBox(height: 8),
-          ],
+              opt(
+                Icons.auto_awesome_outlined,
+                'AI 模式',
+                ready ? '对话操控：${AiConfig.current.label}' : '还没配置模型，点这里去填 API',
+                _ai,
+                () {
+                  Navigator.pop(ctx);
+                  if (!ready) {
+                    _openAiSettings();
+                  } else {
+                    setState(() => Store.I.aiMode = true);
+                  }
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.tune_rounded),
+                title: const Text('AI 模型设置'),
+                subtitle: const Text(
+                  'OpenAI 兼容 / Azure OpenAI / Anthropic，自定义地址和 Key',
+                ),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _openAiSettings();
+                },
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
         ),
       ),
     );
@@ -905,50 +914,53 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// 输入框左边的「+」
   Future<void> _plusMenu(BuildContext context) async {
     final pick = await showModalBottomSheet<String>(
+      isScrollControlled: true,
       context: context,
       showDragHandle: true,
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (_ai)
+        child: SheetScroll(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_ai)
+                ListTile(
+                  leading: const Icon(Icons.edit_square),
+                  title: const Text('新对话'),
+                  onTap: () => Navigator.pop(ctx, 'new'),
+                ),
               ListTile(
-                leading: const Icon(Icons.edit_square),
-                title: const Text('新对话'),
-                onTap: () => Navigator.pop(ctx, 'new'),
+                leading: const Icon(Icons.search_rounded),
+                title: const Text('搜视频'),
+                onTap: () => Navigator.pop(ctx, 'search'),
               ),
-            ListTile(
-              leading: const Icon(Icons.search_rounded),
-              title: const Text('搜视频'),
-              onTap: () => Navigator.pop(ctx, 'search'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.people_outline),
-              title: const Text('UP 主（批量处理 / 动态原图）'),
-              onTap: () => Navigator.pop(ctx, 'ups'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.folder_special_outlined),
-              title: const Text('已下载'),
-              onTap: () => Navigator.pop(ctx, 'dl'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.auto_awesome_outlined),
-              title: const Text('AI 工具箱（调研、搜下过的、关注摘要）'),
-              onTap: () => Navigator.pop(ctx, 'assist'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.center_focus_strong_rounded),
-              title: Text(StudyFocus.I.on ? '结束专注' : '开始专注（只留网课）'),
-              onTap: () => Navigator.pop(ctx, 'focus'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.swap_horiz_rounded),
-              title: Text(_ai ? '切回普通模式' : '切到 AI 模式'),
-              onTap: () => Navigator.pop(ctx, 'mode'),
-            ),
-            const SizedBox(height: 8),
-          ],
+              ListTile(
+                leading: const Icon(Icons.people_outline),
+                title: const Text('UP 主（批量处理 / 动态原图）'),
+                onTap: () => Navigator.pop(ctx, 'ups'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.folder_special_outlined),
+                title: const Text('已下载'),
+                onTap: () => Navigator.pop(ctx, 'dl'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.auto_awesome_outlined),
+                title: const Text('AI 工具箱（调研、搜下过的、关注摘要）'),
+                onTap: () => Navigator.pop(ctx, 'assist'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.center_focus_strong_rounded),
+                title: Text(StudyFocus.I.on ? '结束专注' : '开始专注（只留网课）'),
+                onTap: () => Navigator.pop(ctx, 'focus'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.swap_horiz_rounded),
+                title: Text(_ai ? '切回普通模式' : '切到 AI 模式'),
+                onTap: () => Navigator.pop(ctx, 'mode'),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
         ),
       ),
     );
@@ -985,6 +997,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: const Text('删除这个对话？'),
         content: Text(c.title),
         actions: [

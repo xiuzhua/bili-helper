@@ -787,7 +787,12 @@ public class AudioService extends MediaBrowserServiceCompat {
     }
 
     private void enterPlayingState() {
-        ContextCompat.startForegroundService(this, new Intent(AudioService.this, AudioService.class));
+        try {
+            ContextCompat.startForegroundService(this, new Intent(AudioService.this, AudioService.class));
+        } catch (RuntimeException e) {
+            // 喵载：安卓 12+ App 在后台时可能不让启动前台服务，接住，不然整个 App 会崩
+            android.util.Log.w("AudioService", "startForegroundService failed", e);
+        }
         if (!mediaSession.isActive())
             mediaSession.setActive(true);
 
@@ -808,7 +813,14 @@ public class AudioService extends MediaBrowserServiceCompat {
     }
 
     private void internalStartForeground() {
-        startForeground(NOTIFICATION_ID, buildNotification());
+        Notification notification = buildNotification();
+        try {
+            startForeground(NOTIFICATION_ID, notification);
+        } catch (RuntimeException e) {
+            // 喵载：转不了前台就先发普通通知，声音照放，下次点播放再试
+            android.util.Log.w("AudioService", "startForeground failed", e);
+            getNotificationManager().notify(NOTIFICATION_ID, notification);
+        }
         notificationCreated = true;
     }
 

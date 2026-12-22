@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../cast.dart';
 import '../media.dart';
+import '../adapt.dart';
 
 Future<void> showCastSheet(
   BuildContext context,
@@ -118,87 +119,89 @@ class _CastPanelState extends State<_CastPanel> {
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              c == null ? '投屏到电视' : '正在投到「${c.dev.name}」',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 8),
-            if (_searching) const LinearProgressIndicator(),
-            if (_err.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Text(_err, style: TextStyle(color: cs.error)),
-              ),
-            if (c == null) ...[
-              for (final d in _devs)
-                ListTile(
-                  leading: const Icon(Icons.tv_rounded),
-                  title: Text(d.name),
-                  subtitle: Text(d.host),
-                  onTap: _searching ? null : () => _cast(d),
-                ),
-              TextButton.icon(
-                icon: const Icon(Icons.refresh_rounded),
-                label: const Text('重新找'),
-                onPressed: _searching ? null : _search,
-              ),
+        child: SheetScroll(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
               Text(
-                '手机要保持亮屏、App 开着，电视才能一直拿到画面。',
-                style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+                c == null ? '投屏到电视' : '正在投到「${c.dev.name}」',
+                style: Theme.of(context).textTheme.titleMedium,
               ),
-            ] else ...[
-              Slider(
-                value: _dur.inSeconds <= 0
-                    ? 0
-                    : _pos.inSeconds.clamp(0, _dur.inSeconds).toDouble(),
-                max: _dur.inSeconds <= 0 ? 1 : _dur.inSeconds.toDouble(),
-                onChanged: _dur.inSeconds <= 0
-                    ? null
-                    : (v) =>
-                          setState(() => _pos = Duration(seconds: v.round())),
-                onChangeEnd: (v) =>
-                    _act((c) => c.seek(Duration(seconds: v.round()))),
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [Text(clock(_pos)), Text(clock(_dur))],
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.replay_10_rounded),
-                    onPressed: () =>
-                        _act((c) => c.seek(_pos - const Duration(seconds: 10))),
+              const SizedBox(height: 8),
+              if (_searching) const LinearProgressIndicator(),
+              if (_err.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(_err, style: TextStyle(color: cs.error)),
+                ),
+              if (c == null) ...[
+                for (final d in _devs)
+                  ListTile(
+                    leading: const Icon(Icons.tv_rounded),
+                    title: Text(d.name),
+                    subtitle: Text(d.host),
+                    onTap: _searching ? null : () => _cast(d),
                   ),
-                  IconButton.filled(
-                    iconSize: 36,
-                    icon: Icon(
-                      _playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                TextButton.icon(
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('重新找'),
+                  onPressed: _searching ? null : _search,
+                ),
+                Text(
+                  '手机要保持亮屏、App 开着，电视才能一直拿到画面。',
+                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+                ),
+              ] else ...[
+                Slider(
+                  value: _dur.inSeconds <= 0
+                      ? 0
+                      : _pos.inSeconds.clamp(0, _dur.inSeconds).toDouble(),
+                  max: _dur.inSeconds <= 0 ? 1 : _dur.inSeconds.toDouble(),
+                  onChanged: _dur.inSeconds <= 0
+                      ? null
+                      : (v) =>
+                            setState(() => _pos = Duration(seconds: v.round())),
+                  onChangeEnd: (v) =>
+                      _act((c) => c.seek(Duration(seconds: v.round()))),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [Text(clock(_pos)), Text(clock(_dur))],
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.replay_10_rounded),
+                      onPressed: () =>
+                          _act((c) => c.seek(_pos - const Duration(seconds: 10))),
                     ),
-                    onPressed: () async {
-                      await _act((c) => _playing ? c.pause() : c.play());
-                      if (mounted) setState(() => _playing = !_playing);
-                    },
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.forward_30_rounded),
-                    onPressed: () =>
-                        _act((c) => c.seek(_pos + const Duration(seconds: 30))),
-                  ),
-                ],
-              ),
-              TextButton.icon(
-                icon: const Icon(Icons.cast_connected_rounded),
-                label: const Text('停止投屏'),
-                onPressed: _stop,
-              ),
+                    IconButton.filled(
+                      iconSize: 36,
+                      icon: Icon(
+                        _playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                      ),
+                      onPressed: () async {
+                        await _act((c) => _playing ? c.pause() : c.play());
+                        if (mounted) setState(() => _playing = !_playing);
+                      },
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.forward_30_rounded),
+                      onPressed: () =>
+                          _act((c) => c.seek(_pos + const Duration(seconds: 30))),
+                    ),
+                  ],
+                ),
+                TextButton.icon(
+                  icon: const Icon(Icons.cast_connected_rounded),
+                  label: const Text('停止投屏'),
+                  onPressed: _stop,
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

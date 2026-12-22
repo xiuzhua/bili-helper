@@ -8,6 +8,7 @@ import '../lesson.dart';
 import '../study_plan.dart';
 import 'player_page.dart';
 import 'study_page.dart' show WrongBookPage, errText;
+import '../adapt.dart';
 
 void openStudyPlan(BuildContext context) => Navigator.push(
   context,
@@ -83,6 +84,7 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
     final v = await showDialog<int>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: const Text('每周能学多少分钟'),
         content: TextField(
           controller: c,
@@ -137,7 +139,7 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 8, 14, 40),
+        padding: padSafe(context, const EdgeInsets.fromLTRB(14, 8, 14, 40)),
         children: [
           // ---- 这周进度 ----
           Card(

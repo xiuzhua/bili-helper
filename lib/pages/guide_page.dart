@@ -7,6 +7,7 @@ import '../md_view.dart';
 import '../ui.dart';
 import '../version.dart';
 import '../whats_new.dart';
+import '../adapt.dart';
 
 /// 新手教程：一页一件事，随时能跳过
 class GuidePage extends StatefulWidget {
@@ -189,7 +190,7 @@ class ManualPage extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('使用说明')),
     body: ListView(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
+      padding: padSafe(context, const EdgeInsets.fromLTRB(12, 8, 12, 32)),
       children: [
         Card(
           clipBehavior: Clip.antiAlias,
@@ -229,7 +230,7 @@ class WhatsNewPage extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('更新内容')),
     body: ListView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+      padding: padSafe(context, const EdgeInsets.fromLTRB(20, 8, 20, 32)),
       children: [
         Text(
           '喵载 $newsVersion',

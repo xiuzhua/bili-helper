@@ -10,6 +10,7 @@ import '../dl_meta.dart';
 import '../net_guard.dart';
 import '../store.dart';
 import '../widgets.dart';
+import '../adapt.dart';
 
 /// 打开「只下载其中一段」。[from] / [to] 是预先填好的时间（比如从播放页进来时的当前位置）
 Future<void> openClip(
@@ -172,7 +173,7 @@ class _ClipPageState extends State<ClipPage> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
-              padding: const EdgeInsets.all(16),
+              padding: padSafe(context, const EdgeInsets.all(16)),
               children: [
                 Text(widget.video.title, maxLines: 2, style: t.titleMedium),
                 const SizedBox(height: 4),

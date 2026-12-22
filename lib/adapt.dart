@@ -1,0 +1,143 @@
+// 适配各种安卓屏幕用的小工具：导航条、横屏刘海、小屏 / 横屏弹窗、平板上的大画面
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+
+/// 列表的内边距，底部再加上系统导航条的高度。
+/// ListView 自己写了 padding 就不会自动避让，三键导航的手机上最后一行会被挡住
+EdgeInsets padSafe(BuildContext context, EdgeInsets p) =>
+    p.copyWith(bottom: p.bottom + MediaQuery.paddingOf(context).bottom);
+
+/// 里面有字的横条：系统字号调大就跟着长高，调小不缩
+double tallFor(BuildContext context, double h) =>
+    h * math.max(1.0, MediaQuery.textScalerOf(context).scale(11) / 11);
+
+/// 左边常驻侧栏要不要出现。手机横过来宽度也够，但高度太矮，还是用抽屉
+bool wideLayout(Size s, {required bool desktop}) =>
+    desktop ? s.width >= 900 : s.width >= 840 && s.height >= 480;
+
+/// 横屏时左右的刘海、挖孔、三键导航条：整个 App 往里让。
+/// 看视频、看大图、玩小游戏要铺满，用 [hold] / [release] 临时关掉
+class SideInset extends StatelessWidget {
+  final Widget child;
+  const SideInset({super.key, required this.child});
+
+  static final _full = ValueNotifier<int>(0);
+  static void hold() => _full.value++;
+  static void release() {
+    if (_full.value > 0) _full.value--;
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<int>(
+    valueListenable: _full,
+    child: child,
+    builder: (context, full, child) {
+      final m = MediaQuery.of(context);
+      final l = full > 0 ? 0.0 : m.padding.left;
+      final r = full > 0 ? 0.0 : m.padding.right;
+      return ColoredBox(
+        color: Theme.of(context).scaffoldBackgroundColor,
+        child: Padding(
+          padding: EdgeInsets.only(left: l, right: r),
+          child: MediaQuery(
+            data: l == 0 && r == 0
+                ? m
+                : m.copyWith(
+                    size: Size(math.max(0, m.size.width - l - r), m.size.height),
+                    padding: m.padding.copyWith(left: 0, right: 0),
+                    viewPadding: m.viewPadding.copyWith(left: 0, right: 0),
+                  ),
+            child: child!,
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// 底部弹窗的内容：最高占屏幕八成，放不下就能滚。
+/// 弹窗要同时写 isScrollControlled: true，不然系统只给一半多一点的高度
+class SheetScroll extends StatelessWidget {
+  final Widget child;
+  const SheetScroll({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(
+      maxHeight: MediaQuery.sizeOf(context).height * 0.8,
+    ),
+    child: SingleChildScrollView(child: child),
+  );
+}
+
+/// 居中的提示、空状态：放得下就居中，横屏、分屏、大字号放不下就能滚
+class CenterScroll extends StatelessWidget {
+  final Widget child;
+  const CenterScroll({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: SingleChildScrollView(primary: false, child: child),
+  );
+}
+
+/// 按比例显示画面，但不超过 [maxHeight]；横屏、平板上不会一张图占满整页
+class LimitedAspect extends StatelessWidget {
+  final double aspectRatio;
+  final double maxHeight;
+  final Color? color; // 两边空出来的底色
+  final Widget child;
+  const LimitedAspect({
+    super.key,
+    required this.aspectRatio,
+    required this.maxHeight,
+    this.color,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: color ?? Colors.transparent,
+    child: Center(
+      heightFactor: 1,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: AspectRatio(aspectRatio: aspectRatio, child: child),
+      ),
+    ),
+  );
+}
+
+/// 视频卡片网格：按网格真正能用的宽度排（有侧栏、分屏时比屏幕窄）。
+/// 每格高度 = 封面 + 两行标题 + 一行信息
+class CardGridDelegate extends SliverGridDelegate {
+  final double textScale;
+  const CardGridDelegate(this.textScale);
+
+  static const gap = 10.0;
+
+  static int colsFor(double w) =>
+      w >= 876 ? 4 : (w >= 576 ? 3 : (w >= 220 ? 2 : 1));
+
+  @override
+  SliverGridLayout getLayout(SliverConstraints constraints) {
+    final w = constraints.crossAxisExtent;
+    final cols = colsFor(w);
+    final cell = math.max(0.0, (w - gap * (cols - 1)) / cols);
+    final h =
+        cell * 10 / 16 + math.max(72 * textScale, 15 + 57 * textScale);
+    return SliverGridRegularTileLayout(
+      crossAxisCount: cols,
+      mainAxisStride: h + gap,
+      crossAxisStride: cell + gap,
+      childMainAxisExtent: h,
+      childCrossAxisExtent: cell,
+      reverseCrossAxis: axisDirectionIsReversed(constraints.crossAxisDirection),
+    );
+  }
+
+  @override
+  bool shouldRelayout(CardGridDelegate old) => old.textScale != textScale;
+}
