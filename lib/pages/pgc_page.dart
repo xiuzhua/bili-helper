@@ -107,7 +107,7 @@ class _PgcFollowTabState extends State<PgcFollowTab>
                 child: _loading
                     ? const CatLoading()
                     : CatText(
-                        sticker: _err.isNotEmpty ? 'shy' : 'sleep',
+                        sticker: _err.isNotEmpty ? 'oops' : 'box',
                         _err.isNotEmpty
                             ? _err
                             : '还没有追${_type == 1 ? '番' : '剧'}\n也可以点右上角，粘贴番剧页的链接（ep / ss 开头的）',

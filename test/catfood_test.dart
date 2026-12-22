@@ -19,7 +19,7 @@ void main() {
     expect(CatFood.say('已复制'), '已复制喵');
     expect(CatFood.say('下载完成。'), '下载完成喵。');
     expect(CatFood.say('还没有评论'), '这里空空的，还没有评论喵');
-    expect(CatFood.pickFor('放不了：(0) Source error'), 'shy');
+    expect(CatFood.pickFor('放不了：(0) Source error'), 'oops');
     expect(CatFood.pickFor('已加入下载'), 'download');
     expect(CatFood.pickFor('保存好了'), 'party');
   });
@@ -31,6 +31,8 @@ void main() {
     expect(p[2].text, '做完啦[喵:乱写]');
     expect(CatFood.strip('好[喵:庆祝]的'), '好的');
     expect(CatFood.aiPersona, contains('[喵:困了]'));
+    expect(CatFood.split('[喵:比心]').single.sticker, 'heart');
+    expect(CatFood.split('[喵:委屈]').single.sticker, 'oops');
   });
 
   test('贴纸目录里只有在用的新图，没有旧图残留', () {
@@ -55,6 +57,7 @@ void main() {
     CatFood.mode.value = true;
     await t.pump();
     expect(find.byType(Image), findsOneWidget);
+    expect(t.widget<CatSticker>(find.byType(CatSticker)).name, 'box');
     expect(find.text('这里空空的，还没有评论喵'), findsOneWidget);
   });
 }

@@ -67,7 +67,7 @@ class _CoursesTabState extends State<CoursesTab>
           child: _loading
               ? const CatLoading()
               : CatText(
-                  sticker: _err.isNotEmpty ? 'shy' : 'sleep',
+                  sticker: _err.isNotEmpty ? 'oops' : 'box',
                   _err.isNotEmpty ? _err : '还没有买过课程\n（这里只显示你这个账号买过的 B站 课堂课程）',
                   textAlign: TextAlign.center,
                 ),

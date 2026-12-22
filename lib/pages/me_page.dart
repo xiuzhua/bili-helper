@@ -574,7 +574,7 @@ class _FeedViewState extends State<FeedView>
             const SizedBox(height: 120),
             Center(
               child: CatText(
-                sticker: _err.isNotEmpty ? 'shy' : 'sleep',
+                sticker: _err.isNotEmpty ? 'oops' : 'box',
                 _err.isNotEmpty ? _err : widget.empty,
                 textAlign: TextAlign.center,
                 style: TextStyle(

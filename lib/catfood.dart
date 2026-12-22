@@ -30,7 +30,8 @@ class CatFood {
   /// 贴纸：key → 文件名（assets/catfood/<key>.webp）
   static const stickers = <String>{
     'hi', 'ok', 'shy', 'search', 'watch', 'read', 'tablet', //
-    'download', 'sign', 'party', 'sing', 'sleep', 'door', 'audio', 'work',
+    'download', 'sign', 'party', 'sing', 'sleep', 'door', 'audio', 'work', //
+    'oops', 'box', 'heart',
   };
 
   static String asset(String key) =>
@@ -53,6 +54,8 @@ class CatFood {
     '听歌': 'audio',
     '干活': 'work',
     '完成': 'party',
+    '比心': 'heart',
+    '委屈': 'oops',
   };
 
   static final tagRe = RegExp(r'\[喵[:：]([^\]\s]{1,4})\]');
@@ -114,7 +117,7 @@ class CatFood {
 
   /// 根据提示的内容挑一张贴纸
   static String pickFor(String s) {
-    if (RegExp(r'失败|出错|错误|放不了|不了|断|没网|拒绝|风控|超时').hasMatch(s)) return 'shy';
+    if (RegExp(r'失败|出错|错误|放不了|不了|断|没网|拒绝|风控|超时').hasMatch(s)) return 'oops';
     if (RegExp(r'下载').hasMatch(s)) return 'download';
     if (RegExp(r'完成|好了|保存|已存').hasMatch(s)) return 'party';
     if (RegExp(r'复制').hasMatch(s)) return 'ok';
@@ -139,7 +142,7 @@ class CatSticker extends StatelessWidget {
   );
 }
 
-/// 空页面 / 出错的文字：模式关着就是原来的 Text，打开后上面多一只睡觉的猫娘
+/// 空页面 / 出错的文字：模式关着就是原来的 Text，打开后上面多一只猫娘（默认蹲在空纸箱里）
 class CatText extends StatelessWidget {
   final String text;
   final TextAlign? textAlign;
@@ -150,7 +153,7 @@ class CatText extends StatelessWidget {
     super.key,
     this.textAlign,
     this.style,
-    this.sticker = 'sleep',
+    this.sticker = 'box',
   });
 
   @override
