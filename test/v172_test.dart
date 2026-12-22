@@ -89,6 +89,8 @@ void main() {
       expect(pc, isNot(contains(w)), reason: w);
     }
     expect(newsNotes(desktop: false), contains('自动点赞现在默认关着'));
+    // 会影响老用户的那两条要在最上面
+    expect(newsNotes(desktop: false), startsWith('### 升级后先看这两条'));
   });
 
   for (final cat in [false, true]) {
