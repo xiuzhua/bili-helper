@@ -294,6 +294,8 @@ class MiniPlayer extends StatelessWidget {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
+                        // 底栏给的高度上限是整页，不写 min 会把播放条撑满全屏
+                        mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
