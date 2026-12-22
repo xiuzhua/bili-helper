@@ -21,6 +21,7 @@ import 'downloads_page.dart';
 import 'dsh_page.dart';
 import 'focus_page.dart';
 import 'gaokao_page.dart';
+import 'guide_page.dart';
 import 'lan_page.dart';
 import 'lesson_page.dart';
 import 'memory_page.dart';
@@ -73,6 +74,9 @@ const aiPageNames = {
   'cmt_scrape': '抓取评论',
   'study_video': '用这个视频学习',
   'dsh': '插件库',
+  'guide': '新手教程',
+  'manual': '使用说明',
+  'whats_new': '更新内容',
 };
 
 Future<String> openAiPage(String page, Map<String, dynamic> a) async {
@@ -159,6 +163,12 @@ Future<String> openAiPage(String page, Map<String, dynamic> a) async {
       return push(ResearchPage(topic: q));
     case 'dsh':
       return push(const DshHubPage());
+    case 'guide':
+      return push(const GuidePage());
+    case 'manual':
+      return push(const ManualPage());
+    case 'whats_new':
+      return push(const WhatsNewPage());
     case 'focus':
       // 弹的是「开始专注」的选择框，开不开、开多久用户自己定
       showFocusStart(ctx);

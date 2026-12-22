@@ -422,6 +422,9 @@ final aiMoreTools = <AiTool>[
           'cmt_scrape',
           'study_video',
           'dsh',
+          'guide',
+          'manual',
+          'whats_new',
         ],
         'description':
             'music 听歌区 / now_playing 正在听 / playlist 某个歌单（name）/ downloads 已下载 / dl_stats 下载统计 / '
@@ -431,7 +434,8 @@ final aiMoreTools = <AiTool>[
             'wrong_book 错题本（先看今天该复习的）/ diagnosis 错题考点诊断 / plan 明天预告（App 自动做的事）/ '
             'study_plan 每周学习计划 / review_audio 复习音频 / local_search 在下载里找（query）/ '
             'research 深度调研（query）/ sleep_timer 定时关闭 / bedtime 睡前提醒设置 / '
-            'clip 只下载一段（bvid）/ cmt_scrape 抓取评论（bvid）/ study_video 用这个视频学习（bvid）/ dsh 插件库',
+            'clip 只下载一段（bvid）/ cmt_scrape 抓取评论（bvid）/ study_video 用这个视频学习（bvid）/ dsh 插件库 / '
+            'guide 新手教程 / manual 使用说明 / whats_new 更新内容',
       },
       'name': {'type': 'string', 'description': 'playlist 用：歌单名字'},
       'bvid': {'type': 'string'},

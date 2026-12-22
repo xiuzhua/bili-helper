@@ -51,6 +51,7 @@ import 'sleep_timer.dart';
 import 'pages/bedtime_page.dart';
 import 'pages/focus_page.dart';
 import 'pages/gaokao_page.dart';
+import 'pages/guide_page.dart';
 import 'pages/lesson_page.dart';
 import 'pages/notebook_page.dart';
 import 'pages/words_page.dart';
@@ -59,6 +60,7 @@ import 'subs.dart';
 import 'theme_ctl.dart';
 import 'share_parse.dart';
 import 'ui.dart';
+import 'whats_new.dart';
 import 'widgets.dart';
 
 Future<void> main() async {
@@ -67,6 +69,7 @@ Future<void> main() async {
   if (Plat.desktop) await DeskTray.I.init(); // v1.3：托盘图标，关窗口缩到托盘
   CrashLog.install(); // v1.2.0：没接住的错误记下来（开发者选项里看）
   await Store.I.init();
+  await WhatsNew.prepare(); // v1.7.2：要在别的代码写 Store 之前看是不是刚装好
   if (Plat.desktop) await DeskTray.I.init(); // v1.3：托盘图标，关窗口缩到托盘
   await ThemeCtl.I.load();
   await AppFont.load(); // v1.2.0：自选字体
@@ -278,7 +281,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
-    if (_foreground) {
+    if (_foreground && !_introHold) {
       _autoRunIfDue();
       _checkClipboard();
       if (_nav?.isLogin == true) {
@@ -337,6 +340,30 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
+  // ---------------- 新手教程 / 更新公告（v1.7.2） ----------------
+  /// 教程或公告还没看完：剪贴板、巡检这些弹窗先等着
+  bool _introHold = WhatsNew.pending != Intro.none;
+  bool _introOpen = false;
+  bool _introCut = false; // 看到一半被分享进来的链接关掉了，下次再给看
+
+  Future<void> _intro() async {
+    final what = WhatsNew.pending;
+    if (what == Intro.none || _introOpen || _pendingShare != null) return;
+    if (!mounted || ModalRoute.of(context)?.isCurrent == false) return;
+    _introOpen = true;
+    _introCut = false;
+    var guide = what == Intro.guide;
+    if (!guide) guide = await showWhatsNew(context);
+    if (guide && mounted) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const GuidePage()),
+      );
+    }
+    _introOpen = false;
+    if (!_introCut) await WhatsNew.done(what);
+  }
+
   Future<void> _boot() async {
     appReboot = () {
       _boot();
@@ -353,8 +380,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     Native.listenShared(_openShare);
     final s = await Native.sharedText();
     if (s != null) {
-      _openShare(s);
+      _openShare(s); // 先办正事，教程 / 公告留到下次打开
+      _introHold = false;
     } else {
+      await _intro(); // 看完再问剪贴板、巡检、检查更新，不叠着弹
+      _introHold = false;
+      if (!mounted) return;
       _checkClipboard();
     }
     await _autoRunIfDue();
@@ -386,6 +417,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       setState(() => _status = '先扫码登录（或点「先不登录」），之后会自动打开分享的链接');
       return;
     }
+    if (_introOpen) _introCut = true;
     Navigator.of(context).popUntil((r) => r.isFirst);
     Navigator.push(
       context,
@@ -413,6 +445,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _pollMin = m;
     if (m <= 0) return;
     _poll = Timer.periodic(Duration(minutes: m), (_) {
+      if (_introHold) return;
       if (!_foreground || _nav?.isLogin != true || Store.I.selectedUps.isEmpty)
         return;
       _run();
@@ -448,6 +481,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   /// v1.3：到了设定的时刻就巡检一次（当天只跑一次；错过了就等下次打开 App 补上）
   Future<void> _schedIfDue() async {
+    if (_introHold) return;
     if (!_foreground || _nav?.isLogin != true || Store.I.selectedUps.isEmpty)
       return;
     final now = DateTime.now();
@@ -1522,6 +1556,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 TextButton(
                   onPressed: _enterGuest,
                   child: const Text('先不登录，随便看看'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const GuidePage()),
+                  ),
+                  child: const Text('新手教程'),
                 ),
                 if (_status.isNotEmpty)
                   Padding(

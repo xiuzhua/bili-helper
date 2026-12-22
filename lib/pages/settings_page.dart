@@ -27,6 +27,7 @@ import 'ai_chat_page.dart';
 import 'ai_usage_page.dart';
 import 'backup_page.dart';
 import 'cache_page.dart';
+import 'guide_page.dart';
 import 'dev_page.dart';
 import 'subs_page.dart';
 import 'theme_page.dart';
@@ -144,8 +145,38 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
     );
   }
 
+  /// v1.7.2：教程、说明、更新内容，搜索也找得到
+  List<SettingItem> _help() => [
+    _link(
+      Icons.flag_outlined,
+      '新手教程',
+      '几页看完怎么登录、下载、听歌',
+      () => _push(const GuidePage()),
+      keys: '帮助 入门 怎么用',
+    ),
+    _link(
+      Icons.menu_book_outlined,
+      '使用说明',
+      '按功能查，常见问题也在里面',
+      () => _push(const ManualPage()),
+      keys: '帮助 教程 怎么用',
+    ),
+    _link(
+      Icons.campaign_outlined,
+      '更新内容',
+      '这一版改了什么',
+      () => _push(const WhatsNewPage()),
+      keys: '帮助 公告 新功能',
+    ),
+  ];
+
   List<Widget> _results() {
     final out = <Widget>[];
+    final help = [
+      for (final it in _help())
+        if (settingMatches(_query, it.text)) it.w,
+    ];
+    if (help.isNotEmpty) out.add(section('帮助', help));
     for (final c in SettingsCat.values) {
       for (final g in groupsOf(c)) {
         final hit = [
@@ -216,6 +247,7 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
           else ...[
             for (final (title, cats) in settingsHubGroups)
               section(title, [for (final c in cats) _catTile(c)]),
+            section('帮助', [for (final it in _help()) it.w]), // v1.7.2
             section('更新', [const UpdateTile()]), // v1.5
             aboutLine(),
           ],

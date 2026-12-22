@@ -1,7 +1,7 @@
 name: bili_helper
 description: 喵载 MiaoLoad：B站 视频下载、AI 助手、媒体管理（GPL-3.0）
 publish_to: 'none'
-version: 1.7.1+21
+version: 1.7.2+22
 
 environment:
   sdk: ^3.11.0

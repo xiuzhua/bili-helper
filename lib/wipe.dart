@@ -12,6 +12,7 @@ import 'api.dart';
 import 'batch.dart';
 import 'memory.dart';
 import 'store.dart';
+import 'whats_new.dart';
 
 /// 删掉 [dirs] 里的全部内容（目录本身留着）。返回删掉的条目数；单个删不掉的跳过
 Future<int> wipeDirContents(List<Directory> dirs) async {
@@ -35,6 +36,7 @@ Future<void> wipeAllData() async {
   AiAgent.I.forgetAll();
   await BiliApi.I.logout(); // 先注销服务器上的登录，再删本机 Cookie
   await Store.I.wipeAll();
+  await WhatsNew.markFresh(); // v1.7.2：和刚装好一样，再给一次新手教程
   AiMemory.I.items.clear();
   AiConfig.current = AiConfig(); // 内存里的 Key 也扔掉
   final dirs = <Directory>[];
