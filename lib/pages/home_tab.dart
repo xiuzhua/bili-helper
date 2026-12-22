@@ -896,18 +896,24 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   ],
                 ),
                 const SizedBox(height: 10),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    BigNum(ups.length, size: 30, color: Colors.white),
-                    const Padding(
-                      padding: EdgeInsets.only(bottom: 4, left: 4),
-                      child: Text(
-                        '位 UP',
-                        style: TextStyle(color: w70, fontSize: 13),
+                FittedBox(
+                  // 小屏 + 大字号放不下就整行缩小
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      BigNum(ups.length, size: 30, color: Colors.white),
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 4, left: 4),
+                        child: Text(
+                          '位 UP',
+                          style: TextStyle(color: w70, fontSize: 13),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(

@@ -97,8 +97,9 @@ class Cover extends StatelessWidget {
                       softWrap: false,
                       overflow: TextOverflow.fade,
                     );
-              // 封面太窄（任务页 / 列表行的小图）就只留时长，播放量太长就省略号
-              final showPlay = v.play.isNotEmpty && c.maxWidth >= 110;
+              // 封面太窄（任务页 / 列表行的小图，或者字号调大了）就只留时长，播放量太长就省略号
+              final showPlay =
+                  v.play.isNotEmpty && c.maxWidth >= tallFor(context, 110);
               if (!showPlay) {
                 return Align(
                   alignment: Alignment.centerRight,
