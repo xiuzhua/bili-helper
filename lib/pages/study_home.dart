@@ -233,34 +233,36 @@ class _StudyHubCardState extends State<StudyHubCard> {
 
   Widget _entries(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final t = context.tint;
-    Widget cell(IconData i, Color tint, String s, Widget page) => Expanded(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: () => _run((c) => _go(c, page)),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
-          child: Column(
-            children: [
-              IconPad(i, tint: tint, size: 44),
-              const SizedBox(height: 7),
-              Text(
-                s,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12.5, color: cs.onSurface),
-              ),
-            ],
+    final z = context.mz;
+    Widget cell(IconData i, Hue h, String s, Widget page) => Expanded(
+      child: MzPress(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(Rd.m),
+          onTap: () => _run((c) => _go(c, page)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+            child: Column(
+              children: [
+                MzIcon(i, hue: h, size: 48),
+                const SizedBox(height: 7),
+                Text(
+                  s,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12.5, color: cs.onSurface),
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
     return Row(
       children: [
-        cell(Icons.style_outlined, t.peach, '单词卡', const WordsPage()),
-        cell(Icons.menu_book_outlined, t.rose, '错题本', const WrongBookPage()),
-        cell(Icons.event_note_outlined, t.lemon, '学习计划', const StudyPlanPage()),
-        cell(Icons.sticky_note_2_outlined, t.mint, '网课笔记', const LessonsPage()),
+        cell(Icons.style_rounded, z.find, '单词卡', const WordsPage()),
+        cell(Icons.menu_book_rounded, z.music, '错题本', const WrongBookPage()),
+        cell(Icons.event_note_rounded, z.study, '学习计划', const StudyPlanPage()),
+        cell(Icons.sticky_note_2_rounded, z.down, '网课笔记', const LessonsPage()),
       ],
     );
   }
@@ -305,7 +307,7 @@ class _Hello extends StatelessWidget {
                       : any
                       ? '今天的都做完了'
                       : '今天想学点什么',
-                  style: serifStyle(25, color: cs.onSurface),
+                  style: Ty.page(context).copyWith(fontSize: 27),
                 ),
               ],
             ),
@@ -330,7 +332,7 @@ class _Hello extends StatelessWidget {
                     Text.rich(
                       TextSpan(
                         text: '$days',
-                        style: serifStyle(25, color: cs.primary, height: 1.2),
+                        style: Ty.num(24, color: cs.primary),
                         children: [
                           TextSpan(
                             text: ' 天',
@@ -369,7 +371,7 @@ class _TodayCard extends StatelessWidget {
       return SoftCard(
         child: Row(
           children: [
-            const IconPad(Icons.spa_outlined, size: 48),
+            MzIcon(Icons.done_all_rounded, hue: context.mz.down, size: 48),
             const SizedBox(width: 14),
             Expanded(
               child: Text(
@@ -383,6 +385,7 @@ class _TodayCard extends StatelessWidget {
     }
     return SoftCard(
       padding: EdgeInsets.zero,
+      radius: Rd.xl,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -408,11 +411,7 @@ class _TodayCard extends StatelessWidget {
                               child: FittedBox(
                                 child: Text(
                                   '$done/${tasks.length}',
-                                  style: serifStyle(
-                                    24,
-                                    color: cs.onSurface,
-                                    height: 1.1,
-                                  ).copyWith(fontFeatures: kTab),
+                                  style: Ty.num(24, color: cs.onSurface),
                                 ),
                               ),
                             ),
@@ -464,27 +463,13 @@ class _TodayCard extends StatelessWidget {
                 ),
                 if (next != null) ...[
                   const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      key: const ValueKey('studyNext'),
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(50),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(15),
-                        ),
-                      ),
-                      onPressed: () => run(next.start),
-                      child: Text(
-                        next.cta,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
+                  MzButton(
+                    next.cta,
+                    key: const ValueKey('studyNext'),
+                    icon: Icons.play_arrow_rounded,
+                    wide: true,
+                    height: 52,
+                    onTap: () => run(next.start),
                   ),
                 ],
               ],
@@ -492,12 +477,7 @@ class _TodayCard extends StatelessWidget {
           ),
           for (final t in tasks)
             if (t != next) ...[
-              Divider(
-                height: 1,
-                indent: 18,
-                endIndent: 18,
-                color: glassEdge(context),
-              ),
+              const RowLine(indent: 18),
               _TaskRow(t, () => run(t.start)),
             ],
           const SizedBox(height: 4),
@@ -598,9 +578,9 @@ class _FocusCard extends StatelessWidget {
                 ),
               ),
               Icon(
-                f.on ? Icons.stop_circle_outlined : Icons.play_circle_outline,
-                size: 22,
-                color: cs.primary,
+                f.on ? Icons.stop_circle_rounded : Icons.play_circle_rounded,
+                size: 24,
+                color: context.mz.study.base,
               ),
             ],
           ),
@@ -614,7 +594,7 @@ class _FocusCard extends StatelessWidget {
                   : f.todayMin == 0
                   ? '点一下开始'
                   : StudyFocus.minText(f.todayMin),
-              style: serifStyle(20, color: cs.onSurface),
+              style: Ty.num(20, color: cs.onSurface),
             ),
           ),
           const SizedBox(height: 10),
@@ -652,8 +632,8 @@ class WeekBars extends StatelessWidget {
                     color: m == 0
                         ? cs.onSurface.withValues(alpha: 0.1)
                         : i == v.length - 1
-                        ? cs.primary
-                        : cs.primary.withValues(alpha: 0.38),
+                        ? context.mz.study.base
+                        : context.mz.study.base.withValues(alpha: 0.3),
                   ),
                 ),
               ),
@@ -695,7 +675,11 @@ class _CheckCard extends StatelessWidget {
                   style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
                 ),
               ),
-              Icon(Icons.event_available_outlined, size: 20, color: cs.primary),
+              Icon(
+                Icons.event_available_rounded,
+                size: 21,
+                color: context.mz.find.base,
+              ),
             ],
           ),
           const SizedBox(height: 4),
@@ -704,10 +688,7 @@ class _CheckCard extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: Text(
               blocks.isEmpty ? '还没设' : '$n / ${blocks.length}',
-              style: serifStyle(
-                20,
-                color: cs.onSurface,
-              ).copyWith(fontFeatures: kTab),
+              style: Ty.num(20, color: cs.onSurface),
             ),
           ),
           const SizedBox(height: 10),

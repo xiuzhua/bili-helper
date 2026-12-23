@@ -29,7 +29,6 @@ import 'music_page.dart';
 import 'player_page.dart';
 import 'study_page.dart';
 import '../adapt.dart';
-import 'study_kit.dart';
 
 void _push(BuildContext c, Widget w) =>
     Navigator.push(c, MaterialPageRoute(builder: (_) => w));
@@ -54,82 +53,56 @@ class AiLearnCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final c = context.tint;
-    final items = <(IconData, Color, String, String, Widget)>[
+    final z = context.mz;
+    final items = <(IconData, Hue, String, String, Widget)>[
       (
         Icons.photo_camera_outlined,
-        c.peach,
+        z.find,
         '拍题找视频',
         '拍一道不会的题：AI 讲思路，再找讲这个考点的视频',
         const SnapPage(),
       ),
       (
         Icons.psychology_alt_outlined,
-        c.mint,
+        z.ai,
         '一步步讲题',
         '不直接给答案，一步步带你自己做出来',
         const TutorPage(),
       ),
       (
         Icons.insights_rounded,
-        c.lemon,
+        z.music,
         '错题考点诊断',
         '错题按高考考点统计，看看最弱的是哪几块',
         const DiagnosisPage(),
       ),
       (
         Icons.record_voice_over_outlined,
-        c.lavender,
+        z.study,
         '复习音频',
         '把今天的网课笔记读成几分钟的音频，睡前听',
         const ReviewAudioPage(),
       ),
       (
         Icons.auto_fix_high_rounded,
-        c.sky,
+        z.data,
         '收藏夹整理',
         'AI 按科目分好，把网课挑进「我的网课」',
         FavSortPage(myMid: myMid),
       ),
     ];
-    return SoftCard(
+    return MzGroup(
       margin: EdgeInsets.zero,
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Column(
-        children: [
-          for (final (i, tint, t, s, page) in items)
-            InkWell(
-              onTap: () => _push(context, page),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-                child: Row(
-                  children: [
-                    IconPad(i, tint: tint),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(t, style: const TextStyle(fontSize: 15)),
-                          const SizedBox(height: 1),
-                          Text(
-                            s,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              height: 1.45,
-                              color: cs.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      ),
+      children: [
+        for (final (i, h, t, s, page) in items)
+          MzRow(
+            icon: i,
+            hue: h,
+            title: t,
+            sub: s,
+            onTap: () => _push(context, page),
+          ),
+      ],
     );
   }
 }

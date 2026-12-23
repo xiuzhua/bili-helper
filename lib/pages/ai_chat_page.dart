@@ -425,17 +425,19 @@ class _AiChatViewState extends State<AiChatView> {
             Center(
               child: CatFood.on
                   ? const CatSticker('hi', size: 112)
-                  : Container(
-                      width: 56,
-                      height: 56,
-                      decoration: BoxDecoration(
-                        color: washOf(context, cs.primary, 0.12),
-                        borderRadius: BorderRadius.circular(18),
+                  : DecoratedBox(
+                      decoration: ShapeDecoration(
+                        shape: const EarsBorder(radius: 22, ear: 11),
+                        gradient: context.mz.ai.fill,
                       ),
-                      child: Icon(
-                        Icons.auto_awesome_outlined,
-                        color: cs.primary,
-                        size: 28,
+                      child: const SizedBox(
+                        width: 66,
+                        height: 58,
+                        child: Icon(
+                          Icons.auto_awesome_rounded,
+                          color: Colors.white,
+                          size: 28,
+                        ),
                       ),
                     ),
             ),
@@ -546,10 +548,10 @@ class _AiChatViewState extends State<AiChatView> {
     final cs = Theme.of(context).colorScheme;
     final v = i.video;
     return Material(
-      color: washOf(context, cs.primary, 0.08),
+      color: context.mz.ai.soft,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: cs.primary.withValues(alpha: 0.18)),
+        side: BorderSide.none,
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -610,10 +612,10 @@ class _AiChatViewState extends State<AiChatView> {
   Widget _tileCard(BuildContext context, AiIdea i, VoidCallback onTap) {
     final cs = Theme.of(context).colorScheme;
     return Material(
-      color: ticketFill(context),
+      color: context.mz.card,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: glassEdge(context)),
+        side: BorderSide(color: context.mz.edge),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -623,7 +625,7 @@ class _AiChatViewState extends State<AiChatView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              IconPad(i.icon, size: 34, tint: context.tint.lavender),
+              MzIcon(i.icon, size: 36, hue: context.mz.ai),
               const SizedBox(height: 8),
               Text(
                 i.label,

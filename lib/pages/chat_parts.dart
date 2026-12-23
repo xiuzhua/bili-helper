@@ -235,7 +235,7 @@ class _Caret extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AnimatedRotation(
     turns: open ? 0.5 : 0,
-    duration: calm(context, 160),
+    duration: calmMs(context, 160),
     child: Icon(
       Icons.expand_more_rounded,
       size: 18,
@@ -344,10 +344,10 @@ class AnswerActions extends StatelessWidget {
 /// 卡片底色，给确认卡用（ListTile 要有 Material 才有水波纹）
 Widget chatSheet(BuildContext context, {required Widget child, Color? line}) =>
     Material(
-      color: ticketFill(context),
+      color: context.mz.card,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: line ?? glassEdge(context)),
+        side: BorderSide(color: line ?? context.mz.edge),
       ),
       clipBehavior: Clip.antiAlias,
       child: child,

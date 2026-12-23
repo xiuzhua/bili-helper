@@ -126,37 +126,51 @@ class _NotebooksPageState extends State<NotebooksPage> {
       const SectionHead('AI 帮你学'),
       const AiLearnCard(),
     ];
+    // 主页的标签页里没有返回键，换成菜单那一排；从别处点进来还是普通标题栏
+    final tab = MzShell.of(context) != null;
+    final research = GlassButton(
+      icon: Icons.travel_explore_rounded,
+      tooltip: '深度调研',
+      onTap: () => _open(const ResearchPage()),
+    );
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('学习'),
-        actions: [
-          TextButton(
-            onPressed: () => _open(const ResearchPage()),
-            child: const Text('深度调研'),
+      appBar: tab ? null : AppBar(title: const Text('学习'), actions: [research]),
+      body: Stack(
+        children: [
+          MzAura(a: context.mz.study.base, b: context.mz.find.base),
+          SafeArea(
+            top: tab,
+            bottom: false,
+            child: Column(
+              children: [
+                if (tab) MzTopBar(actions: [research]),
+                Expanded(child: _body(context, hub, rest)),
+              ],
+            ),
           ),
         ],
       ),
-      body: LayoutBuilder(
+    );
+  }
+
+  Widget _body(BuildContext context, Widget hub, List<Widget> rest) =>
+      LayoutBuilder(
         builder: (context, box) {
           if (box.maxWidth < 720) {
             return ListView(
               padding: padSafe(
                 context,
-                const EdgeInsets.fromLTRB(16, 0, 16, 32),
+                const EdgeInsets.fromLTRB(Sp.page, 0, Sp.page, 32),
               ),
               children: [hub, ...rest],
             );
           }
           // 平板、电脑：左边今天，右边资料
-          return Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1120),
-              child: SingleChildScrollView(
-                padding: padSafe(
-                  context,
-                  const EdgeInsets.fromLTRB(20, 0, 20, 32),
-                ),
+          return SingleChildScrollView(
+            padding: padSafe(context, const EdgeInsets.fromLTRB(20, 0, 20, 32)),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1120),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -174,9 +188,7 @@ class _NotebooksPageState extends State<NotebooksPage> {
             ),
           );
         },
-      ),
-    );
-  }
+      );
 
   /// 学过的视频隔几天回看一次
   List<Widget> _review(BuildContext context) {
@@ -212,13 +224,7 @@ class _NotebooksPageState extends State<NotebooksPage> {
         child: Column(
           children: [
             for (final (i, (nb, s)) in due.take(8).indexed) ...[
-              if (i > 0)
-                Divider(
-                  height: 1,
-                  indent: 16,
-                  endIndent: 16,
-                  color: glassEdge(context),
-                ),
+              if (i > 0) const RowLine(),
               InkWell(
                 onTap: () => _open(StudyPage(s.video, cid: s.cid)),
                 child: Padding(
@@ -292,7 +298,7 @@ class _NotebooksPageState extends State<NotebooksPage> {
                 child: Text(
                   '${nb.learned.length}',
                   textScaler: TextScaler.noScaling,
-                  style: serifStyle(16, color: cs.onSurface, height: 1),
+                  style: Ty.num(15, color: cs.onSurface),
                 ),
               ),
               const SizedBox(width: 14),
