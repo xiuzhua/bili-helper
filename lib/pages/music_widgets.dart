@@ -31,19 +31,33 @@ class MixCover extends StatelessWidget {
 
   /// 从第几首开始挑封面。几个合集歌差不多时，错开就不会长一个样
   final int skip;
-  const MixCover({super.key, this.own = '', required this.songs, required this.size, this.radius = 18, this.skip = 0});
+  const MixCover({
+    super.key,
+    this.own = '',
+    required this.songs,
+    required this.size,
+    this.radius = 18,
+    this.skip = 0,
+  });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final c = own.isNotEmpty ? [own] : coversOf(songs, skip: skip);
-    Widget pic(String u, double w, double h) => songCover(u, size: w, height: h, radius: 0);
+    Widget pic(String u, double w, double h) =>
+        songCover(u, size: w, height: h, radius: 0);
     const g = 2.0;
     final Widget body;
     if (c.isEmpty) {
       body = ColoredBox(
         color: cs.surfaceContainerHighest,
-        child: Center(child: Icon(Icons.music_note_rounded, size: size * 0.36, color: cs.onSurfaceVariant)),
+        child: Center(
+          child: Icon(
+            Icons.music_note_rounded,
+            size: size * 0.36,
+            color: cs.onSurfaceVariant,
+          ),
+        ),
       );
     } else if (c.length == 1) {
       body = pic(c[0], size, size);
@@ -56,7 +70,10 @@ class MixCover extends StatelessWidget {
           Column(
             children: [
               pic(c[1], small, c.length == 2 ? size : (size - g) / 2),
-              if (c.length > 2) ...[const SizedBox(height: g), pic(c[2], small, (size - g) / 2)],
+              if (c.length > 2) ...[
+                const SizedBox(height: g),
+                pic(c[2], small, (size - g) / 2),
+              ],
             ],
           ),
         ],
@@ -65,9 +82,21 @@ class MixCover extends StatelessWidget {
       final h = (size - g) / 2;
       body = Column(
         children: [
-          Row(children: [pic(c[0], h, h), const SizedBox(width: g), pic(c[1], h, h)]),
+          Row(
+            children: [
+              pic(c[0], h, h),
+              const SizedBox(width: g),
+              pic(c[1], h, h),
+            ],
+          ),
           const SizedBox(height: g),
-          Row(children: [pic(c[2], h, h), const SizedBox(width: g), pic(c[3], h, h)]),
+          Row(
+            children: [
+              pic(c[2], h, h),
+              const SizedBox(width: g),
+              pic(c[3], h, h),
+            ],
+          ),
         ],
       );
     }
@@ -75,7 +104,10 @@ class MixCover extends StatelessWidget {
       borderRadius: BorderRadius.circular(radius),
       child: SizedBox.square(
         dimension: size,
-        child: ColoredBox(color: Theme.of(context).scaffoldBackgroundColor, child: body),
+        child: ColoredBox(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          child: body,
+        ),
       ),
     );
   }
@@ -96,7 +128,8 @@ class ToneWash extends StatelessWidget {
       child: ToneBuilder(
         cover: cover,
         fade: bg,
-        builder: (context, tone, image, _) => ToneBackdrop(image: image, color: bg),
+        builder: (context, tone, image, _) =>
+            ToneBackdrop(image: image, color: bg),
       ),
     );
   }
@@ -140,7 +173,12 @@ class ContinueCard extends StatelessWidget {
                   fit: StackFit.expand,
                   children: [
                     ExcludeSemantics(
-                      child: NowCover(cover: song.cover, tone: deep, radius: 0, decode: 520),
+                      child: NowCover(
+                        cover: song.cover,
+                        tone: deep,
+                        radius: 0,
+                        decode: 520,
+                      ),
                     ),
                     // 下面压暗，白字才清楚
                     DecoratedBox(
@@ -164,15 +202,35 @@ class ContinueCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           DecoratedBox(
-                            decoration: BoxDecoration(color: deep.bottom.withValues(alpha: 0.72), borderRadius: BorderRadius.circular(99)),
+                            decoration: BoxDecoration(
+                              color: deep.bottom.withValues(alpha: 0.72),
+                              borderRadius: BorderRadius.circular(99),
+                            ),
                             child: Padding(
                               padding: const EdgeInsets.fromLTRB(10, 5, 12, 5),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  if (now) EqBars(playing: playing, color: deep.accent, size: 12) else Icon(Icons.history_rounded, size: 14, color: deep.accent),
+                                  if (now)
+                                    EqBars(
+                                      playing: playing,
+                                      color: deep.accent,
+                                      size: 12,
+                                    )
+                                  else
+                                    Icon(
+                                      Icons.history_rounded,
+                                      size: 14,
+                                      color: deep.accent,
+                                    ),
                                   const SizedBox(width: 6),
-                                  Text(label, style: TextStyle(fontSize: 12, color: deep.on)),
+                                  Text(
+                                    label,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: deep.on,
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
@@ -186,14 +244,33 @@ class ContinueCard extends StatelessWidget {
                                   mainAxisSize: MainAxisSize.min,
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: serifStyle(23, color: deep.on)),
+                                    Text(
+                                      song.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: serifStyle(23, color: deep.on),
+                                    ),
                                     if (song.artist.isNotEmpty)
-                                      Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: deep.sub)),
+                                      Text(
+                                        song.artist,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          color: deep.sub,
+                                        ),
+                                      ),
                                   ],
                                 ),
                               ),
                               const SizedBox(width: 12),
-                              PlayOrb(playing: playing, onTap: onPlay, size: 56, color: deep.accent, onColor: deep.onAccent),
+                              PlayOrb(
+                                playing: playing,
+                                onTap: onPlay,
+                                size: 56,
+                                color: deep.accent,
+                                onColor: deep.onAccent,
+                              ),
                             ],
                           ),
                         ],
@@ -216,7 +293,14 @@ class QuickTile extends StatelessWidget {
   final String title, sub;
   final Hue hue;
   final VoidCallback? onTap;
-  const QuickTile({super.key, required this.icon, required this.title, required this.sub, required this.hue, this.onTap});
+  const QuickTile({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.sub,
+    required this.hue,
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) => Opacity(
@@ -232,9 +316,26 @@ class QuickTile extends StatelessWidget {
           children: [
             Icon(icon, size: 26, color: hue.base),
             const SizedBox(height: 14),
-            Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: hue.ink)),
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w600,
+                color: hue.ink,
+              ),
+            ),
             const SizedBox(height: 1),
-            Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: hue.ink.withValues(alpha: 0.86))),
+            Text(
+              sub,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                color: hue.ink.withValues(alpha: 0.86),
+              ),
+            ),
           ],
         ),
       ),
@@ -246,7 +347,12 @@ class QuickTile extends StatelessWidget {
 class RecentCard extends StatelessWidget {
   final Song song;
   final VoidCallback onTap, onMenu;
-  const RecentCard({super.key, required this.song, required this.onTap, required this.onMenu});
+  const RecentCard({
+    super.key,
+    required this.song,
+    required this.onTap,
+    required this.onMenu,
+  });
   static const w = 152.0, h = 95.0;
 
   @override
@@ -263,9 +369,19 @@ class RecentCard extends StatelessWidget {
           children: [
             songCover(song.cover, size: w, height: h, radius: 16),
             const SizedBox(height: 8),
-            Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: cs.onSurface)),
+            Text(
+              song.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 14, color: cs.onSurface),
+            ),
             if (song.artist.isNotEmpty)
-              Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+              Text(
+                song.artist,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+              ),
           ],
         ),
       ),
@@ -318,10 +434,17 @@ class ShelfCard extends StatelessWidget {
                         child: Padding(
                           padding: const EdgeInsets.all(6),
                           child: DecoratedBox(
-                            decoration: BoxDecoration(shape: BoxShape.circle, color: glassFill(context)),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: glassFill(context),
+                            ),
                             child: Padding(
                               padding: const EdgeInsets.all(7),
-                              child: Icon(Icons.play_arrow_rounded, size: 22, color: cs.primary),
+                              child: Icon(
+                                Icons.play_arrow_rounded,
+                                size: 22,
+                                color: cs.primary,
+                              ),
                             ),
                           ),
                         ),
@@ -338,8 +461,25 @@ class ShelfCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, color: cs.onSurface, fontWeight: FontWeight.w500)),
-                      Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          color: cs.onSurface,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      Text(
+                        sub,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -351,7 +491,11 @@ class ShelfCard extends StatelessWidget {
                       message: '管理「$title」',
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(8, 4, 2, 12),
-                        child: Icon(Icons.more_vert_rounded, size: 19, color: cs.onSurfaceVariant),
+                        child: Icon(
+                          Icons.more_vert_rounded,
+                          size: 19,
+                          color: cs.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ),
@@ -368,7 +512,12 @@ class ShelfCard extends StatelessWidget {
 class LikedCard extends StatelessWidget {
   final List<Song> songs;
   final VoidCallback onTap, onPlay;
-  const LikedCard({super.key, required this.songs, required this.onTap, required this.onPlay});
+  const LikedCard({
+    super.key,
+    required this.songs,
+    required this.onTap,
+    required this.onPlay,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -391,24 +540,39 @@ class LikedCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('我喜欢', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: cs.onSurface)),
-                    Text('${songs.length} 首', style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
+                    Text(
+                      '我喜欢',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: cs.onSurface,
+                      ),
+                    ),
+                    Text(
+                      '${songs.length} 首',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
                   ],
                 ),
               ),
               SizedBox(
-                width: 40 + 26.0 * (c.length - 1).clamp(0, 2),
+                width: 42 + 26.0 * (c.length - 1).clamp(0, 2),
                 height: 40,
                 child: Stack(
                   children: [
                     for (var i = c.length - 1; i >= 0; i--)
                       Positioned(
                         left: 26.0 * i,
-                        child: DecoratedBox(
-                          position: DecorationPosition.foreground,
+                        child: Container(
+                          padding: EdgeInsets.only(
+                            right: i == c.length - 1 ? 0 : 2,
+                          ),
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(11),
-                            border: Border.all(color: hue.soft, width: 2),
+                            color: hue.soft,
+                            borderRadius: BorderRadius.circular(12),
                           ),
                           child: songCover(c[i], size: 40, radius: 11),
                         ),
@@ -416,7 +580,11 @@ class LikedCard extends StatelessWidget {
                   ],
                 ),
               ),
-              IconButton(tooltip: '播放我喜欢', icon: Icon(Icons.play_arrow_rounded, color: cs.onSurface), onPressed: onPlay),
+              IconButton(
+                tooltip: '播放我喜欢',
+                icon: Icon(Icons.play_arrow_rounded, color: cs.onSurface),
+                onPressed: onPlay,
+              ),
             ],
           ),
         ),
@@ -424,6 +592,9 @@ class LikedCard extends StatelessWidget {
     );
   }
 }
+
+/// 电脑大窗口：一行别拉得太长，两边空出来
+double wideInset(double w) => w > 1080 ? (w - 1080) / 2 : 0;
 
 /// 歌单页、合集页共用的页头：封面、名字、说明、一排按钮
 class ListHeader extends StatelessWidget {
@@ -449,35 +620,74 @@ class ListHeader extends StatelessWidget {
     final size = w < 350 ? 104.0 : (w >= 700 ? 188.0 : 132.0);
     return Stack(
       children: [
-        Positioned.fill(child: LayoutBuilder(builder: (_, b) => ToneWash(cover: toneCover, height: b.maxHeight))),
-        Padding(
-          padding: EdgeInsets.fromLTRB(20, top + 4, 20, 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  cover(size),
-                  const SizedBox(width: 18),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(title, maxLines: 3, overflow: TextOverflow.ellipsis, style: serifStyle(w >= 700 ? 32 : 26, color: cs.onSurface)),
-                        if (note.isNotEmpty) ...[
+        Positioned.fill(
+          child: LayoutBuilder(
+            builder: (_, b) => ToneWash(cover: toneCover, height: b.maxHeight),
+          ),
+        ),
+        LayoutBuilder(
+          builder: (context, box) => Padding(
+            padding: EdgeInsets.fromLTRB(
+              20 + wideInset(box.maxWidth),
+              top + 4,
+              20 + wideInset(box.maxWidth),
+              14,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    cover(size),
+                    const SizedBox(width: 18),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: serifStyle(
+                              w >= 700 ? 32 : 26,
+                              color: cs.onSurface,
+                            ),
+                          ),
+                          if (note.isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              note,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: cs.onSurface.withValues(alpha: 0.82),
+                                fontSize: 13,
+                                height: 1.45,
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 4),
-                          Text(note, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(color: cs.onSurface.withValues(alpha: 0.82), fontSize: 13, height: 1.45)),
+                          Text(
+                            meta,
+                            style: TextStyle(
+                              color: cs.onSurface.withValues(alpha: 0.82),
+                              fontSize: 12.5,
+                            ),
+                          ),
                         ],
-                        const SizedBox(height: 4),
-                        Text(meta, style: TextStyle(color: cs.onSurface.withValues(alpha: 0.82), fontSize: 12.5)),
-                      ],
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-              Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: actions),
-            ],
+                  ],
+                ),
+                const SizedBox(height: 18),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: actions,
+                ),
+              ],
+            ),
           ),
         ),
       ],
@@ -487,10 +697,12 @@ class ListHeader extends StatelessWidget {
 
 /// 列表里标出「就是这首在放」
 class NowTiles extends StatelessWidget {
-  final Widget Function(BuildContext context, String nowId, bool playing) builder;
+  final Widget Function(BuildContext context, String nowId, bool playing)
+  builder;
   const NowTiles({super.key, required this.builder});
   @override
   Widget build(BuildContext context) => NowBuilder(
-    builder: (context, AudioEntry? cur, playing) => builder(context, cur == null ? '' : Music.idOf(cur), playing),
+    builder: (context, AudioEntry? cur, playing) =>
+        builder(context, cur == null ? '' : Music.idOf(cur), playing),
   );
 }

@@ -17,7 +17,8 @@ import 'queue_sheet.dart';
 import 'sleep_sheet.dart';
 
 /// 打开「正在听」页：从底下的迷你播放条长大
-void openAudioPage(BuildContext context) => Navigator.push(context, NowRoute<void>(builder: (_) => const AudioPage()));
+void openAudioPage(BuildContext context) =>
+    Navigator.push(context, NowRoute<void>(builder: (_) => const AudioPage()));
 
 /// App 内听音频（只听不看）。切到后台 / 锁屏继续放，通知栏可以暂停、切歌。
 /// 整页颜色从封面来；点封面看歌词；往下一拖收回去
@@ -51,7 +52,8 @@ class _AudioPageState extends State<AudioPage> {
 
   void _dragUpdate(DragUpdateDetails d) {
     final r = ModalRoute.of(context);
-    if (r is NowRoute) r.dragBy((d.primaryDelta ?? 0) / MediaQuery.sizeOf(context).height);
+    if (r is NowRoute)
+      r.dragBy((d.primaryDelta ?? 0) / MediaQuery.sizeOf(context).height);
   }
 
   void _dragEnd(DragEndDetails d) {
@@ -67,45 +69,66 @@ class _AudioPageState extends State<AudioPage> {
         _lyr.attach(cur);
         return ToneBuilder(
           cover: cur?.cover ?? '',
-          builder: (context, tone, image, aspect) => AnnotatedRegion<SystemUiOverlayStyle>(
-            value: (tone.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
-              statusBarColor: Colors.transparent,
-              systemNavigationBarColor: Colors.transparent,
-              systemNavigationBarContrastEnforced: false,
-            ),
-            child: Theme(
-              data: tone.theme(base),
-              child: PopScope(
-                canPop: !_words,
-                onPopInvokedWithResult: (did, _) {
-                  if (!did && _words) setState(() => _words = false);
-                },
-                child: Scaffold(
-                  backgroundColor: tone.bottom,
-                  body: GestureDetector(
-                    onVerticalDragUpdate: _dragUpdate,
-                    onVerticalDragEnd: _dragEnd,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        ToneBackdrop(image: image, color: tone.bottom),
-                        SafeArea(
-                          child: LayoutBuilder(
-                            builder: (context, box) {
-                              final wide = box.maxWidth >= 640 && box.maxWidth > box.maxHeight * 1.05;
-                              return wide
-                                  ? _wide(context, box.biggest, tone, cur, playing, aspect)
-                                  : _tall(context, box.biggest, tone, cur, playing, aspect);
-                            },
-                          ),
+          builder: (context, tone, image, aspect) =>
+              AnnotatedRegion<SystemUiOverlayStyle>(
+                value:
+                    (tone.dark
+                            ? SystemUiOverlayStyle.light
+                            : SystemUiOverlayStyle.dark)
+                        .copyWith(
+                          statusBarColor: Colors.transparent,
+                          systemNavigationBarColor: Colors.transparent,
+                          systemNavigationBarContrastEnforced: false,
                         ),
-                      ],
+                child: Theme(
+                  data: tone.theme(base),
+                  child: PopScope(
+                    canPop: !_words,
+                    onPopInvokedWithResult: (did, _) {
+                      if (!did && _words) setState(() => _words = false);
+                    },
+                    child: Scaffold(
+                      backgroundColor: tone.bottom,
+                      body: GestureDetector(
+                        onVerticalDragUpdate: _dragUpdate,
+                        onVerticalDragEnd: _dragEnd,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ToneBackdrop(image: image, color: tone.bottom),
+                            SafeArea(
+                              child: LayoutBuilder(
+                                builder: (context, box) {
+                                  final wide =
+                                      box.maxWidth >= 640 &&
+                                      box.maxWidth > box.maxHeight * 1.05;
+                                  return wide
+                                      ? _wide(
+                                          context,
+                                          box.biggest,
+                                          tone,
+                                          cur,
+                                          playing,
+                                          aspect,
+                                        )
+                                      : _tall(
+                                          context,
+                                          box.biggest,
+                                          tone,
+                                          cur,
+                                          playing,
+                                          aspect,
+                                        );
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ),
         );
       },
     );
@@ -113,7 +136,14 @@ class _AudioPageState extends State<AudioPage> {
 
   // ---------------- 竖屏 ----------------
 
-  Widget _tall(BuildContext context, Size box, Tone tone, AudioEntry? cur, bool playing, double aspect) {
+  Widget _tall(
+    BuildContext context,
+    Size box,
+    Tone tone,
+    AudioEntry? cur,
+    bool playing,
+    double aspect,
+  ) {
     final ts = MediaQuery.textScalerOf(context).scale(10) / 10;
     final pad = box.width < 350 ? 18.0 : 26.0;
     final w = math.min(box.width, 560.0);
@@ -125,21 +155,36 @@ class _AudioPageState extends State<AudioPage> {
     // 横的封面在高屏上裁掉一点两边，画面更撑得住
     final a = aspect.clamp(1.0, 1.78);
     final room = free - (peek ? 104 : 14), cw = w - (roomy ? 36 : pad * 2);
-    final crop = a > 1.4 ? math.max(1.4, cw / math.max(1, room)).clamp(1.4, a) : a;
+    final crop = a > 1.4
+        ? math.max(1.4, cw / math.max(1, room)).clamp(1.4, a)
+        : a;
     final coverH = math.max(120.0, math.min(cw / crop, room));
     final body = Column(
       children: [
         _bar(context, tone, cur),
         Expanded(
           child: AnimatedSwitcher(
-            duration: Duration(milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 300),
+            duration: Duration(
+              milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 300,
+            ),
             child: _words
                 ? Column(
                     key: const ValueKey('words'),
                     children: [
-                      Padding(padding: EdgeInsets.fromLTRB(pad, 4, pad - 10, 4), child: _head(context, tone, cur)),
-                      Expanded(child: LyricsView(ctl: _lyr, padding: EdgeInsets.symmetric(horizontal: pad))),
-                      Padding(padding: EdgeInsets.only(left: pad, right: pad - 10), child: LyricsTools(_lyr)),
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(pad, 4, pad - 10, 4),
+                        child: _head(context, tone, cur),
+                      ),
+                      Expanded(
+                        child: LyricsView(
+                          ctl: _lyr,
+                          padding: EdgeInsets.symmetric(horizontal: pad),
+                        ),
+                      ),
+                      Padding(
+                        padding: EdgeInsets.only(left: pad, right: pad - 10),
+                        child: LyricsTools(_lyr),
+                      ),
                     ],
                   )
                 : Padding(
@@ -148,13 +193,24 @@ class _AudioPageState extends State<AudioPage> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        _cover(context, tone, cur, playing, Size(coverH * crop, coverH)),
+                        _cover(
+                          context,
+                          tone,
+                          cur,
+                          playing,
+                          Size(coverH * crop, coverH),
+                        ),
                         if (peek && cur != null) ...[
                           const SizedBox(height: 24),
                           Flexible(
                             child: Padding(
-                              padding: EdgeInsets.symmetric(horizontal: pad - 18),
-                              child: LyricsPeek(ctl: _lyr, onOpen: () => setState(() => _words = true)),
+                              padding: EdgeInsets.symmetric(
+                                horizontal: pad - 18,
+                              ),
+                              child: LyricsPeek(
+                                ctl: _lyr,
+                                onOpen: () => setState(() => _words = true),
+                              ),
                             ),
                           ),
                         ],
@@ -182,13 +238,26 @@ class _AudioPageState extends State<AudioPage> {
     );
     // 屏幕太矮、字又放很大：给够高度，让它能滚
     final need = 52 + below + 150;
-    final fixed = SizedBox(width: w, height: math.max(box.height, need), child: body);
-    return Center(child: box.height >= need ? fixed : SingleChildScrollView(child: fixed));
+    final fixed = SizedBox(
+      width: w,
+      height: math.max(box.height, need),
+      child: body,
+    );
+    return Center(
+      child: box.height >= need ? fixed : SingleChildScrollView(child: fixed),
+    );
   }
 
   // ---------------- 横屏、平板、电脑 ----------------
 
-  Widget _wide(BuildContext context, Size box, Tone tone, AudioEntry? cur, bool playing, double aspect) {
+  Widget _wide(
+    BuildContext context,
+    Size box,
+    Tone tone,
+    AudioEntry? cur,
+    bool playing,
+    double aspect,
+  ) {
     final ts = MediaQuery.textScalerOf(context).scale(10) / 10;
     final short = box.height < 480;
     final left = math.min(box.width * (short ? 0.52 : 0.48), 560.0);
@@ -204,10 +273,15 @@ class _AudioPageState extends State<AudioPage> {
         if (short) ...[
           Row(
             children: [
-              SizedBox(width: 108, height: 68, child: _cover(context, tone, cur, playing, const Size(108, 68))),
+              SizedBox(
+                width: 108,
+                height: 68,
+                child: _cover(context, tone, cur, playing, const Size(108, 68)),
+              ),
               const SizedBox(width: 14),
               Expanded(child: _names(tone, cur, 19)),
-              if (cur != null) LikeButton(Music.songOf(cur), key: ValueKey(cur.id)),
+              if (cur != null)
+                LikeButton(Music.songOf(cur), key: ValueKey(cur.id)),
             ],
           ),
           const SizedBox(height: 8),
@@ -242,10 +316,30 @@ class _AudioPageState extends State<AudioPage> {
                   children: [
                     Expanded(
                       child: _side
-                          ? QueueList(padding: EdgeInsets.fromLTRB(8, 4, short ? 12 : 32, 24))
-                          : LyricsView(ctl: _lyr, size: short ? 17 : 23, padding: EdgeInsets.fromLTRB(16, 0, short ? 16 : 48, 0)),
+                          ? QueueList(
+                              padding: EdgeInsets.fromLTRB(
+                                8,
+                                4,
+                                short ? 12 : 32,
+                                24,
+                              ),
+                            )
+                          : LyricsView(
+                              ctl: _lyr,
+                              size: short ? 17 : 23,
+                              padding: EdgeInsets.fromLTRB(
+                                16,
+                                0,
+                                short ? 16 : 48,
+                                0,
+                              ),
+                            ),
                     ),
-                    if (!_side && !short) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 36, 10), child: LyricsTools(_lyr)),
+                    if (!_side && !short)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 36, 10),
+                        child: LyricsTools(_lyr),
+                      ),
                   ],
                 ),
               ),
@@ -258,7 +352,12 @@ class _AudioPageState extends State<AudioPage> {
 
   // ---------------- 各个零件 ----------------
 
-  Widget _bar(BuildContext context, Tone tone, AudioEntry? cur, {bool dense = false}) {
+  Widget _bar(
+    BuildContext context,
+    Tone tone,
+    AudioEntry? cur, {
+    bool dense = false,
+  }) {
     final n = _hub.queue.length;
     return SizedBox(
       height: dense ? 44 : 52,
@@ -268,7 +367,9 @@ class _AudioPageState extends State<AudioPage> {
           IconButton(
             tooltip: '收起',
             icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 30),
-            onPressed: () => _words ? setState(() => _words = false) : Navigator.maybePop(context),
+            onPressed: () => _words
+                ? setState(() => _words = false)
+                : Navigator.maybePop(context),
           ),
           Expanded(
             child: Column(
@@ -276,7 +377,14 @@ class _AudioPageState extends State<AudioPage> {
               children: [
                 FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text('正在听', style: TextStyle(fontSize: 14, color: tone.on, fontWeight: FontWeight.w600)),
+                  child: Text(
+                    '正在听',
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: tone.on,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
                 if (n > 1 && cur != null)
                   Flexible(
@@ -298,9 +406,17 @@ class _AudioPageState extends State<AudioPage> {
     );
   }
 
-  Widget _cover(BuildContext context, Tone tone, AudioEntry? cur, bool playing, Size s) {
+  Widget _cover(
+    BuildContext context,
+    Tone tone,
+    AudioEntry? cur,
+    bool playing,
+    Size s,
+  ) {
     final still = MediaQuery.disableAnimationsOf(context);
-    final badge = CatFood.on && cur != null && cur.cover.isNotEmpty && s.height > 150;
+    final r = math.min(26.0, s.height * 0.2);
+    final badge =
+        CatFood.on && cur != null && cur.cover.isNotEmpty && s.height > 150;
     return SizedBox.fromSize(
       size: s,
       child: Stack(
@@ -316,26 +432,28 @@ class _AudioPageState extends State<AudioPage> {
                 button: true,
                 label: '封面，点一下看歌词',
                 child: GestureDetector(
-                  onTap: cur == null ? null : () => setState(() => _words = true),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(math.min(26, s.height * 0.2)),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Color.lerp(tone.accent, Colors.black, tone.dark ? 0.82 : 0.35)!.withValues(alpha: tone.dark ? 0.55 : 0.30),
-                          blurRadius: 34,
-                          offset: const Offset(0, 16),
-                          spreadRadius: -8,
-                        ),
-                      ],
-                    ),
-                    child: Hero(
+                  onTap: cur == null
+                      ? null
+                      : () => setState(() => _words = true),
+                  child: _swipe(
+                    cur,
+                    tone,
+                    s,
+                    r,
+                    Hero(
                       tag: nowCoverTag,
-                      child: AnimatedSwitcher(
-                        duration: Duration(milliseconds: still ? 0 : 420),
-                        layoutBuilder: (c, prev) => Stack(fit: StackFit.expand, children: [...prev, ?c]),
-                        child: NowCover(key: ValueKey(cur?.cover ?? ''), cover: cur?.cover ?? '', tone: tone, radius: math.min(26, s.height * 0.2), decode: s.width),
+                      // 飞的时候圆角跟着变，影子一起走
+                      flightShuttleBuilder: (_, a, _, _, _) => AnimatedBuilder(
+                        animation: a,
+                        builder: (_, _) => _art(
+                          cur,
+                          tone,
+                          s,
+                          13 + (r - 13) * a.value,
+                          a.value,
+                        ),
                       ),
+                      child: _art(cur, tone, s, r, 1),
                     ),
                   ),
                 ),
@@ -351,7 +469,10 @@ class _AudioPageState extends State<AudioPage> {
                   width: 68,
                   height: 68,
                   padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(shape: BoxShape.circle, color: tone.dark ? tone.on : Colors.white),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: tone.dark ? tone.on : Colors.white,
+                  ),
                   child: ClipOval(
                     child: AnimatedSwitcher(
                       duration: Duration(milliseconds: still ? 0 : 260),
@@ -371,6 +492,62 @@ class _AudioPageState extends State<AudioPage> {
     );
   }
 
+  /// 封面和它底下那团带颜色的影子
+  Widget _art(AudioEntry? cur, Tone tone, Size s, double r, double glow) =>
+      DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(r),
+          boxShadow: [
+            BoxShadow(
+              color: Color.lerp(
+                tone.accent,
+                Colors.black,
+                tone.dark ? 0.82 : 0.35,
+              )!.withValues(alpha: (tone.dark ? 0.55 : 0.30) * glow),
+              blurRadius: 34,
+              offset: const Offset(0, 16),
+              spreadRadius: -8,
+            ),
+          ],
+        ),
+        child: NowCover(
+          cover: cur?.cover ?? '',
+          tone: tone,
+          radius: r,
+          decode: s.width,
+        ),
+      );
+
+  /// 左右划换歌。旁边那两张按真正的播放顺序拿（随机时就是洗好的顺序）
+  Widget _swipe(AudioEntry? cur, Tone tone, Size s, double r, Widget child) {
+    final q = _hub.queue;
+    if (cur == null || q.length < 2) return child;
+    final order = playOrder(p, q.length);
+    final at = order.indexOf(p.currentIndex ?? 0);
+    Widget? side(int step) {
+      if (!(step > 0 ? p.hasNext : p.hasPrevious)) return null;
+      final i = step > 0 ? p.nextIndex : p.previousIndex;
+      if (i == null || i < 0 || i >= q.length || i == p.currentIndex)
+        return null;
+      return NowCover(
+        cover: q[i].cover,
+        tone: tone,
+        radius: r,
+        decode: s.width,
+      );
+    }
+
+    return CoverSwipe(
+      at: at,
+      id: cur.id,
+      prev: side(-1),
+      next: side(1),
+      onPrev: p.seekToPrevious,
+      onNext: p.seekToNext,
+      child: child,
+    );
+  }
+
   /// 看歌词时顶上那条：小封面、歌名、喜欢
   Widget _head(BuildContext context, Tone tone, AudioEntry? cur) => Row(
     children: [
@@ -378,12 +555,18 @@ class _AudioPageState extends State<AudioPage> {
         onTap: () => setState(() => _words = false),
         child: SizedBox.square(
           dimension: 48,
-          child: NowCover(cover: cur?.cover ?? '', tone: tone, radius: 12, decode: 72),
+          child: NowCover(
+            cover: cur?.cover ?? '',
+            tone: tone,
+            radius: 12,
+            decode: 72,
+          ),
         ),
       ),
       const SizedBox(width: 12),
       Expanded(child: _names(tone, cur, 17)),
-      if (cur != null) LikeButton(Music.songOf(cur), key: ValueKey('h${cur.id}')),
+      if (cur != null)
+        LikeButton(Music.songOf(cur), key: ValueKey('h${cur.id}')),
     ],
   );
 
@@ -410,119 +593,168 @@ class _AudioPageState extends State<AudioPage> {
     ],
   );
 
-  Widget _title(BuildContext context, Tone tone, AudioEntry? cur, {required bool big}) => Row(
+  Widget _title(
+    BuildContext context,
+    Tone tone,
+    AudioEntry? cur, {
+    required bool big,
+  }) => Row(
     children: [
       Expanded(child: _names(tone, cur, big ? 26 : 19)),
       const SizedBox(width: 6),
-      if (cur != null) LikeButton(Music.songOf(cur), key: ValueKey(cur.id), size: big ? 28 : 24),
+      if (cur != null)
+        LikeButton(
+          Music.songOf(cur),
+          key: ValueKey(cur.id),
+          size: big ? 28 : 24,
+        ),
     ],
   );
 
-  Widget _progress(BuildContext context, Tone tone, bool playing) => StreamBuilder<Duration>(
-    stream: p.positionStream,
-    builder: (context, snap) {
-      final pos = snap.data ?? p.position, dur = p.duration ?? Duration.zero;
-      final small = TextStyle(color: tone.sub, fontSize: 12, fontFeatures: const [FontFeature.tabularFigures()]);
-      final d = _drag;
-      final line = d == null ? '' : _lyr.at(d);
-      return Column(
-        children: [
-          SeekBar(
-            position: pos,
-            duration: dur,
-            buffered: p.bufferedPosition,
-            playing: playing,
-            active: tone.accent,
-            track: tone.track,
-            onSeek: p.seek,
-            onDrag: (v) => setState(() => _drag = v),
-          ),
-          Transform.translate(
-            offset: const Offset(0, -6),
-            child: Row(
-              children: [
-                Text(clock(d ?? pos), style: d == null ? small : small.copyWith(color: tone.on, fontWeight: FontWeight.w700)),
-                Expanded(
-                  // 拖的时候，中间告诉你那一刻唱到哪句
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: small.copyWith(color: tone.on)),
-                  ),
+  Widget _progress(BuildContext context, Tone tone, bool playing) =>
+      StreamBuilder<Duration>(
+        stream: p.positionStream,
+        builder: (context, snap) {
+          final pos = snap.data ?? p.position,
+              dur = p.duration ?? Duration.zero;
+          final small = TextStyle(
+            color: tone.sub,
+            fontSize: 12,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          );
+          final d = _drag;
+          final line = d == null ? '' : _lyr.at(d);
+          return Column(
+            children: [
+              SeekBar(
+                position: pos,
+                duration: dur,
+                buffered: p.bufferedPosition,
+                playing: playing,
+                active: tone.accent,
+                track: tone.track,
+                onSeek: p.seek,
+                onDrag: (v) => setState(() => _drag = v),
+              ),
+              Transform.translate(
+                offset: const Offset(0, -6),
+                child: Row(
+                  children: [
+                    Text(
+                      clock(d ?? pos),
+                      style: d == null
+                          ? small
+                          : small.copyWith(
+                              color: tone.on,
+                              fontWeight: FontWeight.w700,
+                            ),
+                    ),
+                    Expanded(
+                      // 拖的时候，中间告诉你那一刻唱到哪句
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Text(
+                          line,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: small.copyWith(color: tone.on),
+                        ),
+                      ),
+                    ),
+                    Text(clock(dur), style: small),
+                  ],
                 ),
-                Text(clock(dur), style: small),
-              ],
-            ),
-          ),
-        ],
+              ),
+            ],
+          );
+        },
       );
-    },
-  );
 
-  Widget _controls(BuildContext context, Tone tone, double orb) => StreamBuilder<PlayerState>(
-    stream: p.playerStateStream,
-    builder: (context, snap) {
-      final st = snap.data ?? p.playerState;
-      final busy = st.processingState == ProcessingState.loading || st.processingState == ProcessingState.buffering;
-      final skip = orb * 0.5;
-      return Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          const PlayModeButton(),
-          IconButton(
-            tooltip: '上一个',
-            iconSize: skip,
-            icon: const Icon(Icons.skip_previous_rounded),
-            onPressed: p.hasPrevious ? p.seekToPrevious : null,
-          ),
-          PlayOrb(
-            playing: st.playing,
-            busy: busy,
-            size: orb,
-            color: tone.accent,
-            onColor: tone.onAccent,
-            onTap: _hub.active ? (st.playing ? p.pause : p.play) : null,
-          ),
-          IconButton(
-            tooltip: '下一个',
-            iconSize: skip,
-            icon: const Icon(Icons.skip_next_rounded),
-            onPressed: p.hasNext ? p.seekToNext : null,
-          ),
-          IconButton(
-            tooltip: '播放列表',
-            icon: const Icon(Icons.queue_music_rounded),
-            onPressed: () => MediaQuery.sizeOf(context).width >= 640 && MediaQuery.sizeOf(context).width > MediaQuery.sizeOf(context).height
-                ? setState(() => _side = !_side)
-                : showQueueSheet(context),
-          ),
-        ],
+  Widget _controls(BuildContext context, Tone tone, double orb) =>
+      StreamBuilder<PlayerState>(
+        stream: p.playerStateStream,
+        builder: (context, snap) {
+          final st = snap.data ?? p.playerState;
+          final busy =
+              st.processingState == ProcessingState.loading ||
+              st.processingState == ProcessingState.buffering;
+          final skip = orb * 0.5;
+          return Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const PlayModeButton(),
+              IconButton(
+                tooltip: '上一个',
+                iconSize: skip,
+                icon: const Icon(Icons.skip_previous_rounded),
+                onPressed: p.hasPrevious ? p.seekToPrevious : null,
+              ),
+              PlayOrb(
+                playing: st.playing,
+                busy: busy,
+                size: orb,
+                color: tone.accent,
+                onColor: tone.onAccent,
+                onTap: _hub.active ? (st.playing ? p.pause : p.play) : null,
+              ),
+              IconButton(
+                tooltip: '下一个',
+                iconSize: skip,
+                icon: const Icon(Icons.skip_next_rounded),
+                onPressed: p.hasNext ? p.seekToNext : null,
+              ),
+              IconButton(
+                tooltip: '播放列表',
+                icon: const Icon(Icons.queue_music_rounded),
+                onPressed: () =>
+                    MediaQuery.sizeOf(context).width >= 640 &&
+                        MediaQuery.sizeOf(context).width >
+                            MediaQuery.sizeOf(context).height
+                    ? setState(() => _side = !_side)
+                    : showQueueSheet(context),
+              ),
+            ],
+          );
+        },
       );
-    },
-  );
 
   /// 最下面一排小的：退 15 秒、进 30 秒、倍速、歌词、更多
-  Widget _tools(BuildContext context, Tone tone, AudioEntry? cur, {bool words = true, bool dense = false}) {
+  Widget _tools(
+    BuildContext context,
+    Tone tone,
+    AudioEntry? cur, {
+    bool words = true,
+    bool dense = false,
+  }) {
     Widget cell(Widget c) => Expanded(child: Center(child: c));
     return Container(
       constraints: const BoxConstraints(minHeight: 48),
-      decoration: BoxDecoration(color: dense ? null : tone.chip, borderRadius: BorderRadius.circular(24)),
+      decoration: BoxDecoration(
+        color: dense ? null : tone.chip,
+        borderRadius: BorderRadius.circular(24),
+      ),
       child: Row(
         children: [
-          cell(IconButton(
-            tooltip: '后退 15 秒',
-            iconSize: 22,
-            icon: const _Skip(15, back: true),
-            onPressed: () {
-              final t = p.position - const Duration(seconds: 15);
-              p.seek(t.isNegative ? Duration.zero : t);
-            },
-          )),
-          cell(IconButton(
-            tooltip: '快进 30 秒',
-            iconSize: 22,
-            icon: const _Skip(30),
-            onPressed: () => p.seek(p.position + const Duration(seconds: 30)),
-          )),
+          cell(
+            IconButton(
+              tooltip: '后退 15 秒',
+              iconSize: 22,
+              icon: const _Skip(15, back: true),
+              onPressed: () {
+                final t = p.position - const Duration(seconds: 15);
+                p.seek(t.isNegative ? Duration.zero : t);
+              },
+            ),
+          ),
+          cell(
+            IconButton(
+              tooltip: '快进 30 秒',
+              iconSize: 22,
+              icon: const _Skip(30),
+              onPressed: () => p.seek(p.position + const Duration(seconds: 30)),
+            ),
+          ),
           cell(
             StreamBuilder<double>(
               stream: p.speedStream,
@@ -533,7 +765,8 @@ class _AudioPageState extends State<AudioPage> {
                   initialValue: sp,
                   onSelected: p.setSpeed,
                   itemBuilder: (_) => [
-                    for (final x in const [0.75, 1.0, 1.25, 1.5, 2.0]) PopupMenuItem(value: x, child: Text('${x}x')),
+                    for (final x in const [0.75, 1.0, 1.25, 1.5, 2.0])
+                      PopupMenuItem(value: x, child: Text('${x}x')),
                   ],
                   child: SizedBox(
                     height: 48,
@@ -542,8 +775,14 @@ class _AudioPageState extends State<AudioPage> {
                       child: Text(
                         '${sp}x',
                         maxLines: 1,
-                        textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: sp == 1 ? tone.on : tone.accent),
+                        textScaler: MediaQuery.textScalerOf(
+                          context,
+                        ).clamp(maxScaleFactor: 1.3),
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: sp == 1 ? tone.on : tone.accent,
+                        ),
                       ),
                     ),
                   ),
@@ -552,21 +791,25 @@ class _AudioPageState extends State<AudioPage> {
             ),
           ),
           if (words)
-            cell(IconButton(
-              tooltip: _words ? '看封面' : '看歌词',
-              isSelected: _words,
-              iconSize: 22,
-              color: _words ? tone.accent : null,
-              icon: const Icon(Icons.lyrics_outlined),
-              selectedIcon: const Icon(Icons.lyrics_rounded),
-              onPressed: () => setState(() => _words = !_words),
-            )),
-          cell(IconButton(
-            tooltip: '更多',
-            iconSize: 24,
-            icon: const Icon(Icons.more_horiz_rounded),
-            onPressed: cur == null ? null : () => _more(context, tone, cur),
-          )),
+            cell(
+              IconButton(
+                tooltip: _words ? '看封面' : '看歌词',
+                isSelected: _words,
+                iconSize: 22,
+                color: _words ? tone.accent : null,
+                icon: const Icon(Icons.lyrics_outlined),
+                selectedIcon: const Icon(Icons.lyrics_rounded),
+                onPressed: () => setState(() => _words = !_words),
+              ),
+            ),
+          cell(
+            IconButton(
+              tooltip: '更多',
+              iconSize: 24,
+              icon: const Icon(Icons.more_horiz_rounded),
+              onPressed: cur == null ? null : () => _more(context, tone, cur),
+            ),
+          ),
         ],
       ),
     );
@@ -584,7 +827,9 @@ class _AudioPageState extends State<AudioPage> {
           contentPadding: const EdgeInsets.symmetric(horizontal: 26),
           leading: Icon(i),
           title: Text(t),
-          subtitle: sub == null ? null : Text(sub, style: TextStyle(color: tone.sub, fontSize: 12.5)),
+          subtitle: sub == null
+              ? null
+              : Text(sub, style: TextStyle(color: tone.sub, fontSize: 12.5)),
           onTap: () => Navigator.pop(ctx, k),
         );
         return SafeArea(
@@ -596,7 +841,15 @@ class _AudioPageState extends State<AudioPage> {
                   padding: const EdgeInsets.fromLTRB(26, 0, 26, 12),
                   child: Row(
                     children: [
-                      SizedBox.square(dimension: 52, child: NowCover(cover: cur.cover, tone: tone, radius: 14, decode: 80)),
+                      SizedBox.square(
+                        dimension: 52,
+                        child: NowCover(
+                          cover: cur.cover,
+                          tone: tone,
+                          radius: 14,
+                          decode: 80,
+                        ),
+                      ),
                       const SizedBox(width: 14),
                       Expanded(child: _names(tone, cur, 18)),
                     ],
@@ -610,7 +863,9 @@ class _AudioPageState extends State<AudioPage> {
                   'stop',
                   Icons.stop_circle_outlined,
                   '停止并关掉通知',
-                  AudioHub.backgroundReady ? '不停的话，切到后台或锁屏会接着放' : '这台手机没开成后台播放，切走后可能会停',
+                  AudioHub.backgroundReady
+                      ? '不停的话，切到后台或锁屏会接着放'
+                      : '这台手机没开成后台播放，切走后可能会停',
                 ),
                 const SizedBox(height: 12),
               ],
@@ -651,13 +906,21 @@ class _Skip extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          Transform.flip(flipX: !back, child: Icon(Icons.replay_rounded, size: s)),
+          Transform.flip(
+            flipX: !back,
+            child: Icon(Icons.replay_rounded, size: s),
+          ),
           Padding(
             padding: EdgeInsets.only(top: s * 0.13),
             child: Text(
               '$sec',
               textScaler: TextScaler.noScaling,
-              style: TextStyle(fontSize: s * 0.30, height: 1, fontWeight: FontWeight.w800, color: t.color),
+              style: TextStyle(
+                fontSize: s * 0.30,
+                height: 1,
+                fontWeight: FontWeight.w800,
+                color: t.color,
+              ),
             ),
           ),
         ],

@@ -27,7 +27,10 @@ class SleepButton extends StatelessWidget {
           children: [
             Text(
               t.label.replaceAll(' 后停', ''),
-              style: const TextStyle(fontSize: 12, fontFeatures: [FontFeature.tabularFigures()]),
+              style: const TextStyle(
+                fontSize: 12,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
             ),
             icon,
           ],
@@ -62,34 +65,67 @@ Future<void> showSleepSheet(BuildContext context) async {
                         builder: (ctx, _) => Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('定时关闭', style: serifStyle(23, color: cs.onSurface)),
+                            Text(
+                              '定时关闭',
+                              style: serifStyle(23, color: cs.onSurface),
+                            ),
                             const SizedBox(height: 4),
                             if (t.mode == SleepMode.timer)
-                              Text(t.label, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: cs.primary, fontFeatures: const [FontFeature.tabularFigures()]))
+                              Text(
+                                t.label,
+                                style: TextStyle(
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.w700,
+                                  color: cs.primary,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              )
                             else
                               Text(
-                                t.active ? t.label : '最后 ${Bedtime.fadeSec} 秒会慢慢变小声',
-                                style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
+                                t.active
+                                    ? t.label
+                                    : '最后 ${Bedtime.fadeSec} 秒会慢慢变小声',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: cs.onSurfaceVariant,
+                                ),
                               ),
                           ],
                         ),
                       ),
                     ),
-                    if (CatFood.on) const ClipOval(child: CatSticker('sleep', size: 72)),
+                    if (CatFood.on)
+                      const ClipOval(child: CatSticker('sleep', size: 72)),
                   ],
                 ),
                 const SizedBox(height: 18),
                 LayoutBuilder(
                   builder: (ctx, box) {
-                    final n = box.maxWidth < 300 || MediaQuery.textScalerOf(ctx).scale(10) > 14 ? 2 : 3;
+                    final n =
+                        box.maxWidth < 300 ||
+                            MediaQuery.textScalerOf(ctx).scale(10) > 14
+                        ? 2
+                        : 3;
                     final w = (box.maxWidth - 10 * (n - 1)) / n;
                     return Wrap(
                       spacing: 10,
                       runSpacing: 10,
                       children: [
                         for (final m in const [15, 30, 45, 60, 90])
-                          _Pick(width: w, big: '$m', small: '分钟后', onTap: () => Navigator.pop(ctx, m)),
-                        _Pick(width: w, icon: Icons.edit_outlined, small: '自己定', onTap: () => Navigator.pop(ctx, -2)),
+                          _Pick(
+                            width: w,
+                            big: '$m',
+                            small: '分钟后',
+                            onTap: () => Navigator.pop(ctx, m),
+                          ),
+                        _Pick(
+                          width: w,
+                          icon: Icons.edit_outlined,
+                          small: '自己定',
+                          onTap: () => Navigator.pop(ctx, -2),
+                        ),
                       ],
                     );
                   },
@@ -99,7 +135,9 @@ Future<void> showSleepSheet(BuildContext context) async {
                   contentPadding: const EdgeInsets.symmetric(horizontal: 6),
                   leading: const Icon(Icons.playlist_play_rounded),
                   title: const Text('播完这一个就停'),
-                  trailing: t.mode == SleepMode.endOfItem ? Icon(Icons.check_rounded, color: cs.primary) : null,
+                  trailing: t.mode == SleepMode.endOfItem
+                      ? Icon(Icons.check_rounded, color: cs.primary)
+                      : null,
                   onTap: () => Navigator.pop(ctx, -1),
                 ),
                 if (t.active)
@@ -163,7 +201,13 @@ class _Pick extends StatelessWidget {
   final IconData? icon;
   final String small;
   final VoidCallback onTap;
-  const _Pick({required this.width, this.big, this.icon, required this.small, required this.onTap});
+  const _Pick({
+    required this.width,
+    this.big,
+    this.icon,
+    required this.small,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -192,14 +236,33 @@ class _Pick extends StatelessWidget {
                             children: [
                               Icon(icon, size: 20, color: cs.onSurface),
                               const SizedBox(width: 6),
-                              Text(small, style: TextStyle(fontSize: 14, color: cs.onSurface)),
+                              Text(
+                                small,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: cs.onSurface,
+                                ),
+                              ),
                             ],
                           )
                         : Text.rich(
                             TextSpan(
                               children: [
-                                TextSpan(text: big, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: cs.onSurface)),
-                                TextSpan(text: ' $small', style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
+                                TextSpan(
+                                  text: big,
+                                  style: TextStyle(
+                                    fontSize: 26,
+                                    fontWeight: FontWeight.w700,
+                                    color: cs.onSurface,
+                                  ),
+                                ),
+                                TextSpan(
+                                  text: ' $small',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ),
                               ],
                             ),
                           ),

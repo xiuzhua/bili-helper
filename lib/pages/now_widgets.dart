@@ -12,7 +12,8 @@ import '../ui.dart';
 
 /// 现在放的是哪首、在不在放。没在放东西时不会去建播放器
 class NowBuilder extends StatefulWidget {
-  final Widget Function(BuildContext context, AudioEntry? cur, bool playing) builder;
+  final Widget Function(BuildContext context, AudioEntry? cur, bool playing)
+  builder;
   const NowBuilder({super.key, required this.builder});
   @override
   State<NowBuilder> createState() => _NowBuilderState();
@@ -89,7 +90,12 @@ mixin SlowTick<T extends StatefulWidget> on State<T>, WidgetsBindingObserver {
   }
 
   void syncTick() {
-    final on = mounted && wantTick && _front && TickerMode.valuesOf(context).enabled && !MediaQuery.disableAnimationsOf(context);
+    final on =
+        mounted &&
+        wantTick &&
+        _front &&
+        TickerMode.valuesOf(context).enabled &&
+        !MediaQuery.disableAnimationsOf(context);
     if (on && _t == null) {
       _t = Timer.periodic(tickEvery, (_) => beat.value++);
     } else if (!on && _t != null) {
@@ -112,7 +118,12 @@ class EqBars extends StatefulWidget {
   final bool playing;
   final Color color;
   final double size;
-  const EqBars({super.key, required this.playing, required this.color, this.size = 18});
+  const EqBars({
+    super.key,
+    required this.playing,
+    required this.color,
+    this.size = 18,
+  });
   @override
   State<EqBars> createState() => _EqBarsState();
 }
@@ -156,10 +167,15 @@ class _EqPainter extends CustomPainter {
     final w = s.width / 5;
     for (var i = 0; i < 3; i++) {
       final t = beat.value * 0.42 + i * 1.9;
-      final v = on ? 0.42 + 0.29 * math.sin(t) + 0.24 * math.sin(t * 1.7 + i) : 0.24;
+      final v = on
+          ? 0.42 + 0.29 * math.sin(t) + 0.24 * math.sin(t * 1.7 + i)
+          : 0.24;
       final h = s.height * v.clamp(0.16, 0.95);
       canvas.drawRRect(
-        RRect.fromRectAndRadius(Rect.fromLTWH(i * w * 2, s.height - h, w, h), Radius.circular(w / 2)),
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(i * w * 2, s.height - h, w, h),
+          Radius.circular(w / 2),
+        ),
         p,
       );
     }
@@ -202,9 +218,17 @@ class SeekBar extends StatefulWidget {
   State<SeekBar> createState() => _SeekBarState();
 }
 
-class _SeekBarState extends State<SeekBar> with TickerProviderStateMixin, WidgetsBindingObserver, SlowTick {
-  late final _amp = AnimationController(vsync: this, duration: const Duration(milliseconds: 420), value: widget.playing ? 1 : 0);
-  late final _hold = AnimationController(vsync: this, duration: const Duration(milliseconds: 160));
+class _SeekBarState extends State<SeekBar>
+    with TickerProviderStateMixin, WidgetsBindingObserver, SlowTick {
+  late final _amp = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
+    value: widget.playing ? 1 : 0,
+  );
+  late final _hold = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 160),
+  );
   double? _drag;
 
   @override
@@ -213,7 +237,9 @@ class _SeekBarState extends State<SeekBar> with TickerProviderStateMixin, Widget
   Duration get tickEvery => const Duration(milliseconds: 50);
 
   int get _max => widget.duration.inMilliseconds;
-  double get _v => _drag ?? (_max <= 0 ? 0 : (widget.position.inMilliseconds / _max).clamp(0.0, 1.0));
+  double get _v =>
+      _drag ??
+      (_max <= 0 ? 0 : (widget.position.inMilliseconds / _max).clamp(0.0, 1.0));
 
   @override
   void didChangeDependencies() {
@@ -224,7 +250,8 @@ class _SeekBarState extends State<SeekBar> with TickerProviderStateMixin, Widget
   @override
   void didUpdateWidget(SeekBar old) {
     super.didUpdateWidget(old);
-    if (old.playing != widget.playing) _amp.animateTo(widget.playing ? 1 : 0, curve: Curves.easeOut);
+    if (old.playing != widget.playing)
+      _amp.animateTo(widget.playing ? 1 : 0, curve: Curves.easeOut);
     syncTick();
   }
 
@@ -258,12 +285,18 @@ class _SeekBarState extends State<SeekBar> with TickerProviderStateMixin, Widget
   @override
   Widget build(BuildContext context) {
     void step(int s) => widget.onSeek?.call(
-      Duration(milliseconds: (widget.position.inMilliseconds + s * 1000).clamp(0, math.max(0, _max))),
+      Duration(
+        milliseconds: (widget.position.inMilliseconds + s * 1000).clamp(
+          0,
+          math.max(0, _max),
+        ),
+      ),
     );
     return Semantics(
       slider: true,
       label: '播放进度',
-      value: '${clock(Duration(milliseconds: (_v * _max).round()))} / ${clock(widget.duration)}',
+      value:
+          '${clock(Duration(milliseconds: (_v * _max).round()))} / ${clock(widget.duration)}',
       increasedValue: '快进 10 秒',
       decreasedValue: '后退 10 秒',
       onIncrease: _max <= 0 ? null : () => step(10),
@@ -286,7 +319,9 @@ class _SeekBarState extends State<SeekBar> with TickerProviderStateMixin, Widget
                 size: Size(w, 44),
                 painter: _BarPainter(
                   v: _v,
-                  buf: _max <= 0 ? 0 : (widget.buffered.inMilliseconds / _max).clamp(0.0, 1.0),
+                  buf: _max <= 0
+                      ? 0
+                      : (widget.buffered.inMilliseconds / _max).clamp(0.0, 1.0),
                   wave: widget.wave && _max > 0,
                   beat: beat,
                   amp: _amp,
@@ -335,7 +370,11 @@ class _BarPainter extends CustomPainter {
       canvas.drawLine(Offset(x + gap, y), Offset(end, y), line..color = track);
       final bx = 8 + (s.width - 16) * buf;
       if (bx > x + gap) {
-        canvas.drawLine(Offset(x + gap, y), Offset(math.min(bx, end), y), line..color = track.withValues(alpha: (track.a * 1.5).clamp(0, 1)));
+        canvas.drawLine(
+          Offset(x + gap, y),
+          Offset(math.min(bx, end), y),
+          line..color = track.withValues(alpha: (track.a * 1.5).clamp(0, 1)),
+        );
       }
     }
     if (x - gap > 8) {
@@ -361,12 +400,22 @@ class _BarPainter extends CustomPainter {
     final r = 10.5 * h;
     if (h < 1) {
       canvas.drawRRect(
-        RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(x, y), width: 5 + h * 12, height: 20 - h * 2), const Radius.circular(9)),
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset(x, y),
+            width: 5 + h * 12,
+            height: 20 - h * 2,
+          ),
+          const Radius.circular(9),
+        ),
         fill,
       );
     }
     if (h > 0.02) {
-      canvas.drawOval(Rect.fromCenter(center: Offset(x, y), width: r * 2.2, height: r * 1.9), fill);
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(x, y), width: r * 2.2, height: r * 1.9),
+        fill,
+      );
       for (final d in const [-1.0, 1.0]) {
         canvas.drawPath(
           Path()
@@ -381,7 +430,12 @@ class _BarPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_BarPainter o) => o.v != v || o.buf != buf || o.active != active || o.track != track || o.wave != wave;
+  bool shouldRepaint(_BarPainter o) =>
+      o.v != v ||
+      o.buf != buf ||
+      o.active != active ||
+      o.track != track ||
+      o.wave != wave;
 }
 
 /// 大播放键：放着是圆角方，停了是圆，像呼吸一样变
@@ -414,7 +468,9 @@ class PlayOrb extends StatelessWidget {
             curve: Curves.easeOutCubic,
             builder: (context, r, child) => Material(
               color: color,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(r)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(r),
+              ),
               clipBehavior: Clip.antiAlias,
               child: child,
             ),
@@ -426,11 +482,17 @@ class PlayOrb extends StatelessWidget {
                   if (busy)
                     SizedBox.square(
                       dimension: size * 0.62,
-                      child: CircularProgressIndicator(strokeWidth: 2.5, color: onColor.withValues(alpha: 0.7)),
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        color: onColor.withValues(alpha: 0.7),
+                      ),
                     ),
                   AnimatedSwitcher(
                     duration: Duration(milliseconds: still ? 0 : 180),
-                    transitionBuilder: (c, a) => ScaleTransition(scale: a, child: FadeTransition(opacity: a, child: c)),
+                    transitionBuilder: (c, a) => ScaleTransition(
+                      scale: a,
+                      child: FadeTransition(opacity: a, child: c),
+                    ),
                     child: Icon(
                       playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
                       key: ValueKey(playing),
@@ -461,7 +523,16 @@ class NowCover extends StatelessWidget {
 
   /// 解码多宽（逻辑像素），免得把几兆的原图全读进显存
   final double decode;
-  const NowCover({super.key, required this.cover, required this.tone, this.radius = 24, this.decode = 420});
+
+  /// 迷你条、小封面统一用这个解码宽度，大封面拿它垫底
+  static const thumb = 72.0;
+  const NowCover({
+    super.key,
+    required this.cover,
+    required this.tone,
+    this.radius = 24,
+    this.decode = 420,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -471,22 +542,199 @@ class NowCover extends StatelessWidget {
             color: const Color(0xFFFEFAF6),
             child: Image.asset(CatFood.asset('audio'), fit: BoxFit.contain),
           )
-        : CustomPaint(painter: DiscPainter(tone), child: const SizedBox.expand());
+        : CustomPaint(
+            painter: DiscPainter(tone),
+            child: const SizedBox.expand(),
+          );
     final px = (decode * MediaQuery.devicePixelRatioOf(context)).round();
+    Widget pic(ImageProvider p, Widget bad, {int? w}) => Image(
+      image: ResizeImage(p, width: w ?? px, policy: ResizeImagePolicy.fit),
+      fit: BoxFit.cover,
+      gaplessPlayback: true,
+      filterQuality: FilterQuality.medium,
+      errorBuilder: (_, _, _) => bad,
+      frameBuilder: (_, child, frame, sync) =>
+          frame == null && !sync ? const SizedBox.expand() : child,
+    );
+    // 大封面分三层：迷你条已经读好的小图先垫上（转场时不会空白），再是本机那张，
+    // 最后是网上更清楚的；没网就停在前两层
+    final big = decode >= 300 ? coverBig(cover) : null;
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: p == null
           ? empty
-          : Image(
-              image: ResizeImage(p, width: px, policy: ResizeImagePolicy.fit),
-              fit: BoxFit.cover,
-              gaplessPlayback: true,
-              filterQuality: FilterQuality.medium,
-              errorBuilder: (_, _, _) => empty,
-              frameBuilder: (_, child, frame, sync) => frame == null && !sync ? ColoredBox(color: tone.chip, child: const SizedBox.expand()) : child,
+          : ColoredBox(
+              color: tone.top,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (decode > thumb)
+                    pic(
+                      p,
+                      const SizedBox.shrink(),
+                      w: (thumb * MediaQuery.devicePixelRatioOf(context))
+                          .round(),
+                    ),
+                  pic(p, empty),
+                  if (big != null) pic(big, const SizedBox.shrink()),
+                ],
+              ),
             ),
     );
   }
+}
+
+/// 封面左右划换歌：旁边露出上一首、下一首的封面，松手滑过去。
+/// 点「下一个」、自动放下一首时，也是从旁边滑进来
+class CoverSwipe extends StatefulWidget {
+  final Widget child;
+
+  /// 现在是第几首（按播放顺序），换歌靠它认方向
+  final int at;
+  final String id;
+  final Widget? prev, next;
+  final VoidCallback onPrev, onNext;
+  const CoverSwipe({
+    super.key,
+    required this.child,
+    required this.at,
+    required this.id,
+    this.prev,
+    this.next,
+    required this.onPrev,
+    required this.onNext,
+  });
+  @override
+  State<CoverSwipe> createState() => _CoverSwipeState();
+}
+
+class _CoverSwipeState extends State<CoverSwipe>
+    with SingleTickerProviderStateMixin {
+  static const _gap = 26.0;
+  late final _c = AnimationController.unbounded(vsync: this);
+  double _w = 1;
+  bool _mine = false; // 这次换歌是手划出来的，已经滑到位了
+  Timer? _giveUp;
+
+  @override
+  void didUpdateWidget(CoverSwipe old) {
+    super.didUpdateWidget(old);
+    if (old.id == widget.id) return;
+    _giveUp?.cancel();
+    if (_mine || calm(context)) {
+      _mine = false;
+      _c.value = 0;
+      return;
+    }
+    final step = widget.at - old.at;
+    if (step.abs() == 1) {
+      _c.value = step * (_w + _gap);
+      _back();
+    } else {
+      _c.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _giveUp?.cancel();
+    _c.dispose();
+    super.dispose();
+  }
+
+  void _back() => _c.animateTo(
+    0,
+    duration: const Duration(milliseconds: 380),
+    curve: Curves.easeOutCubic,
+  );
+
+  Future<void> _end(double v) async {
+    final x = _c.value;
+    final next = x < 0;
+    final can = next ? widget.next != null : widget.prev != null;
+    if (!can || (x.abs() < _w * 0.26 && v.abs() < 480) || v * x < -200)
+      return _back();
+    await _c.animateTo(
+      (next ? -1 : 1) * (_w + _gap),
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOut,
+    );
+    if (!mounted) return;
+    _mine = true;
+    next ? widget.onNext() : widget.onPrev();
+    // 在线的歌可能要等一下；真没换成就滑回来
+    _giveUp = Timer(const Duration(milliseconds: 1500), () {
+      if (!mounted || !_mine) return;
+      _mine = false;
+      _back();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      _w = box.maxWidth;
+      return GestureDetector(
+        onHorizontalDragUpdate: (d) {
+          if (_mine) return;
+          final dx = d.primaryDelta ?? 0;
+          final to = _c.value + dx;
+          // 那边没有歌了：拉不太动
+          final stuck =
+              (to < 0 && widget.next == null) ||
+              (to > 0 && widget.prev == null);
+          _c.value += stuck ? dx * 0.24 : dx;
+        },
+        onHorizontalDragEnd: (d) => _mine ? null : _end(d.primaryVelocity ?? 0),
+        onHorizontalDragCancel: () => _mine ? null : _back(),
+        child: AnimatedBuilder(
+          animation: _c,
+          child: widget.child,
+          builder: (context, child) {
+            final x = _c.value;
+            return ClipRect(
+              clipper: const _Roomy(),
+              child: Stack(
+                clipBehavior: Clip.none,
+                fit: StackFit.expand,
+                children: [
+                  Transform.translate(offset: Offset(x, 0), child: child),
+                  // 平时藏着，图先读好，一划就有
+                  if (widget.next != null)
+                    Offstage(
+                      key: const ValueKey('next'),
+                      offstage: x >= 0,
+                      child: Transform.translate(
+                        offset: Offset(x + _w + _gap, 0),
+                        child: widget.next,
+                      ),
+                    ),
+                  if (widget.prev != null)
+                    Offstage(
+                      key: const ValueKey('prev'),
+                      offstage: x <= 0,
+                      child: Transform.translate(
+                        offset: Offset(x - _w - _gap, 0),
+                        child: widget.prev,
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+      );
+    },
+  );
+}
+
+/// 左右、上下多留一点，影子不会被切掉，又不会滑到隔壁那栏去
+class _Roomy extends CustomClipper<Rect> {
+  const _Roomy();
+  @override
+  Rect getClip(Size s) => Rect.fromLTRB(-26, -40, s.width + 26, s.height + 60);
+  @override
+  bool shouldReclip(_Roomy o) => false;
 }
 
 /// 没封面时画的唱片
@@ -495,7 +743,10 @@ class DiscPainter extends CustomPainter {
   const DiscPainter(this.t);
   @override
   void paint(Canvas canvas, Size s) {
-    canvas.drawRect(Offset.zero & s, Paint()..color = Color.lerp(t.top, t.accent, t.dark ? 0.16 : 0.22)!);
+    canvas.drawRect(
+      Offset.zero & s,
+      Paint()..color = Color.lerp(t.top, t.accent, t.dark ? 0.16 : 0.22)!,
+    );
     final c = s.center(Offset.zero), r = s.shortestSide * 0.38;
     final ink = t.dark ? const Color(0xFF111111) : t.on;
     canvas.drawCircle(c, r, Paint()..color = ink);
@@ -551,16 +802,30 @@ class NowRoute<T> extends PageRoute<T> {
     final c = controller;
     if (c == null) return false;
     if (velocity > 620 || (c.value < 0.72 && velocity > -200)) return true;
-    c.animateTo(1, duration: const Duration(milliseconds: 240), curve: Curves.easeOutCubic);
+    c.animateTo(
+      1,
+      duration: const Duration(milliseconds: 240),
+      curve: Curves.easeOutCubic,
+    );
     return false;
   }
 
   @override
-  Widget buildPage(BuildContext context, Animation<double> a, Animation<double> b) => builder(context);
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> a,
+    Animation<double> b,
+  ) => builder(context);
 
   @override
-  Widget buildTransitions(BuildContext context, Animation<double> a, Animation<double> b, Widget child) {
-    if (MediaQuery.disableAnimationsOf(context)) return FadeTransition(opacity: a, child: child);
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> a,
+    Animation<double> b,
+    Widget child,
+  ) {
+    if (MediaQuery.disableAnimationsOf(context))
+      return FadeTransition(opacity: a, child: child);
     return AnimatedBuilder(
       animation: a,
       child: child,
@@ -586,7 +851,10 @@ class _GrowClip extends CustomClipper<RRect> {
   final double inset, radius;
   const _GrowClip(this.inset, this.radius);
   @override
-  RRect getClip(Size s) => RRect.fromRectAndRadius(Rect.fromLTRB(inset, 0, s.width - inset, s.height), Radius.circular(radius));
+  RRect getClip(Size s) => RRect.fromRectAndRadius(
+    Rect.fromLTRB(inset, 0, s.width - inset, s.height),
+    Radius.circular(radius),
+  );
   @override
   bool shouldReclip(_GrowClip o) => o.inset != inset || o.radius != radius;
 }

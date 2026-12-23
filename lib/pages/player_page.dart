@@ -30,6 +30,7 @@ import 'cast_sheet.dart';
 import 'lesson_page.dart';
 import 'learn_along_page.dart';
 import 'sleep_sheet.dart';
+import 'now_widgets.dart' show EqBars;
 import 'video_controls.dart';
 import '../ui.dart';
 import '../catfood.dart';
@@ -597,7 +598,8 @@ class _PlayerPageState extends State<PlayerPage> {
       body: LayoutBuilder(
         builder: (context, box) {
           final top = MediaQuery.paddingOf(context).top;
-          final ready = c != null && c.value.isInitialized && c.value.aspectRatio > 0;
+          final ready =
+              c != null && c.value.isInitialized && c.value.aspectRatio > 0;
           final a = ready ? c.value.aspectRatio.clamp(0.5, 2.4) : 16 / 9;
           final w = box.maxWidth, h = box.maxHeight;
           // 横屏、平板、电脑：画面在左，别的在右
@@ -622,14 +624,21 @@ class _PlayerPageState extends State<PlayerPage> {
             );
           }
           // 竖屏：画面钉在上面不跟着滚，看字幕、选分P 时一直看得见
-          final vh = math.min(w / a, math.max(150.0, (h - top) * (a < 1 ? 0.58 : 0.62)));
+          final vh = math.min(
+            w / a,
+            math.max(150.0, (h - top) * (a < 1 ? 0.58 : 0.62)),
+          );
           return Column(
             children: [
               ColoredBox(
                 color: Colors.black,
                 child: Padding(
                   padding: EdgeInsets.only(top: top),
-                  child: SizedBox(width: w, height: vh, child: _stage(context, c)),
+                  child: SizedBox(
+                    width: w,
+                    height: vh,
+                    child: _stage(context, c),
+                  ),
                 ),
               ),
               Expanded(child: _below(context, cs, c, src, EdgeInsets.zero)),
@@ -655,7 +664,12 @@ class _PlayerPageState extends State<PlayerPage> {
     if (_err.isEmpty && !_loading && c != null) {
       return AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.light,
-        child: VideoStage(c: c, onFull: _fullscreen, leading: _backBtn(context), hint: _hint),
+        child: VideoStage(
+          c: c,
+          onFull: _fullscreen,
+          leading: _backBtn(context),
+          hint: _hint,
+        ),
       );
     }
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -668,21 +682,47 @@ class _PlayerPageState extends State<PlayerPage> {
                 ? const Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      SizedBox.square(dimension: 34, child: CircularProgressIndicator(strokeWidth: 3, color: Colors.white)),
+                      SizedBox.square(
+                        dimension: 34,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 3,
+                          color: Colors.white,
+                        ),
+                      ),
                       SizedBox(height: 12),
-                      Text('正在打开…', style: TextStyle(color: Colors.white70, fontSize: 13)),
+                      Text(
+                        '正在打开…',
+                        style: TextStyle(color: Colors.white70, fontSize: 13),
+                      ),
                     ],
                   )
                 : SingleChildScrollView(
                     padding: const EdgeInsets.fromLTRB(24, 44, 24, 16),
                     child: Column(
                       children: [
-                        if (CatFood.on) const ClipOval(child: CatSticker('oops', size: 84)) else const Icon(Icons.error_outline_rounded, color: Colors.white70, size: 32),
+                        if (CatFood.on)
+                          const ClipOval(child: CatSticker('oops', size: 84))
+                        else
+                          const Icon(
+                            Icons.error_outline_rounded,
+                            color: Colors.white70,
+                            size: 32,
+                          ),
                         const SizedBox(height: 10),
-                        Text(_err, style: const TextStyle(color: Colors.white, fontSize: 13.5, height: 1.5), textAlign: TextAlign.center),
+                        Text(
+                          _err,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13.5,
+                            height: 1.5,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
                         const SizedBox(height: 6),
                         TextButton.icon(
-                          style: TextButton.styleFrom(foregroundColor: Colors.white),
+                          style: TextButton.styleFrom(
+                            foregroundColor: Colors.white,
+                          ),
                           icon: const Icon(Icons.refresh_rounded, size: 19),
                           label: const Text('再试一次'),
                           onPressed: () {
@@ -704,7 +744,11 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   /// 一排带字的小按钮：原来标题栏上那些都在这
-  Widget _toolRow(BuildContext context, VideoPlayerController? c, PreviewSrc? src) {
+  Widget _toolRow(
+    BuildContext context,
+    VideoPlayerController? c,
+    PreviewSrc? src,
+  ) {
     final sp = c?.value.playbackSpeed ?? 1.0;
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -721,14 +765,20 @@ class _PlayerPageState extends State<PlayerPage> {
               onTap: () => _pickSpeed(context, c),
             ),
           if (_online && src != null && src.accept.length > 1)
-            VideoTool(icon: Icons.hd_outlined, label: '清晰度', onTap: () => _pickQn(context, src)),
+            VideoTool(
+              icon: Icons.hd_outlined,
+              label: '清晰度',
+              onTap: () => _pickQn(context, src),
+            ),
           ListenableBuilder(
             listenable: SleepTimer.I,
             builder: (context, _) {
               final t = SleepTimer.I;
               return VideoTool(
                 icon: t.active ? Icons.bedtime : Icons.bedtime_outlined,
-                label: t.mode == SleepMode.timer ? t.label.replaceAll(' 后停', '') : '定时关',
+                label: t.mode == SleepMode.timer
+                    ? t.label.replaceAll(' 后停', '')
+                    : '定时关',
                 tooltip: t.active ? '定时关闭：${t.label}' : '定时关闭',
                 on: t.active,
                 onTap: () => showSleepSheet(context),
@@ -736,7 +786,13 @@ class _PlayerPageState extends State<PlayerPage> {
             },
           ),
           VideoTool(icon: Icons.cast_rounded, label: '投屏', onTap: _cast),
-          if (_pipOk && c != null) VideoTool(icon: Icons.picture_in_picture_alt_rounded, label: '小窗', tooltip: '小窗播放', onTap: _pip),
+          if (_pipOk && c != null)
+            VideoTool(
+              icon: Icons.picture_in_picture_alt_rounded,
+              label: '小窗',
+              tooltip: '小窗播放',
+              onTap: _pip,
+            ),
           // 从现在放到的地方开始，只下一段
           if (_online)
             VideoTool(
@@ -746,7 +802,12 @@ class _PlayerPageState extends State<PlayerPage> {
               onTap: () {
                 final v = widget.video!;
                 final at = (c?.value.position.inSeconds ?? 0).toDouble();
-                openClip(context, _cid > 0 ? v.withCids([_cid]) : v, from: at, to: at + 60);
+                openClip(
+                  context,
+                  _cid > 0 ? v.withCids([_cid]) : v,
+                  from: at,
+                  to: at + 60,
+                );
               },
             ),
           if (!_online)
@@ -762,16 +823,25 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Future<void> _pickSpeed(BuildContext context, VideoPlayerController c) async {
-    final s = await _choose<double>(context, '倍速', [for (final x in videoSpeeds) (x, speedText(x))], c.value.playbackSpeed);
+    final s = await _choose<double>(context, '倍速', [
+      for (final x in videoSpeeds) (x, speedText(x)),
+    ], c.value.playbackSpeed);
     if (s != null) await c.setPlaybackSpeed(s);
   }
 
   Future<void> _pickQn(BuildContext context, PreviewSrc src) async {
-    final q = await _choose<int>(context, '清晰度', [for (final (q, name) in src.accept) (q, name)], _qn);
+    final q = await _choose<int>(context, '清晰度', [
+      for (final (q, name) in src.accept) (q, name),
+    ], _qn);
     if (q != null && q != _qn && mounted) await _reload(qn: q);
   }
 
-  Future<T?> _choose<T>(BuildContext context, String title, List<(T, String)> items, T now) => showModalBottomSheet<T>(
+  Future<T?> _choose<T>(
+    BuildContext context,
+    String title,
+    List<(T, String)> items,
+    T now,
+  ) => showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
@@ -788,7 +858,10 @@ class _PlayerPageState extends State<PlayerPage> {
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: [for (final (v, t) in items) MzChip(t, on: v == now, onTap: () => Navigator.pop(ctx, v))],
+                children: [
+                  for (final (v, t) in items)
+                    MzChip(t, on: v == now, onTap: () => Navigator.pop(ctx, v)),
+                ],
               ),
             ],
           ),
@@ -798,16 +871,32 @@ class _PlayerPageState extends State<PlayerPage> {
   );
 
   /// 画面下面（宽屏在右边）能滚的那块
-  Widget _below(BuildContext context, ColorScheme cs, VideoPlayerController? c, PreviewSrc? src, EdgeInsets extra) {
+  Widget _below(
+    BuildContext context,
+    ColorScheme cs,
+    VideoPlayerController? c,
+    PreviewSrc? src,
+    EdgeInsets extra,
+  ) {
     final z = context.mz;
     final ready = c != null && c.value.isInitialized;
     const side = EdgeInsets.symmetric(horizontal: Sp.page);
     return ListView(
-      padding: extra + EdgeInsets.only(top: 16, bottom: 28 + MediaQuery.paddingOf(context).bottom),
+      padding:
+          extra +
+          EdgeInsets.only(
+            top: 16,
+            bottom: 28 + MediaQuery.paddingOf(context).bottom,
+          ),
       children: [
         Padding(
           padding: side,
-          child: Text(_title, maxLines: 3, overflow: TextOverflow.ellipsis, style: Ty.card(context)),
+          child: Text(
+            _title,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: Ty.card(context),
+          ),
         ),
         Padding(
           padding: side + const EdgeInsets.only(top: 6, bottom: 12),
@@ -832,11 +921,21 @@ class _PlayerPageState extends State<PlayerPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('这节课快看完啦，要出一份课后小结和几道小测吗？', style: TextStyle(color: z.study.ink, fontSize: 14.5, height: 1.45)),
+                  Text(
+                    '这节课快看完啦，要出一份课后小结和几道小测吗？',
+                    style: TextStyle(
+                      color: z.study.ink,
+                      fontSize: 14.5,
+                      height: 1.45,
+                    ),
+                  ),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
-                      TextButton(onPressed: () => setState(() => _lessonAsk = false), child: const Text('不用')),
+                      TextButton(
+                        onPressed: () => setState(() => _lessonAsk = false),
+                        child: const Text('不用'),
+                      ),
                       const SizedBox(width: 4),
                       FilledButton(
                         onPressed: () {
@@ -859,19 +958,35 @@ class _PlayerPageState extends State<PlayerPage> {
             padding: side,
             child: Builder(
               builder: (context) {
-                final a = _learn(context, z.ai, Icons.question_answer_outlined, '边看边问', '拿不准就问这一段', _liveAsk);
+                final a = _learn(
+                  context,
+                  z.ai,
+                  Icons.question_answer_outlined,
+                  '边看边问',
+                  '拿不准就问这一段',
+                  _liveAsk,
+                );
                 if (!_online) return a;
                 final b = _learn(
                   context,
                   z.study,
-                  _subOn ? Icons.subtitles_off_outlined : Icons.subtitles_outlined,
+                  _subOn
+                      ? Icons.subtitles_off_outlined
+                      : Icons.subtitles_outlined,
                   _subOn ? '收起字幕' : '字幕 · 点词',
                   _subOn ? '不看了就收起来' : '英文单词能点开',
                   _toggleSubs,
                 );
                 // 字放很大时并排写不下，改成上下
-                if (MediaQuery.textScalerOf(context).scale(10) > 13) return Column(children: [a, const SizedBox(height: 10), b]);
-                return Row(children: [Expanded(child: a), const SizedBox(width: 10), Expanded(child: b)]);
+                if (MediaQuery.textScalerOf(context).scale(10) > 13)
+                  return Column(children: [a, const SizedBox(height: 10), b]);
+                return Row(
+                  children: [
+                    Expanded(child: a),
+                    const SizedBox(width: 10),
+                    Expanded(child: b),
+                  ],
+                );
               },
             ),
           ),
@@ -889,8 +1004,20 @@ class _PlayerPageState extends State<PlayerPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('边看边测', style: TextStyle(fontSize: 14.5, color: cs.onSurface, fontWeight: FontWeight.w500)),
-                        Text(_lqStatus(c.value.position.inSeconds.toDouble()), maxLines: 2, overflow: TextOverflow.ellipsis, style: Ty.sub(context)),
+                        Text(
+                          '边看边测',
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            color: cs.onSurface,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        Text(
+                          _lqStatus(c.value.position.inSeconds.toDouble()),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Ty.sub(context),
+                        ),
                       ],
                     ),
                   ),
@@ -913,18 +1040,25 @@ class _PlayerPageState extends State<PlayerPage> {
             builder: (_, v, _) {
               final l = _subs;
               if (l == null) {
-                return Padding(padding: side + const EdgeInsets.only(top: 14), child: const LinearProgressIndicator());
+                return Padding(
+                  padding: side + const EdgeInsets.only(top: 14),
+                  child: const LinearProgressIndicator(),
+                );
               }
               if (l.isEmpty) {
                 return Padding(
                   padding: side + const EdgeInsets.only(top: 14),
-                  child: Text('这个视频没有字幕', style: TextStyle(color: cs.onSurfaceVariant)),
+                  child: Text(
+                    '这个视频没有字幕',
+                    style: TextStyle(color: cs.onSurfaceVariant),
+                  ),
                 );
               }
               return SubtitlePanel(
                 lines: l,
                 pos: v.position.inMilliseconds / 1000,
-                seek: (s) => c.seekTo(Duration(milliseconds: (s * 1000).round())),
+                seek: (s) =>
+                    c.seekTo(Duration(milliseconds: (s * 1000).round())),
               );
             },
           ),
@@ -934,12 +1068,19 @@ class _PlayerPageState extends State<PlayerPage> {
             child: Row(
               children: [
                 Expanded(
-                  child: MzButton(_pages.length > 1 ? '下载这一P' : '下载', icon: Icons.download_rounded, wide: true, onTap: _download),
+                  child: MzButton(
+                    _pages.length > 1 ? '下载这一P' : '下载',
+                    icon: Icons.download_rounded,
+                    wide: true,
+                    onTap: _download,
+                  ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                    ),
                     icon: const Icon(Icons.headphones_rounded, size: 20),
                     label: Text(CatFood.on ? '只听声音喵' : '只听声音'),
                     onPressed: () async {
@@ -971,18 +1112,36 @@ class _PlayerPageState extends State<PlayerPage> {
             child: Text('预览用的是网页小窗那档画质；正式下载按设置里的清晰度来。', style: Ty.sub(context)),
           ),
           if (_pages.length > 1) ...[
-            MzSection('分P', sub: '共 ${_pages.length} 个', padding: const EdgeInsets.fromLTRB(Sp.page, 22, Sp.page, 6)),
+            MzSection(
+              '分P',
+              sub: '共 ${_pages.length} 个',
+              padding: const EdgeInsets.fromLTRB(Sp.page, 22, Sp.page, 6),
+            ),
             for (final p in _pages)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: ListTile(
                   dense: true,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Rd.m)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(Rd.m),
+                  ),
                   selected: p.cid == _cid,
                   selectedTileColor: cs.primary.withValues(alpha: 0.10),
-                  leading: p.cid == _cid ? MzEq(on: c?.value.isPlaying ?? false, color: cs.primary) : Text('${p.page}', style: TextStyle(color: cs.onSurfaceVariant)),
+                  leading: p.cid == _cid
+                      ? EqBars(
+                          playing: c?.value.isPlaying ?? false,
+                          color: cs.primary,
+                        )
+                      : Text(
+                          '${p.page}',
+                          style: TextStyle(color: cs.onSurfaceVariant),
+                        ),
                   minLeadingWidth: 24,
-                  title: Text(p.title.isEmpty ? 'P${p.page}' : p.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  title: Text(
+                    p.title.isEmpty ? 'P${p.page}' : p.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   trailing: Text(p.duration),
                   onTap: p.cid == _cid ? null : () => _reload(cid: p.cid),
                 ),
@@ -991,13 +1150,23 @@ class _PlayerPageState extends State<PlayerPage> {
         ] else if (ready)
           Padding(
             padding: side + const EdgeInsets.only(top: 18),
-            child: Text('双击画面左边退 10 秒，右边进 10 秒；横着划能拖进度，按住是两倍速。', style: Ty.sub(context)),
+            child: Text(
+              '双击画面左边退 10 秒，右边进 10 秒；横着划能拖进度，按住是两倍速。',
+              style: Ty.sub(context),
+            ),
           ),
       ],
     );
   }
 
-  Widget _learn(BuildContext context, Hue hue, IconData icon, String title, String sub, VoidCallback f) => MzPress(
+  Widget _learn(
+    BuildContext context,
+    Hue hue,
+    IconData icon,
+    String title,
+    String sub,
+    VoidCallback f,
+  ) => MzPress(
     child: MzCard(
       hue: hue,
       onTap: f,
@@ -1010,8 +1179,25 @@ class _PlayerPageState extends State<PlayerPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: hue.ink)),
-                Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: hue.ink.withValues(alpha: 0.86))),
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w600,
+                    color: hue.ink,
+                  ),
+                ),
+                Text(
+                  sub,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: hue.ink.withValues(alpha: 0.86),
+                  ),
+                ),
               ],
             ),
           ),
@@ -1149,8 +1335,14 @@ class _FullScreenState extends State<_FullScreen> {
                   widget.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
-                  style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w500),
+                  textScaler: MediaQuery.textScalerOf(
+                    context,
+                  ).clamp(maxScaleFactor: 1.3),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
             ],
@@ -1160,7 +1352,11 @@ class _FullScreenState extends State<_FullScreen> {
               IconButton(
                 color: Colors.white,
                 tooltip: _screen ? '退回窗口（F）' : '铺满屏幕（F）',
-                icon: Icon(_screen ? Icons.close_fullscreen_rounded : Icons.open_in_full_rounded),
+                icon: Icon(
+                  _screen
+                      ? Icons.close_fullscreen_rounded
+                      : Icons.open_in_full_rounded,
+                ),
                 onPressed: _toggleScreen,
               ),
           ],
