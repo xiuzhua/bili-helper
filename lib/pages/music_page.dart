@@ -9,6 +9,8 @@ import 'package:path_provider/path_provider.dart';
 
 import '../ai.dart';
 import '../api.dart';
+import '../catfood.dart';
+import '../cover_tone.dart';
 import '../md_view.dart';
 import '../media.dart';
 import '../music.dart';
@@ -17,6 +19,8 @@ import '../widgets.dart';
 import 'assist_page.dart';
 import 'audio_page.dart';
 import 'bedtime_page.dart';
+import 'music_widgets.dart';
+import 'now_widgets.dart';
 import 'study_page.dart' show errText, msgView;
 import '../adapt.dart';
 
@@ -25,38 +29,35 @@ void openMusic(BuildContext context) => Navigator.push(
   MaterialPageRoute(builder: (_) => const MusicHomePage()),
 );
 
-/// 封面：网络图、本机图，都没有就放个音符
-Widget songCover(String c, {double size = 48, double radius = 8}) {
-  Widget fallback(BuildContext context) => Container(
-    width: size,
-    height: size,
-    color: Theme.of(context).colorScheme.surfaceContainerHighest,
-    child: Icon(Icons.music_note_rounded, size: size * 0.5),
-  );
+/// 封面：网络图、本机图，都没有就放个音符。[height] 不写就是方的
+Widget songCover(String c, {double size = 48, double? height, double radius = 8}) {
+  final h = height ?? size;
   return ClipRRect(
     borderRadius: BorderRadius.circular(radius),
-    child: Builder(
-      builder: (context) {
-        if (c.startsWith('http')) {
-          return Image.network(
-            httpsUrl(c),
-            width: size,
-            height: size,
-            fit: BoxFit.cover,
-            cacheWidth: (size * 3).round(),
-            errorBuilder: (_, _, _) => fallback(context),
+    child: SizedBox(
+      width: size,
+      height: h,
+      child: Builder(
+        builder: (context) {
+          final cs = Theme.of(context).colorScheme;
+          final fallback = ColoredBox(
+            color: cs.surfaceContainerHighest,
+            child: Icon(Icons.music_note_rounded, size: (h < size ? h : size) * 0.46, color: cs.onSurfaceVariant),
           );
-        }
-        if (c.isNotEmpty && File(c).existsSync()) {
-          return Image.file(
-            File(c),
-            width: size,
-            height: size,
+          final p = coverProvider(c);
+          if (p == null) return fallback;
+          final dpr = MediaQuery.devicePixelRatioOf(context);
+          // 封面多半是 16:10 的，按高度算解码尺寸才不会糊
+          final px = ((h * 1.6 > size ? h * 1.6 : size) * dpr).round();
+          return Image(
+            image: ResizeImage(p, width: px, policy: ResizeImagePolicy.fit),
             fit: BoxFit.cover,
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) => fallback,
+            frameBuilder: (_, child, frame, sync) => frame == null && !sync ? ColoredBox(color: cs.surfaceContainerHighest) : child,
           );
-        }
-        return fallback(context);
-      },
+        },
+      ),
     ),
   );
 }
@@ -261,88 +262,143 @@ class _AboutState extends State<_About> {
 
 // =========================== 迷你播放条 ===========================
 
-/// 底部的迷你播放条：在放东西时才出现，点一下打开「正在听」
+/// 底部的迷你播放条：在放东西时才出现。底色跟着封面走，下沿那条细线是进度；
+/// 点一下长成「正在听」，左右一划换歌
 class MiniPlayer extends StatelessWidget {
   const MiniPlayer({super.key});
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<int>(
-    // v1.4-D：一开始放歌就出现（以前要等页面别的地方刷新才出来）
-    valueListenable: AudioHub.I.changed,
-    builder: (context, _, _) => _bar(context),
+  Widget build(BuildContext context) => NowBuilder(
+    builder: (context, cur, playing) => cur == null
+        // 没在放：高度也要占住导航条那一截。有底栏的页面，列表自己不会再避让
+        ? const SafeArea(top: false, child: SizedBox.shrink())
+        : SafeArea(top: false, child: _MiniBar(cur, playing)),
   );
+}
 
-  Widget _bar(BuildContext context) {
-    final hub = AudioHub.I;
-    // 没在放：高度也要占住导航条那一截。有底栏的页面，列表自己不会再避让
-    const idle = SafeArea(top: false, child: SizedBox.shrink());
-    if (!hub.active) return idle;
-    final p = hub.player;
-    final cs = Theme.of(context).colorScheme;
-    return SafeArea(
-      top: false,
-      child: StreamBuilder<int?>(
-        stream: p.currentIndexStream,
-        builder: (context, _) {
-          final cur = hub.current;
-          if (cur == null) return const SizedBox.shrink();
-          return Material(
-            color: cs.surfaceContainerHigh,
-            child: InkWell(
-              onTap: () => openAudioPage(context),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-                child: Row(
-                  children: [
-                    songCover(cur.cover, size: 40),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        // 底栏给的高度上限是整页，不写 min 会把播放条撑满全屏
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            cur.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          if (cur.artist.isNotEmpty)
-                            Text(
-                              cur.artist,
-                              maxLines: 1,
-                              style: TextStyle(
-                                color: cs.onSurfaceVariant,
-                                fontSize: 12,
+class _MiniBar extends StatelessWidget {
+  final AudioEntry cur;
+  final bool playing;
+  const _MiniBar(this.cur, this.playing);
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AudioHub.I.player;
+    return ToneBuilder(
+      cover: cur.cover,
+      builder: (context, tone, _, _) => Center(
+        // 底栏给的高度上限是整页，不写 heightFactor 会把播放条撑满全屏
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
+            child: Material(
+              color: tone.top,
+              borderRadius: BorderRadius.circular(20),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => openAudioPage(context),
+                child: GestureDetector(
+                  onHorizontalDragEnd: (d) {
+                    final v = d.primaryVelocity ?? 0;
+                    if (v < -240 && p.hasNext) p.seekToNext();
+                    if (v > 240 && p.hasPrevious) p.seekToPrevious();
+                  },
+                  child: Stack(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 7, 4, 9),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 60,
+                              height: 42,
+                              child: Hero(
+                                tag: nowCoverTag,
+                                child: NowCover(cover: cur.cover, tone: tone, radius: 13, decode: 72),
                               ),
                             ),
-                        ],
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    cur.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(color: tone.on, fontSize: 14.5, fontWeight: FontWeight.w600, height: 1.25),
+                                  ),
+                                  if (cur.artist.isNotEmpty)
+                                    Text(
+                                      cur.artist,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(color: tone.sub, fontSize: 12, height: 1.3),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: playing ? '暂停' : '播放',
+                              color: tone.on,
+                              iconSize: 28,
+                              icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                              onPressed: playing ? p.pause : p.play,
+                            ),
+                            IconButton(
+                              tooltip: '下一首',
+                              color: tone.on,
+                              disabledColor: tone.on.withValues(alpha: 0.32),
+                              icon: const Icon(Icons.skip_next_rounded),
+                              onPressed: p.hasNext ? p.seekToNext : null,
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    StreamBuilder<bool>(
-                      stream: p.playingStream,
-                      builder: (context, snap) {
-                        final on = snap.data ?? false;
-                        return IconButton(
-                          tooltip: on ? '暂停' : '播放',
-                          icon: Icon(
-                            on ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                          ),
-                          onPressed: on ? p.pause : p.play,
-                        );
-                      },
-                    ),
-                    IconButton(
-                      tooltip: '下一首',
-                      icon: const Icon(Icons.skip_next_rounded),
-                      onPressed: p.hasNext ? p.seekToNext : null,
-                    ),
-                  ],
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        height: 2.5,
+                        child: IgnorePointer(child: _MiniLine(tone)),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          );
-        },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 进度细线。走满一个像素才重画一次
+class _MiniLine extends StatelessWidget {
+  final Tone tone;
+  const _MiniLine(this.tone);
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AudioHub.I.player;
+    return RepaintBoundary(
+      child: StreamBuilder<int>(
+        stream: p.positionStream.map((d) {
+          final t = p.duration?.inMilliseconds ?? 0;
+          return t <= 0 ? 0 : (d.inMilliseconds * 400 ~/ t).clamp(0, 400);
+        }).distinct(),
+        builder: (context, s) => ColoredBox(
+          color: tone.track,
+          child: FractionallySizedBox(
+            alignment: Alignment.centerLeft,
+            widthFactor: (s.data ?? 0) / 400,
+            child: ColoredBox(color: tone.accent),
+          ),
+        ),
       ),
     );
   }
@@ -378,27 +434,45 @@ class _PlayModeButtonState extends State<PlayModeButton> {
   }
 }
 
-/// 喜欢按钮
+/// 喜欢按钮：点上去心会弹一下
 class LikeButton extends StatefulWidget {
   final Song song;
-  const LikeButton(this.song, {super.key});
+  final double size;
+  const LikeButton(this.song, {super.key, this.size = 24});
   @override
   State<LikeButton> createState() => _LikeButtonState();
 }
 
-class _LikeButtonState extends State<LikeButton> {
+class _LikeButtonState extends State<LikeButton> with SingleTickerProviderStateMixin {
+  late final _pop = AnimationController(vsync: this, duration: const Duration(milliseconds: 420), value: 1);
+
+  @override
+  void dispose() {
+    _pop.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final on = Music.I.isLiked(widget.song.id);
     return IconButton(
       tooltip: on ? '取消喜欢' : '喜欢',
-      icon: Icon(
-        on ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-        color: on ? Colors.pinkAccent : null,
+      iconSize: widget.size,
+      icon: ScaleTransition(
+        scale: TweenSequence([
+          TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.32).chain(CurveTween(curve: Curves.easeOut)), weight: 35),
+          TweenSequenceItem(tween: Tween(begin: 1.32, end: 1.0).chain(CurveTween(curve: Curves.elasticOut)), weight: 65),
+        ]).animate(_pop),
+        child: Icon(
+          on ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+          color: on ? const Color(0xFFEB5B86) : null,
+        ),
       ),
       onPressed: () async {
-        await Music.I.toggleLike(widget.song);
-        if (mounted) setState(() {});
+        final now = await Music.I.toggleLike(widget.song);
+        if (!mounted) return;
+        setState(() {});
+        if (now && !MediaQuery.disableAnimationsOf(this.context)) _pop.forward(from: 0);
       },
     );
   }
@@ -416,6 +490,8 @@ class _MusicHomePageState extends State<MusicHomePage> {
   List<Song> _lib = const [];
   List<AutoMix> _mixes = const [];
   List<Playlist> _pls = const [];
+  List<Song> _liked = const [], _recent = const [];
+  int _heard = 0;
   final _want = TextEditingController();
   bool _ai = false;
   CancelToken? _cancel;
@@ -433,7 +509,26 @@ class _MusicHomePageState extends State<MusicHomePage> {
       _lib = lib;
       _mixes = Music.I.autoMixes(lib);
       _pls = Music.I.playlists;
+      _liked = Music.I.liked;
+      _recent = _lately();
+      _heard = Music.I.plays.values.fold(0, (a, b) => a + b);
     });
+  }
+
+  /// 最近听过的，新的在前。曲库、我喜欢、歌单里的都算
+  List<Song> _lately() {
+    final last = Music.I.lastPlayed;
+    if (last.isEmpty) return const [];
+    final pool = <String, Song>{};
+    for (final s in [..._lib, ..._liked, for (final p in _pls) ...p.songs]) {
+      if (last.containsKey(s.id)) pool.putIfAbsent(s.id, () => s);
+    }
+    return (pool.values.toList()..sort((a, b) => last[b.id]!.compareTo(last[a.id]!))).take(20).toList();
+  }
+
+  Future<void> _open(Widget page) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+    _load();
   }
 
   @override
@@ -578,282 +673,316 @@ class _MusicHomePageState extends State<MusicHomePage> {
     _load();
   }
 
+  Future<void> _newList() async {
+    final n = await askText(context, '新歌单的名字', hint: '比如：通勤路上');
+    if (n == null || n.trim().isEmpty) return;
+    await Music.I.createPlaylist(n.trim());
+    _load();
+  }
+
+  Future<void> _bedtime() async {
+    await showBedtimeSheet(context, _lib);
+    _load();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final w = MediaQuery.sizeOf(context).width;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('听歌区'),
-        actions: [
-          IconButton(
-            tooltip: '按意思搜下过的',
-            icon: const Icon(Icons.search_rounded),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const LocalSearchPage()),
+      bottomNavigationBar: const MiniPlayer(),
+      body: NowBuilder(
+        builder: (context, cur, playing) {
+          final first = cur != null ? Music.songOf(cur) : (_recent.isNotEmpty ? _recent.first : (_lib.isEmpty ? null : _lib.first));
+          return RefreshIndicator(
+            edgeOffset: MediaQuery.paddingOf(context).top + kToolbarHeight,
+            onRefresh: () async => _load(),
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: Stack(
+                children: [
+                  if (first != null) ToneWash(cover: first.cover, height: 430) else MzAura(a: context.mz.music.base),
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 1080),
+                      child: _content(context, w > 1080 ? 1080 : w, first, cur != null, playing),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _content(BuildContext context, double w, Song? first, bool now, bool playing) {
+    final cs = Theme.of(context).colorScheme;
+    final pad = w < 350 ? 14.0 : 20.0;
+    final side = EdgeInsets.symmetric(horizontal: pad);
+    final empty = _lib.isEmpty && _liked.isEmpty && _pls.every((p) => p.songs.isEmpty);
+    final hero = first == null
+        ? null
+        : ContinueCard(
+            song: first,
+            now: now,
+            playing: playing,
+            label: now ? '正在听' : (_recent.isEmpty ? '最新下载' : '上次听到'),
+            onOpen: () {
+              if (now) {
+                openAudioPage(context);
+              } else {
+                _resume(first).then((_) {
+                  if (context.mounted && AudioHub.I.active) openAudioPage(context);
+                });
+              }
+            },
+            onPlay: () => now ? (playing ? AudioHub.I.player.pause() : AudioHub.I.player.play()) : _resume(first),
+          );
+    final quick = _quick(context);
+    final tops = [
+      GlassButton(icon: Icons.search_rounded, tooltip: '按意思搜下过的', onTap: () => _open(const LocalSearchPage())),
+      GlassButton(icon: Icons.refresh_rounded, tooltip: '刷新曲库', onTap: _load),
+    ];
+    final ask = _ask(context, pad);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(height: MediaQuery.paddingOf(context).top + 4),
+        if (MzShell.of(context) != null)
+          MzTopBar(actions: tops)
+        else
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 2, 12, 0),
+            child: Row(
+              children: [
+                if (Navigator.canPop(context)) const BackButton(),
+                const Spacer(),
+                for (final a in tops) Padding(padding: const EdgeInsets.only(left: 8), child: a),
+              ],
             ),
           ),
-          IconButton(
-            tooltip: '刷新曲库',
-            icon: const Icon(Icons.refresh_rounded),
-            onPressed: _load,
+        Padding(
+          padding: side + const EdgeInsets.only(top: 6),
+          child: Text('听歌区', style: Ty.page(context)),
+        ),
+        if (!empty)
+          Padding(
+            padding: side + const EdgeInsets.only(top: 2),
+            child: Text(
+              _heard > 0 ? '${_lib.length} 首在手机里，一共听过 $_heard 次' : '${_lib.length} 首在手机里',
+              style: TextStyle(fontSize: 13, color: cs.onSurface.withValues(alpha: 0.78)),
+            ),
+          ),
+        const SizedBox(height: 18),
+        // 宽屏：大卡在左，快捷和点歌在右
+        if (w >= 760 && hero != null)
+          Padding(
+            padding: side,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 5, child: hero),
+                const SizedBox(width: 18),
+                Expanded(flex: 6, child: Column(children: [quick, const SizedBox(height: 14), _ask(context, 0)])),
+              ],
+            ),
+          )
+        else ...[
+          if (hero != null) Padding(padding: side + const EdgeInsets.only(bottom: 12), child: hero),
+          if (empty)
+            Padding(
+              padding: side,
+              child: MzEmpty(
+                icon: Icons.library_music_outlined,
+                sticker: 'audio',
+                hue: context.mz.music,
+                title: '曲库还是空的',
+                sub: '下载几首 MP3 就会自动出现在这里；在线的歌可以在视频菜单里点「加到歌单」。\n重装过 App 的话，先到已下载里「从下载目录找回记录」。',
+              ),
+            )
+          else
+            Padding(padding: side, child: quick),
+          const SizedBox(height: 22),
+          ask,
+        ],
+        if (_recent.length > 1) ...[
+          MzSection('最近听过', padding: EdgeInsets.fromLTRB(pad, 24, pad, 12)),
+          SizedBox(
+            height: RecentCard.h + 8 + tallFor(context, 44),
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: side,
+              itemCount: _recent.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 14),
+              itemBuilder: (context, i) => RecentCard(
+                song: _recent[i],
+                onTap: () => playSongs(context, _recent, start: i).then((_) => _load()),
+                onMenu: () => songMenu(context, _recent[i]).then((_) => _load()),
+              ),
+            ),
           ),
         ],
-      ),
-      bottomNavigationBar: const MiniPlayer(),
-      body: RefreshIndicator(
-        onRefresh: () async => _load(),
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-          children: [
-            // AI 点歌
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(Icons.auto_awesome_rounded, color: cs.primary),
-                        const SizedBox(width: 8),
-                        Text(
-                          '想听什么，跟喵说',
-                          style: serifStyle(17, color: cs.onSurface),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _want,
-                      enabled: !_ai,
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: _aiPick,
-                      decoration: InputDecoration(
-                        hintText: '比如：下雨天写数学作业、跑步、睡前',
-                        isDense: true,
-                        border: const OutlineInputBorder(),
-                        suffixIcon: _ai
-                            ? const Padding(
-                                padding: EdgeInsets.all(12),
-                                child: SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                ),
-                              )
-                            : IconButton(
-                                icon: const Icon(Icons.send_rounded),
-                                onPressed: () => _aiPick(_want.text),
-                              ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: [
-                        for (final t in const [
-                          '专注学习',
-                          '放松一下',
-                          '运动燃起来',
-                          '睡前安静',
-                          '心情不好',
-                          '开心',
-                        ])
-                          ActionChip(
-                            label: Text(t),
-                            onPressed: _ai ? null : () => _aiPick(t),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
+        MzSection(
+          '我的歌单',
+          padding: EdgeInsets.fromLTRB(pad, 20, pad - 8, 6),
+          trailing: TextButton.icon(icon: const Icon(Icons.add_rounded, size: 20), label: const Text('新建'), onPressed: _newList),
+        ),
+        if (_liked.isNotEmpty)
+          Padding(
+            padding: side + const EdgeInsets.only(bottom: 16),
+            child: LikedCard(
+              songs: _liked,
+              onTap: () => _open(SongListPage(title: '我喜欢', songs: _liked)),
+              onPlay: () => playSongs(context, _liked),
             ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton.tonalIcon(
-                    icon: const Icon(Icons.shuffle_rounded),
-                    label: const Text('随机放全部'),
-                    onPressed: _lib.isEmpty
-                        ? null
-                        : () =>
-                              playSongs(context, _lib, mode: PlayMode.shuffle),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: FilledButton.tonalIcon(
-                    icon: const Icon(Icons.menu_book_rounded),
-                    label: const Text('学习时听'),
-                    onPressed: _ai ? null : _study,
-                  ),
-                ),
-              ],
+          ),
+        if (_pls.isEmpty)
+          Padding(
+            padding: side + const EdgeInsets.only(bottom: 8),
+            child: Text(
+              '还没有歌单。点「新建」，或者在任意一首歌的菜单里「加到歌单」。',
+              style: TextStyle(color: cs.onSurfaceVariant),
             ),
-            // v1.5：睡前模式
-            const SizedBox(height: 8),
-            FilledButton.tonalIcon(
-              icon: const Icon(Icons.bedtime_rounded),
-              label: const Text('睡前模式：安静的歌 + 定时慢慢停'),
-              onPressed: () async {
-                await showBedtimeSheet(context, _lib);
-                _load();
+          )
+        else
+          Padding(padding: side, child: _grid(context, w - pad * 2)),
+        if (_mixes.any((m) => m.key != 'liked')) ...[
+          MzSection('自动合集', padding: EdgeInsets.fromLTRB(pad, 24, pad, 12)),
+          SizedBox(
+            height: 136 + 8 + tallFor(context, 44),
+            child: Builder(
+              builder: (context) {
+                final l = [for (final m in _mixes) if (m.key != 'liked') m];
+                return ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: side,
+                  itemCount: l.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 14),
+                  itemBuilder: (context, i) => ShelfCard(
+                    title: l[i].name,
+                    sub: l[i].sub,
+                    width: 136,
+                    cover: (s) => MixCover(songs: l[i].songs, size: s, skip: i),
+                    onPlay: l[i].songs.isEmpty ? null : () => playSongs(context, l[i].songs),
+                    onTap: () => _open(SongListPage(title: l[i].name, songs: l[i].songs, note: l[i].sub)),
+                  ),
+                );
               },
             ),
-            if (_lib.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 24),
-                child: Text(
-                  '曲库还是空的。下载几首 MP3 就会自动出现在这里；在线的歌可以在视频菜单里点「加到歌单」。\n'
-                  '重装过 App 的话，先到已下载里「从下载目录找回记录」。',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: cs.onSurfaceVariant),
-                ),
-              ),
-            if (_mixes.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              Text('自动合集', style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 8),
-              SizedBox(
-                height: 120 + tallFor(context, 58), // 封面 120，下面是字
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: _mixes.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 10),
-                  itemBuilder: (context, i) {
-                    final m = _mixes[i];
-                    return SizedBox(
-                      width: 120,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(12),
-                        onTap: () async {
-                          await Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => SongListPage(
-                                title: m.name,
-                                songs: m.songs,
-                                note: m.sub,
-                              ),
-                            ),
-                          );
-                          _load();
-                        },
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Stack(
-                              children: [
-                                songCover(
-                                  _firstCover(m.songs),
-                                  size: 120,
-                                  radius: 12,
-                                ),
-                                Positioned(
-                                  right: 4,
-                                  bottom: 4,
-                                  child: IconButton.filledTonal(
-                                    tooltip: '播放',
-                                    iconSize: 20,
-                                    icon: const Icon(Icons.play_arrow_rounded),
-                                    onPressed: () =>
-                                        playSongs(context, m.songs),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              m.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            Text(
-                              m.sub,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: cs.onSurfaceVariant,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '我的歌单',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-                TextButton.icon(
-                  icon: const Icon(Icons.add_rounded),
-                  label: const Text('新建'),
-                  onPressed: () async {
-                    final n = await askText(context, '新歌单的名字', hint: '比如：通勤路上');
-                    if (n == null || n.trim().isEmpty) return;
-                    await Music.I.createPlaylist(n.trim());
-                    _load();
-                  },
-                ),
-              ],
-            ),
-            if (_pls.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Text(
-                  '还没有歌单。点「新建」，或者在任意一首歌的菜单里「加到歌单」。',
-                  style: TextStyle(color: cs.onSurfaceVariant),
-                ),
-              ),
-            for (final p in _pls)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: songCover(
-                  p.cover.isNotEmpty ? p.cover : _firstCover(p.songs),
-                  size: 52,
-                ),
-                title: Text(p.name),
-                subtitle: Text(
-                  p.desc.isEmpty
-                      ? '${p.songs.length} 首'
-                      : '${p.songs.length} 首 · ${p.desc}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: IconButton(
-                  tooltip: '播放',
-                  icon: const Icon(Icons.play_circle_outline_rounded),
-                  onPressed: p.songs.isEmpty
-                      ? null
-                      : () => playSongs(context, p.sorted(Music.I.plays)),
-                ),
-                onLongPress: () => _playlistMenu(p),
-                onTap: () async {
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => PlaylistPage(id: p.id)),
-                  );
-                  _load();
-                },
-              ),
-          ],
-        ),
+          ),
+        ],
+        const SizedBox(height: 28),
+      ],
+    );
+  }
+
+  /// 从上次那首接着放，后面跟着最近听过的
+  Future<void> _resume(Song s) async {
+    final l = _recent.isNotEmpty ? _recent : _lib;
+    final i = l.indexWhere((x) => x.id == s.id);
+    await playSongs(context, i < 0 ? [s] : l, start: i < 0 ? 0 : i);
+    _load();
+  }
+
+  Widget _grid(BuildContext context, double w) {
+    const gap = 16.0;
+    final n = (w / 178).floor().clamp(2, 6);
+    final cell = (w - gap * (n - 1)) / n;
+    return Wrap(
+      spacing: gap,
+      runSpacing: 18,
+      children: [
+        for (final p in _pls)
+          ShelfCard(
+            title: p.name,
+            sub: p.desc.isEmpty ? '${p.songs.length} 首' : '${p.songs.length} 首 · ${p.desc}',
+            width: cell - 0.01,
+            cover: (s) => MixCover(own: p.cover, songs: p.songs, size: s, radius: 20),
+            onPlay: p.songs.isEmpty ? null : () => playSongs(context, p.sorted(Music.I.plays)),
+            onMenu: () => _playlistMenu(p),
+            onTap: () => _open(PlaylistPage(id: p.id)),
+          ),
+      ],
+    );
+  }
+
+  Widget _quick(BuildContext context) {
+    final z = context.mz;
+    final tiles = [
+      QuickTile(
+        icon: Icons.shuffle_rounded,
+        title: '随机放全部',
+        sub: '${_lib.length} 首随便来',
+        hue: z.music,
+        onTap: _lib.isEmpty ? null : () => playSongs(context, _lib, mode: PlayMode.shuffle),
       ),
+      QuickTile(icon: Icons.menu_book_rounded, title: '学习时听', sub: '纯音乐，不吵', hue: z.study, onTap: _ai ? null : _study),
+      QuickTile(icon: Icons.bedtime_rounded, title: '睡前模式', sub: '定时慢慢停', hue: z.ai, onTap: _bedtime),
+    ];
+    // 字放很大时三格挤不下，改成竖着排
+    if (MediaQuery.textScalerOf(context).scale(10) > 13.5) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [for (final (i, x) in tiles.indexed) Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : 8), child: x)],
+      );
+    }
+    return Row(
+      children: [for (final (i, x) in tiles.indexed) ...[if (i > 0) const SizedBox(width: 10), Expanded(child: x)]],
+    );
+  }
+
+  /// 跟喵说想听什么
+  Widget _ask(BuildContext context, double pad) {
+    final cs = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: pad),
+          child: TextField(
+            controller: _want,
+            enabled: !_ai,
+            textInputAction: TextInputAction.send,
+            onSubmitted: _aiPick,
+            decoration: InputDecoration(
+              hintText: '想听什么，跟喵说',
+              filled: true,
+              fillColor: context.mz.card,
+              contentPadding: const EdgeInsets.symmetric(vertical: 14),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(99), borderSide: BorderSide(color: context.mz.edge)),
+              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(99), borderSide: BorderSide(color: context.mz.edge)),
+              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(99), borderSide: BorderSide(color: cs.primary, width: 1.5)),
+              prefixIcon: Padding(
+                padding: const EdgeInsets.only(left: 6),
+                child: CatFood.on
+                    ? Padding(padding: const EdgeInsets.all(5), child: ClipOval(child: Image.asset(CatFood.asset('sing'), width: 36, height: 36, cacheWidth: 120)))
+                    : Icon(Icons.auto_awesome_rounded, size: 20, color: cs.primary),
+              ),
+              suffixIcon: _ai
+                  ? const Padding(padding: EdgeInsets.all(14), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)))
+                  : Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: IconButton(tooltip: '让 AI 挑歌', icon: Icon(Icons.arrow_upward_rounded, color: cs.primary), onPressed: () => _aiPick(_want.text)),
+                    ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: tallFor(context, 42),
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: EdgeInsets.symmetric(horizontal: pad),
+            children: [
+              for (final t in const ['专注学习', '放松一下', '运动燃起来', '睡前安静', '下雨天', '心情不好', '开心'])
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: Center(child: MzChip(t, onTap: _ai ? null : () => _aiPick(t))),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1064,148 +1193,239 @@ class _PlaylistPageState extends State<PlaylistPage> {
     final cs = Theme.of(context).colorScheme;
     final plays = Music.I.plays;
     final songs = p.sorted(plays);
-    final head = Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      child: Row(
-        children: [
-          songCover(
-            p.cover.isNotEmpty ? p.cover : _firstCover(p.songs),
-            size: 96,
-            radius: 12,
+    if (_edit) {
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('拖动调整顺序'),
+          actions: [TextButton(onPressed: () => setState(() => _edit = false), child: const Text('好了'))],
+        ),
+        bottomNavigationBar: const MiniPlayer(),
+        body: ReorderableListView.builder(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          itemCount: p.songs.length,
+          onReorder: (a, b) async {
+            if (b > a) b--;
+            final s = p.songs.removeAt(a);
+            p.songs.insert(b, s);
+            await _save();
+          },
+          itemBuilder: (context, i) => ListTile(
+            key: ValueKey(p.songs[i].id),
+            leading: songCover(p.songs[i].cover, size: 64, height: 44, radius: 11),
+            title: Text(p.songs[i].title, maxLines: 1, overflow: TextOverflow.ellipsis),
+            trailing: const Icon(Icons.drag_handle_rounded),
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(p.name, style: serifStyle(20, color: cs.onSurface)),
-                if (p.desc.isNotEmpty)
-                  Text(p.desc, style: TextStyle(color: cs.onSurfaceVariant)),
-                Text(
-                  '${p.songs.length} 首 · ${p.sort.label}',
-                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    FilledButton.icon(
-                      icon: const Icon(Icons.play_arrow_rounded),
-                      label: const Text('播放'),
-                      onPressed: songs.isEmpty
-                          ? null
-                          : () => playSongs(context, songs),
-                    ),
-                    const SizedBox(width: 4),
-                    const PlayModeButton(),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_edit ? '拖动调整顺序' : '歌单'),
-        actions: [
-          if (_edit)
-            TextButton(
-              onPressed: () => setState(() => _edit = false),
-              child: const Text('好了'),
-            )
-          else ...[
-            PopupMenuButton<SongSort>(
-              tooltip: '排序',
-              icon: const Icon(Icons.sort_rounded),
-              initialValue: p.sort,
-              onSelected: (s) async {
-                p.sort = s;
+        ),
+      );
+    }
+    final tone = p.cover.isNotEmpty ? p.cover : _firstCover(p.songs);
+    return SongsScaffold(
+      title: p.name,
+      actions: [
+        PopupMenuButton<SongSort>(
+          tooltip: '排序',
+          icon: const Icon(Icons.sort_rounded),
+          initialValue: p.sort,
+          onSelected: (s) async {
+            p.sort = s;
+            await _save();
+          },
+          itemBuilder: (_) => [for (final s in SongSort.values) PopupMenuItem(value: s, child: Text(s.label))],
+        ),
+        PopupMenuButton<String>(
+          onSelected: (a) async {
+            if (a == 'edit') {
+              await editPlaylist(context, p);
+              _load();
+            } else if (a == 'order') {
+              if (p.sort != SongSort.custom) {
+                p.songs
+                  ..clear()
+                  ..addAll(songs);
+                p.sort = SongSort.custom;
                 await _save();
-              },
-              itemBuilder: (_) => [
-                for (final s in SongSort.values)
-                  PopupMenuItem(value: s, child: Text(s.label)),
-              ],
-            ),
-            PopupMenuButton<String>(
-              onSelected: (a) async {
-                if (a == 'edit') {
-                  await editPlaylist(context, p);
-                  _load();
-                } else if (a == 'order') {
-                  if (p.sort != SongSort.custom) {
-                    p.songs
-                      ..clear()
-                      ..addAll(songs);
-                    p.sort = SongSort.custom;
-                    await _save();
-                  }
-                  setState(() => _edit = true);
-                }
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'edit', child: Text('改名字、说明、封面')),
-                PopupMenuItem(value: 'order', child: Text('手动调整顺序')),
-              ],
-            ),
+              }
+              setState(() => _edit = true);
+            }
+          },
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'edit', child: Text('改名字、说明、封面')),
+            PopupMenuItem(value: 'order', child: Text('手动调整顺序')),
           ],
+        ),
+      ],
+      header: ListHeader(
+        title: p.name,
+        note: p.desc,
+        meta: '${p.songs.length} 首 · ${p.sort.label}',
+        toneCover: tone,
+        cover: (s) => MixCover(own: p.cover, songs: p.songs, size: s, radius: 22),
+        actions: [
+          MzButton('播放', icon: Icons.play_arrow_rounded, onTap: songs.isEmpty ? null : () => playSongs(context, songs)),
+          FilledButton.tonalIcon(
+            style: _soft(cs),
+            icon: const Icon(Icons.shuffle_rounded, size: 20),
+            label: const Text('随机'),
+            onPressed: songs.isEmpty ? null : () => playSongs(context, songs, mode: PlayMode.shuffle),
+          ),
+          const PlayModeButton(),
         ],
       ),
-      bottomNavigationBar: const MiniPlayer(),
-      body: _edit
-          ? ReorderableListView.builder(
-              header: head,
-              itemCount: p.songs.length,
-              onReorder: (a, b) async {
-                if (b > a) b--;
-                final s = p.songs.removeAt(a);
-                p.songs.insert(b, s);
-                await _save();
-              },
-              itemBuilder: (context, i) => ListTile(
-                key: ValueKey(p.songs[i].id),
-                leading: songCover(p.songs[i].cover, size: 40),
-                title: Text(
-                  p.songs[i].title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: const Icon(Icons.drag_handle_rounded),
-              ),
-            )
-          : ListView(
-              children: [
-                head,
-                if (songs.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      '还是空的。在听歌区的合集里，或者任意视频的菜单里点「加到歌单」。',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: cs.onSurfaceVariant),
-                    ),
-                  ),
-                for (var i = 0; i < songs.length; i++)
-                  SongTile(
-                    song: songs[i],
-                    plays: plays[songs[i].id] ?? 0,
-                    onTap: () => playSongs(context, songs, start: i),
-                    onRemove: () async {
-                      p.songs.removeWhere((x) => x.id == songs[i].id);
-                      await _save();
-                    },
-                  ),
-              ],
-            ),
+      empty: MzEmpty(icon: Icons.queue_music_rounded, hue: context.mz.music, title: '还是空的', sub: '在听歌区的合集里，或者任意视频的菜单里点「加到歌单」。'),
+      songs: songs,
+      plays: plays,
+      onRemove: (s) async {
+        p.songs.removeWhere((x) => x.id == s.id);
+        await _save();
+      },
     );
   }
 }
 
-/// 一首歌的一行：点了从这首开始放，右边是菜单
+/// 次要按钮：淡底深字，不跟「播放」抢
+ButtonStyle _soft(ColorScheme cs) => FilledButton.styleFrom(
+  backgroundColor: cs.onSurface.withValues(alpha: 0.09),
+  foregroundColor: cs.onSurface,
+);
+
+/// 歌单页、合集页的架子：页头跟着滚走，滚过去后顶上才出名字
+class SongsScaffold extends StatefulWidget {
+  final String title;
+  final List<Widget> actions;
+  final Widget header;
+  final Widget? extra; // 页头下面，比如搜索框
+  final Widget empty;
+  final List<Song> songs;
+  final Map<String, int> plays;
+  final ValueChanged<Song>? onRemove;
+  const SongsScaffold({
+    super.key,
+    required this.title,
+    required this.actions,
+    required this.header,
+    this.extra,
+    required this.empty,
+    required this.songs,
+    required this.plays,
+    this.onRemove,
+  });
+  @override
+  State<SongsScaffold> createState() => _SongsScaffoldState();
+}
+
+class _SongsScaffoldState extends State<SongsScaffold> {
+  final _sc = ScrollController();
+  bool _past = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _sc.addListener(() {
+      final v = _sc.offset > 140;
+      if (v != _past) setState(() => _past = v);
+    });
+  }
+
+  @override
+  void dispose() {
+    _sc.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = Theme.of(context).scaffoldBackgroundColor;
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        backgroundColor: _past ? bg : bg.withValues(alpha: 0),
+        title: _past ? Text(widget.title) : null,
+        actions: widget.actions,
+      ),
+      bottomNavigationBar: const MiniPlayer(),
+      body: NowTiles(
+        builder: (context, now, playing) => CustomScrollView(
+          controller: _sc,
+          slivers: [
+            SliverToBoxAdapter(child: widget.header),
+            if (widget.extra != null) SliverToBoxAdapter(child: widget.extra),
+            if (widget.songs.isEmpty)
+              SliverToBoxAdapter(child: widget.empty)
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 20),
+                sliver: SliverList.builder(
+                  itemCount: widget.songs.length,
+                  itemBuilder: (context, i) {
+                    final s = widget.songs[i];
+                    return SongTile(
+                      song: s,
+                      plays: widget.plays[s.id] ?? 0,
+                      now: s.id == now,
+                      playing: playing,
+                      onTap: () => playSongs(context, widget.songs, start: i),
+                      onRemove: widget.onRemove == null ? null : () => widget.onRemove!(s),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 长按一首歌出来的菜单
+Future<void> songMenu(BuildContext context, Song song) async {
+  final a = await showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    constraints: const BoxConstraints(maxWidth: 640),
+    builder: (ctx) => SafeArea(
+      child: SheetScroll(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: songCover(song.cover, size: 64, height: 44, radius: 11),
+              title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+              subtitle: song.artist.isEmpty ? null : Text(song.artist),
+            ),
+            ListTile(leading: const Icon(Icons.playlist_add_rounded), title: const Text('加到歌单'), onTap: () => Navigator.pop(ctx, 'add')),
+            ListTile(
+              leading: Icon(Music.I.isLiked(song.id) ? Icons.favorite_rounded : Icons.favorite_border_rounded),
+              title: Text(Music.I.isLiked(song.id) ? '取消喜欢' : '喜欢'),
+              onTap: () => Navigator.pop(ctx, 'like'),
+            ),
+            ListTile(leading: const Icon(Icons.auto_stories_outlined), title: const Text('这首歌的故事（AI）'), onTap: () => Navigator.pop(ctx, 'about')),
+            const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (a != null && context.mounted) await _songAct(context, song, a);
+}
+
+Future<void> _songAct(BuildContext context, Song song, String a) async {
+  switch (a) {
+    case 'add':
+      await addToPlaylistSheet(context, [song]);
+    case 'like':
+      final on = await Music.I.toggleLike(song);
+      if (context.mounted) toast(context, on ? '加到「我喜欢」' : '从「我喜欢」拿掉了');
+    case 'about':
+      await songAboutSheet(context, song);
+  }
+}
+
+/// 一首歌的一行：点了从这首开始放，右边是菜单。正在放的那首换颜色、封面上跳小音柱
 class SongTile extends StatelessWidget {
   final Song song;
   final int plays;
+  final bool now, playing;
   final VoidCallback onTap;
   final VoidCallback? onRemove;
   const SongTile({
@@ -1213,6 +1433,8 @@ class SongTile extends StatelessWidget {
     required this.song,
     required this.onTap,
     this.plays = 0,
+    this.now = false,
+    this.playing = false,
     this.onRemove,
   });
 
@@ -1224,41 +1446,64 @@ class SongTile extends StatelessWidget {
       if (!song.local) '在线',
       if (plays > 0) '听过 $plays 次',
     ].join(' · ');
-    return ListTile(
-      leading: songCover(song.cover, size: 44),
-      title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: sub.isEmpty
-          ? null
-          : Text(
-              sub,
-              maxLines: 1,
-              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
-            ),
-      onTap: onTap,
-      trailing: PopupMenuButton<String>(
-        onSelected: (a) async {
-          switch (a) {
-            case 'add':
-              await addToPlaylistSheet(context, [song]);
-            case 'like':
-              final on = await Music.I.toggleLike(song);
-              if (context.mounted) toast(context, on ? '加到「我喜欢」' : '从「我喜欢」拿掉了');
-            case 'about':
-              await songAboutSheet(context, song);
-            case 'remove':
-              onRemove?.call();
-          }
-        },
-        itemBuilder: (_) => [
-          const PopupMenuItem(value: 'add', child: Text('加到歌单')),
-          PopupMenuItem(
-            value: 'like',
-            child: Text(Music.I.isLiked(song.id) ? '取消喜欢' : '喜欢'),
+    return Material(
+      color: now ? cs.primary.withValues(alpha: 0.10) : Colors.transparent,
+      borderRadius: BorderRadius.circular(18),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 0, 8),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 72,
+                height: 48,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    songCover(song.cover, size: 72, height: 48, radius: 12),
+                    if (now)
+                      DecoratedBox(
+                        decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(12)),
+                        child: Center(child: EqBars(playing: playing, color: Colors.white)),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      song.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 15.5, color: now ? cs.primary : cs.onSurface, fontWeight: now ? FontWeight.w600 : FontWeight.w400),
+                    ),
+                    if (sub.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5)),
+                      ),
+                  ],
+                ),
+              ),
+              PopupMenuButton<String>(
+                iconColor: cs.onSurfaceVariant,
+                onSelected: (a) => a == 'remove' ? onRemove?.call() : _songAct(context, song, a),
+                itemBuilder: (_) => [
+                  const PopupMenuItem(value: 'add', child: Text('加到歌单')),
+                  PopupMenuItem(value: 'like', child: Text(Music.I.isLiked(song.id) ? '取消喜欢' : '喜欢')),
+                  const PopupMenuItem(value: 'about', child: Text('这首歌的故事（AI）')),
+                  if (onRemove != null) const PopupMenuItem(value: 'remove', child: Text('从这个歌单移除')),
+                ],
+              ),
+            ],
           ),
-          const PopupMenuItem(value: 'about', child: Text('这首歌的故事（AI）')),
-          if (onRemove != null)
-            const PopupMenuItem(value: 'remove', child: Text('从这个歌单移除')),
-        ],
+        ),
       ),
     );
   }
@@ -1296,71 +1541,45 @@ class _SongListPageState extends State<SongListPage> {
         : widget.songs
               .where((s) => '${s.title} ${s.artist}'.toLowerCase().contains(q))
               .toList();
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.title),
+    return SongsScaffold(
+      title: widget.title,
+      actions: [
+        IconButton(
+          tooltip: '全部加到歌单',
+          icon: const Icon(Icons.playlist_add_rounded),
+          onPressed: shown.isEmpty ? null : () => addToPlaylistSheet(context, shown),
+        ),
+      ],
+      header: ListHeader(
+        title: widget.title,
+        note: widget.note == '${widget.songs.length} 首' ? '' : widget.note,
+        meta: '${widget.songs.length} 首',
+        toneCover: _firstCover(widget.songs),
+        cover: (s) => MixCover(songs: widget.songs, size: s, radius: 22),
         actions: [
-          IconButton(
-            tooltip: '全部加到歌单',
-            icon: const Icon(Icons.playlist_add_rounded),
-            onPressed: shown.isEmpty
-                ? null
-                : () => addToPlaylistSheet(context, shown),
+          MzButton('播放', icon: Icons.play_arrow_rounded, onTap: shown.isEmpty ? null : () => playSongs(context, shown)),
+          FilledButton.tonalIcon(
+            style: _soft(cs),
+            icon: const Icon(Icons.shuffle_rounded, size: 20),
+            label: const Text('随机'),
+            onPressed: shown.isEmpty ? null : () => playSongs(context, shown, mode: PlayMode.shuffle),
           ),
+          if (widget.canSave)
+            FilledButton.tonalIcon(
+              style: _soft(cs),
+              icon: const Icon(Icons.save_alt_rounded, size: 20),
+              label: const Text('存成歌单'),
+              onPressed: () async {
+                await Music.I.createPlaylist(widget.title, songs: widget.songs, desc: widget.note);
+                if (context.mounted) toast(context, '存好了「${widget.title}」');
+              },
+            ),
         ],
       ),
-      bottomNavigationBar: const MiniPlayer(),
-      body: ListView(
-        children: [
-          if (widget.note.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-              child: Text(
-                widget.note,
-                style: TextStyle(color: cs.onSurfaceVariant),
-              ),
-            ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-            child: Row(
-              children: [
-                FilledButton.icon(
-                  icon: const Icon(Icons.play_arrow_rounded),
-                  label: const Text('播放'),
-                  onPressed: shown.isEmpty
-                      ? null
-                      : () => playSongs(context, shown),
-                ),
-                const SizedBox(width: 8),
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.shuffle_rounded),
-                  label: const Text('随机'),
-                  onPressed: shown.isEmpty
-                      ? null
-                      : () => playSongs(context, shown, mode: PlayMode.shuffle),
-                ),
-                if (widget.canSave) ...[
-                  const SizedBox(width: 8),
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.save_alt_rounded),
-                    label: const Text('存成歌单'),
-                    onPressed: () async {
-                      await Music.I.createPlaylist(
-                        widget.title,
-                        songs: widget.songs,
-                        desc: widget.note,
-                      );
-                      if (context.mounted)
-                        toast(context, '存好了「${widget.title}」');
-                    },
-                  ),
-                ],
-              ],
-            ),
-          ),
-          if (widget.songs.length > 12)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      extra: widget.songs.length <= 12
+          ? null
+          : Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
               child: TextField(
                 decoration: const InputDecoration(
                   prefixIcon: Icon(Icons.search_rounded),
@@ -1371,47 +1590,15 @@ class _SongListPageState extends State<SongListPage> {
                 onChanged: (v) => setState(() => _q = v.trim()),
               ),
             ),
-          for (var i = 0; i < shown.length; i++)
-            SongTile(
-              song: shown[i],
-              plays: plays[shown[i].id] ?? 0,
-              onTap: () => playSongs(context, shown, start: i),
-            ),
-        ],
+      empty: MzEmpty(
+        sticker: 'search',
+        icon: Icons.search_off_rounded,
+        hue: context.mz.music,
+        title: q.isEmpty ? '这里还没有歌' : '没搜到「$_q」',
+        sub: q.isEmpty ? '下载几首，或者在歌的菜单里点「喜欢」，就会出现在这里。' : '换个词试试，歌名和 UP 都能搜。',
       ),
-    );
-  }
-}
-
-/// 「正在听」页上的一排：播放方式、喜欢、加到歌单、这首歌的故事
-class NowPlayingActions extends StatelessWidget {
-  final AudioEntry entry;
-  const NowPlayingActions(this.entry, {super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final s = Music.songOf(entry);
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-      children: [
-        const PlayModeButton(),
-        LikeButton(s, key: ValueKey(s.id)),
-        IconButton(
-          tooltip: '加到歌单',
-          icon: const Icon(Icons.playlist_add_rounded),
-          onPressed: () => addToPlaylistSheet(context, [s]),
-        ),
-        IconButton(
-          tooltip: '这首歌的故事',
-          icon: const Icon(Icons.auto_stories_outlined),
-          onPressed: () => songAboutSheet(context, s),
-        ),
-        IconButton(
-          tooltip: '听歌区',
-          icon: const Icon(Icons.library_music_outlined),
-          onPressed: () => openMusic(context),
-        ),
-      ],
+      songs: shown,
+      plays: plays,
     );
   }
 }
