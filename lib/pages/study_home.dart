@@ -301,7 +301,7 @@ class _Hello extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(
                   left > 0
-                      ? '今天还有 $left 件事'
+                      ? '今天有 $left 件小事'
                       : any
                       ? '今天的都做完了'
                       : '今天想学点什么',

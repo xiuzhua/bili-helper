@@ -832,7 +832,7 @@ class _WordSessionPageState extends State<WordSessionPage>
                                       child: Center(
                                         child: ConstrainedBox(
                                           constraints: const BoxConstraints(
-                                            maxHeight: 520,
+                                            maxHeight: 600,
                                           ),
                                           child: Padding(
                                             padding: const EdgeInsets.fromLTRB(
