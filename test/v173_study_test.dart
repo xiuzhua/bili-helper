@@ -171,7 +171,13 @@ void main() {
       await t.pumpWidget(card(0));
       final at = 'ABCD'[quizOrder(_q('a'), 3).indexOf(1)];
       expect(find.text('错了，正确答案是 $at'), findsOneWidget);
-      expect(find.text('$at. 乙'), findsOneWidget);
+      // 新样子把字母放进圆圈里，和选项文字分开了：看「乙」那一行是不是这个字母
+      final row = find.byKey(const ValueKey('opt_1_1'));
+      expect(find.descendant(of: row, matching: find.text(at)), findsOneWidget);
+      expect(
+        find.descendant(of: row, matching: find.text('乙')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('大题：先看思路，再自己说会不会', (t) async {

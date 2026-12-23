@@ -29,16 +29,18 @@ import 'music_page.dart';
 import 'player_page.dart';
 import 'study_page.dart';
 import '../adapt.dart';
+import 'study_kit.dart';
 
 void _push(BuildContext c, Widget w) =>
     Navigator.push(c, MaterialPageRoute(builder: (_) => w));
 
 Widget _note(BuildContext c, String s) => Padding(
-  padding: const EdgeInsets.only(top: 4),
+  padding: const EdgeInsets.only(top: 4, bottom: 4),
   child: Text(
     s,
     style: TextStyle(
-      fontSize: 12.5,
+      fontSize: 13,
+      height: 1.6,
       color: Theme.of(c).colorScheme.onSurfaceVariant,
     ),
   ),
@@ -303,59 +305,21 @@ class _LiveAskState extends State<_LiveAsk> {
                   ],
                 ),
               for (final (q, a) in _qa) ...[
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(vertical: 6),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: cs.primaryContainer,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(q),
-                  ),
-                ),
-                MdView(a, onTime: widget.jump, fontSize: 14.5),
+                AskBubble(child: Text(q)),
+                MdView(a, onTime: widget.jump),
               ],
-              if (_busy)
-                _now.isEmpty
-                    ? const LinearProgressIndicator()
-                    : MdView(_now, fontSize: 14.5),
+              if (_busy) _now.isEmpty ? const MzBar(null) : MdView(_now),
               if (_err.isNotEmpty)
                 Text(_err, style: TextStyle(color: cs.error)),
             ],
           ),
         ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _in,
-                    enabled: ready,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => _send(),
-                    decoration: const InputDecoration(
-                      hintText: '问这里的内容…',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                IconButton.filled(
-                  onPressed: _busy || !ready ? null : _send,
-                  icon: const Icon(Icons.send_rounded),
-                ),
-              ],
-            ),
-          ),
+        AskBar(
+          controller: _in,
+          hint: '问这里的内容…',
+          enabled: ready,
+          busy: _busy,
+          onSend: _send,
         ),
       ],
     );
@@ -470,7 +434,7 @@ class _BoardViewState extends State<BoardView>
         if (!AiConfig.current.ready) _note(context, AiConfig.notReadyWhy),
         if (_busy) ...[
           const SizedBox(height: 10),
-          const LinearProgressIndicator(),
+          const MzBar(null),
           _note(context, _status),
         ],
         if (_err.isNotEmpty)
@@ -588,7 +552,7 @@ class _DiagnosisPageState extends State<DiagnosisPage> {
                 ],
                 if (_busy) ...[
                   const SizedBox(height: 8),
-                  const LinearProgressIndicator(),
+                  const MzBar(null),
                   _note(context, _status),
                 ],
                 if (_err.isNotEmpty)
@@ -818,104 +782,59 @@ class _TutorPageState extends State<TutorPage> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
               children: [
                 if (_msgs.isEmpty)
-                  _note(
-                    context,
-                    ready
-                        ? '把题目打进来（或者从「拍题找视频」「错题本」点「一步步讲」进来）。我不会直接给答案，'
-                              '会一步步问你，卡住了就说「不会」，实在想看答案就说「直接告诉我答案」。'
-                        : AiConfig.notReadyWhy,
+                  Padding(
+                    padding: const EdgeInsets.only(top: 48),
+                    child: MzEmpty(
+                      title: ready ? '带你自己做出来' : '还差一步',
+                      sub: ready
+                          ? '把题目打进来（或者从「拍题找视频」「错题本」点「一步步讲」进来）。我不会直接给答案，'
+                                '会一步步问你，卡住了就说「不会」，实在想看答案就说「直接告诉我答案」。'
+                          : AiConfig.notReadyWhy,
+                      icon: Icons.psychology_alt_outlined,
+                      sticker: 'read',
+                      hue: context.mz.ai,
+                    ),
                   ),
                 for (final m in _msgs)
                   m.role == 'user'
-                      ? Align(
-                          alignment: Alignment.centerRight,
-                          child: Container(
-                            margin: const EdgeInsets.symmetric(vertical: 6),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            constraints: const BoxConstraints(maxWidth: 520),
-                            decoration: BoxDecoration(
-                              color: cs.primaryContainer,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                for (final p in m.imgs)
-                                  if (File(p).existsSync())
-                                    Padding(
-                                      padding: const EdgeInsets.only(bottom: 6),
+                      ? AskBubble(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              for (final p in m.imgs)
+                                if (File(p).existsSync())
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 6),
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(Rd.s),
                                       child: Image.file(File(p), height: 140),
                                     ),
-                                TexText(m.text),
-                              ],
-                            ),
+                                  ),
+                              TexText(m.text),
+                            ],
                           ),
                         )
                       : Padding(
                           padding: const EdgeInsets.symmetric(vertical: 6),
-                          child: MdView(m.text, fontSize: 14.5),
+                          child: MdView(m.text),
                         ),
-                if (_busy)
-                  _now.isEmpty
-                      ? const LinearProgressIndicator()
-                      : MdView(_now, fontSize: 14.5),
+                if (_busy) _now.isEmpty ? const MzBar(null) : MdView(_now),
                 if (_err.isNotEmpty)
                   Text(_err, style: TextStyle(color: cs.error)),
               ],
             ),
           ),
-          if (_msgs.isNotEmpty && !_busy)
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                children: [
-                  for (final s in [
-                    '不会，给个提示',
-                    '我算出来了，帮我看看',
-                    '直接告诉我答案',
-                    '再出一道同类题',
-                  ])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ActionChip(
-                        label: Text(s),
-                        onPressed: () => _send(s),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _in,
-                      enabled: ready,
-                      minLines: 1,
-                      maxLines: 4,
-                      decoration: const InputDecoration(
-                        hintText: '写下你的想法或答案…',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filled(
-                    onPressed: _busy || !ready ? null : () => _send(_in.text),
-                    icon: const Icon(Icons.send_rounded),
-                  ),
-                ],
-              ),
-            ),
+          AskBar(
+            controller: _in,
+            hint: '写下你的想法或答案…',
+            enabled: ready,
+            busy: _busy,
+            enterSends: false,
+            onSend: () => _send(_in.text),
+            quick: _msgs.isEmpty || _busy
+                ? const []
+                : const ['不会，给个提示', '我算出来了，帮我看看', '直接告诉我答案', '再出一道同类题'],
+            onQuick: _send,
           ),
         ],
       ),
@@ -1296,7 +1215,7 @@ class _SnapPageState extends State<SnapPage> {
           ],
           if (_busy) ...[
             const SizedBox(height: 12),
-            const LinearProgressIndicator(),
+            const MzBar(null),
             _note(context, _status),
           ],
           if (_err.isNotEmpty)
@@ -1635,7 +1554,7 @@ class _ReviewAudioPageState extends State<ReviewAudioPage> {
           ),
           if (_busy) ...[
             const SizedBox(height: 10),
-            const LinearProgressIndicator(),
+            const MzBar(null),
             _note(context, _status),
             TextButton(
               onPressed: () => _cancel?.cancel(),
@@ -1782,7 +1701,7 @@ class _FavSortPageState extends State<FavSortPage> {
           ),
           if (!AiConfig.current.ready) _note(context, AiConfig.notReadyWhy),
           const SizedBox(height: 8),
-          if (fs == null && _err.isEmpty) const LinearProgressIndicator(),
+          if (fs == null && _err.isEmpty) const MzBar(null),
           if (fs != null)
             Wrap(
               spacing: 8,
@@ -1800,7 +1719,7 @@ class _FavSortPageState extends State<FavSortPage> {
             ),
           if (_busy) ...[
             const SizedBox(height: 10),
-            const LinearProgressIndicator(),
+            const MzBar(null),
             _note(context, _status),
           ],
           if (_err.isNotEmpty)

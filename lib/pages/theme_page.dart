@@ -180,7 +180,7 @@ class _ThemePageState extends State<ThemePage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Wrap(
-              spacing: 14,
+              spacing: 10,
               runSpacing: 12,
               children: [
                 for (final (name, c) in kSeedPresets)

@@ -39,9 +39,7 @@ class _MdViewState extends State<MdView> {
   static final _li = RegExp(r'^(\s*)([-*•+]|\d+[.、)])\s+(.*)$');
   static final _hr = RegExp(r'^\s*([-*_])(\s*\1){2,}\s*$');
   static final _row = RegExp(r'^\s*\|.*\|\s*$');
-  static final _sep = RegExp(
-    r'^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$',
-  );
+  static final _sep = RegExp(r'^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$');
   static final _quote = RegExp(r'^\s*>\s?(.*)$');
   // 公式那段没有捕获组，后面的组号不变
   static final _inlineRe = RegExp(
