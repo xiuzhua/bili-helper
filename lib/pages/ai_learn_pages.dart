@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../ui.dart';
 import '../ai.dart';
 import '../ai_img.dart';
 import '../ai_learn.dart';
@@ -28,6 +29,7 @@ import 'music_page.dart';
 import 'player_page.dart';
 import 'study_page.dart';
 import '../adapt.dart';
+import 'study_kit.dart';
 
 void _push(BuildContext c, Widget w) =>
     Navigator.push(c, MaterialPageRoute(builder: (_) => w));
@@ -52,45 +54,80 @@ class AiLearnCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget tile(IconData i, String t, String s, Widget page) => ListTile(
-      leading: Icon(i),
-      title: Text(t),
-      subtitle: Text(s),
-      onTap: () => _push(context, page),
-    );
-    return Card(
+    final cs = Theme.of(context).colorScheme;
+    final c = context.tint;
+    final items = <(IconData, Color, String, String, Widget)>[
+      (
+        Icons.photo_camera_outlined,
+        c.peach,
+        '拍题找视频',
+        '拍一道不会的题：AI 讲思路，再找讲这个考点的视频',
+        const SnapPage(),
+      ),
+      (
+        Icons.psychology_alt_outlined,
+        c.mint,
+        '一步步讲题',
+        '不直接给答案，一步步带你自己做出来',
+        const TutorPage(),
+      ),
+      (
+        Icons.insights_rounded,
+        c.lemon,
+        '错题考点诊断',
+        '错题按高考考点统计，看看最弱的是哪几块',
+        const DiagnosisPage(),
+      ),
+      (
+        Icons.record_voice_over_outlined,
+        c.lavender,
+        '复习音频',
+        '把今天的网课笔记读成几分钟的音频，睡前听',
+        const ReviewAudioPage(),
+      ),
+      (
+        Icons.auto_fix_high_rounded,
+        c.sky,
+        '收藏夹整理',
+        'AI 按科目分好，把网课挑进「我的网课」',
+        FavSortPage(myMid: myMid),
+      ),
+    ];
+    return SoftCard(
+      margin: EdgeInsets.zero,
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Column(
         children: [
-          tile(
-            Icons.photo_camera_outlined,
-            '拍题找视频',
-            '拍一道不会的题：AI 讲思路，再找讲这个考点的视频',
-            const SnapPage(),
-          ),
-          tile(
-            Icons.insights_rounded,
-            '错题考点诊断',
-            '错题按高考考点统计，看看最弱的是哪几块',
-            const DiagnosisPage(),
-          ),
-          tile(
-            Icons.psychology_alt_outlined,
-            '一步步讲题',
-            '不直接给答案，一步步带你自己做出来',
-            const TutorPage(),
-          ),
-          tile(
-            Icons.record_voice_over_outlined,
-            '复习音频',
-            '把今天的网课笔记读成几分钟的音频，睡前听',
-            const ReviewAudioPage(),
-          ),
-          tile(
-            Icons.auto_fix_high_rounded,
-            '收藏夹整理',
-            'AI 按科目分好，把网课挑进「我的网课」',
-            FavSortPage(myMid: myMid),
-          ),
+          for (final (i, tint, t, s, page) in items)
+            InkWell(
+              onTap: () => _push(context, page),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+                child: Row(
+                  children: [
+                    IconPad(i, tint: tint),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(t, style: const TextStyle(fontSize: 15)),
+                          const SizedBox(height: 1),
+                          Text(
+                            s,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              height: 1.45,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );

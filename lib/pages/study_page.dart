@@ -7,6 +7,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../catfood.dart';
+import '../ui.dart';
 import '../ai.dart';
 import '../ai_learn.dart';
 import '../ai_study.dart';
@@ -16,6 +18,8 @@ import '../tex_view.dart';
 import '../widgets.dart';
 import 'ai_learn_pages.dart';
 import 'player_page.dart';
+import 'study_kit.dart';
+import 'wrong_review_page.dart';
 import '../adapt.dart';
 
 void openStudy(BuildContext context, VideoItem v, {int cid = 0}) =>
@@ -202,9 +206,12 @@ Widget busyView(String s) => Center(
   child: Column(
     mainAxisSize: MainAxisSize.min,
     children: [
-      const CircularProgressIndicator(),
+      const CatLoading(),
       const SizedBox(height: 14),
-      Text(s),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Text(s, textAlign: TextAlign.center),
+      ),
     ],
   ),
 );
@@ -214,21 +221,13 @@ Widget msgView(
   VoidCallback? retry,
   String? action,
   VoidCallback? onAction,
-}) => CenterScroll(
-  child: Padding(
-    padding: const EdgeInsets.all(24),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(s, textAlign: TextAlign.center),
-        const SizedBox(height: 14),
-        if (retry != null)
-          FilledButton.tonal(onPressed: retry, child: const Text('再试一次')),
-        if (onAction != null)
-          FilledButton(onPressed: onAction, child: Text(action ?? '好')),
-      ],
-    ),
-  ),
+}) => QuietNote(
+  s,
+  icon: retry != null ? Icons.cloud_off_outlined : Icons.auto_stories_outlined,
+  sticker: retry != null ? 'oops' : 'read',
+  action: onAction != null ? (action ?? '好') : '再试一次',
+  onAction: onAction ?? retry,
+  tonal: onAction == null,
 );
 
 /// 生成类页面的共同部分：打开先读缓存，没有就给一个「生成」按钮
@@ -657,16 +656,22 @@ class _AskTabState extends State<_AskTab> with AutomaticKeepAliveClientMixin {
     return Align(
       alignment: me ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        margin: EdgeInsets.only(top: me ? 14 : 6, bottom: 4),
+        padding: me
+            ? const EdgeInsets.symmetric(horizontal: 14, vertical: 10)
+            : EdgeInsets.zero,
         constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * 0.86,
+          maxWidth: MediaQuery.sizeOf(context).width * (me ? 0.82 : 1),
         ),
-        decoration: BoxDecoration(
-          color: me ? cs.primaryContainer : cs.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: me ? Text(s) : MdView(s, onTime: widget.jump, fontSize: 14.5),
+        decoration: me
+            ? BoxDecoration(
+                color: cs.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(18),
+              )
+            : null,
+        child: me
+            ? Text(s, style: const TextStyle(fontSize: 15.5, height: 1.5))
+            : MdView(s, onTime: widget.jump),
       ),
     );
   }
@@ -852,10 +857,10 @@ class _QuizTabState extends State<_QuizTab>
           ],
         ),
         for (var i = 0; i < qs.length; i++)
-          Card(
+          SoftCard(
             margin: const EdgeInsets.symmetric(vertical: 6),
             child: Padding(
-              padding: const EdgeInsets.all(12),
+              padding: EdgeInsets.zero,
               child: QuizCard(
                 no: i + 1,
                 q: qs[i],
@@ -905,15 +910,68 @@ List<int> quizOrder(QuizQ q, int seed) {
   return l..shuffle(Random(seed ^ q.q.hashCode));
 }
 
+/// 选项按钮的样子：没选时细边，选完对的绿、错的红
+ButtonStyle optionStyle(BuildContext context, Color? mark) =>
+    OutlinedButton.styleFrom(
+      alignment: Alignment.centerLeft,
+      minimumSize: const Size.fromHeight(52),
+      padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
+      backgroundColor: mark == null ? null : washOf(context, mark, 0.1),
+      side: BorderSide(
+        color: mark?.withValues(alpha: 0.55) ?? glassEdge(context),
+        width: mark == null ? 1 : 1.4,
+      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+    );
+
+/// 选项前面的 A B C D；选完换成勾和叉（不只靠颜色分对错）
+class OptionBadge extends StatelessWidget {
+  final String letter;
+  final Color? color;
+  final IconData? icon;
+  const OptionBadge(this.letter, {super.key, this.color, this.icon});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final c = color;
+    return Container(
+      width: 28,
+      height: 28,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: c ?? cs.onSurface.withValues(alpha: 0.06),
+      ),
+      child: icon != null
+          ? Icon(icon, size: 18, color: ticketFill(context))
+          : Text(
+              letter,
+              textScaler: TextScaler.noScaling,
+              style: TextStyle(
+                fontSize: 13.5,
+                height: 1.1,
+                fontWeight: FontWeight.w600,
+                color: cs.onSurfaceVariant,
+              ),
+            ),
+    );
+  }
+}
+
 /// 一道题。[picked] / [onPick] 用的都是选项原来的序号，和显示的顺序无关；
 /// 没有选项的大题：自己先做，看完思路再说会不会（会 = 传 q.answer）
 class QuizCard extends StatelessWidget {
+  /// 题号，0 = 不显示
   final int no;
   final QuizQ q;
   final int? picked;
   final void Function(int) onPick;
   final void Function(int)? jump;
   final String? from;
+
+  /// 一屏一道时题目字大一点
+  final bool big;
 
   /// 选项按这个打乱，见 [newQuizSeed]
   final int seed;
@@ -926,6 +984,7 @@ class QuizCard extends StatelessWidget {
     required this.seed,
     this.jump,
     this.from,
+    this.big = false,
   });
 
   @override
@@ -934,16 +993,29 @@ class QuizCard extends StatelessWidget {
     final p = picked;
     final order = quizOrder(q, seed);
     final ok = p == q.answer;
+    final good = goodColor(context);
+    final bad = badColor(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (from != null)
-          Text(from!, style: Theme.of(context).textTheme.bodySmall),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              from!,
+              style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
+            ),
+          ),
+        // 长题目用正常粗细、松一点的行距，比整段加粗好读
         TexText(
-          '$no. ${q.q}',
-          style: const TextStyle(fontWeight: FontWeight.w600),
+          no > 0 ? '$no. ${q.q}' : q.q,
+          style: TextStyle(
+            fontSize: big ? 17.5 : 16,
+            height: 1.7,
+            color: cs.onSurface,
+          ),
         ),
-        const SizedBox(height: 6),
+        SizedBox(height: big ? 18 : 12),
         if (q.isOpen)
           _OpenAnswer(
             key: ValueKey('open_${seed}_${q.q}'),
@@ -952,45 +1024,113 @@ class QuizCard extends StatelessWidget {
             onPick: onPick,
           ),
         for (final (i, k) in order.indexed)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 3),
-            child: OutlinedButton(
-              key: ValueKey('opt_${no}_$k'),
-              style: OutlinedButton.styleFrom(
-                alignment: Alignment.centerLeft,
-                backgroundColor: p == null
-                    ? null
-                    : k == q.answer
-                    ? Colors.green.withValues(alpha: 0.18)
-                    : k == p
-                    ? cs.errorContainer
-                    : null,
-              ),
-              onPressed: p == null ? () => onPick(k) : null,
-              child: TexText(
-                '${'ABCD'[i % 4]}. ${q.options[k]}',
-                style: TextStyle(color: cs.onSurface),
-              ),
-            ),
+          Builder(
+            builder: (context) {
+              final hit = p != null && k == q.answer;
+              final miss = p == k && k != q.answer;
+              final mark = hit
+                  ? good
+                  : miss
+                  ? bad
+                  : null;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 9),
+                child: OutlinedButton(
+                  key: ValueKey('opt_${no}_$k'),
+                  style: optionStyle(context, mark),
+                  onPressed: p == null ? () => onPick(k) : null,
+                  child: Row(
+                    children: [
+                      OptionBadge(
+                        'ABCD'[i % 4],
+                        color: mark,
+                        icon: hit
+                            ? Icons.check_rounded
+                            : miss
+                            ? Icons.close_rounded
+                            : null,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: TexText(
+                          q.options[k],
+                          style: TextStyle(
+                            fontSize: big ? 16 : 15,
+                            height: 1.5,
+                            fontWeight: FontWeight.w400,
+                            color: p != null && mark == null
+                                ? cs.onSurfaceVariant
+                                : cs.onSurface,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
           ),
         if (p != null && !q.isOpen) ...[
           const SizedBox(height: 4),
+          _Explain(
+            color: ok ? good : bad,
+            head: ok
+                ? '对了 ✓'
+                : '错了，正确答案是 ${'ABCD'[order.indexOf(q.answer) % 4]}',
+            text: q.explain,
+          ),
+        ],
+        if (p != null && q.at != null && jump != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: TextButton.icon(
+              onPressed: () => jump!(q.at!),
+              icon: const Icon(Icons.play_arrow_rounded, size: 20),
+              label: Text('回到视频 ${mmss(q.at!)} 再看一遍'),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// 解析：左边一道色条，第一行说对错
+class _Explain extends StatelessWidget {
+  final Color color;
+  final String head;
+  final String text;
+  const _Explain({required this.color, required this.head, required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(14, 11, 14, 12),
+      decoration: BoxDecoration(
+        color: washOf(context, color, 0.07),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
           Text(
-            ok ? '对了 ✓' : '错了，正确答案是 ${'ABCD'[order.indexOf(q.answer) % 4]}',
+            head,
             style: TextStyle(
-              color: ok ? Colors.green : cs.error,
+              fontSize: 14.5,
+              color: color,
               fontWeight: FontWeight.w600,
             ),
           ),
-          if (q.explain.isNotEmpty) TexText(q.explain),
+          if (text.isNotEmpty) ...[
+            const SizedBox(height: 5),
+            TexText(
+              text,
+              style: TextStyle(fontSize: 15, height: 1.7, color: cs.onSurface),
+            ),
+          ],
         ],
-        if (p != null && q.at != null && jump != null)
-          TextButton.icon(
-            onPressed: () => jump!(q.at!),
-            icon: const Icon(Icons.play_arrow, size: 18),
-            label: Text('回到视频 ${mmss(q.at!)} 再看一遍'),
-          ),
-      ],
+      ),
     );
   }
 }
@@ -1015,10 +1155,10 @@ class _OpenAnswerState extends State<_OpenAnswer> {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final p = widget.picked;
     if (!_show && p == null) {
       return OutlinedButton(
+        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
         onPressed: () => setState(() => _show = true),
         child: const Text('先自己做一遍，做完看思路'),
       );
@@ -1028,9 +1168,9 @@ class _OpenAnswerState extends State<_OpenAnswer> {
       children: [
         MdView(
           widget.q.explain.isEmpty ? '这题没有存思路，可以点「一步步讲」。' : widget.q.explain,
-          fontSize: 14,
+          fontSize: 15,
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 12),
         if (p == null)
           Wrap(
             spacing: 8,
@@ -1049,7 +1189,9 @@ class _OpenAnswerState extends State<_OpenAnswer> {
           Text(
             p == widget.q.answer ? '做对了 ✓' : '没关系，明天再来一遍',
             style: TextStyle(
-              color: p == widget.q.answer ? Colors.green : cs.error,
+              color: p == widget.q.answer
+                  ? goodColor(context)
+                  : badColor(context),
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -1259,6 +1401,7 @@ class _WrongBookPageState extends State<WrongBookPage> {
   Widget _tab(_WrongTab t, String label) => Padding(
     padding: const EdgeInsets.only(right: 8),
     child: ChoiceChip(
+      showCheckmark: false,
       label: Text(label),
       selected: tab == t,
       onSelected: (_) => _refresh(t),
@@ -1290,12 +1433,12 @@ class _WrongBookPageState extends State<WrongBookPage> {
         ],
         // v1.7：今天该复习的 / 全部；v1.7.3：已学会
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(44),
+          preferredSize: Size.fromHeight(tallFor(context, 50)),
           child: Align(
             alignment: Alignment.centerLeft,
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(12, 0, 4, 6),
+              padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
               child: Row(
                 children: [
                   _tab(_WrongTab.today, '今天该复习 ${WrongBook.due().length}'),
@@ -1318,21 +1461,48 @@ class _WrongBookPageState extends State<WrongBookPage> {
           : ListView.builder(
               padding: padSafe(
                 context,
-                const EdgeInsets.fromLTRB(12, 8, 12, 32),
+                const EdgeInsets.fromLTRB(16, 4, 16, 32),
               ),
-              itemCount: all.length,
-              itemBuilder: (_, i) => _card(i, all[i]),
+              itemCount: all.length + 1,
+              itemBuilder: (_, i) => i == 0 ? _top() : _card(i - 1, all[i - 1]),
             ),
+    );
+  }
+
+  /// 今天有到期的：给一个「一道一道来」的入口，一屏只看一道
+  Widget _top() {
+    if (tab != _WrongTab.today || picks.isNotEmpty) {
+      return const SizedBox(height: 4);
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12, top: 4),
+      child: FilledButton.icon(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size.fromHeight(50),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(15),
+          ),
+        ),
+        icon: const Icon(Icons.view_carousel_outlined),
+        label: const Text('一道一道来'),
+        onPressed: () async {
+          await Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => WrongReviewPage(items: all)),
+          );
+          if (mounted) _refresh();
+        },
+      ),
     );
   }
 
   bool _hasImg(WrongQ w) => w.img.isNotEmpty && File(w.img).existsSync();
 
-  Widget _card(int i, WrongQ w) => Card(
+  Widget _card(int i, WrongQ w) => SoftCard(
     key: ValueKey('wrong_${w.key}'),
-    margin: const EdgeInsets.symmetric(vertical: 6),
+    padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
     child: Padding(
-      padding: const EdgeInsets.all(12),
+      padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1369,13 +1539,7 @@ class _WrongBookPageState extends State<WrongBookPage> {
             from: _from(w),
             onPick: (k) {
               setState(() => picks[w.key] = k);
-              WrongBook.answered(
-                w.bvid,
-                w.cid,
-                w.title,
-                w.q,
-                k == w.q.answer,
-              );
+              WrongBook.answered(w.bvid, w.cid, w.title, w.q, k == w.q.answer);
             },
             // 拍题存的没有视频可以跳
             jump: w.bvid.isEmpty
@@ -1384,15 +1548,7 @@ class _WrongBookPageState extends State<WrongBookPage> {
                     context,
                     MaterialPageRoute(
                       builder: (_) => PlayerPage.online(
-                        VideoItem(
-                          aid: 0,
-                          bvid: w.bvid,
-                          title: w.title,
-                          upMid: 0,
-                          upName: '',
-                          pubTs: 0,
-                          cids: [if (w.cid > 0) w.cid],
-                        ),
+                        wrongVideo(w),
                         start: sec,
                         cid: w.cid,
                       ),
