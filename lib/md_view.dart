@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import 'tex.dart';
+import 'tex_view.dart';
 import 'ui.dart';
 
-/// 小号 Markdown：标题、列表、**粗体**、`代码`。v1.4-C2：[mm:ss] 时间点可以点（给了 [onTime] 时）
+/// 小号 Markdown：标题、列表、**粗体**、`代码`、LaTeX 公式（v1.7.3）。v1.4-C2：[mm:ss] 时间点可以点（给了 [onTime] 时）
 class MdView extends StatelessWidget {
   final String text;
   final void Function(int sec)? onTime;
@@ -27,10 +29,15 @@ class MdView extends StatelessWidget {
       color: cs.onSurface,
     );
     final out = <Widget>[];
-    for (final raw in text.split('\n')) {
+    for (final raw in joinTexBlocks(text).split('\n')) {
       final line = raw.trimRight();
       if (line.trim().isEmpty) {
         out.add(const SizedBox(height: 6));
+        continue;
+      }
+      final block = texBlockOf(line);
+      if (block != null) {
+        out.add(TexBlock(block, base));
         continue;
       }
       final h = RegExp(r'^(#{1,4})\s+(.*)$').firstMatch(line);
@@ -82,7 +89,9 @@ class MdView extends StatelessWidget {
 
   TextSpan _inline(String s, TextStyle base) {
     final spans = <InlineSpan>[];
+    // 公式那段没有捕获组，后面的组号不变
     final re = RegExp(
+      '$texPattern|'
       r'\*\*(.+?)\*\*|`([^`]+)`|\[(\d{1,2}:\d{2}(?::\d{2})?)\]|\[V(\d{1,2})\s+(\d{1,2}:\d{2}(?::\d{2})?)\]',
     );
     var last = 0;
@@ -115,11 +124,17 @@ class MdView extends StatelessWidget {
         last = m.end;
         continue;
       }
+      if (m.group(1) == null && m.group(2) == null) {
+        spans.add(texSpan(m[0]!, base));
+        last = m.end;
+        continue;
+      }
+      const bold = TextStyle(fontWeight: FontWeight.w700);
       spans.add(
         m.group(1) != null
             ? TextSpan(
-                text: m.group(1),
-                style: const TextStyle(fontWeight: FontWeight.w700),
+                style: bold,
+                children: texSpans(m.group(1)!, base.merge(bold)),
               )
             : TextSpan(
                 text: m.group(2),

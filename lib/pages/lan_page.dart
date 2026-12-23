@@ -73,7 +73,7 @@ class _LanPageState extends State<LanPage> {
     if (mounted) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('恢复了 $n 项设置，重开 App 后全部生效')));
+      ).showSnackBar(SnackBar(content: Text('恢复了 $n 项，重开 App 后全部生效')));
     }
   }
 
@@ -170,8 +170,8 @@ class _LanPageState extends State<LanPage> {
             const SizedBox(height: 12),
             ListTile(
               leading: const Icon(Icons.settings_backup_restore),
-              title: const Text('用对方的设置'),
-              subtitle: const Text('覆盖这台的设置，登录信息不动'),
+              title: const Text('用对方的设置和学习数据'),
+              subtitle: const Text('设置换成对方的，学习数据合在一起，登录信息不动'),
               onTap: _applySettings,
             ),
             ListTile(

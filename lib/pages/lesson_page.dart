@@ -46,6 +46,7 @@ class _LessonPageState extends State<LessonPage> {
   bool quizBusy = false;
   String? quizErr;
   final picks = <int, int>{};
+  int seed = newQuizSeed();
 
   @override
   void initState() {
@@ -138,6 +139,7 @@ class _LessonPageState extends State<LessonPage> {
       quizBusy = true;
       quizErr = null;
       picks.clear();
+      seed = newQuizSeed();
       if (fresh) quiz = const [];
     });
     try {
@@ -297,6 +299,7 @@ class _LessonPageState extends State<LessonPage> {
                 child: QuizCard(
                   no: i + 1,
                   q: quiz[i],
+                  seed: seed,
                   picked: picks[i],
                   onPick: (k) => _pick(i, k),
                   jump: _jump,
@@ -305,7 +308,7 @@ class _LessonPageState extends State<LessonPage> {
             ),
           if (quiz.isNotEmpty && done == quiz.length && right < quiz.length)
             Text(
-              '做错的题放进错题本了，连续做对两次就算掌握。',
+              '做错的题放进错题本了，明天推给你复习。',
               style: TextStyle(color: cs.onSurfaceVariant),
             ),
           const SizedBox(height: 8),

@@ -1,5 +1,7 @@
 // v1.4-C2：用一个视频学习 —— 章节、问答、笔记、导图、测验（错题本）、评论弹幕、转文章
 import 'dart:async';
+import 'dart:io';
+import 'dart:math' show Random;
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -10,6 +12,7 @@ import '../ai_learn.dart';
 import '../ai_study.dart';
 import '../api.dart';
 import '../md_view.dart';
+import '../tex_view.dart';
 import '../widgets.dart';
 import 'ai_learn_pages.dart';
 import 'player_page.dart';
@@ -781,9 +784,13 @@ class _QuizTabState extends State<_QuizTab>
   /// 题号 → 选了哪个
   final picks = <int, int>{};
 
+  /// 选项打乱用，重做 / 换一套就换
+  int seed = newQuizSeed();
+
   @override
   Future<void> gen({bool fresh = false}) async {
     picks.clear();
+    seed = newQuizSeed();
     // 题目是 JSON，边写边显示没意义，等写完
     if (busy) return;
     if (!AiConfig.current.ready) {
@@ -832,7 +839,10 @@ class _QuizTabState extends State<_QuizTab>
               ),
             ),
             TextButton(
-              onPressed: () => setState(picks.clear),
+              onPressed: () => setState(() {
+                picks.clear();
+                seed = newQuizSeed();
+              }),
               child: const Text('重做'),
             ),
             TextButton(
@@ -849,6 +859,7 @@ class _QuizTabState extends State<_QuizTab>
               child: QuizCard(
                 no: i + 1,
                 q: qs[i],
+                seed: seed,
                 picked: picks[i],
                 onPick: (k) {
                   setState(() => picks[i] = k);
@@ -866,7 +877,7 @@ class _QuizTabState extends State<_QuizTab>
           ),
         if (done == qs.length && right < qs.length)
           Text(
-            '做错的题已经放进错题本（右上角的书本），连续做对两次就算掌握。',
+            '做错的题已经放进错题本（右上角的书本），明天推给你复习。',
             style: TextStyle(color: cs.onSurfaceVariant),
           ),
       ],
@@ -874,6 +885,28 @@ class _QuizTabState extends State<_QuizTab>
   }
 }
 
+/// 每次打开 / 重做换一个，选项顺序就跟着换
+int newQuizSeed() => Random().nextInt(1 << 30);
+
+/// 选项或解析里点名了「A 项」「以上都对」的，换了顺序字母就对不上了
+final _orderedOpt = RegExp(
+  r'以上|都对|都不对|都正确|都错|[A-D]\s*(?:和|与|、|,|，)\s*[A-D](?![A-Za-z])',
+);
+final _namedOpt = RegExp(
+  r'(?:选项?|答案[是为]?|故)\s*[：:]?\s*[A-D](?![A-Za-z])|(?<![A-Za-z])[A-D]\s*(?:选?项|正确|错误|错|对|不|、|：|:)',
+);
+
+/// 选项显示的顺序（里面是原来的序号）。同一个 [seed] 每次算出来都一样，滑走再滑回来不会变
+List<int> quizOrder(QuizQ q, int seed) {
+  final l = [for (var i = 0; i < q.options.length; i++) i];
+  if (q.options.any(_orderedOpt.hasMatch) || _namedOpt.hasMatch(q.explain)) {
+    return l;
+  }
+  return l..shuffle(Random(seed ^ q.q.hashCode));
+}
+
+/// 一道题。[picked] / [onPick] 用的都是选项原来的序号，和显示的顺序无关；
+/// 没有选项的大题：自己先做，看完思路再说会不会（会 = 传 q.answer）
 class QuizCard extends StatelessWidget {
   final int no;
   final QuizQ q;
@@ -881,11 +914,16 @@ class QuizCard extends StatelessWidget {
   final void Function(int) onPick;
   final void Function(int)? jump;
   final String? from;
+
+  /// 选项按这个打乱，见 [newQuizSeed]
+  final int seed;
   const QuizCard({
+    super.key,
     required this.no,
     required this.q,
     required this.picked,
     required this.onPick,
+    required this.seed,
     this.jump,
     this.from,
   });
@@ -894,20 +932,30 @@ class QuizCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final p = picked;
+    final order = quizOrder(q, seed);
+    final ok = p == q.answer;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (from != null)
           Text(from!, style: Theme.of(context).textTheme.bodySmall),
-        Text(
+        TexText(
           '$no. ${q.q}',
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 6),
-        for (var k = 0; k < q.options.length; k++)
+        if (q.isOpen)
+          _OpenAnswer(
+            key: ValueKey('open_${seed}_${q.q}'),
+            q: q,
+            picked: p,
+            onPick: onPick,
+          ),
+        for (final (i, k) in order.indexed)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 3),
             child: OutlinedButton(
+              key: ValueKey('opt_${no}_$k'),
               style: OutlinedButton.styleFrom(
                 alignment: Alignment.centerLeft,
                 backgroundColor: p == null
@@ -919,29 +967,92 @@ class QuizCard extends StatelessWidget {
                     : null,
               ),
               onPressed: p == null ? () => onPick(k) : null,
-              child: Text(
-                '${'ABCD'[k % 4]}. ${q.options[k]}',
+              child: TexText(
+                '${'ABCD'[i % 4]}. ${q.options[k]}',
                 style: TextStyle(color: cs.onSurface),
               ),
             ),
           ),
-        if (p != null) ...[
+        if (p != null && !q.isOpen) ...[
           const SizedBox(height: 4),
           Text(
-            p == q.answer ? '对了 ✓' : '错了，正确答案是 ${'ABCD'[q.answer % 4]}',
+            ok ? '对了 ✓' : '错了，正确答案是 ${'ABCD'[order.indexOf(q.answer) % 4]}',
             style: TextStyle(
-              color: p == q.answer ? Colors.green : cs.error,
+              color: ok ? Colors.green : cs.error,
               fontWeight: FontWeight.w600,
             ),
           ),
-          if (q.explain.isNotEmpty) Text(q.explain),
-          if (q.at != null && jump != null)
-            TextButton.icon(
-              onPressed: () => jump!(q.at!),
-              icon: const Icon(Icons.play_arrow, size: 18),
-              label: Text('回到视频 ${mmss(q.at!)} 再看一遍'),
-            ),
+          if (q.explain.isNotEmpty) TexText(q.explain),
         ],
+        if (p != null && q.at != null && jump != null)
+          TextButton.icon(
+            onPressed: () => jump!(q.at!),
+            icon: const Icon(Icons.play_arrow, size: 18),
+            label: Text('回到视频 ${mmss(q.at!)} 再看一遍'),
+          ),
+      ],
+    );
+  }
+}
+
+/// 大题：先自己做，再看思路，自己说会不会
+class _OpenAnswer extends StatefulWidget {
+  final QuizQ q;
+  final int? picked;
+  final void Function(int) onPick;
+  const _OpenAnswer({
+    super.key,
+    required this.q,
+    required this.picked,
+    required this.onPick,
+  });
+  @override
+  State<_OpenAnswer> createState() => _OpenAnswerState();
+}
+
+class _OpenAnswerState extends State<_OpenAnswer> {
+  bool _show = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final p = widget.picked;
+    if (!_show && p == null) {
+      return OutlinedButton(
+        onPressed: () => setState(() => _show = true),
+        child: const Text('先自己做一遍，做完看思路'),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        MdView(
+          widget.q.explain.isEmpty ? '这题没有存思路，可以点「一步步讲」。' : widget.q.explain,
+          fontSize: 14,
+        ),
+        const SizedBox(height: 6),
+        if (p == null)
+          Wrap(
+            spacing: 8,
+            children: [
+              FilledButton.tonal(
+                onPressed: () => widget.onPick(widget.q.answer),
+                child: const Text('我做对了'),
+              ),
+              OutlinedButton(
+                onPressed: () => widget.onPick(0),
+                child: const Text('还不会'),
+              ),
+            ],
+          )
+        else
+          Text(
+            p == widget.q.answer ? '做对了 ✓' : '没关系，明天再来一遍',
+            style: TextStyle(
+              color: p == widget.q.answer ? Colors.green : cs.error,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
       ],
     );
   }
@@ -1056,21 +1167,116 @@ String dueText(DateTime d, {DateTime? now}) {
   return '${d.month}月${d.day}日';
 }
 
+/// 错题本的三个标签
+enum _WrongTab { today, all, done }
+
 class _WrongBookPageState extends State<WrongBookPage> {
-  late bool today = widget.today && WrongBook.due().isNotEmpty;
+  late _WrongTab tab = widget.today && WrongBook.due().isNotEmpty
+      ? _WrongTab.today
+      : _WrongTab.all;
   late List<WrongQ> all = _load();
   final picks = <String, int>{};
+  int seed = newQuizSeed();
 
-  List<WrongQ> _load() => today ? WrongBook.due() : WrongBook.all();
+  List<WrongQ> _load() => switch (tab) {
+    _WrongTab.today => WrongBook.due(),
+    _WrongTab.all => WrongBook.all(),
+    _WrongTab.done => WrongBook.archived(),
+  };
+
+  void _refresh([_WrongTab? t]) => setState(() {
+    tab = t ?? tab;
+    picks.clear();
+    seed = newQuizSeed();
+    all = _load();
+  });
+
+  /// 从眼前这一页拿走一道，别的题（包括刚做完、还在看解析的）不动
+  void _take(WrongQ w) => setState(() {
+    picks.remove(w.key);
+    all = [
+      for (final x in all)
+        if (x.key != w.key) x,
+    ];
+  });
+
+  Future<void> _archive(WrongQ w) async {
+    await WrongBook.archive(w.key);
+    if (!mounted) return;
+    _take(w);
+    toast(context, '收进「已学会」了，想练可以找回来');
+  }
+
+  Future<void> _restore(WrongQ w) async {
+    await WrongBook.restore(w.key);
+    if (!mounted) return;
+    _take(w);
+    toast(context, '放回错题本了，明天复习');
+  }
+
+  Future<void> _remove(WrongQ w) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('彻底删掉这道题？'),
+        content: const Text('删了就找不回来了。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('删掉'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await WrongBook.remove(w.key);
+    if (_hasImg(w)) {
+      try {
+        File(w.img).deleteSync();
+      } catch (_) {}
+    }
+    if (mounted) _take(w);
+  }
+
+  String _from(WrongQ w) {
+    final d = DateTime.fromMillisecondsSinceEpoch(w.done);
+    return [
+      if (w.title.isNotEmpty) w.title,
+      '错过 ${w.wrong} 次',
+      if (w.archived)
+        '${d.month}月${d.day}日学会'
+      else ...[
+        if (w.right > 0) '已连对 ${w.right} 次',
+        '${dueText(w.dueDay)}复习',
+      ],
+    ].join(' · ');
+  }
+
+  Widget _tab(_WrongTab t, String label) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: ChoiceChip(
+      label: Text(label),
+      selected: tab == t,
+      onSelected: (_) => _refresh(t),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(today ? '今天复习（${all.length}）' : '错题本（${all.length}）'),
+        title: Text(switch (tab) {
+          _WrongTab.today => '今天复习（${all.length}）',
+          _WrongTab.all => '错题本（${all.length}）',
+          _WrongTab.done => '已学会（${all.length}）',
+        }),
         actions: [
           // v1.5：按考点诊断
-          if (all.isNotEmpty)
+          if (all.isNotEmpty && tab != _WrongTab.done)
             IconButton(
               tooltip: '考点诊断',
               icon: const Icon(Icons.insights_rounded),
@@ -1080,131 +1286,184 @@ class _WrongBookPageState extends State<WrongBookPage> {
               ),
             ),
           if (picks.isNotEmpty)
-            TextButton(
-              onPressed: () => setState(() {
-                picks.clear();
-                all = _load();
-              }),
-              child: const Text('刷新'),
-            ),
+            TextButton(onPressed: _refresh, child: const Text('刷新')),
         ],
-        // v1.7：今天该复习的 / 全部
+        // v1.7：今天该复习的 / 全部；v1.7.3：已学会
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(44),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-            child: Row(
-              children: [
-                ChoiceChip(
-                  label: Text('今天该复习 ${WrongBook.due().length}'),
-                  selected: today,
-                  onSelected: (_) => setState(() {
-                    today = true;
-                    picks.clear();
-                    all = _load();
-                  }),
-                ),
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  label: const Text('全部'),
-                  selected: !today,
-                  onSelected: (_) => setState(() {
-                    today = false;
-                    picks.clear();
-                    all = _load();
-                  }),
-                ),
-              ],
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(12, 0, 4, 6),
+              child: Row(
+                children: [
+                  _tab(_WrongTab.today, '今天该复习 ${WrongBook.due().length}'),
+                  _tab(_WrongTab.all, '全部'),
+                  _tab(_WrongTab.done, '已学会'),
+                ],
+              ),
             ),
           ),
         ),
       ),
       body: all.isEmpty
-          ? msgView(
-              today
-                  ? '今天该复习的错题都做完啦。做错的题第二天会再出现，做对一次隔两天再来，连续做对两次就算掌握。'
-                  : '还没有错题。看网课时的小题、视频「学习」里的测验，做错的都会自动放进来，第二天推给你复习。',
-            )
-          : ListView(
+          ? msgView(switch (tab) {
+              _WrongTab.today =>
+                '今天该复习的错题都做完啦。做错的题第二天会再出现，做对了隔得越来越久，在不同的日子连着做对 3 次就算学会。',
+              _WrongTab.all =>
+                '还没有错题。看网课时的小题、视频「学习」里的测验，做错的都会自动放进来；拍题也能存进来。第二天推给你复习。',
+              _WrongTab.done => '还没有学会的题。在不同的日子连着做对 3 次，就会收到这里，随时能找回来。',
+            })
+          : ListView.builder(
               padding: padSafe(
                 context,
                 const EdgeInsets.fromLTRB(12, 8, 12, 32),
               ),
-              children: [
-                for (var i = 0; i < all.length; i++)
-                  Card(
-                    margin: const EdgeInsets.symmetric(vertical: 6),
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          QuizCard(
-                            no: i + 1,
-                            q: all[i].q,
-                            picked: picks[all[i].key],
-                            from:
-                                '${all[i].title} · 错过 ${all[i].wrong} 次${all[i].right > 0 ? ' · 已连对 ${all[i].right} 次' : ''} · ${dueText(all[i].dueDay)}复习',
-                            onPick: (k) {
-                              final w = all[i];
-                              setState(() => picks[w.key] = k);
-                              WrongBook.answered(
-                                w.bvid,
-                                w.cid,
-                                w.title,
-                                w.q,
-                                k == w.q.answer,
-                              );
-                            },
-                            jump: (sec) => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => PlayerPage.online(
-                                  VideoItem(
-                                    aid: 0,
-                                    bvid: all[i].bvid,
-                                    title: all[i].title,
-                                    upMid: 0,
-                                    upName: '',
-                                    pubTs: 0,
-                                    cids: [if (all[i].cid > 0) all[i].cid],
-                                  ),
-                                  start: sec,
-                                  cid: all[i].cid,
-                                ),
-                              ),
-                            ),
-                          ),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              // v1.5：一步步讲这道题
-                              TextButton(
-                                onPressed: () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => TutorPage(
-                                      seed: Tutor.fromWrong(all[i]),
-                                    ),
-                                  ),
-                                ),
-                                child: const Text('一步步讲'),
-                              ),
-                              TextButton(
-                                onPressed: () async {
-                                  await WrongBook.remove(all[i].key);
-                                  setState(() => all = WrongBook.all());
-                                },
-                                child: const Text('掌握了，拿走'),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
+              itemCount: all.length,
+              itemBuilder: (_, i) => _card(i, all[i]),
             ),
     );
   }
+
+  bool _hasImg(WrongQ w) => w.img.isNotEmpty && File(w.img).existsSync();
+
+  Widget _card(int i, WrongQ w) => Card(
+    key: ValueKey('wrong_${w.key}'),
+    margin: const EdgeInsets.symmetric(vertical: 6),
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // v1.7.3：拍题存进来的照片（换了手机就没有了，题目文字还在）
+          if (_hasImg(w))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: InkWell(
+                onTap: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => Dialog(
+                    child: InteractiveViewer(
+                      maxScale: 5,
+                      child: Image.file(File(w.img)),
+                    ),
+                  ),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.file(
+                    File(w.img),
+                    height: 140,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+                ),
+              ),
+            ),
+          QuizCard(
+            no: i + 1,
+            q: w.q,
+            seed: seed,
+            picked: picks[w.key],
+            from: _from(w),
+            onPick: (k) {
+              setState(() => picks[w.key] = k);
+              WrongBook.answered(
+                w.bvid,
+                w.cid,
+                w.title,
+                w.q,
+                k == w.q.answer,
+              );
+            },
+            // 拍题存的没有视频可以跳
+            jump: w.bvid.isEmpty
+                ? null
+                : (sec) => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => PlayerPage.online(
+                        VideoItem(
+                          aid: 0,
+                          bvid: w.bvid,
+                          title: w.title,
+                          upMid: 0,
+                          upName: '',
+                          pubTs: 0,
+                          cids: [if (w.cid > 0) w.cid],
+                        ),
+                        start: sec,
+                        cid: w.cid,
+                      ),
+                    ),
+                  ),
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              // v1.7.3：错因，再点同一个就是取消
+              PopupMenuButton<String>(
+                tooltip: '标一下为什么错',
+                onSelected: (x) async {
+                  await WrongBook.setWhy(w.key, x);
+                  if (mounted) setState(() => w.why = w.why == x ? '' : x);
+                },
+                itemBuilder: (_) => [
+                  for (final x in WrongBook.whys)
+                    CheckedPopupMenuItem(
+                      value: x,
+                      checked: w.why == x,
+                      child: Text(x),
+                    ),
+                ],
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  child: Text(
+                    w.why.isEmpty ? '标错因' : '错因：${w.why}',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.primary,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ),
+              // v1.5：一步步讲这道题
+              TextButton(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => TutorPage(
+                      seed: Tutor.fromWrong(w),
+                      img: _hasImg(w) ? w.img : null,
+                    ),
+                  ),
+                ),
+                child: const Text('一步步讲'),
+              ),
+              if (w.archived) ...[
+                TextButton(
+                  onPressed: () => _remove(w),
+                  child: const Text('删掉'),
+                ),
+                TextButton(
+                  onPressed: () => _restore(w),
+                  child: const Text('找回来再练'),
+                ),
+              ] else
+                TextButton(
+                  onPressed: () => _archive(w),
+                  child: const Text('学会了，收起来'),
+                ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
 }

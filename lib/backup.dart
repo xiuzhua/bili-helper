@@ -1,5 +1,6 @@
 // v1.3.0：设置备份 / 恢复。导出成一个 JSON 文件，换手机导回去；也可以放到自己的 WebDAV 网盘。
-// 只备份「设置」：画质、目录、主题、屏蔽词、订阅的 UP 这些。
+// 备份「设置」（画质、目录、主题、屏蔽词、订阅的 UP 这些）；v1.7.3 起学习数据也在里面，
+// 导入时和这台手机上的合并，不覆盖（见 study_merge.dart）。
 // 绝不备份登录信息（Cookie 根本不在这里）、AI 的 Key、WebDAV 密码、插件的请求头、日志和下载记录。
 // 思路参考 PiliPlus 的「导入 / 导出设置」和 WebDAV 备份（代码是自己写的）。
 import 'dart:convert';
@@ -9,6 +10,7 @@ import 'package:dio/dio.dart';
 
 import 'native.dart';
 import 'store.dart';
+import 'study_merge.dart';
 import 'version.dart';
 
 /// 会备份的设置项（只认这张表里的，导入时也只写这些，别的一律不碰）
@@ -93,6 +95,12 @@ const backupKeys = <String>{
   'subs', 'subsOn', 'subsKind', 'subsGapH', 'subsBlock', 'clipDetect',
   // 播放
   'pipAuto',
+  // 学习（设置）
+  'wordDaily', 'planWeekMin', 'studyRemind', 'lessonAskAlways', 'focusLock',
+  'focusHideFeed', 'focusHideComments', 'focusHideUps',
+  'liveQuizMode', 'liveQuizEvery',
+  // 学习（错题、单词、笔记本、网课记录、成绩、计划、打卡），导入时合并
+  ...studyMergeKeys,
 };
 
 /// 每项设置该是什么类型（b 开关 / i 整数 / d 小数 / s 文字 / l 列表）。
@@ -193,6 +201,31 @@ const backupTypes = <String, String>{
   'subsBlock': 'i',
   'clipDetect': 'b',
   'pipAuto': 'b',
+  'wordDaily': 'i',
+  'planWeekMin': 'i',
+  'studyRemind': 'b',
+  'lessonAskAlways': 'b',
+  'focusLock': 'i',
+  'focusHideFeed': 'b',
+  'focusHideComments': 'b',
+  'focusHideUps': 'b',
+  'liveQuizMode': 's',
+  'liveQuizEvery': 'i',
+  'studyWrong': 's',
+  'wrongTopics': 's',
+  'wordProg': 's',
+  'wordCards': 's',
+  'notebooks': 's',
+  'lessonLog': 's',
+  'planExams': 's',
+  'planWeak': 'l',
+  'planWeek': 's',
+  'gkExams': 's',
+  'gkBlocks': 's',
+  'gkTicks': 's',
+  'focusDays': 's',
+  'focusFolders': 's',
+  'focusCourseVids': 's',
 };
 
 /// 界面折叠状态这类以前缀区分的
@@ -223,17 +256,30 @@ class BackupChange {
   final Object to;
   const BackupChange(this.key, this.from, this.to);
   bool get sensitive => backupSensitive.contains(key);
+
+  /// 学习数据：导入时合并，不覆盖
+  bool get study => studyMergeKeys.contains(key);
 }
+
+/// 导入后这一项会变成什么：学习数据是合并后的，设置就是备份里的
+Object? _after(String key, Object? mine, Object theirs) =>
+    studyMergeKeys.contains(key) ? mergeStudy(key, mine, theirs) : theirs;
 
 /// 备份 [incoming] 和现在的设置 [current] 比，只列出真的会变的
 List<BackupChange> backupDiff(
   Map<String, Object> incoming,
   Map<String, Object> current,
-) => [
-  for (final e in incoming.entries)
-    if ('${current[e.key]}' != '${e.value}')
-      BackupChange(e.key, current[e.key], e.value),
-]..sort((a, b) => (a.sensitive == b.sensitive ? 0 : (a.sensitive ? -1 : 1)));
+) {
+  final out = <BackupChange>[];
+  for (final e in incoming.entries) {
+    final from = current[e.key];
+    final to = _after(e.key, from, e.value);
+    if (to != null && '$from' != '$to') out.add(BackupChange(e.key, from, to));
+  }
+  return out..sort(
+    (a, b) => (a.sensitive == b.sensitive ? 0 : (a.sensitive ? -1 : 1)),
+  );
+}
 
 /// 敏感设置的中文名（确认框里用）
 String backupLabel(String k) => switch (k) {
@@ -373,10 +419,12 @@ class Backup {
       await Store.I.drop('aiKey');
       await Store.I.drop('aiKeyEnc');
     }
+    final mine = Store.I.rawAll();
     for (final e in m.entries) {
-      await Store.I.rawSet(e.key, e.value);
+      final v = _after(e.key, mine[e.key], e.value);
+      if (v != null) await Store.I.rawSet(e.key, v);
     }
-    await Store.I.addLog('从备份恢复了 ${m.length} 项设置');
+    await Store.I.addLog('从备份恢复了 ${m.length} 项');
     return m.length;
   }
 

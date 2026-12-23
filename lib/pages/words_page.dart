@@ -658,7 +658,7 @@ class _WrongWordsPageState extends State<WrongWordsPage> {
                 Padding(
                   padding: const EdgeInsets.all(8),
                   child: Text(
-                    '没记住、测错的词都在这里，连续答对 ${WordBook.masterAfter} 次自动拿走。',
+                    '没记住、测错的词都在这里，有 ${WordBook.masterAfter} 天连着答对就自动拿走（同一天只算一次）。',
                     style: TextStyle(color: cs.onSurfaceVariant),
                   ),
                 ),

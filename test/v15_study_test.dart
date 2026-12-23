@@ -171,7 +171,7 @@ void main() {
       expect(l.every((c) => c.m.isNotEmpty), isTrue);
     });
 
-    test('今天的新词一天里固定；答错进错词本，连续对 2 次拿走', () async {
+    test('今天的新词一天里固定；答错进错词本，有 2 天连着对才拿走', () async {
       var now = DateTime(2026, 12, 20, 7);
       final wb = WordBook.I..clock = () => now;
       final t = wb.todayNew();
@@ -180,15 +180,21 @@ void main() {
       await wb.grade(t[0].w, false);
       expect(wb.wrongList().map((x) => x.$1.w), [t[0].w]);
       await wb.grade(t[0].w, true);
-      expect(wb.wrongList().length, 1);
       await wb.grade(t[0].w, true);
-      expect(wb.wrongList(), isEmpty);
-      // 第二天：新词换一批，昨天答过的到期复习
+      expect(wb.wrongList().length, 1, reason: '当天刚错过，再对不算');
+      // 第二天：新词换一批，昨天答错的到期复习
       now = DateTime(2026, 12, 21, 7);
       final t2 = wb.todayNew();
       expect(t2.first.w, isNot(t[0].w));
-      await wb.grade(t[1].w, true); // 盒子 1 → 隔 1 天
-      now = DateTime(2026, 12, 22, 7);
+      expect(wb.dueReview().map((c) => c.w), contains(t[0].w));
+      await wb.grade(t[0].w, true);
+      expect(wb.wrongList().length, 1);
+      await wb.grade(t[1].w, true); // 第一次就认识 → 隔 3 天
+      now = DateTime(2026, 12, 23, 7);
+      await wb.grade(t[0].w, true);
+      expect(wb.wrongList(), isEmpty);
+      expect(wb.dueReview().map((c) => c.w), isNot(contains(t[1].w)));
+      now = DateTime(2026, 12, 24, 7);
       expect(wb.dueReview().map((c) => c.w), contains(t[1].w));
     });
 

@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../ai_study.dart';
 import '../learn_along.dart';
-import 'study_page.dart' show QuizCard, errText;
+import 'study_page.dart' show QuizCard, errText, newQuizSeed;
 import '../adapt.dart';
 
 /// 停下来做题。[qs] 是正在出的题；做完 / 跳过后关掉，调用的地方接着放。
@@ -70,6 +70,7 @@ class StopQuiz extends StatefulWidget {
 
 class _StopQuizState extends State<StopQuiz> {
   final picks = <int, int>{};
+  final seed = newQuizSeed();
 
   Future<void> _pick(List<QuizQ> l, int i, int k) async {
     if (picks.containsKey(i)) return;
@@ -129,6 +130,7 @@ class _StopQuizState extends State<StopQuiz> {
                     child: QuizCard(
                       no: i + 1,
                       q: l[i],
+                      seed: seed,
                       picked: picks[i],
                       onPick: (k) => _pick(l, i, k),
                       jump: widget.jump,

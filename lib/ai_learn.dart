@@ -25,6 +25,7 @@ import 'ff.dart';
 import 'lesson.dart';
 import 'native.dart';
 import 'store.dart';
+import 'tex.dart';
 import 'words.dart';
 
 String _mm(num s) {
@@ -48,7 +49,7 @@ Object? looseJson(String text, {bool list = false}) {
   final a = text.indexOf(open), b = text.lastIndexOf(close);
   if (a < 0 || b <= a) return null;
   try {
-    return jsonDecode(text.substring(a, b + 1));
+    return jsonDecode(fixTexJson(text.substring(a, b + 1)));
   } catch (_) {
     return null;
   }
@@ -121,7 +122,7 @@ class LiveAsk {
   static const sys =
       '你是视频学习助教。学生正在看一个视频，停在下面写的「当前时间」，问的多半是这里的内容。'
       '如果附了截图，那就是当前画面：黑板、白板、PPT 上写的字和公式要认真读出来再回答。'
-      '先直接回答问题，简洁清楚，用简体中文，公式用纯文字（如 v = v0 + a t）。'
+      '先直接回答问题，简洁清楚，用简体中文，$texRule。'
       '提到视频里的地方用 [mm:ss] 标时间。字幕和画面里都没有的内容可以用常识补充，但要说明是补充。';
 
   /// 当前时间前 [before] 秒到后 [after] 秒的字幕
@@ -395,11 +396,23 @@ class Diagnosis {
     jsonEncode({for (final e in m.entries) e.key: e.value.toJson()}),
   );
 
+  static const _subjects = {
+    '语文', '数学', '英语', '物理', '化学', '生物', '历史', '地理', '政治', '其他', //
+  };
+
+  /// v1.7.3：直接记一道题的考点（拍题时 AI 已经认出来了，不用再问一遍）
+  static Future<void> put(String key, String subject, String topic) => _save(
+    tags
+      ..[key] = TopicTag(
+        _subjects.contains(subject) ? subject : '其他',
+        topic.isEmpty ? '未分类' : topic,
+      ),
+  );
+
   /// 解析 AI 标的考点，[qs] 是这一批送去的题
   static Map<String, TopicTag> parseTags(String text, List<WrongQ> qs) {
     final j = looseJson(text, list: true);
     if (j is! List) return {};
-    const ok = {'语文', '数学', '英语', '物理', '化学', '生物', '历史', '地理', '政治', '其他'};
     final out = <String, TopicTag>{};
     for (final e in j.whereType<Map>()) {
       final i = e['i'];
@@ -407,7 +420,7 @@ class Diagnosis {
       final s = '${e['s'] ?? ''}'.trim();
       final t = '${e['t'] ?? ''}'.trim();
       out[qs[i.toInt() - 1].key] = TopicTag(
-        ok.contains(s) ? s : '其他',
+        _subjects.contains(s) ? s : '其他',
         t.isEmpty ? '未分类' : t,
       );
     }
@@ -482,7 +495,7 @@ class Tutor {
       '3. 学生答对了就肯定一句再进下一步；答错了指出哪里不对，给一个小提示，不要直接改成正确答案。\n'
       '4. 学生连续两次说不会，或者明确说「直接告诉我答案」，再把这一步完整讲清楚。\n'
       '5. 做完后让学生用一句话说出方法，再出一道同类的小题让他练。\n'
-      '回复要短（一般不超过 6 行），用简体中文，公式用纯文字。有图就先把图里的题目读出来确认。';
+      '回复要短（一般不超过 6 行），用简体中文，$texRule。有图就先把图里的题目读出来确认。';
 
   static Future<String> reply(
     List<AiMsg> history, {
@@ -685,9 +698,9 @@ class Snap {
   Snap._();
   static const sys =
       '你是高中老师。看图里的题目，只输出一个 JSON，不要别的文字：'
-      '{"subject":"科目","topic":"考点（10 字以内）","question":"把题目读出来（公式用纯文字）",'
+      '{"subject":"科目","topic":"考点（10 字以内）","question":"把题目读出来，选择题连选项一起",'
       '"idea":"解题思路，3～5 句，讲方法和关键一步，不给最终答案","keywords":["适合在 B站 搜讲解视频的词1","词2"]}。'
-      '图里不是题目就把 topic 写成「不是题目」。';
+      '图里不是题目就把 topic 写成「不是题目」。$texRuleJson。';
 
   static Future<SnapResult> solve(String img, {CancelToken? cancel}) async {
     final c = AiConfig.current;
@@ -799,7 +812,7 @@ class ReviewAudio {
 
   static const sys =
       '把下面学过的网课内容改写成一段 3～6 分钟的口播复习稿（800～1500 字），给准备高考的高中生走路、吃饭、睡前听。'
-      '像老师聊天一样自然，按知识点一个个讲清楚，重要的公式用口语读出来（如「F 等于 m 乘 a」）。'
+      '像老师聊天一样自然，按知识点一个个讲清楚，重要的公式用口语读出来（如「F 等于 m 乘 a」），材料里的 LaTeX 符号不要照抄。'
       '如果给了「做错过的题」，挑最要紧的一两道讲讲错在哪、该怎么想。'
       '不要用 Markdown、列表符号、表格和括号注释，不要念时间点。开头一句说今天复习什么，'
       '结尾提两三个问题让人在脑子里回答。用简体中文。';
@@ -841,8 +854,12 @@ class ReviewAudio {
     for (final w in l) {
       final q = w.q;
       b.writeln('题：${q.q}');
+      if (q.isOpen) {
+        if (q.explain.isNotEmpty) b.writeln('思路：${q.explain}');
+        continue;
+      }
       b.writeln(
-        '正确答案：${q.options[q.answer]}${q.explain.isEmpty ? '' : '（${q.explain}）'}',
+        '正确答案：${q.answerText}${q.explain.isEmpty ? '' : '（${q.explain}）'}',
       );
     }
     return b.toString();

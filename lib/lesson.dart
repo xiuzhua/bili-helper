@@ -6,6 +6,7 @@ import 'dart:convert';
 
 import 'api.dart';
 import 'store.dart';
+import 'tex.dart';
 
 class LessonRec {
   final String bvid;
@@ -101,7 +102,7 @@ class Lessons {
       '## 公式 / 定义\n视频里出现的公式、定义、关键词（没有就写「无」）。\n'
       '## 易错点\n2～4 条。\n'
       '## 下节课前想一想\n2 个问题，不给答案。\n'
-      '只写视频里讲到的内容，不要编。用简体中文。';
+      '只写视频里讲到的内容，不要编。用简体中文。$texRule。';
 
   static List<LessonRec> all() {
     try {

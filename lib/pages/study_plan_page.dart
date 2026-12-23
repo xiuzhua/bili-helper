@@ -219,7 +219,7 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
             child: ListTile(
               leading: Icon(Icons.replay_rounded, color: cs.primary),
               title: Text(due == 0 ? '今天没有该复习的错题' : '今天要复习 $due 道错题'),
-              subtitle: const Text('做错的题第二天推给你，做对一次隔两天再来'),
+              subtitle: const Text('做错的题第二天推给你，做对了隔得越来越久'),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => Navigator.push(
                 context,

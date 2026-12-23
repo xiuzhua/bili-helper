@@ -1,8 +1,7 @@
 // v1.5：每日单词卡。每天 20 个新词（数量可改），翻卡自测、四选一小测，答错的进错词本；
-// 记住的按 1、2、4、7、15 天再拿出来复习（莱特纳盒子）。词从自带词表来，也能让 AI 再出一批，
-// 或者从 B站 英文视频的字幕里挑生词。
-// 思路参考：Lexora（莱特纳盒子 + 多种测法、老错的词单独标出来）、TubeCards（和视频连在一起背）、
-// dart-fsrs（间隔重复）。代码是自己写的，没用它们的包。
+// 记住的隔得越来越久再拿出来复习。词从自带词表来，也能让 AI 再出一批，或者从 B站 英文视频的字幕里挑生词。
+// v1.7.3：间隔改用 FSRS 算（和错题共用 spaced.dart），老进度接着用。
+// 思路参考：Lexora（多种测法、老错的词单独标出来）、TubeCards（和视频连在一起背）。
 import 'dart:convert';
 import 'dart:math';
 
@@ -10,6 +9,7 @@ import 'ai.dart';
 import 'ai_study.dart';
 import 'api.dart';
 import 'gaokao.dart';
+import 'spaced.dart';
 import 'store.dart';
 import 'study_focus.dart' show dayKey;
 import 'word_list.dart';
@@ -55,7 +55,7 @@ class WordCard {
 
 /// 一个词背到哪了
 class WordProg {
-  /// 0 = 没学过；1～5 = 莱特纳盒子
+  /// 0 = 没学过；1～5 = 熟到第几级（在不同的日子答对一次升一级，答错回 1）
   int box;
 
   /// 下次该复习的日期（dayKey）
@@ -64,18 +64,42 @@ class WordProg {
   /// 在不在错词本里
   bool wrong;
 
-  /// 错词本里连续答对几次（够 2 次拿出来）
+  /// 错词本里在几个不同的日子连着答对了（够 [WordBook.masterAfter] 天拿出来）
   int rightRun;
 
   /// 一共答错过几次
   int misses;
+
+  /// v1.7.3：上次哪天答的（dayKey），老数据是空
+  String last;
+
+  /// v1.7.3：记得多牢（天）、多难，给 [Spaced] 用；0 = 老数据
+  double stab;
+  double diff;
   WordProg({
     this.box = 0,
     this.due = '',
     this.wrong = false,
     this.rightRun = 0,
     this.misses = 0,
+    this.last = '',
+    this.stab = 0,
+    this.diff = 0,
   });
+
+  int get _oldGap => WordBook.gaps[(box - 1).clamp(0, 4)];
+
+  /// 上次作答是哪天；老数据用「该复习那天」往回推；没学过返回 null
+  DateTime? get lastDay {
+    if (last.isNotEmpty) return DateTime.tryParse(last);
+    if (box <= 0) return null;
+    final d = DateTime.tryParse(due);
+    return d == null ? null : DateTime(d.year, d.month, d.day - _oldGap);
+  }
+
+  /// 给 [Spaced] 的稳定度：老数据拿老间隔顶上
+  double get stabOrOld =>
+      stab > 0 ? stab : (box > 0 ? _oldGap.toDouble() : 0.0);
 
   Map<String, dynamic> toJson() => {
     'b': box,
@@ -83,17 +107,24 @@ class WordProg {
     if (wrong) 'x': 1,
     if (rightRun > 0) 'r': rightRun,
     if (misses > 0) 'n': misses,
+    if (last.isNotEmpty) 'l': last,
+    if (stab > 0) 's': stab,
+    if (diff > 0) 'f': diff,
   };
 
   static WordProg fromJson(Object? j) {
     if (j is! Map) return WordProg();
     int n(Object? x) => x is num ? x.toInt() : 0;
+    double f(Object? x) => x is num ? x.toDouble() : 0;
     return WordProg(
       box: n(j['b']).clamp(0, 5),
       due: '${j['d'] ?? ''}',
       wrong: n(j['x']) == 1,
       rightRun: n(j['r']),
       misses: n(j['n']),
+      last: '${j['l'] ?? ''}',
+      stab: f(j['s']),
+      diff: f(j['f']),
     );
   }
 }
@@ -138,10 +169,10 @@ class WordBook {
   WordBook._();
   static final WordBook I = WordBook._();
 
-  /// 记住一次后，第几天再拿出来（盒子 1～5）
+  /// 老版本固定的间隔，现在只用来把老进度换算过来
   static const gaps = [1, 2, 4, 7, 15];
 
-  /// 错词本里连续答对几次算掌握
+  /// 错词本里要在几个不同的日子连着答对才拿走
   static const masterAfter = 2;
 
   DateTime Function() clock = DateTime.now;
@@ -228,9 +259,27 @@ class WordBook {
     final m = prog;
     final k = word.toLowerCase();
     final p = m[k] ?? WordProg();
+    final last = p.lastDay;
+    final same = last != null && dayKey(last).compareTo(today) >= 0;
+    // 同一天里再答对不算进度（答错的词这一轮末尾会再来一次，不能把刚才的错抵掉）
+    if (ok && same) {
+      await _markGraded(k);
+      return;
+    }
+    final r = Spaced.next(
+      stab: p.stabOrOld,
+      diff: p.diff,
+      last: last,
+      now: clock(),
+      ok: ok,
+    );
+    p
+      ..stab = r.stab
+      ..diff = r.diff
+      ..last = today;
     if (ok) {
       p.box = min(p.box + 1, 5);
-      p.due = _addDays(gaps[p.box - 1]);
+      p.due = _addDays(r.days);
       if (p.wrong) {
         p.rightRun++;
         if (p.rightRun >= masterAfter) {

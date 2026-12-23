@@ -23,24 +23,36 @@ Future<int?> confirmAndImport(BuildContext context, String text) async {
     if (context.mounted) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('对方的设置和这台一样，不用导入')));
+      ).showSnackBar(const SnackBar(content: Text('备份里的和这台一样，不用导入')));
     }
     return null;
   }
   final risky = diff.where((d) => d.sensitive).toList();
-  final normal = diff.length - risky.length;
+  final study = diff.where((d) => d.study).length;
+  final normal = diff.length - risky.length - study;
   var withRisky = false;
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, set) => AlertDialog(
-        title: const Text('导入这些设置？'),
+        title: const Text('导入这份备份？'),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('会改 $normal 项普通设置（外观、下载、弹幕等）。登录信息不会动。'),
+              Text(
+                normal > 0
+                    ? '会改 $normal 项普通设置（外观、下载、弹幕等）。登录信息不会动。'
+                    : '登录信息不会动。',
+              ),
+              if (study > 0) ...[
+                const SizedBox(height: 8),
+                Text(
+                  '还有 $study 类学习数据（错题、单词、笔记本、打卡这些）会和这台的合在一起，这台已有的不会丢。',
+                  key: const ValueKey('importStudy'),
+                ),
+              ],
               if (risky.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 const Text(

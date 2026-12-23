@@ -168,7 +168,7 @@ void main() {
   });
 
   group('错题第二天复习', () {
-    test('做错 → 明天该复习；明天做对 → 隔两天；再对 → 掌握', () async {
+    test('做错 → 明天该复习；明天做对 → 隔两天；不同日子对够 3 次 → 学会', () async {
       final d0 = DateTime(2026, 12, 21, 20);
       final q = _q('动量守恒的条件是什么');
       await WrongBook.answered('BV1', 11, '动量', q, false, now: d0);
@@ -187,7 +187,16 @@ void main() {
         true,
         now: DateTime(2026, 12, 24),
       );
-      expect(WrongBook.all(), isEmpty, reason: '连对两次掌握');
+      final w = WrongBook.all().single;
+      expect(w.right, 2);
+      expect(
+        w.dueDay.isAfter(DateTime(2026, 12, 26)),
+        isTrue,
+        reason: '第二次对了要隔得比第一次久',
+      );
+      await WrongBook.answered('BV1', 11, '动量', q, true, now: w.dueDay);
+      expect(WrongBook.all(), isEmpty, reason: '第三次对了算学会');
+      expect(WrongBook.archived(), hasLength(1));
     });
     test('又错了回到第二天', () async {
       final d0 = DateTime(2026, 12, 21);
@@ -499,7 +508,7 @@ void main() {
       );
       await t.pump();
       expect(find.textContaining('刚看完 00:00～05:00'), findsOneWidget);
-      await t.tap(find.text('A. 甲'));
+      await t.tap(find.byKey(const ValueKey('opt_1_0')));
       await t.pump();
       await t.pump(const Duration(milliseconds: 50));
       expect(find.textContaining('错了'), findsOneWidget);

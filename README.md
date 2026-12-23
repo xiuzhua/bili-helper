@@ -142,5 +142,7 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 | [SocialSisterYi/bilibili-API-collect](https://github.com/SocialSisterYi/bilibili-API-collect) | 接口文档、wbi 签名测试向量 |
 | [nilaoda/BBDown](https://github.com/nilaoda/BBDown)、[yt-dlp](https://github.com/yt-dlp/yt-dlp) | 下载选项设计参考 |
 | [FFmpegKit](https://github.com/arthenica/ffmpeg-kit)（`ffmpeg_kit_flutter_new_audio`） | 音视频合并、转 MP3 |
+| [dart-fsrs](https://github.com/open-spaced-repetition/dart-fsrs)（MIT） | 错题和单词的复习间隔（`lib/spaced.dart`） |
+| [flutter_math_fork](https://pub.dev/packages/flutter_math_fork)（Apache 2.0） | 显示数学公式（`lib/tex_view.dart`） |
 
 本工具仅调用 B站 网页公开接口，仅供个人学习使用；请遵守 B站 用户协议，不要用于刷量、骚扰他人或传播他人作品。

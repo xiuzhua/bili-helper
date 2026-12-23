@@ -47,7 +47,7 @@ class _BackupPageState extends State<BackupPage> {
 
   Future<String> _toFile() async {
     final uri = await FilePicker.saveFile(
-      dialogTitle: '把设置备份存到哪',
+      dialogTitle: '把备份存到哪',
       fileName: Backup.fileName,
       bytes: Backup.exportBytes(),
       mimeType: 'application/json',
@@ -63,13 +63,13 @@ class _BackupPageState extends State<BackupPage> {
   }
 
   Future<String> _fromFile() async {
-    final fs = await FilePicker.pickFiles(dialogTitle: '选设置备份（.json）');
+    final fs = await FilePicker.pickFiles(dialogTitle: '选备份文件（.json）');
     if (fs.isEmpty || !mounted) return '';
     final n = await confirmAndImport(
       context,
       utf8.decode(await fs.first.readAsBytes()),
     );
-    return n == null ? '' : '恢复了 $n 项设置，重开 App 全部生效';
+    return n == null ? '' : '恢复了 $n 项，重开 App 全部生效';
   }
 
   Future<void> _saveDav() => Backup.saveDav(_url.text, _user.text, _pass.text);
@@ -86,7 +86,8 @@ class _BackupPageState extends State<BackupPage> {
           children: [
             if (_busy) const LinearProgressIndicator(),
             Text(
-              '备份的是设置：画质、目录、主题、屏蔽词、订阅的 UP、AI 模型地址这些。\n'
+              '设置：画质、目录、主题、屏蔽词、订阅的 UP、AI 模型地址这些，恢复时会换成备份里的。\n'
+              '学习数据：错题、单词进度、学习计划、打卡这些，恢复时和这台的合在一起，不会冲掉。错题的照片不在备份里。\n'
               '不会备份登录信息、AI 的 Key、WebDAV 密码、插件的请求头、日志和下载记录。',
               style: TextStyle(color: cs.onSurfaceVariant, height: 1.5),
             ),
@@ -108,7 +109,7 @@ class _BackupPageState extends State<BackupPage> {
                   ListTile(
                     leading: const Icon(Icons.wifi_tethering),
                     title: const Text('局域网同步 / 接着看'),
-                    subtitle: const Text('手机和电脑在同一个 Wi-Fi 下互传设置，接着看对方在看的视频'),
+                    subtitle: const Text('手机和电脑在同一个 Wi-Fi 下互传设置和学习数据，接着看对方在看的视频'),
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(builder: (_) => const LanPage()),
@@ -166,7 +167,7 @@ class _BackupPageState extends State<BackupPage> {
                       final text = await Backup.davFetch();
                       if (!context.mounted) return '';
                       final n = await confirmAndImport(context, text);
-                      return n == null ? '' : '恢复了 $n 项设置，重开 App 全部生效';
+                      return n == null ? '' : '恢复了 $n 项，重开 App 全部生效';
                     }),
                   ),
                 ),

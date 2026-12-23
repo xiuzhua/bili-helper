@@ -20,6 +20,8 @@ import '../music.dart';
 import '../native.dart';
 import '../store.dart';
 import '../study_focus.dart';
+import '../tex.dart';
+import '../tex_view.dart';
 import '../widgets.dart';
 import '../words.dart';
 import 'music_page.dart';
@@ -837,7 +839,7 @@ class _TutorPageState extends State<TutorPage> {
                                       padding: const EdgeInsets.only(bottom: 6),
                                       child: Image.file(File(p), height: 140),
                                     ),
-                                Text(m.text),
+                                TexText(m.text),
                               ],
                             ),
                           ),
@@ -1156,6 +1158,50 @@ class _SnapPageState extends State<SnapPage> {
   bool _busy = false;
   String _status = '';
   String _err = '';
+  bool _saved = false;
+
+  /// 认出来的是题目才能存
+  bool get _canSave {
+    final r = _r;
+    return r != null && r.question.isNotEmpty && !r.topic.contains('不是题目');
+  }
+
+  /// v1.7.3：存进错题本，顺便选一下为什么错；考点 AI 已经认出来了，一起记下
+  Future<void> _save() async {
+    final r = _r!;
+    final why = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ListTile(title: Text('这题为什么错？')),
+              for (final x in WrongBook.whys)
+                ListTile(title: Text(x), onTap: () => Navigator.pop(ctx, x)),
+              ListTile(
+                title: const Text('先不标，直接存'),
+                onTap: () => Navigator.pop(ctx, ''),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (why == null) return;
+    final fresh = await WrongBook.add(
+      QuizQ.open(r.question, r.idea),
+      title: '拍题 · ${r.topic}',
+      why: why,
+      img: _img ?? '',
+    );
+    await Diagnosis.put('|${r.question}', r.subject, r.topic);
+    if (!mounted) return;
+    setState(() => _saved = true);
+    toast(context, fresh ? '存进错题本了，明天推给你复习' : '本子里已经有这题，又记了一次');
+  }
 
   Future<void> _pick() async {
     final files = await FilePicker.pickFiles(
@@ -1178,6 +1224,7 @@ class _SnapPageState extends State<SnapPage> {
       setState(() {
         _img = p;
         _r = null;
+        _saved = false;
         _vids = const [];
       });
       await _solve();
@@ -1255,7 +1302,10 @@ class _SnapPageState extends State<SnapPage> {
             ),
             if (r.question.isNotEmpty) ...[
               const SizedBox(height: 6),
-              SelectableText(r.question, style: t.bodySmall),
+              // 有公式的排出来看，没有的可以长按选字
+              hasTex(r.question)
+                  ? TexText(r.question, style: t.bodySmall)
+                  : SelectableText(r.question, style: t.bodySmall),
             ],
             const SizedBox(height: 8),
             MdView(r.idea, fontSize: 14.5),
@@ -1271,6 +1321,17 @@ class _SnapPageState extends State<SnapPage> {
                     TutorPage(img: _img, seed: '这道题我不会，带我一步步做（题目在图里）'),
                   ),
                 ),
+                if (_canSave)
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('snapSave'),
+                    icon: Icon(
+                      _saved
+                          ? Icons.check_rounded
+                          : Icons.bookmark_add_outlined,
+                    ),
+                    label: Text(_saved ? '已在错题本' : '存进错题本'),
+                    onPressed: _saved ? null : _save,
+                  ),
                 for (final k in r.keywords)
                   ActionChip(
                     avatar: const Icon(Icons.search_rounded, size: 16),

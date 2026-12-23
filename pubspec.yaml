@@ -33,6 +33,9 @@ dependencies:
   ffi: ^2.2.0
   image: ^4.13.1
   tray_manager: ^0.5.0
+  # v1.7.3：错题和单词的复习间隔（MIT）、公式显示（Apache 2.0）
+  fsrs: ^2.0.1
+  flutter_math_fork: ^0.7.4
 # v1.7.1：用仓库里改过的 audio_service（third_party/audio_service，MIT）：
 # 安卓 9 及以下（比如小米 6）系统媒体通知没有进度条，改成自己画的带进度条的通知
 dependency_overrides:

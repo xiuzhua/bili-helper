@@ -111,23 +111,38 @@ void main() {
     expect(dmPeaks(const []), isEmpty);
   });
 
-  test('错题本：错了进、再错加次数、连对两次拿走', () async {
+  test('错题本：错了进、再错加次数、不同日子连对 3 次收进已学会', () async {
     final q = parseQuiz('[{"q":"1+1","options":["1","2"],"answer":1}]').single;
-    await WrongBook.answered('BV1', 11, '数学', q, true);
+    Future<void> ans(int day, bool ok) => WrongBook.answered(
+      'BV1',
+      11,
+      '数学',
+      q,
+      ok,
+      now: DateTime(2026, 12, day, 20),
+    );
+    await ans(1, true);
     expect(WrongBook.all(), isEmpty, reason: '没错过的题做对不进本子');
-    await WrongBook.answered('BV1', 11, '数学', q, false);
-    await WrongBook.answered('BV1', 11, '数学', q, false);
-    var w = WrongBook.all().single;
+    await ans(1, false);
+    await ans(1, false);
+    final w = WrongBook.all().single;
     expect(w.wrong, 2);
     expect(w.title, '数学');
-    await WrongBook.answered('BV1', 11, '数学', q, true);
-    expect(WrongBook.all().single.right, 1);
-    await WrongBook.answered('BV1', 11, '数学', q, false);
+    await ans(1, true);
+    expect(WrongBook.all().single.right, 0, reason: '当天刚看过答案，做对不算');
+    await ans(2, true);
+    await ans(2, true);
+    expect(WrongBook.all().single.right, 1, reason: '同一天只算一次');
+    await ans(3, false);
     expect(WrongBook.all().single.right, 0, reason: '又错了重新数');
-    await WrongBook.answered('BV1', 11, '数学', q, true);
-    await WrongBook.answered('BV1', 11, '数学', q, true);
+    await ans(4, true);
+    await ans(6, true);
+    expect(WrongBook.all().single.right, 2);
+    await ans(11, true);
     expect(WrongBook.all(), isEmpty);
-    await WrongBook.answered('BV1', 11, '数学', q, false);
+    expect(WrongBook.archived().single.title, '数学');
+    await ans(12, false);
+    expect(WrongBook.archived(), isEmpty, reason: '学会的又错了，回来接着练');
     await WrongBook.remove(WrongBook.all().single.key);
     expect(WrongBook.all(), isEmpty);
   });
