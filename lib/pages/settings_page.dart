@@ -163,6 +163,7 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
       '几页看完怎么登录、下载、听歌',
       () => _push(const GuidePage()),
       keys: '帮助 入门 怎么用',
+      hue: context.mz.study,
     ),
     _link(
       Icons.menu_book_outlined,
@@ -170,6 +171,7 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
       '按功能查，常见问题也在里面',
       () => _push(const ManualPage()),
       keys: '帮助 教程 怎么用',
+      hue: context.mz.find,
     ),
     _link(
       Icons.campaign_outlined,
@@ -177,6 +179,7 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
       '这一版改了什么',
       () => _push(const WhatsNewPage()),
       keys: '帮助 公告 新功能',
+      hue: context.mz.music,
     ),
   ];
 
@@ -399,11 +402,12 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
     VoidCallback onTap, {
     String keys = '',
     Key? key,
+    Hue? hue,
   }) => SettingItem(
     '$title $sub $keys',
     ListTile(
       key: key,
-      leading: Icon(icon),
+      leading: hue == null ? Icon(icon) : MzIcon(icon, hue: hue, size: 38),
       title: Text(title),
       subtitle: Text(sub),
       trailing: const _Chev(),

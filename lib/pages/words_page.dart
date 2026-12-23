@@ -484,8 +484,6 @@ class _WordSessionPageState extends State<WordSessionPage>
   bool _show = false;
   List<String> _opts = const [];
   int? _picked;
-  int _right = 0;
-  int _wrong = 0;
 
   /// 答错的这一轮末尾再来一次（只多来一次）
   final Set<String> _again = {};
@@ -535,14 +533,9 @@ class _WordSessionPageState extends State<WordSessionPage>
     if (c == null) return;
     _marks[_i] = ok;
     await WordBook.I.grade(c.w, ok);
-    if (ok) {
-      _right++;
-    } else {
-      _wrong++;
-      if (_again.add(c.key)) {
-        _queue.add(c);
-        _marks.add(null);
-      }
+    if (!ok && _again.add(c.key)) {
+      _queue.add(c);
+      _marks.add(null);
     }
   }
 
@@ -608,8 +601,6 @@ class _WordSessionPageState extends State<WordSessionPage>
     _total = l.length;
     _again.clear();
     _i = 0;
-    _right = 0;
-    _wrong = 0;
     _watch
       ..reset()
       ..start();
@@ -667,8 +658,8 @@ class _WordSessionPageState extends State<WordSessionPage>
       right: _total - lost.length,
       total: _total,
       stats: [
-        ('$_right', '记得'),
-        ('$_wrong', '忘了'),
+        ('${((_total - lost.length) * 100 / max(1, _total)).round()}%', '一次记住'),
+        ('${lost.length}', '忘过'),
         (s < 60 ? '$s 秒' : '${s ~/ 60}:${'${s % 60}'.padLeft(2, '0')}', '用时'),
       ],
       more: [

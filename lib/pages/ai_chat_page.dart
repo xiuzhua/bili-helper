@@ -1741,7 +1741,11 @@ class _AiExtraTilesState extends State<AiExtraTiles> {
           leading: const Icon(Icons.extension_outlined),
           title: const Text('AI 插件（MCP）'),
           subtitle: Text(n == 0 ? '接地图、联网搜索等远程插件；内置国内插件市场' : '已启用 $n 个'),
-          trailing: const Icon(Icons.chevron_right),
+          trailing: Icon(
+            Icons.chevron_right_rounded,
+            size: 20,
+            color: Theme.of(context).colorScheme.outline,
+          ),
           onTap: () async {
             await Navigator.push(
               context,
@@ -1760,7 +1764,11 @@ class _AiExtraTilesState extends State<AiExtraTiles> {
                 ? '自动记住你的喜好和习惯，只存在本机'
                 : '记着 ${AiMemory.I.items.length} 条',
           ),
-          trailing: const Icon(Icons.chevron_right),
+          trailing: Icon(
+            Icons.chevron_right_rounded,
+            size: 20,
+            color: Theme.of(context).colorScheme.outline,
+          ),
           onTap: () async {
             await Navigator.push(
               context,
