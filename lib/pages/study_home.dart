@@ -304,32 +304,42 @@ class _Hello extends StatelessWidget {
                     onTap: onExam,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Text.rich(
-                        TextSpan(
-                          text:
-                              '${now.month}月${now.day}日 周${_wk[now.weekday - 1]}',
-                          children: [
-                            if (exam != null && days >= 0) ...[
-                              TextSpan(text: ' · 距离${exam.name} '),
-                              TextSpan(
-                                text: '$days',
-                                style: Ty.num(16, color: cs.primary),
-                              ),
-                              const TextSpan(text: ' 天'),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text.rich(
+                          TextSpan(
+                            text:
+                                '${now.month}月${now.day}日 周${_wk[now.weekday - 1]}',
+                            children: [
+                              if (exam != null && days >= 0) ...[
+                                TextSpan(text: ' · 距离${exam.name} '),
+                                TextSpan(
+                                  text: '$days',
+                                  style: Ty.num(16, color: cs.primary),
+                                ),
+                                const TextSpan(text: ' 天'),
+                              ],
                             ],
-                          ],
+                          ),
+                          style: small,
+                          maxLines: 1,
                         ),
-                        style: small,
                       ),
                     ),
                   ),
-                  Text(
-                    left > 0
-                        ? '今天有 $left 件小事'
-                        : any
-                        ? '今天的都做完了'
-                        : '今天想学点什么',
-                    style: Ty.page(context).copyWith(fontSize: 28),
+                  // 窄屏、大字：缩一点也要在一行里，别把「小事」挤到下一行
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      left > 0
+                          ? '今天有 $left 件小事'
+                          : any
+                          ? '今天的都做完了'
+                          : '今天想学点什么',
+                      style: Ty.page(context).copyWith(fontSize: 28),
+                    ),
                   ),
                 ],
               ),

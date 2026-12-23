@@ -135,7 +135,17 @@ class _NotebooksPageState extends State<NotebooksPage> {
       onTap: () => _open(const ResearchPage()),
     );
     return Scaffold(
-      appBar: tab ? null : AppBar(title: const Text('学习'), actions: [research]),
+      extendBodyBehindAppBar: !tab,
+      appBar: tab
+          ? null
+          : AppBar(
+              title: const Text('学习'),
+              actions: [research],
+              // 透明，顶上那片光晕才能一直铺到状态栏
+              backgroundColor: Colors.transparent,
+              surfaceTintColor: Colors.transparent,
+              scrolledUnderElevation: 0,
+            ),
       body: Stack(
         children: [
           MzAura(a: context.mz.study.base, b: context.mz.find.base),
