@@ -5,6 +5,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../adapt.dart';
 import '../api.dart';
+import '../ui.dart';
 
 /// 扫码登录：用另一台手机上的 B站 App 扫，或截图后在 B站 App 里识别
 class LoginPage extends StatefulWidget {
@@ -92,23 +93,26 @@ class _LoginPageState extends State<LoginPage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (_url != null)
+                // 二维码也戴上猫耳；四周留白不能少，不然扫不出来
                 Container(
-                  color: Colors.white,
-                  padding: const EdgeInsets.all(12),
+                  margin: const EdgeInsets.only(top: 22),
+                  decoration: ShapeDecoration(
+                    shape: const EarsBorder(radius: 30, ear: 22),
+                    color: Colors.white,
+                    shadows: context.mz.floating,
+                  ),
+                  padding: const EdgeInsets.all(18),
                   child: QrImageView(
                     data: _url!,
                     // 分屏、小屏放不下 240 就缩一点，别把码切掉
-                    size: (MediaQuery.sizeOf(context).width - 72).clamp(
+                    size: (MediaQuery.sizeOf(context).width - 84).clamp(
                       140.0,
                       240.0,
                     ),
                   ),
                 )
               else
-                const SizedBox(
-                  height: 264,
-                  child: Center(child: CircularProgressIndicator()),
-                ),
+                const SizedBox(height: 276, child: Center(child: MzLoading())),
               const SizedBox(height: 16),
               Text(_tip, textAlign: TextAlign.center),
               const SizedBox(height: 8),

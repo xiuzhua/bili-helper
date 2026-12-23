@@ -319,14 +319,20 @@ class _DiscoverTabState extends State<DiscoverTab> {
                           ),
                           const SizedBox(width: 10),
                           // v1.5.0：B站 Toy 小游戏 / 测试，单独一页
-                          MzChip(
-                            'Toy 小游戏',
-                            icon: Icons.videogame_asset_outlined,
-                            hue: context.mz.ai,
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const ToyHubPage(),
+                          Tooltip(
+                            message: 'Toy 小游戏',
+                            child: MzPress(
+                              scale: 0.9,
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const ToyHubPage(),
+                                ),
+                              ),
+                              child: MzIcon(
+                                Icons.sports_esports_rounded,
+                                hue: context.mz.ai,
+                                size: 42,
                               ),
                             ),
                           ),

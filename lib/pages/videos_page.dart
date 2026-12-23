@@ -4,10 +4,11 @@ import '../api.dart';
 import '../store.dart';
 import '../batch.dart';
 import '../ui.dart' show afterRouteIn;
+import '../adapt.dart';
+import '../ui.dart';
 import '../widgets.dart';
 import 'at_page.dart';
 import 'video_menu.dart';
-import '../catfood.dart';
 import 'notebook_page.dart';
 
 /// 某个 UP 的全部投稿：可多选，批量点赞 / 投币 / 下载（视频、MP3、封面）/ @
@@ -191,9 +192,14 @@ class _VideosPageState extends State<VideosPage> {
             ),
           Expanded(
             child: _items.isEmpty && _loading
-                ? const Center(child: CircularProgressIndicator())
+                ? MzGridSkel(delegate: videoGridDelegate(context))
                 : _items.isEmpty
-                ? const Center(child: CatText('这个 UP 还没有视频'))
+                ? const CenterScroll(
+                    child: MzEmpty(
+                      title: '这个 UP 还没有视频',
+                      icon: Icons.video_library_outlined,
+                    ),
+                  )
                 : CustomScrollView(
                     controller: _scroll,
                     slivers: [

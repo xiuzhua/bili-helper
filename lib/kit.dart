@@ -846,90 +846,93 @@ class MzSeg extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final z = context.mz;
     final n = labels.length;
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: z.sunk,
-        borderRadius: BorderRadius.circular(Rd.pill),
-      ),
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: AnimatedAlign(
-              duration: calm(context) ? Duration.zero : Mo.slow,
-              curve: Mo.spring,
-              alignment: Alignment(n <= 1 ? 0 : -1 + 2 * index / (n - 1), 0),
-              child: FractionallySizedBox(
-                widthFactor: 1 / n,
-                heightFactor: 1,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: z.dark ? cs.surfaceContainerHighest : z.card,
-                    borderRadius: BorderRadius.circular(Rd.pill),
-                    boxShadow: z.raised,
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.35, // 几格挤一行，字再大就看不全了
+      child: Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: z.sunk,
+          borderRadius: BorderRadius.circular(Rd.pill),
+        ),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: AnimatedAlign(
+                duration: calm(context) ? Duration.zero : Mo.slow,
+                curve: Mo.spring,
+                alignment: Alignment(n <= 1 ? 0 : -1 + 2 * index / (n - 1), 0),
+                child: FractionallySizedBox(
+                  widthFactor: 1 / n,
+                  heightFactor: 1,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: z.dark ? cs.surfaceContainerHighest : z.card,
+                      borderRadius: BorderRadius.circular(Rd.pill),
+                      boxShadow: z.raised,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          Row(
-            children: [
-              for (var i = 0; i < n; i++)
-                Expanded(
-                  child: Semantics(
-                    button: true,
-                    selected: i == index,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () {
-                        if (i == index) return;
-                        HapticFeedback.selectionClick();
-                        onTap(i);
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 9,
-                          horizontal: 4,
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            if (icons != null) ...[
-                              Icon(
-                                icons![i],
-                                size: 16,
-                                color: i == index
-                                    ? cs.primary
-                                    : cs.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: 5),
-                            ],
-                            Flexible(
-                              child: Text(
-                                labels[i],
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  height: 1.3,
+            Row(
+              children: [
+                for (var i = 0; i < n; i++)
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      selected: i == index,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {
+                          if (i == index) return;
+                          HapticFeedback.selectionClick();
+                          onTap(i);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 9,
+                            horizontal: 4,
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              if (icons != null) ...[
+                                Icon(
+                                  icons![i],
+                                  size: 16,
                                   color: i == index
-                                      ? cs.onSurface
+                                      ? cs.primary
                                       : cs.onSurfaceVariant,
-                                  fontWeight: i == index
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
+                                ),
+                                const SizedBox(width: 5),
+                              ],
+                              Flexible(
+                                child: Text(
+                                  labels[i],
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    height: 1.3,
+                                    color: i == index
+                                        ? cs.onSurface
+                                        : cs.onSurfaceVariant,
+                                    fontWeight: i == index
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1160,6 +1163,37 @@ class _EqPainter extends CustomPainter {
 }
 
 // ---------------- 加载 / 空 / 出错 ----------------
+
+/// 小号加载动画：戴猫耳的爪子牌一呼一吸。列表末尾、弹窗里用；整页加载用骨架屏
+class MzLoading extends StatelessWidget {
+  final double size;
+  const MzLoading({super.key, this.size = 44});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: '加载中',
+    child: MzShimmer(
+      child: Padding(
+        padding: EdgeInsets.only(top: size * 0.2),
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            shape: EarsBorder(radius: size * 0.36, ear: size * 0.18),
+            gradient: context.mz.candyDeep,
+          ),
+          child: SizedBox(
+            width: size,
+            height: size * 0.88,
+            child: Icon(
+              Icons.pets_rounded,
+              size: size * 0.46,
+              color: Colors.white,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
 
 /// 骨架屏的一块。外面要套 [MzShimmer] 才会一起扫光（一个动画管整页）
 class MzSkel extends StatelessWidget {

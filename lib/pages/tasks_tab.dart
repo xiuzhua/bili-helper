@@ -4,7 +4,6 @@ import '../api.dart';
 import '../batch.dart';
 import '../store.dart';
 import '../ui.dart';
-import '../adapt.dart';
 import '../widgets.dart';
 import 'downloads_page.dart';
 import 'plan_page.dart';
@@ -247,38 +246,47 @@ class TasksTab extends StatelessWidget {
           ),
           const SizedBox(width: 18),
           Expanded(
-            child: Wrap(
-              spacing: 16,
-              runSpacing: 8,
+            child: Column(
               children: [
-                for (final (t, n, c) in [
-                  ('进行中', b.count(JobState.running), z.find.base),
-                  ('等待', b.count(JobState.waiting), cs.onSurfaceVariant),
-                  ('暂停', paused, z.ai.base),
-                  ('完成', b.count(JobState.done), z.down.base),
-                  ('跳过', b.count(JobState.skipped), z.data.base),
-                  ('失败', b.count(JobState.failed), cs.error),
-                ])
-                  SizedBox(
-                    width: tallFor(context, 46),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '$n',
-                          style: Ty.num(20, color: n == 0 ? cs.outline : c),
-                        ),
-                        Text(
-                          t,
-                          maxLines: 1,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: cs.onSurfaceVariant,
+                for (final row in [
+                  [
+                    ('进行中', b.count(JobState.running), z.find.base),
+                    ('等待', b.count(JobState.waiting), cs.onSurfaceVariant),
+                    ('暂停', paused, z.ai.base),
+                  ],
+                  [
+                    ('完成', b.count(JobState.done), z.down.base),
+                    ('跳过', b.count(JobState.skipped), z.data.base),
+                    ('失败', b.count(JobState.failed), cs.error),
+                  ],
+                ]) ...[
+                  if (row.first.$1 == '完成') const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      for (final (t, n, c) in row)
+                        Expanded(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '$n',
+                                  style: Ty.num(
+                                    21,
+                                    color: n == 0 ? cs.outline : c,
+                                  ),
+                                ),
+                                const SizedBox(height: 1),
+                                Text(t, style: Ty.sub(context)),
+                              ],
+                            ),
                           ),
                         ),
-                      ],
-                    ),
+                    ],
                   ),
+                ],
               ],
             ),
           ),

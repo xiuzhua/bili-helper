@@ -6,6 +6,7 @@ import '../api.dart';
 import '../store.dart';
 import '../comments.dart';
 import '../catfood.dart';
+import '../ui.dart';
 import 'cmt_scrape_page.dart';
 
 class CommentsPage extends StatefulWidget {
@@ -255,7 +256,7 @@ class _CommentsPageState extends State<CommentsPage> {
           rows.add(
             const Padding(
               padding: EdgeInsets.all(8),
-              child: Center(child: CircularProgressIndicator()),
+              child: Center(child: MzLoading()),
             ),
           );
         } else {
@@ -320,7 +321,7 @@ class _CommentsPageState extends State<CommentsPage> {
                 else if (_loading)
                   const Padding(
                     padding: EdgeInsets.all(20),
-                    child: Center(child: CircularProgressIndicator()),
+                    child: Center(child: MzLoading()),
                   )
                 else if (_end)
                   Padding(

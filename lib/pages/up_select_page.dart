@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import '../store.dart';
+import '../ui.dart';
 
 /// 从关注列表里勾选要自动关照的 UP
 class UpSelectPage extends StatefulWidget {
@@ -90,7 +91,7 @@ class _UpSelectPageState extends State<UpSelectPage> {
             ),
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const MzListSkel(count: 8, thumb: 48)
                 : shown.isEmpty
                 ? const Center(child: Text('关注列表是空的，先用这个号关注几个 UP 吧'))
                 : ListView.builder(

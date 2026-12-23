@@ -1801,106 +1801,107 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Widget _notLogged(BuildContext context) {
-    return Backdrop(
-      color: context.tint.terracotta,
-      height: 520,
-      child: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(28),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // 猫从票后面探头
-                SizedBox(
-                  width: 280,
-                  child: Stack(
-                    alignment: Alignment.topCenter,
-                    children: [
-                      const MzPeek(width: 190),
-                      Padding(
-                        padding: const EdgeInsets.only(top: 104),
-                        child: FanStack(
-                          width: 210,
-                          height: 176,
-                          front: Ticket(
-                            axis: Axis.horizontal,
-                            cut: 112,
-                            radius: 26,
-                            gradient: context.mz.candyDeep,
-                            stubColor: context.mz.card,
-                            child: Column(
-                              children: [
-                                SizedBox(
-                                  height: 112,
-                                  child: Center(
-                                    child: Text(
-                                      '喵载',
-                                      style: serifStyle(
-                                        44,
-                                        color: Colors.white,
+    return Stack(
+      children: [
+        const MzAura(height: 620),
+        SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(28),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // 猫从票后面探头
+                  SizedBox(
+                    width: 300,
+                    child: Stack(
+                      alignment: Alignment.topCenter,
+                      children: [
+                        const MzPeek(width: 216),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 118),
+                          child: FanStack(
+                            width: 232,
+                            height: 184,
+                            front: Ticket(
+                              axis: Axis.horizontal,
+                              cut: 112,
+                              radius: 26,
+                              gradient: context.mz.candyDeep,
+                              stubColor: context.mz.card,
+                              child: Column(
+                                children: [
+                                  SizedBox(
+                                    height: 112,
+                                    child: Center(
+                                      child: Text(
+                                        '喵载',
+                                        style: serifStyle(
+                                          44,
+                                          color: Colors.white,
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
-                                Expanded(
-                                  child: Center(
-                                    child: Text(
-                                      Plat.desktop
-                                          ? '搜索 · 下载 · 播放'
-                                          : '听歌 · 学习 · 下载',
-                                      style: Ty.sub(context),
+                                  Expanded(
+                                    child: Center(
+                                      child: Text(
+                                        Plat.desktop
+                                            ? '搜索 · 下载 · 播放'
+                                            : '听歌 · 学习 · 下载',
+                                        style: Ty.sub(context),
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 28),
-                Text(
-                  Plat.desktop
-                      ? '视频下载 · 搜索 · AI 助手\n不登录也能先逛逛，登录用手机 B站 扫码'
-                      : '自动点赞投币 · 批量处理 · 视频下载\n建议用小号扫码登录',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    height: 1.6,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  const SizedBox(height: 28),
+                  Text(
+                    Plat.desktop
+                        ? '视频下载 · 搜索 · AI 助手\n不登录也能先逛逛，登录用手机 B站 扫码'
+                        : '自动点赞投币 · 批量处理 · 视频下载\n建议用小号扫码登录',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      height: 1.6,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 22),
-                MzButton(
-                  '扫码登录',
-                  icon: Icons.qr_code_scanner,
-                  height: 54,
-                  onTap: _login,
-                ),
-                const SizedBox(height: 8),
-                TextButton(
-                  onPressed: _enterGuest,
-                  child: const Text('先不登录，随便看看'),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const GuidePage()),
+                  const SizedBox(height: 22),
+                  MzButton(
+                    '扫码登录',
+                    icon: Icons.qr_code_scanner,
+                    height: 54,
+                    onTap: _login,
                   ),
-                  child: const Text('新手教程'),
-                ),
-                if (_status.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 16),
-                    child: Text(_status, textAlign: TextAlign.center),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: _enterGuest,
+                    child: const Text('先不登录，随便看看'),
                   ),
-              ],
+                  TextButton(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const GuidePage()),
+                    ),
+                    child: const Text('新手教程'),
+                  ),
+                  if (_status.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: Text(_status, textAlign: TextAlign.center),
+                    ),
+                ],
+              ),
             ),
           ),
         ),
-      ),
+      ],
     );
   }
 }

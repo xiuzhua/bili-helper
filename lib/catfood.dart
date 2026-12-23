@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'kit.dart';
 import 'store.dart';
 
 /// v1.4：猫粮模式。打开后界面换成猫娘贴纸和猫娘口吻，AI 也会发表情包。
@@ -177,7 +178,7 @@ class CatText extends StatelessWidget {
   );
 }
 
-/// 加载中：关着是原来的转圈，打开后是在敲电脑的猫娘
+/// 加载中：关着是戴猫耳的爪子牌，打开后是在敲电脑的猫娘
 class CatLoading extends StatelessWidget {
   const CatLoading({super.key});
 
@@ -185,7 +186,7 @@ class CatLoading extends StatelessWidget {
   Widget build(BuildContext context) => ValueListenableBuilder<bool>(
     valueListenable: CatFood.mode,
     builder: (context, on, _) => !on
-        ? const CircularProgressIndicator()
+        ? const MzLoading()
         : const Column(
             mainAxisSize: MainAxisSize.min,
             children: [

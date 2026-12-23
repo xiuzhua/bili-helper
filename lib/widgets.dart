@@ -742,6 +742,122 @@ String videoExtras() {
   return l.isEmpty ? '' : '（${l.join('、')}）';
 }
 
+/// 每种任务的功能色
+Hue kindHue(BuildContext c, JobKind k) => switch (k) {
+  JobKind.video => c.mz.find,
+  JobKind.mp3 => c.mz.music,
+  JobKind.subtitle => c.mz.study,
+  JobKind.danmaku => c.mz.ai,
+  JobKind.cover || JobKind.dynImg => c.mz.data,
+  _ => c.mz.down,
+};
+
+/// 下载面板里的一行：点一下勾上，勾上整行变色；[more] 是勾上后才出来的细项
+class _KindRow extends StatelessWidget {
+  final IconData icon;
+  final Hue hue;
+  final String title, sub;
+  final bool on;
+  final VoidCallback onTap;
+  final Widget? more;
+  const _KindRow({
+    required this.icon,
+    required this.hue,
+    required this.title,
+    required this.sub,
+    required this.on,
+    required this.onTap,
+    this.more,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final z = context.mz;
+    return AnimatedContainer(
+      duration: calm(context) ? Duration.zero : Mo.base,
+      curve: Mo.out,
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      decoration: BoxDecoration(
+        color: on ? hue.soft : Colors.transparent,
+        borderRadius: BorderRadius.circular(Rd.l),
+        border: Border.all(
+          color: on ? hue.base.withValues(alpha: 0.45) : z.edge,
+        ),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              checked: on,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(Rd.l),
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  onTap();
+                },
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 11, 14, 11),
+                  child: Row(
+                    children: [
+                      MzIcon(icon, hue: hue, solid: on, size: 40),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              style: Ty.row(
+                                context,
+                              ).copyWith(fontWeight: FontWeight.w700),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(sub, style: Ty.sub(context)),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      AnimatedContainer(
+                        duration: Mo.fast,
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: on ? hue.base : Colors.transparent,
+                          border: Border.all(
+                            width: 1.6,
+                            color: on
+                                ? hue.base
+                                : Theme.of(context).colorScheme.outline,
+                          ),
+                        ),
+                        child: on
+                            ? const Icon(
+                                Icons.check_rounded,
+                                size: 16,
+                                color: Colors.white,
+                              )
+                            : null,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (on && more != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                child: more,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// 选要下载什么（可多选）。返回 null = 取消。只要种类、不挑清晰度时用（比如按 UP 批量下）
 Future<Set<JobKind>?> pickDlKinds(
   BuildContext context, {
@@ -850,205 +966,213 @@ Future<DlPlan?> pickDlPlan(
           afmts: fmts.toList(),
         ).count;
         return SafeArea(
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('下载哪些？（可多选）', style: Theme.of(ctx).textTheme.titleMedium),
-                const SizedBox(height: 4),
-                for (final k in kinds) ...[
-                  CheckboxListTile(
-                    value: sel.contains(k),
-                    secondary: Icon(kindIcon(k)),
-                    title: Text(switch (k) {
-                      JobKind.video => '视频',
-                      JobKind.mp3 => '只要音频',
-                      JobKind.cover => '视频封面',
-                      JobKind.face => 'UP 头像',
-                      JobKind.subtitle => '字幕（txt / md / srt）',
-                      JobKind.danmaku => '弹幕（ass / xml）',
-                      _ => k.label,
-                    }),
-                    subtitle: Text(
-                      variants && k == JobKind.video
-                          ? '${dlDesc(k).replaceFirst(qnLabel(st.dlQn), '')}（清晰度在下面挑）'
-                          : variants && k == JobKind.mp3
-                          ? '码率 ${st.mp3Kbps}k；格式在下面挑'
-                          : dlDesc(k),
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                    onChanged: (v) =>
-                        set(() => v == true ? sel.add(k) : sel.remove(k)),
-                  ),
-                  if (variants && k == JobKind.video && sel.contains(k))
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(72, 0, 16, 6),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          FutureBuilder<DlSizes?>(
-                            future: sizes,
-                            builder: (_, snap) => chips<int>(
-                              dlQnChoices,
-                              qns,
-                              (q) {
-                                final base = q > 80
-                                    ? '${qnLabel(q)} ★'
-                                    : qnLabel(q);
-                                final b = snap.data?.video[q] ?? 0;
-                                return b > 0 ? '$base · ${sizeText(b)}' : base;
-                              },
-                              qMulti,
-                              (v) => qMulti = v,
-                            ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('下载哪些？', style: Ty.card(ctx)),
+                      const SizedBox(height: 2),
+                      Text('可以勾好几种，会记住你这次勾的', style: Ty.sub(ctx)),
+                      const SizedBox(height: 12),
+                      for (final k in kinds)
+                        _KindRow(
+                          icon: kindIcon(k),
+                          hue: kindHue(ctx, k),
+                          title: switch (k) {
+                            JobKind.video => '视频',
+                            JobKind.mp3 => '只要音频',
+                            JobKind.cover => '视频封面',
+                            JobKind.face => 'UP 头像',
+                            JobKind.subtitle => '字幕（txt / md / srt）',
+                            JobKind.danmaku => '弹幕（ass / xml）',
+                            _ => k.label,
+                          },
+                          sub: variants && k == JobKind.video
+                              ? '${dlDesc(k).replaceFirst(qnLabel(st.dlQn), '').trim()}（清晰度在下面挑）'
+                              : variants && k == JobKind.mp3
+                              ? '码率 ${st.mp3Kbps}k；格式在下面挑'
+                              : dlDesc(k),
+                          on: sel.contains(k),
+                          onTap: () => set(
+                            () => sel.contains(k) ? sel.remove(k) : sel.add(k),
                           ),
-                          hint(qMulti, qns.length, () {
-                            qMulti = false;
-                            final keep = qns.first;
-                            qns
-                              ..clear()
-                              ..add(keep);
-                          }),
-                        ],
-                      ),
-                    ),
-                  if (variants && k == JobKind.mp3 && sel.contains(k))
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(72, 0, 16, 6),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          FutureBuilder<DlSizes?>(
-                            future: sizes,
-                            builder: (_, snap) => chips<String>(
-                              const ['mp3', 'm4a'],
-                              fmts,
-                              (f) {
-                                final d = snap.data;
-                                final b = d == null
-                                    ? 0
-                                    : (f == 'mp3' ? d.mp3 : d.m4a);
-                                final base = f == 'mp3'
-                                    ? 'MP3（转码，哪都能放）'
-                                    : 'M4A（不转码，最快）';
-                                return b > 0 ? '$base · ${sizeText(b)}' : base;
-                              },
-                              fMulti,
-                              (v) => fMulti = v,
-                            ),
-                          ),
-                          hint(fMulti, fmts.length, () {
-                            fMulti = false;
-                            final keep = fmts.first;
-                            fmts
-                              ..clear()
-                              ..add(keep);
-                          }),
-                        ],
-                      ),
-                    ),
-                ],
-                // v1.6：大小是估的
-                if (variants &&
-                    sizes != null &&
-                    (sel.contains(JobKind.video) || sel.contains(JobKind.mp3)))
-                  FutureBuilder<DlSizes?>(
-                    future: sizes,
-                    builder: (_, snap) => Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-                      child: Text(
-                        snap.connectionState != ConnectionState.done
-                            ? '正在估每档大概多大…'
-                            : snap.data == null
-                            ? '这个视频估不出大小'
-                            : '大小按 B站 给的码率估算，实际可能差一两成$sizeNote；'
-                                  '没标大小的档这个账号拿不到',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: cs.onSurfaceVariant,
+                          more: !variants
+                              ? null
+                              : k == JobKind.video
+                              ? Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    FutureBuilder<DlSizes?>(
+                                      future: sizes,
+                                      builder: (_, snap) => chips<int>(
+                                        dlQnChoices,
+                                        qns,
+                                        (q) {
+                                          final base = q > 80
+                                              ? '${qnLabel(q)} ★'
+                                              : qnLabel(q);
+                                          final b = snap.data?.video[q] ?? 0;
+                                          return b > 0
+                                              ? '$base · ${sizeText(b)}'
+                                              : base;
+                                        },
+                                        qMulti,
+                                        (v) => qMulti = v,
+                                      ),
+                                    ),
+                                    hint(qMulti, qns.length, () {
+                                      qMulti = false;
+                                      final keep = qns.first;
+                                      qns
+                                        ..clear()
+                                        ..add(keep);
+                                    }),
+                                  ],
+                                )
+                              : k == JobKind.mp3
+                              ? Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    FutureBuilder<DlSizes?>(
+                                      future: sizes,
+                                      builder: (_, snap) => chips<String>(
+                                        const ['mp3', 'm4a'],
+                                        fmts,
+                                        (f) {
+                                          final d = snap.data;
+                                          final b = d == null
+                                              ? 0
+                                              : (f == 'mp3' ? d.mp3 : d.m4a);
+                                          final base = f == 'mp3'
+                                              ? 'MP3（转码，哪都能放）'
+                                              : 'M4A（不转码，最快）';
+                                          return b > 0
+                                              ? '$base · ${sizeText(b)}'
+                                              : base;
+                                        },
+                                        fMulti,
+                                        (v) => fMulti = v,
+                                      ),
+                                    ),
+                                    hint(fMulti, fmts.length, () {
+                                      fMulti = false;
+                                      final keep = fmts.first;
+                                      fmts
+                                        ..clear()
+                                        ..add(keep);
+                                    }),
+                                  ],
+                                )
+                              : null,
                         ),
-                      ),
-                    ),
-                  ),
-                if (variants &&
-                    sel.contains(JobKind.video) &&
-                    qns.any((q) => q > 80))
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-                    child: Text(
-                      '★ 一般要大会员；拿不到会自动降到能拿到的最高档',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                const Divider(height: 16),
-                // v1.5：后台下载不限速（电池优化）
-                FutureBuilder<bool>(
-                  future: battery,
-                  builder: (c, snap) => snap.data == false
-                      ? ListTile(
-                          dense: true,
-                          leading: const Icon(Icons.battery_alert_outlined),
-                          title: const Text('后台下载不限速'),
-                          subtitle: Text(
-                            '未开启：锁屏后可能被系统限速',
-                            style: TextStyle(color: cs.tertiary),
+                      // v1.6：大小是估的
+                      if (variants &&
+                          sizes != null &&
+                          (sel.contains(JobKind.video) ||
+                              sel.contains(JobKind.mp3)))
+                        FutureBuilder<DlSizes?>(
+                          future: sizes,
+                          builder: (_, snap) => Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                            child: Text(
+                              snap.connectionState != ConnectionState.done
+                                  ? '正在估每档大概多大…'
+                                  : snap.data == null
+                                  ? '这个视频估不出大小'
+                                  : '大小按 B站 给的码率估算，实际可能差一两成$sizeNote；'
+                                        '没标大小的档这个账号拿不到',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
                           ),
-                          trailing: TextButton(
-                            onPressed: () => Native.requestBattery(),
-                            child: const Text('去开启'),
+                        ),
+                      if (variants &&
+                          sel.contains(JobKind.video) &&
+                          qns.any((q) => q > 80))
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                          child: Text(
+                            '★ 一般要大会员；拿不到会自动降到能拿到的最高档',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: cs.onSurfaceVariant,
+                            ),
                           ),
-                        )
-                      : const SizedBox.shrink(),
-                ),
-                // v1.5：用流量时
-                ListTile(
-                  dense: true,
-                  leading: const Icon(Icons.signal_cellular_alt_rounded),
-                  title: const Text('用手机流量时'),
-                  subtitle: Text(NetGuard.label(NetGuard.mode)),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () async {
-                    await pickNetMode(ctx);
-                    set(() {});
-                  },
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      onPressed: sel.isEmpty
-                          ? null
-                          : () {
-                              st.setList('dlLastKinds', [
-                                for (final k in sel) k.name,
-                              ]);
-                              final defQ =
-                                  qns.length == 1 && qns.first == st.dlQn;
-                              final defF =
-                                  fmts.length == 1 && fmts.first == st.audioFmt;
-                              Navigator.pop(
-                                ctx,
-                                DlPlan(
-                                  {...sel},
-                                  qns: !variants || defQ
-                                      ? const []
-                                      : qns.toList(),
-                                  afmts: !variants || defF
-                                      ? const []
-                                      : fmts.toList(),
+                        ),
+                      const Divider(height: 16),
+                      // v1.5：后台下载不限速（电池优化）
+                      FutureBuilder<bool>(
+                        future: battery,
+                        builder: (c, snap) => snap.data == false
+                            ? ListTile(
+                                dense: true,
+                                leading: const Icon(
+                                  Icons.battery_alert_outlined,
                                 ),
-                              );
-                            },
-                      child: Text('开始下载（$total 种）'),
-                    ),
+                                title: const Text('后台下载不限速'),
+                                subtitle: Text(
+                                  '未开启：锁屏后可能被系统限速',
+                                  style: TextStyle(color: cs.tertiary),
+                                ),
+                                trailing: TextButton(
+                                  onPressed: () => Native.requestBattery(),
+                                  child: const Text('去开启'),
+                                ),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                      // v1.5：用流量时
+                      ListTile(
+                        dense: true,
+                        leading: const Icon(Icons.signal_cellular_alt_rounded),
+                        title: const Text('用手机流量时'),
+                        subtitle: Text(NetGuard.label(NetGuard.mode)),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () async {
+                          await pickNetMode(ctx);
+                          set(() {});
+                        },
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: MzButton(
+                  '开始下载（$total 种）',
+                  icon: Icons.download_rounded,
+                  wide: true,
+                  height: 52,
+                  onTap: sel.isEmpty
+                      ? null
+                      : () {
+                          st.setList('dlLastKinds', [
+                            for (final k in sel) k.name,
+                          ]);
+                          final defQ = qns.length == 1 && qns.first == st.dlQn;
+                          final defF =
+                              fmts.length == 1 && fmts.first == st.audioFmt;
+                          Navigator.pop(
+                            ctx,
+                            DlPlan(
+                              {...sel},
+                              qns: !variants || defQ ? const [] : qns.toList(),
+                              afmts: !variants || defF
+                                  ? const []
+                                  : fmts.toList(),
+                            ),
+                          );
+                        },
+                ),
+              ),
+            ],
           ),
         );
       },

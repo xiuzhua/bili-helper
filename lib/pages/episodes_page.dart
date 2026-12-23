@@ -4,6 +4,7 @@ import '../api.dart';
 import '../batch.dart';
 import '../dl_rules.dart';
 import '../widgets.dart';
+import '../ui.dart';
 import 'at_page.dart';
 import 'notebook_page.dart';
 
@@ -15,7 +16,7 @@ Future<void> openEpisodes(BuildContext context, VideoItem v, int myMid) async {
   showDialog(
     context: context,
     barrierDismissible: false,
-    builder: (_) => const Center(child: CircularProgressIndicator()),
+    builder: (_) => const Center(child: MzLoading()),
   );
   VideoDetail? d;
   String err = '';

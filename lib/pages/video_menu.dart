@@ -20,6 +20,7 @@ import 'share_card_page.dart';
 import 'stein_page.dart';
 import 'words_page.dart';
 import '../adapt.dart';
+import '../ui.dart';
 
 /// v1.2.0：长按视频弹出的菜单：在线预览 / AI 总结（v1.3.0）/ 只听声音 / 分享卡片 / 选集分P
 Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
@@ -32,17 +33,65 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-              child: Text(
-                v.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(ctx).textTheme.titleMedium,
+            // 顶上一条封面，看得出是在操作哪个视频
+            Container(
+              margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(Rd.l),
+              ),
+              child: Stack(
+                children: [
+                  Positioned.fill(child: MzCoverAura(v.cover, dim: 0.46)),
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
+                      children: [
+                        Cover(v, w: 112),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                v.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  height: 1.35,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                [
+                                  if (v.upName.isNotEmpty) v.upName,
+                                  if (v.pubTs > 0) agoText(v.pubTs),
+                                ].join(' · '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xE6FFFFFF),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
             ListTile(
-              leading: const Icon(Icons.play_circle_outline),
+              leading: MzIcon(
+                Icons.play_circle_outline,
+                hue: ctx.mz.find,
+                size: 38,
+              ),
               title: const Text('在线预览'),
               subtitle: const Text('下载前先看一眼，可换清晰度和分P'),
               onTap: () {
@@ -55,7 +104,11 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
             ),
             // v1.5：只下载其中一段
             ListTile(
-              leading: const Icon(Icons.content_cut_rounded),
+              leading: MzIcon(
+                Icons.content_cut_rounded,
+                hue: ctx.mz.find,
+                size: 38,
+              ),
               title: const Text('只下载其中一段'),
               subtitle: const Text('填开始和结束时间，或让 AI 从字幕里挑'),
               onTap: () {
@@ -64,7 +117,11 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.auto_awesome_outlined),
+              leading: MzIcon(
+                Icons.auto_awesome_outlined,
+                hue: ctx.mz.ai,
+                size: 38,
+              ),
               title: const Text('AI 总结'),
               subtitle: const Text('打开前先看看讲了什么，点时间直接跳过去'),
               onTap: () {
@@ -73,7 +130,11 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.school_outlined),
+              leading: MzIcon(
+                Icons.school_outlined,
+                hue: ctx.mz.study,
+                size: 38,
+              ),
               title: const Text('用这个视频学习'),
               subtitle: const Text('章节、问答、笔记、导图、测验和错题本'),
               onTap: () {
@@ -83,7 +144,11 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
             ),
             // v1.5：网课笔记 / 单词卡
             ListTile(
-              leading: const Icon(Icons.task_alt_rounded),
+              leading: MzIcon(
+                Icons.task_alt_rounded,
+                hue: ctx.mz.study,
+                size: 38,
+              ),
               title: const Text('课后小结'),
               subtitle: const Text('看完这节课：AI 出知识点小结和几道小测，记进网课笔记'),
               onTap: () {
@@ -92,7 +157,11 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.style_outlined),
+              leading: MzIcon(
+                Icons.style_outlined,
+                hue: ctx.mz.study,
+                size: 38,
+              ),
               title: const Text('挑生词做单词卡'),
               subtitle: const Text('英文视频：从字幕里挑高考生词，加进每日单词卡'),
               onTap: () {
@@ -103,19 +172,29 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
             // v1.3：自己的投稿可以改标题 / 封面
             if (myMid > 0 && v.upMid == myMid)
               ListTile(
-                leading: const Icon(Icons.edit_note_rounded),
+                leading: MzIcon(
+                  Icons.edit_note_rounded,
+                  hue: ctx.mz.data,
+                  size: 38,
+                ),
                 title: const Text('改标题 / 封面'),
                 subtitle: const Text('只能改自己的投稿，改完会重新审核'),
                 onTap: () {
                   Navigator.pop(ctx);
                   Navigator.push(
                     context,
-                    MaterialPageRoute(builder: (_) => EditMyVideoPage(video: v)),
+                    MaterialPageRoute(
+                      builder: (_) => EditMyVideoPage(video: v),
+                    ),
                   );
                 },
               ),
             ListTile(
-              leading: const Icon(Icons.watch_later_outlined),
+              leading: MzIcon(
+                Icons.watch_later_outlined,
+                hue: ctx.mz.data,
+                size: 38,
+              ),
               title: const Text('稍后再看'),
               onTap: () async {
                 Navigator.pop(ctx);
@@ -133,7 +212,11 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.thumb_down_off_alt_outlined),
+              leading: MzIcon(
+                Icons.thumb_down_off_alt_outlined,
+                hue: ctx.mz.data,
+                size: 38,
+              ),
               title: const Text('取消点赞'),
               subtitle: const Text('只能撤销赞，投出去的硬币撤不回'),
               onTap: () async {
@@ -152,7 +235,7 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.not_interested),
+              leading: MzIcon(Icons.not_interested, hue: ctx.mz.data, size: 38),
               title: const Text('不感兴趣'),
               subtitle: const Text('发现页不再显示这个视频'),
               onTap: () {
@@ -165,7 +248,11 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
             ),
             if (v.upName.isNotEmpty)
               ListTile(
-                leading: const Icon(Icons.person_off_outlined),
+                leading: MzIcon(
+                  Icons.person_off_outlined,
+                  hue: ctx.mz.data,
+                  size: 38,
+                ),
                 title: Text('屏蔽 UP「${v.upName}」'),
                 subtitle: const Text('发现页不再显示 TA 的视频，可在筛选里删掉'),
                 onTap: () {
@@ -178,7 +265,7 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
                 },
               ),
             ListTile(
-              leading: const Icon(Icons.call_split),
+              leading: MzIcon(Icons.call_split, hue: ctx.mz.ai, size: 38),
               title: const Text('互动视频分支'),
               subtitle: const Text('一段段选剧情，记住走过的，重看时跳过'),
               onTap: () {
@@ -191,7 +278,11 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
             ),
             if (!StudyFocus.I.commentsHidden) // v1.5：专注时藏起评论区
               ListTile(
-                leading: const Icon(Icons.forum_outlined),
+                leading: MzIcon(
+                  Icons.forum_outlined,
+                  hue: ctx.mz.down,
+                  size: 38,
+                ),
                 title: const Text('评论区'),
                 subtitle: const Text('看全部评论和楼中楼，可以一条条回复'),
                 onTap: () {
@@ -204,7 +295,11 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
               ),
             if (!StudyFocus.I.commentsHidden)
               ListTile(
-                leading: const Icon(Icons.save_alt_rounded),
+                leading: MzIcon(
+                  Icons.save_alt_rounded,
+                  hue: ctx.mz.down,
+                  size: 38,
+                ),
                 title: const Text('抓取评论'),
                 subtitle: const Text('导出成网页 / Excel / CSV，可以让 AI 总结大家在说什么'),
                 onTap: () {
@@ -213,7 +308,11 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
                 },
               ),
             ListTile(
-              leading: const Icon(Icons.headphones_rounded),
+              leading: MzIcon(
+                Icons.headphones_rounded,
+                hue: ctx.mz.music,
+                size: 38,
+              ),
               title: const Text('只听声音'),
               subtitle: const Text('不看画面，切到后台也接着放'),
               onTap: () async {
@@ -222,7 +321,11 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.playlist_add_rounded),
+              leading: MzIcon(
+                Icons.playlist_add_rounded,
+                hue: ctx.mz.music,
+                size: 38,
+              ),
               title: const Text('加到歌单'),
               subtitle: const Text('在线的歌也能放进听歌区的歌单'),
               onTap: () async {
@@ -234,7 +337,7 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.image_outlined),
+              leading: MzIcon(Icons.image_outlined, hue: ctx.mz.down, size: 38),
               title: const Text('分享卡片'),
               subtitle: const Text('做成带封面和二维码的图片'),
               onTap: () {
@@ -246,7 +349,11 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.video_library_outlined),
+              leading: MzIcon(
+                Icons.video_library_outlined,
+                hue: ctx.mz.find,
+                size: 38,
+              ),
               title: const Text('选集 / 分P'),
               subtitle: const Text('合集里挑几个，或者多 P 视频挑几P'),
               onTap: () {

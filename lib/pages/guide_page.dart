@@ -53,13 +53,14 @@ class _GuidePageState extends State<GuidePage> {
                 CatSticker(s.sticker, size: 132)
               else
                 Container(
-                  width: 96,
+                  width: 108,
                   height: 96,
-                  decoration: BoxDecoration(
-                    color: cs.secondaryContainer,
-                    borderRadius: BorderRadius.circular(28),
+                  margin: const EdgeInsets.only(top: 16),
+                  decoration: ShapeDecoration(
+                    shape: const EarsBorder(radius: 34, ear: 17),
+                    gradient: context.mz.candyDeep,
                   ),
-                  child: Icon(s.icon, size: 46, color: cs.onSecondaryContainer),
+                  child: Icon(s.icon, size: 46, color: Colors.white),
                 ),
               const SizedBox(height: 20),
               Text(

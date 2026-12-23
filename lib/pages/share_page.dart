@@ -4,9 +4,11 @@ import '../api.dart';
 import '../batch.dart';
 import '../share_parse.dart';
 import '../widgets.dart';
+import '../ui.dart';
 import 'at_page.dart';
 import 'episodes_page.dart';
 import 'pgc_page.dart';
+import 'video_menu.dart';
 import 'videos_page.dart';
 import 'notebook_page.dart';
 
@@ -184,15 +186,15 @@ class _SharePageState extends State<SharePage> {
       body: ListView(
         children: [
           HintBar(widget.text.trim()),
-          if (_loading) const LinearProgressIndicator(),
+          if (_loading) const MzListSkel(count: 2, thumb: 72),
           if (empty)
             const Padding(
-              padding: EdgeInsets.all(32),
-              child: Text(
-                '这段文字里没找到 B站 视频或 UP 主链接\n'
-                '支持：b23.tv 短链、BV 号、av 号、space.bilibili.com 空间链接',
-                textAlign: TextAlign.center,
-                style: TextStyle(height: 1.6),
+              padding: EdgeInsets.only(top: 48),
+              child: MzEmpty(
+                icon: Icons.link_off_rounded,
+                sticker: 'door',
+                title: '没找到能打开的链接',
+                sub: '支持 b23.tv 短链、BV 号、av 号、\nspace.bilibili.com 空间链接',
               ),
             ),
           for (final u in _ups)
@@ -209,15 +211,31 @@ class _SharePageState extends State<SharePage> {
               ),
             ),
           for (final v in _videos) ...[
-            VideoTile(
-              v,
-              showUp: true,
-              selected: _sel.contains(v.aid),
-              onTap: () => setState(
-                () =>
-                    _sel.contains(v.aid) ? _sel.remove(v.aid) : _sel.add(v.aid),
+            if (_videos.length == 1)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
+                child: VideoHero(
+                  v,
+                  selected: _sel.contains(v.aid),
+                  onTap: () => setState(
+                    () => _sel.contains(v.aid)
+                        ? _sel.remove(v.aid)
+                        : _sel.add(v.aid),
+                  ),
+                  onLongPress: () => videoMenu(context, v, widget.myMid),
+                ),
+              )
+            else
+              VideoTile(
+                v,
+                showUp: true,
+                selected: _sel.contains(v.aid),
+                onTap: () => setState(
+                  () => _sel.contains(v.aid)
+                      ? _sel.remove(v.aid)
+                      : _sel.add(v.aid),
+                ),
               ),
-            ),
             if (_details[v.aid] case final d? when d.inSeason || d.multiPart)
               _epBar(d),
           ],

@@ -5,6 +5,7 @@ import '../batch.dart';
 import '../store.dart';
 import '../widgets.dart';
 import '../adapt.dart';
+import '../ui.dart';
 
 /// 发法的文字说明
 String atGroupLabel(int group, int people) {
@@ -545,7 +546,7 @@ class _AtListEditPageState extends State<AtListEditPage> {
           if (_loading)
             const SliverFillRemaining(
               hasScrollBody: false,
-              child: Center(child: CircularProgressIndicator()),
+              child: Center(child: MzLoading()),
             )
           else
             SliverList.builder(

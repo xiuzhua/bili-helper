@@ -250,7 +250,7 @@ class _ToyHubPageState extends State<ToyHubPage> {
             child: _items.isEmpty
                 ? Center(
                     child: _loading
-                        ? const CircularProgressIndicator()
+                        ? const MzLoading()
                         : Text(_tab == 'search' ? '输入关键词搜一搜' : '没有内容，点右上角刷新'),
                   )
                 : RefreshIndicator(
