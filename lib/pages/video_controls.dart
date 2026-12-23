@@ -314,7 +314,7 @@ class _VideoStageState extends State<VideoStage> {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               stops: [0, 0.30, 0.56, 1],
-              colors: [Color(0x9E000000), Color(0x12000000), Color(0x12000000), Color(0xC4000000)],
+              colors: [Color(0x8A000000), Color(0x08000000), Color(0x08000000), Color(0xC0000000)],
             ),
           ),
         ),
@@ -332,7 +332,7 @@ class _VideoStageState extends State<VideoStage> {
             ),
           ),
         ),
-        Center(
+        if (_scrub == null) Center(
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [

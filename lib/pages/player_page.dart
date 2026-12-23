@@ -857,23 +857,22 @@ class _PlayerPageState extends State<PlayerPage> {
           const SizedBox(height: 16),
           Padding(
             padding: side,
-            child: Row(
-              children: [
-                Expanded(child: _learn(context, z.ai, Icons.question_answer_outlined, '边看边问', '拿不准就问这一段', _liveAsk)),
-                if (_online) ...[
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _learn(
-                      context,
-                      z.study,
-                      _subOn ? Icons.subtitles_off_outlined : Icons.subtitles_outlined,
-                      _subOn ? '收起字幕' : '字幕 · 点词',
-                      _subOn ? '不看了就收起来' : '英文单词能点开',
-                      _toggleSubs,
-                    ),
-                  ),
-                ],
-              ],
+            child: Builder(
+              builder: (context) {
+                final a = _learn(context, z.ai, Icons.question_answer_outlined, '边看边问', '拿不准就问这一段', _liveAsk);
+                if (!_online) return a;
+                final b = _learn(
+                  context,
+                  z.study,
+                  _subOn ? Icons.subtitles_off_outlined : Icons.subtitles_outlined,
+                  _subOn ? '收起字幕' : '字幕 · 点词',
+                  _subOn ? '不看了就收起来' : '英文单词能点开',
+                  _toggleSubs,
+                );
+                // 字放很大时并排写不下，改成上下
+                if (MediaQuery.textScalerOf(context).scale(10) > 13) return Column(children: [a, const SizedBox(height: 10), b]);
+                return Row(children: [Expanded(child: a), const SizedBox(width: 10), Expanded(child: b)]);
+              },
             ),
           ),
         ],

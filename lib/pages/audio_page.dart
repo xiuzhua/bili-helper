@@ -35,8 +35,16 @@ class _AudioPageState extends State<AudioPage> {
   bool _side = false; // 宽屏右边：假 = 歌词，真 = 播放列表
   Duration? _drag;
 
+  // 整页铺满，刘海两边也是封面的颜色；按钮自己用 SafeArea 避开
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => SideInset.hold());
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.addPostFrameCallback((_) => SideInset.release());
     _lyr.dispose();
     super.dispose();
   }

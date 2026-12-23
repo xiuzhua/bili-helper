@@ -265,21 +265,23 @@ class _AboutState extends State<_About> {
 /// 底部的迷你播放条：在放东西时才出现。底色跟着封面走，下沿那条细线是进度；
 /// 点一下长成「正在听」，左右一划换歌
 class MiniPlayer extends StatelessWidget {
-  const MiniPlayer({super.key});
+  /// 同一个页面里只能有一条带 [hero]（封面飞到大页面）的，多出来的那条要关掉
+  final bool hero;
+  const MiniPlayer({super.key, this.hero = true});
 
   @override
   Widget build(BuildContext context) => NowBuilder(
     builder: (context, cur, playing) => cur == null
         // 没在放：高度也要占住导航条那一截。有底栏的页面，列表自己不会再避让
         ? const SafeArea(top: false, child: SizedBox.shrink())
-        : SafeArea(top: false, child: _MiniBar(cur, playing)),
+        : SafeArea(top: false, child: _MiniBar(cur, playing, hero)),
   );
 }
 
 class _MiniBar extends StatelessWidget {
   final AudioEntry cur;
-  final bool playing;
-  const _MiniBar(this.cur, this.playing);
+  final bool playing, hero;
+  const _MiniBar(this.cur, this.playing, this.hero);
 
   @override
   Widget build(BuildContext context) {
@@ -300,6 +302,7 @@ class _MiniBar extends StatelessWidget {
               child: InkWell(
                 onTap: () => openAudioPage(context),
                 child: GestureDetector(
+                  behavior: HitTestBehavior.opaque, // 字和字之间的空也能划
                   onHorizontalDragEnd: (d) {
                     final v = d.primaryVelocity ?? 0;
                     if (v < -240 && p.hasNext) p.seekToNext();
@@ -314,9 +317,12 @@ class _MiniBar extends StatelessWidget {
                             SizedBox(
                               width: 60,
                               height: 42,
-                              child: Hero(
-                                tag: nowCoverTag,
-                                child: NowCover(cover: cur.cover, tone: tone, radius: 13, decode: 72),
+                              child: HeroMode(
+                                enabled: hero,
+                                child: Hero(
+                                  tag: nowCoverTag,
+                                  child: NowCover(cover: cur.cover, tone: tone, radius: 13, decode: 72),
+                                ),
                               ),
                             ),
                             const SizedBox(width: 12),

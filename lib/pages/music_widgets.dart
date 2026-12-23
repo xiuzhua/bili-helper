@@ -120,7 +120,7 @@ class ContinueCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final h = tallFor(context, 196);
+    final h = tallFor(context, 196).clamp(196.0, 252.0);
     return ToneBuilder(
       cover: song.cover,
       builder: (context, tone, _, _) {
@@ -148,11 +148,11 @@ class ContinueCard extends StatelessWidget {
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
-                          stops: const [0, 0.30, 0.74, 1],
+                          stops: const [0, 0.42, 0.82, 1],
                           colors: [
-                            deep.bottom.withValues(alpha: 0.30),
-                            deep.bottom.withValues(alpha: 0.10),
-                            deep.bottom.withValues(alpha: 0.80),
+                            deep.bottom.withValues(alpha: 0),
+                            deep.bottom.withValues(alpha: 0),
+                            deep.bottom.withValues(alpha: 0.72),
                             deep.bottom.withValues(alpha: 0.94),
                           ],
                         ),
