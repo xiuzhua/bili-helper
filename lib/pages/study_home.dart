@@ -287,67 +287,58 @@ class _Hello extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final exam = Gaokao.next(now: now);
     final days = exam == null ? 0 : Gaokao.daysLeft(exam, now: now);
+    final small = TextStyle(fontSize: 13, color: cs.onSurfaceVariant);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 6, 0, 14),
+      padding: const EdgeInsets.fromLTRB(4, 6, 6, 0),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${now.month}月${now.day}日 周${_wk[now.weekday - 1]}',
-                  style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  left > 0
-                      ? '今天有 $left 件小事'
-                      : any
-                      ? '今天的都做完了'
-                      : '今天想学点什么',
-                  style: Ty.page(context).copyWith(fontSize: 27),
-                ),
-              ],
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  InkWell(
+                    borderRadius: BorderRadius.circular(Rd.s),
+                    onTap: onExam,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Text.rich(
+                        TextSpan(
+                          text:
+                              '${now.month}月${now.day}日 周${_wk[now.weekday - 1]}',
+                          children: [
+                            if (exam != null && days >= 0) ...[
+                              TextSpan(text: ' · 距离${exam.name} '),
+                              TextSpan(
+                                text: '$days',
+                                style: Ty.num(16, color: cs.primary),
+                              ),
+                              const TextSpan(text: ' 天'),
+                            ],
+                          ],
+                        ),
+                        style: small,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    left > 0
+                        ? '今天有 $left 件小事'
+                        : any
+                        ? '今天的都做完了'
+                        : '今天想学点什么',
+                    style: Ty.page(context).copyWith(fontSize: 28),
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(width: 8),
-          if (exam != null && days >= 0)
-            InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: onExam,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 2, 6, 2),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      '距离${exam.name}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                    Text.rich(
-                      TextSpan(
-                        text: '$days',
-                        style: Ty.num(24, color: cs.primary),
-                        children: [
-                          TextSpan(
-                            text: ' 天',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: cs.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          // 趴在今天这张卡上的橘猫
+          const MzPeek(width: 88),
+          const SizedBox(width: 10),
         ],
       ),
     );

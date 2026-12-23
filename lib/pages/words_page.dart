@@ -818,7 +818,7 @@ class _WordSessionPageState extends State<WordSessionPage>
                                       child: Center(
                                         child: ConstrainedBox(
                                           constraints: const BoxConstraints(
-                                            maxHeight: 600,
+                                            maxHeight: 520,
                                           ),
                                           child: Padding(
                                             padding: const EdgeInsets.fromLTRB(
@@ -1122,7 +1122,7 @@ class _WordFront extends StatelessWidget {
 class _BigWord extends StatelessWidget {
   final String w;
   final double size;
-  const _BigWord(this.w, {this.size = 44});
+  const _BigWord(this.w, {this.size = 52});
   @override
   Widget build(BuildContext context) => FittedBox(
     fit: BoxFit.scaleDown,
@@ -1156,7 +1156,7 @@ class _WordBack extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 const SizedBox(width: 44),
-                Flexible(child: _BigWord(c.w, size: 30)),
+                Flexible(child: _BigWord(c.w, size: 36)),
                 IconButton(
                   tooltip: '听读音',
                   icon: Icon(Icons.volume_up_rounded, color: cs.primary),
@@ -1187,7 +1187,7 @@ class _WordBack extends StatelessWidget {
                       child: Text(
                         m,
                         style: TextStyle(
-                          fontSize: 20,
+                          fontSize: 22,
                           height: 1.45,
                           color: cs.onSurface,
                         ),
