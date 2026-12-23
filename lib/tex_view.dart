@@ -22,7 +22,9 @@ InlineSpan texSpan(String raw, TextStyle style) {
   final w = _math(texBody(raw), style);
   if (w == null) return TextSpan(text: raw);
   return WidgetSpan(
-    alignment: PlaceholderAlignment.middle,
+    // 和旁边的字站在同一条底线上，单个字母才不会飘起来
+    alignment: PlaceholderAlignment.baseline,
+    baseline: TextBaseline.alphabetic,
     // 比一行还宽就缩小，不超出屏幕
     child: FittedBox(fit: BoxFit.scaleDown, child: w),
   );
