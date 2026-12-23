@@ -406,7 +406,7 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
       leading: Icon(icon),
       title: Text(title),
       subtitle: Text(sub),
-      trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+      trailing: const _Chev(),
       onTap: onTap,
     ),
   );
@@ -1742,6 +1742,17 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         ),
       ]),
   ];
+}
+
+/// 行尾的小箭头，永远是灰的，不跟着分类的颜色走
+class _Chev extends StatelessWidget {
+  const _Chev();
+  @override
+  Widget build(BuildContext context) => Icon(
+    Icons.chevron_right_rounded,
+    size: 20,
+    color: Theme.of(context).colorScheme.outline,
+  );
 }
 
 /// 电池优化状态 + 一键去关；从系统设置回来自动刷新

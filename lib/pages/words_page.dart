@@ -729,11 +729,7 @@ class _WordSessionPageState extends State<WordSessionPage>
             onPressed: _restart,
             child: const Text('忘了的再过一遍', maxLines: 1),
           ),
-        FilledButton(
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
-          onPressed: () => Navigator.pop(context),
-          child: const Text('好'),
-        ),
+        MzButton('好', height: 50, onTap: () => Navigator.pop(context)),
       ],
     );
   }

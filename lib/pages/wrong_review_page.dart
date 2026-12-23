@@ -99,13 +99,7 @@ class _WrongReviewPageState extends State<WrongReviewPage> {
         ('$wrong', '还不熟'),
         if (_l.length > did) ('${_l.length - did}', '跳过'),
       ],
-      buttons: [
-        FilledButton(
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
-          onPressed: () => Navigator.pop(context),
-          child: const Text('好'),
-        ),
-      ],
+      buttons: [MzButton('好', height: 50, onTap: () => Navigator.pop(context))],
     );
   }
 
