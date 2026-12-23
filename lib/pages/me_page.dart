@@ -855,7 +855,7 @@ class _FolderTabState extends State<FolderTab>
     super.build(context);
     final cs = Theme.of(context).colorScheme;
     if (_list.isEmpty && _loading)
-      return const Center(child: CircularProgressIndicator());
+      return const Center(child: MzLoading());
     return RefreshIndicator(
       onRefresh: () => _load(reset: true),
       child: NotificationListener<ScrollNotification>(

@@ -10,6 +10,7 @@ import '../version.dart';
 import '../widgets.dart';
 import 'study_page.dart' show errText;
 import '../adapt.dart';
+import '../ui.dart';
 
 /// 打开 App 时调：今天还没看过就悄悄看一眼，有新版才弹
 Future<void> autoCheckUpdate(BuildContext context) async {
@@ -138,10 +139,18 @@ class UpdateTile extends StatelessWidget {
   const UpdateTile({super.key});
   @override
   Widget build(BuildContext context) => ListTile(
-    leading: const Icon(Icons.system_update_rounded),
+    leading: MzIcon(
+      Icons.system_update_rounded,
+      hue: context.mz.down,
+      size: 38,
+    ),
     title: const Text('检查更新'),
     subtitle: Text('现在是 $appVersion · 走 GitHub 镜像'),
-    trailing: const Icon(Icons.chevron_right_rounded),
+    trailing: Icon(
+      Icons.chevron_right_rounded,
+      size: 20,
+      color: Theme.of(context).colorScheme.outline,
+    ),
     onTap: () => Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const UpdatePage()),

@@ -11,6 +11,7 @@ import '../net_guard.dart';
 import '../store.dart';
 import '../widgets.dart';
 import '../adapt.dart';
+import '../ui.dart';
 
 /// 打开「只下载其中一段」。[from] / [to] 是预先填好的时间（比如从播放页进来时的当前位置）
 Future<void> openClip(
@@ -171,7 +172,7 @@ class _ClipPageState extends State<ClipPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('只下载其中一段')),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: MzLoading())
           : ListView(
               padding: padSafe(context, const EdgeInsets.all(16)),
               children: [

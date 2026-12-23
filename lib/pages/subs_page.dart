@@ -10,6 +10,7 @@ import '../widgets.dart';
 import 'kw_subs_page.dart';
 import 'up_rules_page.dart';
 import '../adapt.dart';
+import '../ui.dart';
 
 /// v1.4.0：订阅 UP 主，有新投稿自动下载
 class SubsPage extends StatefulWidget {
@@ -235,12 +236,10 @@ class _SubsPageState extends State<SubsPage> {
           ),
           const Divider(),
           if (subs.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Text(
-                '还没订阅。点右下角从关注里选，或右上角填 UID / 空间链接',
-                textAlign: TextAlign.center,
-              ),
+            const MzEmpty(
+              title: '还没订阅',
+              sub: '点右下角从关注里选，或右上角填 UID / 空间链接',
+              icon: Icons.notifications_active_rounded,
             ),
           for (final s in subs)
             ListTile(

@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../api.dart';
 import '../store.dart';
+import '../ui.dart';
 import '../usage.dart';
 import '../widgets.dart';
 import '../adapt.dart';
@@ -90,31 +91,84 @@ class _DlStatsPageState extends State<DlStatsPage> {
     final cs = Theme.of(context).colorScheme;
     final maxM = months.fold<int>(1, (m, e) => e.$2 > m ? e.$2 : m);
     final maxU = ups.isEmpty ? 1 : ups.first.$2;
-    Widget bar(String label, int n, int max) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+    final z = context.mz;
+    final muted = Ty.sub(context).copyWith(color: cs.onSurfaceVariant);
+    // 名字、条、数：三段对齐成一行
+    Widget bar(
+      String label,
+      int n,
+      int max, {
+      Hue? hue,
+      String? right,
+      double lead = 92,
+    }) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
           SizedBox(
-            width: 96,
-            child: Text(label, overflow: TextOverflow.ellipsis),
+            width: lead,
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Ty.sub(context).copyWith(color: cs.onSurface),
+            ),
           ),
+          const SizedBox(width: 10),
           Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: n / max,
-                minHeight: 14,
-                color: cs.primary,
-                backgroundColor: cs.surfaceContainerHighest,
+            child: MzBar(
+              max <= 0 ? 0 : n / max,
+              height: 10,
+              gradient: hue == null
+                  ? null
+                  : LinearGradient(colors: [hue.base, hue.base]),
+            ),
+          ),
+          SizedBox(
+            width: right == null ? 44 : 78,
+            child: Text(
+              right ?? '$n',
+              textAlign: TextAlign.end,
+              maxLines: 1,
+              style: Ty.sub(context).copyWith(
+                color: cs.onSurface,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ),
-          SizedBox(width: 44, child: Text('$n', textAlign: TextAlign.end)),
         ],
+      ),
+    );
+    Widget group(List<Widget> kids) => MzCard(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: kids,
       ),
     );
     final days = Usage.lastDays(14).reversed.toList();
     final w = _watched;
+    var bytes = 0, files = 0, coins = 0, likes = 0, maxB = 1;
+    for (final (_, d) in days) {
+      bytes += d.bytes;
+      files += d.files;
+      coins += d.coins;
+      likes += d.likes;
+      if (d.bytes > maxB) maxB = d.bytes;
+    }
+    Widget num4(String n, String l, Hue h) => Expanded(
+      child: Column(
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(n, style: Ty.num(24, color: h.base)),
+          ),
+          const SizedBox(height: 2),
+          Text(l, style: muted),
+        ],
+      ),
+    );
     return Scaffold(
       appBar: AppBar(
         title: const Text('统计'),
@@ -129,46 +183,44 @@ class _DlStatsPageState extends State<DlStatsPage> {
       body: ListView(
         padding: padSafe(context, const EdgeInsets.all(16)),
         children: [
-          Text(
-            '每天用量（最近 14 天，本机记的）',
-            style: Theme.of(context).textTheme.titleMedium,
+          MzCard(
+            padding: const EdgeInsets.fromLTRB(10, 18, 10, 16),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                num4(mbText(bytes), '流量', z.down),
+                num4('$files', '下载', z.find),
+                num4('$coins', '投币', z.study),
+                num4('$likes', '点赞', z.music),
+              ],
+            ),
           ),
-          const SizedBox(height: 6),
-          Table(
-            columnWidths: const {0: FlexColumnWidth(1.3)},
-            children: [
-              const TableRow(
-                children: [
-                  Text('日期'),
-                  Text('流量'),
-                  Text('下载'),
-                  Text('投币'),
-                  Text('点赞'),
-                ],
+          const MzSection('最近 14 天', sub: '条是流量；只在本机记，右上角能导出 90 天的表格'),
+          group([
+            for (final (k, d) in days) ...[
+              bar(
+                k.substring(5),
+                d.bytes,
+                maxB,
+                hue: z.down,
+                right: mbText(d.bytes),
+                lead: 48,
               ),
-              for (final (k, d) in days)
-                TableRow(
-                  children: [
-                    Text(k.substring(5)),
-                    Text(mbText(d.bytes)),
-                    Text('${d.files}'),
-                    Text('${d.coins}'),
-                    Text('${d.likes}'),
-                  ],
+              if (d.files + d.coins + d.likes > 0)
+                Padding(
+                  padding: const EdgeInsets.only(left: 58, bottom: 4),
+                  child: Text(
+                    '下载 ${d.files} · 投币 ${d.coins} · 点赞 ${d.likes}',
+                    style: muted.copyWith(fontSize: 12),
+                  ),
                 ),
             ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '右上角可以导出最近 90 天的表格',
-            style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
-          ),
-          const SizedBox(height: 20),
-          Text('最常看的 UP 主', style: Theme.of(context).textTheme.titleMedium),
+          ]),
+          const MzSection('最常看的 UP 主'),
           if (w == null)
             Align(
               alignment: Alignment.centerLeft,
-              child: TextButton(
+              child: OutlinedButton(
                 onPressed: _watchErr == '加载中…' ? null : _loadWatched,
                 child: Text(
                   _watchErr.isEmpty ? '按观看历史算一下（最近 100 条）' : _watchErr,
@@ -178,19 +230,22 @@ class _DlStatsPageState extends State<DlStatsPage> {
           else if (w.isEmpty)
             const Text('观看历史里没东西')
           else
-            for (final u in w) bar(u.$1, u.$2, w.first.$2),
-          const SizedBox(height: 20),
-          Text(
-            '下载记录：一共 ${hist.length} 条',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
+            group([
+              for (final u in w) bar(u.$1, u.$2, w.first.$2, hue: z.find),
+            ]),
+          MzSection('下载记录', sub: '一共 ${hist.length} 条'),
           if (hist.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            const Text('最近 6 个月'),
-            for (final m in months) bar(m.$1, m.$2, maxM),
-            const SizedBox(height: 20),
-            const Text('下得最多的 UP 主'),
-            for (final u in ups) bar(u.$1, u.$2, maxU),
+            group([
+              Text('最近 6 个月', style: muted),
+              const SizedBox(height: 4),
+              for (final m in months) bar(m.$1, m.$2, maxM, hue: z.down),
+            ]),
+            const SizedBox(height: Sp.m),
+            group([
+              Text('下得最多的 UP 主', style: muted),
+              const SizedBox(height: 4),
+              for (final u in ups) bar(u.$1, u.$2, maxU, hue: z.find),
+            ]),
           ],
         ],
       ),

@@ -154,6 +154,7 @@ class _LanPageState extends State<LanPage> {
               labelText: '对方地址，如 192.168.1.5:38917',
             ),
           ),
+          const SizedBox(height: 10),
           TextField(
             controller: _code,
             textCapitalization: TextCapitalization.characters,

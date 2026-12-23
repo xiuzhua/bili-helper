@@ -5,6 +5,7 @@ import '../kw_subs.dart';
 import '../subs.dart';
 import '../widgets.dart';
 import '../adapt.dart';
+import '../ui.dart';
 
 class KwSubsPage extends StatefulWidget {
   const KwSubsPage({super.key});
@@ -137,7 +138,7 @@ class _KwSubsPageState extends State<KwSubsPage> {
             ],
           ),
           if (hits.isEmpty)
-            const Padding(padding: EdgeInsets.all(12), child: Text('还没有新视频')),
+            const MzEmpty(title: '还没有新视频', icon: Icons.travel_explore_rounded),
           for (final h in hits)
             CheckboxListTile(
               value: _sel.contains(h.v.bvid),

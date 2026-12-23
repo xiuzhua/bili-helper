@@ -725,12 +725,27 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           onMode: () => _pickMode(context),
                         )
                       : StudyFocus.I.on
-                      ? FocusHome(
-                          myMid: _nav!.mid,
-                          onSearch: () {
-                            _setTab(2);
-                            DiscoverTab.wantSearch.value++;
-                          },
+                      ? Column(
+                          children: [
+                            // 专注主页自己没有顶栏，菜单键和模式切换由外壳补上
+                            SafeArea(
+                              bottom: false,
+                              child: MzTopBar(middle: _modeTitle(context)),
+                            ),
+                            Expanded(
+                              child: MediaQuery.removePadding(
+                                context: context,
+                                removeTop: true,
+                                child: FocusHome(
+                                  myMid: _nav!.mid,
+                                  onSearch: () {
+                                    _setTab(2);
+                                    DiscoverTab.wantSearch.value++;
+                                  },
+                                ),
+                              ),
+                            ),
+                          ],
                         )
                       : HomeDashboard(
                           nav: _nav!,
@@ -1580,14 +1595,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     hue: z.music,
                   ),
                   if (AudioHub.I.active)
-                    item(
-                      Icons.graphic_eq_rounded,
-                      '正在听',
-                      () {
-                        _closeDrawer();
-                        openAudioPage(context);
-                      },
-                    ),
+                    item(Icons.graphic_eq_rounded, '正在听', () {
+                      _closeDrawer();
+                      openAudioPage(context);
+                    }),
                   if (Music.I.liked.isNotEmpty)
                     item(
                       Icons.favorite_border_rounded,

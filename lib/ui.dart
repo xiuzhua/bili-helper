@@ -213,6 +213,16 @@ ThemeData appTheme(
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(foregroundColor: accent),
     ),
+    floatingActionButtonTheme: base.floatingActionButtonTheme.copyWith(
+      backgroundColor: accent,
+      foregroundColor: base.colorScheme.onPrimary,
+      elevation: 3,
+      focusElevation: 4,
+      hoverElevation: 5,
+      highlightElevation: 1,
+      shape: const StadiumBorder(),
+      extendedTextStyle: lab(15, FontWeight.w700),
+    ),
     chipTheme: base.chipTheme.copyWith(
       shape: const StadiumBorder(),
       side: WidgetStateBorderSide.resolveWith(

@@ -251,7 +251,13 @@ class _ToyHubPageState extends State<ToyHubPage> {
                 ? Center(
                     child: _loading
                         ? const MzLoading()
-                        : Text(_tab == 'search' ? '输入关键词搜一搜' : '没有内容，点右上角刷新'),
+                        : MzEmpty(
+                            title: _tab == 'search' ? '输入关键词搜一搜' : '没有内容',
+                            sub: _tab == 'search' ? null : '点右上角刷新',
+                            icon: _tab == 'search'
+                                ? Icons.search_rounded
+                                : Icons.toys_rounded,
+                          ),
                   )
                 : RefreshIndicator(
                     onRefresh: () => _more(reset: true),

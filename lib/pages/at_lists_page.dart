@@ -79,7 +79,6 @@ class _AtListsPageState extends State<AtListsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('@ 名单')),
       body: ListView(
@@ -95,15 +94,11 @@ class _AtListsPageState extends State<AtListsPage> {
           // v1.4：去掉了「不再确认」开关，发评论每次都要你点确定
           const SizedBox(height: 8),
           if (_lists.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 40),
-              child: Column(
-                children: [
-                  Icon(Icons.group_add_outlined, size: 64, color: cs.outline),
-                  const SizedBox(height: 12),
-                  const Text('还没有名单，点右下角新建'),
-                ],
-              ),
+            MzEmpty(
+              title: '还没有名单',
+              sub: '点右下角新建一个',
+              icon: Icons.group_add_rounded,
+              hue: context.mz.find,
             ),
           for (var i = 0; i < _lists.length; i++)
             Padding(

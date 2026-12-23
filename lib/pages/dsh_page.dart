@@ -357,7 +357,7 @@ class _DshHubPageState extends State<DshHubPage> {
       if (_loading && _all.isEmpty)
         const Padding(
           padding: EdgeInsets.all(24),
-          child: Center(child: CircularProgressIndicator()),
+          child: Center(child: MzLoading()),
         )
       else if (_err.isNotEmpty && _all.isEmpty)
         Padding(

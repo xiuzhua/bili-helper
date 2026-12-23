@@ -10,6 +10,7 @@ import '../transcode.dart';
 import '../widgets.dart';
 import '../catfood.dart';
 import '../adapt.dart';
+import '../ui.dart';
 
 /// 「我的」页里的「追番」栏：追番 / 追剧切换
 class PgcFollowTab extends StatefulWidget {
@@ -383,7 +384,7 @@ class _PgcPageState extends State<PgcPage> {
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: MzLoading())
           : _err.isNotEmpty
           ? CenterScroll(
               child: Column(

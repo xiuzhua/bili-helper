@@ -165,7 +165,11 @@ class CatText extends StatelessWidget {
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          CatSticker(sticker, size: 120),
+          // 贴纸底是米白方块，切个圆角，深色底上不露方角
+          ClipRRect(
+            borderRadius: BorderRadius.circular(28),
+            child: CatSticker(sticker, size: 120),
+          ),
           const SizedBox(height: 8),
           Text(
             CatFood.say(text),

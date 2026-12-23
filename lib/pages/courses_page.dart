@@ -8,6 +8,7 @@ import '../transcode.dart';
 import '../widgets.dart';
 import '../catfood.dart';
 import '../adapt.dart';
+import '../ui.dart';
 
 /// 「我的」页里的「已购课程」栏
 class CoursesTab extends StatefulWidget {
@@ -242,7 +243,7 @@ class _CoursePageState extends State<CoursePage> {
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: MzLoading())
           : _err.isNotEmpty
           ? CenterScroll(
               child: Column(

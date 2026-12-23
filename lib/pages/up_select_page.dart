@@ -93,7 +93,13 @@ class _UpSelectPageState extends State<UpSelectPage> {
             child: _loading
                 ? const MzListSkel(count: 8, thumb: 48)
                 : shown.isEmpty
-                ? const Center(child: Text('关注列表是空的，先用这个号关注几个 UP 吧'))
+                ? const Center(
+                    child: MzEmpty(
+                      title: '关注列表是空的',
+                      sub: '先用这个号关注几个 UP 吧',
+                      icon: Icons.group_rounded,
+                    ),
+                  )
                 : ListView.builder(
                     itemCount: shown.length,
                     itemBuilder: (_, i) {

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../memory.dart';
 import '../adapt.dart';
+import '../ui.dart';
 
 class MemoryPage extends StatefulWidget {
   const MemoryPage({super.key});
@@ -101,7 +102,6 @@ class _MemoryPageState extends State<MemoryPage> {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
         title: const Text('AI 记忆'),
@@ -138,13 +138,11 @@ class _MemoryPageState extends State<MemoryPage> {
               ),
               const Divider(height: 1),
               if (m.items.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(32),
-                  child: Text(
-                    '还没记住什么。多聊几句，或者点右下角自己加一条。',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: cs.onSurfaceVariant),
-                  ),
+                MzEmpty(
+                  title: '还没记住什么',
+                  sub: '多聊几句，或者点右下角自己加一条',
+                  icon: Icons.bookmark_rounded,
+                  hue: context.mz.ai,
                 ),
               for (final it in m.items)
                 ListTile(

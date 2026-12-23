@@ -8,6 +8,7 @@ import '../native.dart';
 import '../store.dart';
 import 'player_page.dart';
 import '../adapt.dart';
+import '../ui.dart';
 
 /// 走过的分支（节点 id），按视频存
 Set<int> steinSeen(String bvid) => Store.I
@@ -124,7 +125,7 @@ class _SteinPageState extends State<SteinPage> {
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: MzLoading())
           : _err.isNotEmpty
           ? Center(
               child: Padding(

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../subs.dart';
 import '../up_rules.dart';
+import '../ui.dart';
 
 class UpRulesPage extends StatefulWidget {
   const UpRulesPage({super.key});
@@ -118,9 +119,10 @@ class _UpRulesPageState extends State<UpRulesPage> {
               ),
           ],
           if (rules.isEmpty && subs.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Text('先在「订阅 UP」里订几个 UP，再来给他们设规则'),
+            const MzEmpty(
+              title: '还没有能设规则的 UP',
+              sub: '先在「订阅 UP」里订几个 UP，再来给他们设规则',
+              icon: Icons.rule_rounded,
             ),
         ],
       ),

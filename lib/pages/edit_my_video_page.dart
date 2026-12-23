@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../ai_img.dart';
 import '../api.dart';
 import '../adapt.dart';
+import '../ui.dart';
 
 class EditMyVideoPage extends StatefulWidget {
   const EditMyVideoPage({super.key, required this.video});
@@ -136,7 +137,7 @@ class _EditMyVideoPageState extends State<EditMyVideoPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('改标题 / 封面')),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: MzLoading())
           : _err.isNotEmpty
           ? Center(
               child: Padding(

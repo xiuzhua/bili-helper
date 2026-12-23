@@ -174,72 +174,111 @@ class _CommentsPageState extends State<CommentsPage> {
 
   Widget _item(Cmt c, {bool sub = false}) {
     final cs = Theme.of(context).colorScheme;
+    final z = context.mz;
+    // 接口没给头像，用名字第一个字顶上，颜色按名字固定
+    final hues = [z.find, z.music, z.study, z.down, z.ai];
+    final h = hues[c.uname.hashCode.abs() % hues.length];
+    final quiet = TextButton.styleFrom(
+      visualDensity: VisualDensity.compact,
+      foregroundColor: cs.onSurfaceVariant,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      textStyle: Ty.sub(context).copyWith(fontWeight: FontWeight.w600),
+    );
     return Padding(
-      padding: EdgeInsets.fromLTRB(sub ? 52 : 16, 8, 12, 4),
-      child: Column(
+      padding: EdgeInsets.fromLTRB(sub ? 62 : 16, sub ? 6 : 12, 16, 0),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              if (c.top)
-                Container(
-                  margin: const EdgeInsets.only(right: 6),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 5,
-                    vertical: 1,
-                  ),
-                  decoration: BoxDecoration(
-                    color: cs.primaryContainer,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: const Text('置顶', style: TextStyle(fontSize: 11)),
-                ),
-              Expanded(
-                child: Text(
-                  c.uname,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 13, color: cs.primary),
-                ),
+          CircleAvatar(
+            radius: sub ? 13 : 18,
+            backgroundColor: h.soft,
+            child: Text(
+              c.uname.isEmpty ? '?' : c.uname.characters.first,
+              textScaler: TextScaler.noScaling,
+              style: TextStyle(
+                fontSize: sub ? 12 : 15,
+                fontWeight: FontWeight.w700,
+                color: h.base,
               ),
-              Icon(
-                Icons.thumb_up_alt_outlined,
-                size: 14,
-                color: cs.onSurfaceVariant,
-              ),
-              const SizedBox(width: 3),
-              Text(
-                '${c.like}',
-                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-              ),
-            ],
+            ),
           ),
-          const SizedBox(height: 4),
-          SelectableText(
-            c.text,
-            style: const TextStyle(fontSize: 14.5, height: 1.4),
-          ),
-          Row(
-            children: [
-              TextButton.icon(
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    if (c.top)
+                      Container(
+                        margin: const EdgeInsets.only(right: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: z.find.soft,
+                          borderRadius: BorderRadius.circular(Rd.s),
+                        ),
+                        child: Text(
+                          '置顶',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: z.find.base,
+                          ),
+                        ),
+                      ),
+                    Expanded(
+                      child: Text(
+                        c.uname,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Ty.sub(
+                          context,
+                        ).copyWith(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    Icon(
+                      Icons.thumb_up_alt_outlined,
+                      size: 14,
+                      color: cs.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 4),
+                    Text('${c.like}', style: Ty.sub(context)),
+                  ],
                 ),
-                onPressed: () => _reply(c),
-                icon: const Icon(Icons.reply_rounded, size: 16),
-                label: const Text('回复'),
-              ),
-              if (!sub && c.rcount > 0)
-                TextButton(
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                  ),
-                  onPressed: () => _subs(c),
-                  child: Text(
-                    _open.contains(c.rpid) ? '收起' : '${c.rcount} 条回复',
+                const SizedBox(height: 4),
+                SelectableText(
+                  c.text,
+                  style: const TextStyle(fontSize: 15, height: 1.5),
+                ),
+                // 按钮自己有留白，往左收一点才和正文对齐
+                Transform.translate(
+                  offset: const Offset(-10, 0),
+                  child: Wrap(
+                    children: [
+                      TextButton.icon(
+                        style: quiet,
+                        onPressed: () => _reply(c),
+                        icon: const Icon(Icons.reply_rounded, size: 16),
+                        label: const Text('回复'),
+                      ),
+                      if (!sub && c.rcount > 0)
+                        TextButton(
+                          style: quiet.copyWith(
+                            foregroundColor: WidgetStatePropertyAll(cs.primary),
+                          ),
+                          onPressed: () => _subs(c),
+                          child: Text(
+                            _open.contains(c.rpid) ? '收起' : '${c.rcount} 条回复',
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -265,7 +304,7 @@ class _CommentsPageState extends State<CommentsPage> {
           }
         }
       }
-      rows.add(const Divider(height: 1, indent: 16));
+      rows.add(const Divider(height: 1, indent: 62));
     }
     return Scaffold(
       appBar: AppBar(
