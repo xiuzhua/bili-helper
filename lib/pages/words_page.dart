@@ -2,15 +2,18 @@
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../ai.dart';
 import '../api.dart';
 import '../gaokao.dart';
+import '../spaced.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import '../ai_learn.dart';
 import '../words.dart';
-import 'study_page.dart' show errText;
+import 'study_kit.dart';
+import 'study_page.dart' show OptionBadge, errText, optionStyle;
 import '../adapt.dart';
 
 Future<void> openWords(BuildContext context) => Navigator.push<void>(
@@ -224,133 +227,248 @@ class _WordsPageState extends State<WordsPage> {
         ],
       ),
       body: ListView(
-        padding: padSafe(context, const EdgeInsets.fromLTRB(14, 6, 14, 40)),
+        padding: padSafe(context, const EdgeInsets.fromLTRB(16, 4, 16, 40)),
         children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    wb.todayDone
-                        ? '今天的 ${today.length} 个背完啦 ✓'
-                        : '今天的新词：$doneN / ${today.length}',
-                    style: serifStyle(20, color: cs.onSurface),
-                  ),
-                  const SizedBox(height: 6),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: LinearProgressIndicator(
+          SoftCard(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Ring(
                       value: today.isEmpty ? 0 : doneN / today.length,
-                      minHeight: 8,
+                      size: 78,
+                      stroke: 8,
+                      color: wb.todayDone ? goodColor(context) : null,
+                      child: Icon(
+                        wb.todayDone
+                            ? Icons.check_rounded
+                            : Icons.style_outlined,
+                        size: 28,
+                        color: wb.todayDone ? goodColor(context) : cs.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 18),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            wb.todayDone
+                                ? '今天的 ${today.length} 个背完啦 ✓'
+                                : '今天的新词：$doneN / ${today.length}',
+                            style: serifStyle(20, color: cs.onSurface),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '学过 ${wb.learned} 个 · 记牢 ${wb.mastered} 个 · 词库 ${wb.all.length} 个',
+                            style: TextStyle(
+                              color: cs.onSurfaceVariant,
+                              fontSize: 13,
+                              height: 1.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(50),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(15),
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  Text(
-                    '学过 ${wb.learned} 个 · 记牢 ${wb.mastered} 个 · 词库 ${wb.all.length} 个'
-                    '${Gaokao.blocks.any((b) => b.link == 'words') ? '\n背完今天的会自动在高考打卡里勾上' : ''}',
-                    style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
+                  onPressed: today.isEmpty
+                      ? null
+                      : () => _session(
+                          left.isEmpty ? today : left,
+                          false,
+                          '今天的新词',
+                        ),
+                  child: Text(
+                    left.isEmpty ? '今天的新词再过一遍' : '翻卡背新词（还剩 ${left.length} 个）',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 15.5),
                   ),
-                  if (_busy) ...[
-                    const SizedBox(height: 8),
-                    const LinearProgressIndicator(),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(46),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                        ),
+                        onPressed: review.isEmpty
+                            ? null
+                            : () => _session(review, false, '复习'),
+                        child: Text(
+                          review.isEmpty ? '没有要复习的' : '复习 ${review.length} 个',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(46),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                        ),
+                        onPressed: today.isEmpty && review.isEmpty
+                            ? null
+                            : () => _session([...today, ...review], true, '自测'),
+                        child: const Text(
+                          '四选一自测',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (Gaokao.blocks.any((b) => b.link == 'words')) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    '背完今天的会自动在高考打卡里勾上',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                if (_busy) ...[
+                  const SizedBox(height: 12),
+                  const LinearProgressIndicator(),
+                ],
+              ],
+            ),
+          ),
+          SectionHead(
+            '今天的词',
+            action: TextButton(
+              onPressed: () => setState(() => _hideMeaning = !_hideMeaning),
+              child: Text(_hideMeaning ? '显示意思' : '遮住意思'),
+            ),
+          ),
+          if (today.isEmpty)
+            SoftCard(
+              child: Text(
+                '词库里的词都背过了！右上角可以让 AI 再出一批，或者在英文视频的菜单里「挑生词做单词卡」。',
+                style: TextStyle(height: 1.6, color: cs.onSurfaceVariant),
+              ),
+            )
+          else
+            SoftCard(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(
+                children: [
+                  for (final (i, c) in today.indexed) ...[
+                    if (i > 0)
+                      Divider(
+                        height: 1,
+                        indent: 50,
+                        endIndent: 16,
+                        color: glassEdge(context),
+                      ),
+                    _WordRow(
+                      c,
+                      done: graded.contains(c.key),
+                      hide: _hideMeaning,
+                    ),
                   ],
                 ],
               ),
             ),
-          ),
-          const SizedBox(height: 8),
-          FilledButton.icon(
-            icon: const Icon(Icons.style_rounded),
-            label: Text(
-              left.isEmpty ? '今天的新词再过一遍' : '翻卡背新词（还剩 ${left.length} 个）',
-            ),
-            onPressed: today.isEmpty
-                ? null
-                : () => _session(left.isEmpty ? today : left, false, '今天的新词'),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.tonalIcon(
-                  icon: const Icon(Icons.quiz_outlined),
-                  label: const Text('四选一自测'),
-                  onPressed: today.isEmpty && review.isEmpty
-                      ? null
-                      : () => _session([...today, ...review], true, '自测'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: FilledButton.tonalIcon(
-                  icon: const Icon(Icons.event_repeat_rounded),
-                  label: Text(
-                    review.isEmpty ? '没有要复习的' : '复习 ${review.length} 个',
-                  ),
-                  onPressed: review.isEmpty
-                      ? null
-                      : () => _session(review, false, '复习'),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '今天的词',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-              TextButton.icon(
-                icon: Icon(
-                  _hideMeaning
-                      ? Icons.visibility_rounded
-                      : Icons.visibility_off_rounded,
-                  size: 18,
-                ),
-                label: Text(_hideMeaning ? '显示意思' : '遮住意思'),
-                onPressed: () => setState(() => _hideMeaning = !_hideMeaning),
-              ),
-            ],
-          ),
-          if (today.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                '词库里的词都背过了！右上角可以让 AI 再出一批，或者在英文视频的菜单里「挑生词做单词卡」。',
-                style: TextStyle(color: cs.onSurfaceVariant),
-              ),
-            ),
-          for (final c in today)
-            ListTile(
-              dense: true,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 6),
-              leading: Icon(
-                graded.contains(c.key)
-                    ? Icons.check_circle_rounded
-                    : Icons.radio_button_unchecked_rounded,
-                color: graded.contains(c.key) ? Colors.green : cs.outline,
-                size: 20,
-              ),
-              title: Text(
-                c.w,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              subtitle: _hideMeaning ? null : Text(c.m),
-              trailing: IconButton(
-                tooltip: '听读音',
-                icon: const Icon(Icons.volume_up_outlined, size: 20),
-                onPressed: () => WordVoice.say(c.w),
-              ),
-            ),
         ],
+      ),
+    );
+  }
+}
+
+/// 列表里的一个词；遮住意思时点一下只露这一个
+class _WordRow extends StatefulWidget {
+  final WordCard c;
+  final bool done;
+  final bool hide;
+  const _WordRow(this.c, {required this.done, required this.hide});
+  @override
+  State<_WordRow> createState() => _WordRowState();
+}
+
+class _WordRowState extends State<_WordRow> {
+  bool _peek = false;
+
+  @override
+  void didUpdateWidget(_WordRow old) {
+    super.didUpdateWidget(old);
+    if (old.hide != widget.hide) _peek = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final c = widget.c;
+    final hide = widget.hide && !_peek;
+    return InkWell(
+      onTap: widget.hide ? () => setState(() => _peek = !_peek) : null,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
+        child: Row(
+          children: [
+            Icon(
+              widget.done
+                  ? Icons.check_circle_rounded
+                  : Icons.radio_button_unchecked_rounded,
+              color: widget.done ? goodColor(context) : cs.outlineVariant,
+              size: 20,
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    c.w,
+                    style: TextStyle(
+                      fontSize: 16.5,
+                      height: 1.35,
+                      fontWeight: FontWeight.w600,
+                      color: cs.onSurface,
+                    ),
+                  ),
+                  if (hide)
+                    Text(
+                      '点一下看意思',
+                      style: TextStyle(fontSize: 13, color: cs.outline),
+                    )
+                  else
+                    Text(
+                      c.m,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        height: 1.45,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: '听读音',
+              icon: const Icon(Icons.volume_up_outlined, size: 20),
+              onPressed: () => WordVoice.say(c.w),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -374,8 +492,11 @@ class WordSessionPage extends StatefulWidget {
   State<WordSessionPage> createState() => _WordSessionPageState();
 }
 
-class _WordSessionPageState extends State<WordSessionPage> {
-  late final List<WordCard> _queue = [...widget.cards]..shuffle(Random());
+class _WordSessionPageState extends State<WordSessionPage>
+    with TickerProviderStateMixin {
+  late List<WordCard> _queue = [...widget.cards]..shuffle(Random());
+  late List<bool?> _marks = List.filled(_queue.length, null, growable: true);
+  late int _total = widget.cards.length;
   int _i = 0;
   bool _show = false;
   List<String> _opts = const [];
@@ -386,6 +507,17 @@ class _WordSessionPageState extends State<WordSessionPage> {
   /// 答错的这一轮末尾再来一次（只多来一次）
   final Set<String> _again = {};
   bool _wasDone = false;
+  bool _busy = false;
+  final _watch = Stopwatch()..start();
+
+  /// 0 = 正面，1 = 背面
+  late final _flip = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 360),
+  );
+
+  /// 卡片飞出去 / 弹回来，单位是逻辑像素
+  late final _fly = AnimationController.unbounded(vsync: this);
 
   @override
   void initState() {
@@ -394,24 +526,40 @@ class _WordSessionPageState extends State<WordSessionPage> {
     _prep();
   }
 
+  @override
+  void dispose() {
+    _flip.dispose();
+    _fly.dispose();
+    super.dispose();
+  }
+
   WordCard? get _cur => _i < _queue.length ? _queue[_i] : null;
+
+  bool get _still => MediaQuery.disableAnimationsOf(context);
 
   void _prep() {
     final c = _cur;
     _show = false;
     _picked = null;
+    _flip.value = 0;
+    _fly.value = 0;
     _opts = c == null || !widget.quiz ? const [] : WordBook.I.options(c);
+    if (c == null) _watch.stop();
   }
 
   Future<void> _answer(bool ok) async {
     final c = _cur;
     if (c == null) return;
+    _marks[_i] = ok;
     await WordBook.I.grade(c.w, ok);
     if (ok) {
       _right++;
     } else {
       _wrong++;
-      if (_again.add(c.key)) _queue.add(c);
+      if (_again.add(c.key)) {
+        _queue.add(c);
+        _marks.add(null);
+      }
     }
   }
 
@@ -420,195 +568,780 @@ class _WordSessionPageState extends State<WordSessionPage> {
     _prep();
   });
 
+  void _turn() {
+    if (widget.quiz || _busy || _cur == null) return;
+    HapticFeedback.selectionClick();
+    final to = _show ? 0.0 : 1.0;
+    // 看过意思以后还能翻回去再想想，评分按钮留着
+    setState(() => _show = true);
+    if (_still) {
+      _flip.value = _flip.value > 0.5 ? 0 : 1;
+    } else if (_flip.value > 0.5) {
+      _flip.reverse();
+    } else {
+      _flip.animateTo(max(to, 1), curve: Curves.easeInOutCubic);
+    }
+  }
+
+  Future<void> _grade(bool ok) async {
+    if (_busy || _cur == null || !_show) return;
+    _busy = true;
+    HapticFeedback.lightImpact();
+    final w = MediaQuery.sizeOf(context).width;
+    if (!_still) {
+      await _fly.animateTo(
+        ok ? w * 1.15 : -w * 1.15,
+        duration: const Duration(milliseconds: 230),
+        curve: Curves.easeInCubic,
+      );
+    }
+    await _answer(ok);
+    _busy = false;
+    if (mounted) _next();
+  }
+
+  void _dragEnd(DragEndDetails d) {
+    final v = d.primaryVelocity ?? 0;
+    final x = _fly.value;
+    if (x.abs() > 96 || (v.abs() > 900 && x.abs() > 24)) {
+      _grade(x > 0);
+    } else {
+      _fly.animateTo(
+        0,
+        duration: calm(context, 220),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  /// 忘了的再过一遍
+  void _restart() => setState(() {
+    final l = [
+      for (final c in widget.cards)
+        if (_again.contains(c.key)) c,
+    ];
+    _queue = [...l]..shuffle(Random());
+    _marks = List.filled(_queue.length, null, growable: true);
+    _total = l.length;
+    _again.clear();
+    _i = 0;
+    _right = 0;
+    _wrong = 0;
+    _watch
+      ..reset()
+      ..start();
+    _prep();
+  });
+
+  Future<void> _say(WordCard c) async {
+    final err = await WordVoice.say(c.w);
+    if (err != null && mounted) toast(context, err);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final c = _cur;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          c == null
-              ? widget.title
-              : '${widget.title} · ${_i + 1} / ${_queue.length}',
+    return CallbackShortcuts(
+      // 电脑上：空格翻面，左右方向键评分
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.space): _turn,
+        const SingleActivator(LogicalKeyboardKey.arrowRight): () =>
+            widget.quiz ? null : _grade(true),
+        const SingleActivator(LogicalKeyboardKey.arrowLeft): () =>
+            widget.quiz ? null : _grade(false),
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          appBar: AppBar(
+            title: Text(
+              c == null
+                  ? widget.title
+                  : '${widget.title} · ${_i + 1} / ${_queue.length}',
+            ),
+          ),
+          body: c == null ? _done(context) : _study(context, c),
         ),
       ),
-      body: c == null ? _done(context) : _card(context, c, cs),
     );
   }
 
   Widget _done(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final justDone = !_wasDone && WordBook.I.todayDone;
-    return CenterScroll(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.celebration_rounded, size: 56, color: cs.primary),
-            const SizedBox(height: 12),
-            Text(
-              '这一轮完了：记得 $_right 次，忘了 $_wrong 次',
-              style: serifStyle(18, color: cs.onSurface),
-              textAlign: TextAlign.center,
+    final lost = [
+      for (final c in widget.cards)
+        if (_again.contains(c.key)) c,
+    ];
+    final s = _watch.elapsed.inSeconds;
+    return FinishView(
+      title: lost.isEmpty ? '全都记得' : '这一轮过完了',
+      sub: justDone
+          ? '今天的新词都背过一遍了，高考打卡里也帮你勾上了 (ฅ´ω`ฅ)'
+          : lost.isEmpty
+          ? '记得牢的，会隔更久再来找你。'
+          : '忘了的放进错词本了，明天会再拿出来。',
+      right: _total - lost.length,
+      total: _total,
+      stats: [
+        ('$_right', '记得'),
+        ('$_wrong', '忘了'),
+        (s < 60 ? '$s 秒' : '${s ~/ 60}:${'${s % 60}'.padLeft(2, '0')}', '用时'),
+      ],
+      more: [
+        if (lost.isNotEmpty)
+          SoftCard(
+            margin: EdgeInsets.zero,
+            padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
+            child: Column(
+              children: [
+                for (final c in lost.take(12))
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 7),
+                          child: Text.rich(
+                            TextSpan(
+                              text: c.w,
+                              style: TextStyle(
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w600,
+                                color: cs.onSurface,
+                              ),
+                              children: [
+                                TextSpan(
+                                  text: '   ${c.m}',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w400,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: '听读音',
+                        icon: const Icon(Icons.volume_up_outlined, size: 20),
+                        onPressed: () => _say(c),
+                      ),
+                    ],
+                  ),
+              ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              justDone
-                  ? '今天的新词都背过一遍了，高考打卡里也帮你勾上了 (ฅ´ω`ฅ)'
-                  : '忘了的放进错词本了，明天会再拿出来。',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: cs.onSurfaceVariant),
+          ),
+      ],
+      buttons: [
+        if (lost.isNotEmpty)
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(50),
             ),
-            const SizedBox(height: 20),
-            FilledButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('好'),
-            ),
-          ],
+            onPressed: _restart,
+            child: const Text('忘了的再过一遍', maxLines: 1),
+          ),
+        FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+          onPressed: () => Navigator.pop(context),
+          child: const Text('好'),
         ),
+      ],
+    );
+  }
+
+  Widget _study(BuildContext context, WordCard c) {
+    final bar = Padding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+      child: StepBar(marks: _marks, at: _i),
+    );
+    return SafeArea(
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // 横过来的手机：左边卡片，右边按钮
+          final flat = box.maxHeight < 420 && box.maxWidth > 560;
+          final card = widget.quiz
+              ? _QuizWord(
+                  card: c,
+                  picked: _picked != null,
+                  onSay: () => _say(c),
+                )
+              : _deck(context, c);
+          final act = widget.quiz
+              ? _options(context, c)
+              : _controls(context, c, tall: flat);
+          return Column(
+            children: [
+              bar,
+              Expanded(
+                child: flat
+                    ? Row(
+                        children: [
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(20, 0, 10, 14),
+                              child: card,
+                            ),
+                          ),
+                          SizedBox(
+                            width: box.maxWidth * 0.42,
+                            child: Center(
+                              child: SingleChildScrollView(
+                                padding: const EdgeInsets.fromLTRB(
+                                  10,
+                                  0,
+                                  20,
+                                  14,
+                                ),
+                                child: act,
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    : Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 560),
+                          child: widget.quiz
+                              ? ListView(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    20,
+                                    8,
+                                    20,
+                                    20,
+                                  ),
+                                  children: [
+                                    ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        minHeight: min(
+                                          200,
+                                          box.maxHeight * 0.28,
+                                        ),
+                                      ),
+                                      child: card,
+                                    ),
+                                    const SizedBox(height: 14),
+                                    act,
+                                  ],
+                                )
+                              : Column(
+                                  children: [
+                                    Expanded(
+                                      child: Center(
+                                        child: ConstrainedBox(
+                                          constraints: const BoxConstraints(
+                                            maxHeight: 520,
+                                          ),
+                                          child: Padding(
+                                            padding: const EdgeInsets.fromLTRB(
+                                              20,
+                                              6,
+                                              20,
+                                              18,
+                                            ),
+                                            child: card,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        20,
+                                        0,
+                                        20,
+                                        18,
+                                      ),
+                                      child: act,
+                                    ),
+                                  ],
+                                ),
+                        ),
+                      ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 
-  Widget _card(BuildContext context, WordCard c, ColorScheme cs) {
-    // v1.5：单词旁边能点着听读音
-    final word = Row(
-      mainAxisAlignment: MainAxisAlignment.center,
+  /// 一叠卡：最上面这张能翻、能左右甩，后面露出下一张的边
+  Widget _deck(BuildContext context, WordCard c) {
+    final more = _queue.length - _i - 1;
+    return Stack(
+      fit: StackFit.expand,
+      clipBehavior: Clip.none,
       children: [
-        Flexible(
-          child: Text(
-            c.w,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w700),
+        for (var k = min(more, 2); k > 0; k--)
+          Positioned.fill(
+            top: 9.0 * k,
+            left: 11.0 * k,
+            right: 11.0 * k,
+            bottom: -7.0 * k,
+            child: _Sheet(
+              fill: Color.lerp(
+                ticketFill(context),
+                Theme.of(context).scaffoldBackgroundColor,
+                0.35 * k,
+              ),
+            ),
           ),
-        ),
-        IconButton(
-          tooltip: '听读音',
-          icon: const Icon(Icons.volume_up_rounded),
-          onPressed: () async {
-            final err = await WordVoice.say(c.w);
-            if (err != null && context.mounted) toast(context, err);
+        AnimatedBuilder(
+          animation: Listenable.merge([_flip, _fly]),
+          builder: (context, _) {
+            final x = _fly.value;
+            final back = _flip.value > 0.5;
+            final w = MediaQuery.sizeOf(context).width;
+            return Transform(
+              alignment: Alignment.bottomCenter,
+              transform: Matrix4.translationValues(x, x.abs() * 0.05, 0)
+                ..rotateZ(x / w * 0.16),
+              child: GestureDetector(
+                key: const ValueKey('wordCard'),
+                onTap: _turn,
+                onHorizontalDragUpdate: !_show || _busy
+                    ? null
+                    : (d) => _fly.value += d.primaryDelta ?? 0,
+                onHorizontalDragEnd: !_show || _busy ? null : _dragEnd,
+                child: Transform(
+                  alignment: Alignment.center,
+                  transform: Matrix4.identity()
+                    ..setEntry(3, 2, 0.0011)
+                    ..rotateY(_flip.value * pi),
+                  child: Transform(
+                    alignment: Alignment.center,
+                    transform: Matrix4.rotationY(back ? pi : 0),
+                    child: _Sheet(
+                      tint: x == 0
+                          ? null
+                          : (x > 0 ? goodColor(context) : badColor(context)),
+                      power: (x.abs() / 96).clamp(0, 1),
+                      child: back
+                          ? _WordBack(c, onSay: () => _say(c))
+                          : _WordFront(c, onSay: () => _say(c)),
+                    ),
+                  ),
+                ),
+              ),
+            );
           },
         ),
       ],
     );
-    final meaning = Column(
-      children: [
-        Text(
-          c.m,
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 18, color: cs.onSurface),
-        ),
-        if (c.ex.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          Text(
-            c.ex,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontStyle: FontStyle.italic,
-              color: cs.onSurfaceVariant,
+  }
+
+  Widget _controls(BuildContext context, WordCard c, {bool tall = false}) {
+    final cs = Theme.of(context).colorScheme;
+    if (!_show) {
+      return SizedBox(
+        width: double.infinity,
+        child: FilledButton(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size.fromHeight(60),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
             ),
+          ),
+          onPressed: _turn,
+          child: const Text('看意思', style: TextStyle(fontSize: 16)),
+        ),
+      );
+    }
+    final no = BigChoice(
+      label: '没记住',
+      sub: '明天再来',
+      icon: Icons.replay_rounded,
+      color: badColor(context),
+      onTap: () => _grade(false),
+    );
+    final yes = BigChoice(
+      label: '记住了',
+      sub: _nextSeen(c),
+      icon: Icons.check_rounded,
+      color: cs.primary,
+      solid: true,
+      onTap: () => _grade(true),
+    );
+    return tall
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [yes, const SizedBox(height: 12), no],
+          )
+        : Row(
+            children: [
+              Expanded(child: no),
+              const SizedBox(width: 12),
+              Expanded(child: yes),
+            ],
+          );
+  }
+
+  /// 点「记住了」下次什么时候再见（和评分用同一个算法，只是先算给你看）
+  String _nextSeen(WordCard c) {
+    final wb = WordBook.I;
+    final p = wb.prog[c.key];
+    final last = p?.lastDay;
+    final now = wb.clock();
+    if (last != null && !DateTime(now.year, now.month, now.day).isAfter(last)) {
+      return '明天再确认一次';
+    }
+    final d = Spaced.next(
+      stab: p?.stabOrOld ?? 0,
+      diff: p?.diff ?? 0,
+      last: last,
+      now: now,
+      ok: true,
+    ).days;
+    return d <= 1 ? '明天再见' : '$d 天后再见';
+  }
+
+  Widget _options(BuildContext context, WordCard c) {
+    final cs = Theme.of(context).colorScheme;
+    final good = goodColor(context);
+    final bad = badColor(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var k = 0; k < _opts.length; k++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Builder(
+              builder: (context) {
+                final hit = _picked != null && _opts[k] == c.m;
+                final miss = _picked == k && _opts[k] != c.m;
+                final mark = hit
+                    ? good
+                    : miss
+                    ? bad
+                    : null;
+                return OutlinedButton(
+                  style: optionStyle(context, mark),
+                  onPressed: _picked != null
+                      ? null
+                      : () async {
+                          HapticFeedback.selectionClick();
+                          setState(() => _picked = k);
+                          await _answer(_opts[k] == c.m);
+                          if (mounted) setState(() {});
+                        },
+                  child: Row(
+                    children: [
+                      OptionBadge(
+                        'ABCD'[k % 4],
+                        color: mark,
+                        icon: hit
+                            ? Icons.check_rounded
+                            : miss
+                            ? Icons.close_rounded
+                            : null,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          _opts[k],
+                          style: TextStyle(
+                            fontSize: 15,
+                            height: 1.45,
+                            fontWeight: FontWeight.w400,
+                            color: _picked != null && mark == null
+                                ? cs.onSurfaceVariant
+                                : cs.onSurface,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        if (_picked != null) ...[
+          const SizedBox(height: 4),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(52),
+            ),
+            onPressed: _next,
+            child: const Text('下一个'),
           ),
         ],
       ],
     );
-    return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
-        children: [
-          LinearProgressIndicator(value: _i / max(1, _queue.length)),
-          const SizedBox(height: 36),
-          word,
-          const SizedBox(height: 24),
-          if (!widget.quiz) ...[
-            if (_show) meaning else const SizedBox(height: 40),
-            const SizedBox(height: 40),
-            if (!_show)
-              FilledButton(
-                onPressed: () => setState(() => _show = true),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 10),
-                  child: Text('看意思'),
-                ),
-              )
-            else
-              Row(
+  }
+}
+
+/// 卡片的纸面；甩动时边上带一点对 / 错的颜色
+class _Sheet extends StatelessWidget {
+  final Widget? child;
+  final Color? fill;
+  final Color? tint;
+  final double power;
+  const _Sheet({this.child, this.fill, this.tint, this.power = 0});
+
+  @override
+  Widget build(BuildContext context) {
+    final base = fill ?? ticketFill(context);
+    final t = tint;
+    return Material(
+      color: t == null
+          ? base
+          : Color.alphaBlend(t.withValues(alpha: 0.16 * power), base),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(28),
+        side: BorderSide(
+          color: t == null
+              ? glassEdge(context)
+              : Color.lerp(glassEdge(context), t, power)!,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: child ?? const SizedBox.expand(),
+    );
+  }
+}
+
+class _WordFront extends StatelessWidget {
+  final WordCard c;
+  final VoidCallback onSay;
+  const _WordFront(this.c, {required this.onSay});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: CenterScroll(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 44),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () async {
-                        await _answer(false);
-                        _next();
-                      },
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 10),
-                        child: Text('没记住'),
-                      ),
+                  _BigWord(c.w),
+                  const SizedBox(height: 14),
+                  IconButton.filledTonal(
+                    tooltip: '听读音',
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size(52, 52),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: () async {
-                        await _answer(true);
-                        _next();
-                      },
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 10),
-                        child: Text('记住了'),
-                      ),
-                    ),
+                    icon: const Icon(Icons.volume_up_rounded),
+                    onPressed: onSay,
                   ),
                 ],
               ),
-          ] else ...[
-            for (var k = 0; k < _opts.length; k++)
+            ),
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 16,
+          child: Text(
+            '想一想，再点卡片翻过来',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 单词太长就缩一点，不断行
+class _BigWord extends StatelessWidget {
+  final String w;
+  final double size;
+  const _BigWord(this.w, {this.size = 44});
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    child: Text(
+      w,
+      maxLines: 1,
+      style: serifStyle(
+        size,
+        color: Theme.of(context).colorScheme.onSurface,
+        height: 1.2,
+      ),
+    ),
+  );
+}
+
+class _WordBack extends StatelessWidget {
+  final WordCard c;
+  final VoidCallback onSay;
+  const _WordBack(this.c, {required this.onSay});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return CenterScroll(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 22, 24, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const SizedBox(width: 44),
+                Flexible(child: _BigWord(c.w, size: 30)),
+                IconButton(
+                  tooltip: '听读音',
+                  icon: Icon(Icons.volume_up_rounded, color: cs.primary),
+                  onPressed: onSay,
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            for (final (pos, m) in splitMeaning(c.m))
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
-                child: OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    alignment: Alignment.centerLeft,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    if (pos.isNotEmpty) ...[
+                      Text(
+                        pos,
+                        style: serifStyle(
+                          15,
+                          color: cs.primary,
+                        ).copyWith(fontStyle: FontStyle.italic),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    Flexible(
+                      child: Text(
+                        m,
+                        style: TextStyle(
+                          fontSize: 20,
+                          height: 1.45,
+                          color: cs.onSurface,
+                        ),
+                      ),
                     ),
-                    backgroundColor: _picked == null
-                        ? null
-                        : _opts[k] == c.m
-                        ? Colors.green.withValues(alpha: 0.18)
-                        : k == _picked
-                        ? cs.errorContainer
-                        : null,
-                  ),
-                  onPressed: _picked != null
-                      ? null
-                      : () async {
-                          setState(() => _picked = k);
-                          await _answer(_opts[k] == c.m);
-                        },
-                  child: Text(_opts[k], style: TextStyle(color: cs.onSurface)),
+                  ],
                 ),
               ),
-            if (_picked != null) ...[
-              const SizedBox(height: 8),
-              if (c.ex.isNotEmpty)
-                Text(
-                  c.ex,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontStyle: FontStyle.italic,
-                    color: cs.onSurfaceVariant,
-                  ),
-                ),
-              const SizedBox(height: 12),
-              FilledButton(onPressed: _next, child: const Text('下一个')),
-            ],
+            if (c.ex.isNotEmpty) ...[const SizedBox(height: 16), _Example(c)],
           ],
-        ],
+        ),
       ),
     );
   }
+}
+
+/// 「n. 担心 v. 涉及」拆成一行一个词性，好认
+List<(String, String)> splitMeaning(String m) {
+  final re = RegExp(
+    r'(?<![A-Za-z])(?:n|v|vt|vi|adj|adv|a|ad|prep|conj|pron|num|int|art|aux|det|phr|abbr)\.',
+  );
+  final ms = re.allMatches(m).toList();
+  if (ms.isEmpty) return [('', m)];
+  return [
+    if (m.substring(0, ms.first.start).trim().isNotEmpty)
+      ('', m.substring(0, ms.first.start).trim()),
+    for (final (i, x) in ms.indexed)
+      (
+        x[0]!,
+        m
+            .substring(x.end, i + 1 < ms.length ? ms[i + 1].start : m.length)
+            .trim(),
+      ),
+  ];
+}
+
+/// 例句，把这个词标出来
+class _Example extends StatelessWidget {
+  final WordCard c;
+  const _Example(this.c);
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final stem = c.w.length > 5 ? c.w.substring(0, c.w.length - 1) : c.w;
+    final m = RegExp(
+      '${RegExp.escape(stem)}[a-z]*',
+      caseSensitive: false,
+    ).firstMatch(c.ex);
+    final base = TextStyle(
+      fontSize: 15,
+      height: 1.6,
+      color: cs.onSurfaceVariant,
+    );
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 11),
+      decoration: BoxDecoration(
+        color: cs.onSurface.withValues(alpha: 0.045),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Text.rich(
+        textAlign: TextAlign.center,
+        m == null
+            ? TextSpan(text: c.ex, style: base)
+            : TextSpan(
+                style: base,
+                children: [
+                  TextSpan(text: c.ex.substring(0, m.start)),
+                  TextSpan(
+                    text: m[0],
+                    style: TextStyle(
+                      color: cs.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  TextSpan(text: c.ex.substring(m.end)),
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+/// 四选一上面那张词卡；选完在下面显示例句
+class _QuizWord extends StatelessWidget {
+  final WordCard card;
+  final bool picked;
+  final VoidCallback onSay;
+  const _QuizWord({
+    required this.card,
+    required this.picked,
+    required this.onSay,
+  });
+
+  @override
+  Widget build(BuildContext context) => SoftCard(
+    margin: EdgeInsets.zero,
+    radius: 24,
+    padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        _BigWord(card.w, size: 38),
+        const SizedBox(height: 6),
+        IconButton(
+          tooltip: '听读音',
+          icon: Icon(
+            Icons.volume_up_rounded,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+          onPressed: onSay,
+        ),
+        if (picked && card.ex.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          _Example(card),
+        ],
+      ],
+    ),
+  );
 }
 
 // =========================== 错词本 ===========================
@@ -646,45 +1379,126 @@ class _WrongWordsPageState extends State<WrongWordsPage> {
               },
             ),
       body: l.isEmpty
-          ? Center(
-              child: Text(
-                '错词本是空的 (๑•̀ㅂ•́)و✧',
-                style: TextStyle(color: cs.onSurfaceVariant),
-              ),
+          ? const QuietNote(
+              '错词本是空的 (๑•̀ㅂ•́)و✧',
+              icon: Icons.bookmark_added_outlined,
+              sticker: 'ok',
             )
           : ListView(
-              padding: padSafe(context, const EdgeInsets.fromLTRB(8, 4, 8, 96)),
+              padding: padSafe(
+                context,
+                const EdgeInsets.fromLTRB(16, 4, 16, 96),
+              ),
               children: [
                 Padding(
-                  padding: const EdgeInsets.all(8),
+                  padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
                   child: Text(
                     '没记住、测错的词都在这里，有 ${WordBook.masterAfter} 天连着答对就自动拿走（同一天只算一次）。',
-                    style: TextStyle(color: cs.onSurfaceVariant),
+                    style: TextStyle(height: 1.6, color: cs.onSurfaceVariant),
                   ),
                 ),
-                for (final (c, p) in l)
-                  ListTile(
-                    title: Text(
-                      c.w,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    subtitle: Text(c.m),
-                    leading: CircleAvatar(
-                      radius: 14,
-                      child: Text(
-                        '${p.misses}',
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                    ),
-                    trailing: IconButton(
-                      tooltip: '已经会了，拿走',
-                      icon: const Icon(Icons.check_rounded),
-                      onPressed: () async {
-                        await WordBook.I.unWrong(c.w);
-                        if (mounted) setState(() {});
-                      },
-                    ),
+                SoftCard(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Column(
+                    children: [
+                      for (final (i, (c, p)) in l.indexed) ...[
+                        if (i > 0)
+                          Divider(
+                            height: 1,
+                            indent: 16,
+                            endIndent: 16,
+                            color: glassEdge(context),
+                          ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 6, 8),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      c.w,
+                                      style: TextStyle(
+                                        fontSize: 16.5,
+                                        height: 1.35,
+                                        fontWeight: FontWeight.w600,
+                                        color: cs.onSurface,
+                                      ),
+                                    ),
+                                    Text(
+                                      c.m,
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        height: 1.45,
+                                        color: cs.onSurfaceVariant,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Row(
+                                      children: [
+                                        // 连着答对几天，满了就拿走
+                                        for (
+                                          var k = 0;
+                                          k < WordBook.masterAfter;
+                                          k++
+                                        )
+                                          Container(
+                                            width: 18,
+                                            height: 4,
+                                            margin: const EdgeInsets.only(
+                                              right: 4,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              borderRadius:
+                                                  BorderRadius.circular(2),
+                                              color: k < p.rightRun
+                                                  ? goodColor(context)
+                                                  : cs.onSurface.withValues(
+                                                      alpha: 0.12,
+                                                    ),
+                                            ),
+                                          ),
+                                        const SizedBox(width: 4),
+                                        Flexible(
+                                          child: Text(
+                                            '错过 ${p.misses} 次',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: cs.onSurfaceVariant,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: '听读音',
+                                icon: const Icon(
+                                  Icons.volume_up_outlined,
+                                  size: 20,
+                                ),
+                                onPressed: () => WordVoice.say(c.w),
+                              ),
+                              IconButton(
+                                tooltip: '已经会了，拿走',
+                                icon: const Icon(Icons.check_rounded),
+                                onPressed: () async {
+                                  await WordBook.I.unWrong(c.w);
+                                  if (mounted) setState(() {});
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
+                ),
               ],
             ),
     );
