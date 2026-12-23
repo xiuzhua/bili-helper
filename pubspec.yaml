@@ -51,6 +51,7 @@ flutter:
   assets:
     - assets/tray.ico
     - assets/catfood/
+    - assets/miao/
   fonts:
     - family: BiliSerif
       fonts:

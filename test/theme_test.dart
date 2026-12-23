@@ -135,10 +135,27 @@ void main() {
     });
   });
 
+  test('换新默认风格只做一次：老默认换成橘猫，自己挑过的不动，换回暖纸不会再被改', () async {
+    final t = ThemeCtl.I;
+    await Store.I.setStr('themeStyle', 'warm');
+    await t.load();
+    expect(t.prefs.style, AppStyle.miao);
+    await t.update(t.prefs.copyWith(style: AppStyle.warm));
+    await t.load();
+    expect(t.prefs.style, AppStyle.warm);
+
+    SharedPreferences.setMockInitialValues({'themeStyle': 'catppuccin'});
+    await Store.I.init();
+    await t.load();
+    expect(t.prefs.style, AppStyle.catppuccin);
+    await t.update(const ThemePrefs());
+  });
+
   test('设置能存能读', () async {
     final t = ThemeCtl.I;
     await t.load();
-    expect(t.prefs, const ThemePrefs());
+    // v1.8：没换过风格的，第一次打开是新默认「橘猫」
+    expect(t.prefs, const ThemePrefs(style: AppStyle.miao));
     await t.update(
       const ThemePrefs(
         style: AppStyle.catppuccin,

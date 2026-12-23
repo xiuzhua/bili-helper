@@ -7,8 +7,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'app_font.dart';
+import 'kit.dart';
 import 'theme.dart';
 
+export 'kit.dart';
 export 'theme.dart';
 
 /// Claude 风配色：羊皮纸底、暖中性灰、陶土橘是唯一的强调色。
@@ -97,6 +99,9 @@ ThemeData appTheme(
     fontWeight: FontWeight.w400,
   );
   final tt = base.textTheme;
+  // 按钮、标签的字：带上字体名，换了自选字体才会一起变
+  TextStyle lab(double size, FontWeight w) =>
+      tt.labelLarge!.copyWith(fontSize: size, fontWeight: w, letterSpacing: 0);
   return base.copyWith(
     textTheme: tt.copyWith(
       displayLarge: sf(tt.displayLarge),
@@ -113,7 +118,7 @@ ThemeData appTheme(
       surfaceTintColor: Colors.transparent,
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(Rd.l),
         side: BorderSide(color: line),
       ),
     ),
@@ -134,21 +139,56 @@ ThemeData appTheme(
       endShape: const RoundedRectangleBorder(),
       scrimColor: Colors.black.withValues(alpha: 0.32),
     ),
-    listTileTheme: ListTileThemeData(iconColor: sub),
+    listTileTheme: ListTileThemeData(
+      iconColor: sub,
+      subtitleTextStyle: tt.bodyMedium!.copyWith(
+        fontSize: 12.5,
+        height: 1.4,
+        color: sub,
+      ),
+    ),
+    dividerTheme: DividerThemeData(color: line, thickness: 1, space: 1),
+    popupMenuTheme: PopupMenuThemeData(
+      color: card,
+      surfaceTintColor: Colors.transparent,
+      elevation: 8,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Rd.m),
+        side: BorderSide(color: line),
+      ),
+    ),
+    tabBarTheme: TabBarThemeData(
+      dividerColor: Colors.transparent,
+      indicatorColor: accent,
+      labelColor: text,
+      unselectedLabelColor: sub,
+      labelStyle: lab(15, FontWeight.w700),
+      unselectedLabelStyle: lab(15, FontWeight.w500),
+    ),
+    sliderTheme: base.sliderTheme.copyWith(
+      activeTrackColor: accent,
+      inactiveTrackColor: text.withValues(alpha: 0.10),
+      thumbColor: accent,
+      overlayColor: accent.withValues(alpha: 0.12),
+    ),
+    badgeTheme: BadgeThemeData(
+      backgroundColor: l.tints.plum,
+      textColor: Colors.white,
+    ),
     inputDecorationTheme: InputDecorationThemeData(
       filled: true,
       fillColor: card,
       hintStyle: TextStyle(color: l.hint),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(Rd.l - 2),
         borderSide: BorderSide(color: line),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(Rd.l - 2),
         borderSide: BorderSide(color: line),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(Rd.l - 2),
         borderSide: BorderSide(color: l.focus),
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
@@ -157,23 +197,38 @@ ThemeData appTheme(
       style: FilledButton.styleFrom(
         backgroundColor: accent,
         foregroundColor: l.onAccent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: const StadiumBorder(),
+        textStyle: lab(14, FontWeight.w700),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: text,
+        backgroundColor: card,
         side: BorderSide(color: line),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: const StadiumBorder(),
+        textStyle: lab(14, FontWeight.w600),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(foregroundColor: accent),
     ),
     chipTheme: base.chipTheme.copyWith(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      side: BorderSide(color: line),
+      shape: const StadiumBorder(),
+      side: WidgetStateBorderSide.resolveWith(
+        (s) =>
+            BorderSide(color: s.contains(WidgetState.selected) ? text : line),
+      ),
       backgroundColor: card,
+      selectedColor: text,
+      secondarySelectedColor: text,
+      showCheckmark: false,
+      checkmarkColor: bg,
+      labelStyle: lab(13, FontWeight.w500).copyWith(
+        color: WidgetStateColor.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? bg : text,
+        ),
+      ),
     ),
     switchTheme: SwitchThemeData(
       trackColor: WidgetStateProperty.resolveWith(
@@ -184,22 +239,28 @@ ThemeData appTheme(
       backgroundColor: card,
       surfaceTintColor: Colors.transparent,
       titleTextStyle: serifStyle(21, color: text),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Rd.xl)),
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: card,
       surfaceTintColor: Colors.transparent,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(Rd.xl)),
       ),
+      dragHandleColor: l.focus,
+      dragHandleSize: const Size(36, 4),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: l.snackBg,
-      contentTextStyle: TextStyle(color: l.snackFg),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      contentTextStyle: tt.bodyMedium!.copyWith(color: l.snackFg),
+      actionTextColor: l.tints.candyA ?? l.tints.indigoLight,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Rd.m)),
     ),
-    progressIndicatorTheme: ProgressIndicatorThemeData(color: accent),
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: accent,
+      linearTrackColor: text.withValues(alpha: 0.09),
+    ),
     pageTransitionsTheme: PageTransitionsTheme(
       builders: {
         for (final p in TargetPlatform.values)
@@ -251,6 +312,7 @@ class SmoothPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
+    if (calm(context)) return FadeTransition(opacity: animation, child: child);
     final page = RepaintBoundary(child: child);
     return AnimatedBuilder(
       animation: Listenable.merge([animation, secondaryAnimation]),
@@ -599,7 +661,15 @@ class _StaggerInState extends State<StaggerIn>
   late final AnimationController _c = AnimationController(
     vsync: this,
     duration: Duration(milliseconds: _base + _step * _i),
-  )..forward();
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_c.isAnimating || _c.value > 0) return;
+    calm(context) ? _c.value = 1 : _c.forward();
+  }
+
   late final Animation<double> _a = _c.drive(
     CurveTween(
       curve: Interval(
@@ -650,7 +720,7 @@ class RollingNum extends StatelessWidget {
   Widget build(BuildContext context) {
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: value.toDouble()),
-      duration: duration,
+      duration: calm(context) ? Duration.zero : duration,
       curve: Curves.easeOutCubic,
       builder: (context, v, _) => BigNum(
         v,
@@ -685,7 +755,7 @@ class _TabRevealState extends State<TabReveal>
   @override
   void didUpdateWidget(TabReveal old) {
     super.didUpdateWidget(old);
-    if (widget.active && !old.active) _c.forward(from: 0);
+    if (widget.active && !old.active && !calm(context)) _c.forward(from: 0);
   }
 
   @override
@@ -929,19 +999,11 @@ bool isDark(BuildContext c) => Theme.of(c).brightness == Brightness.dark;
 Color glassFill(BuildContext c, [double a = 0.78]) =>
     isDark(c) ? c.tint.surfDark : c.tint.cream;
 
-Color glassEdge(BuildContext c) => Theme.of(c).colorScheme.outlineVariant;
+Color glassEdge(BuildContext c) => c.mz.edge;
 
 Color ticketFill(BuildContext c) => isDark(c) ? c.tint.surfDark : c.tint.cream;
 
-List<BoxShadow> softShadow(BuildContext c) => isDark(c)
-    ? const []
-    : const [
-        BoxShadow(
-          color: Color(0x0A000000),
-          blurRadius: 12,
-          offset: Offset(0, 3),
-        ),
-      ];
+List<BoxShadow> softShadow(BuildContext c) => c.mz.raised;
 
 String groupDigits(String s) {
   final neg = s.startsWith('-');
@@ -970,7 +1032,7 @@ class Backdrop extends StatelessWidget {
   Widget build(BuildContext context) => child;
 }
 
-/// 页面大标题（Claude 风：衬线体、深色字）
+/// 页面大标题。在主页外壳里（有 [MzShell]）自动多一排：左边菜单、右边按钮，标题独占一行，不会被按钮挤掉
 class BigHeader extends StatelessWidget {
   final String title;
   final String? sub;
@@ -984,42 +1046,90 @@ class BigHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 10, 16, 10),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: serifStyle(
-                    30,
-                    color: Theme.of(context).colorScheme.onSurface,
-                    height: 1.2,
-                  ),
-                ),
-                if (sub != null && sub!.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      sub!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-              ],
+    final shell = MzShell.of(context);
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: Ty.page(context),
+        ),
+        if (sub != null && sub!.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 3),
+            child: Text(
+              sub!,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Ty.sub(context).copyWith(fontSize: 13),
             ),
           ),
-          for (final a in actions)
-            Padding(padding: const EdgeInsets.only(left: 10), child: a),
+      ],
+    );
+    if (shell == null) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 10, 16, 10),
+        child: Row(
+          children: [
+            Expanded(child: text),
+            for (final a in actions)
+              Padding(padding: const EdgeInsets.only(left: 10), child: a),
+          ],
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        MzTopBar(actions: actions),
+        Padding(padding: const EdgeInsets.fromLTRB(20, 6, 20, 10), child: text),
+      ],
+    );
+  }
+}
+
+/// 主页几个标签页最上面那一排：左边菜单，右边按钮（多了可以横着滑）
+class MzTopBar extends StatelessWidget {
+  final Widget? middle;
+  final List<Widget> actions;
+  const MzTopBar({super.key, this.middle, this.actions = const []});
+
+  @override
+  Widget build(BuildContext context) {
+    final shell = MzShell.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 2, 12, 0),
+      child: Row(
+        children: [
+          if (shell != null)
+            GlassButton(
+              icon: Icons.menu_rounded,
+              tooltip: '菜单',
+              onTap: shell.openMenu,
+            ),
+          if (middle != null) Flexible(child: middle!),
+          if (middle != null) const Spacer(),
+          if (middle != null)
+            for (final a in actions)
+              Padding(padding: const EdgeInsets.only(left: 6), child: a)
+          else
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                reverse: true,
+                child: Row(
+                  children: [
+                    for (final a in actions)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: a,
+                      ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -1049,7 +1159,7 @@ class GlassButton extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final fg = cs.onSurface;
     final ic = leading ?? Icon(icon, size: label == null ? 22 : 18, color: fg);
-    // Claude 风：无标签 = 透明圆钮；有标签 = 象牙白胶囊 + 细描边
+    // 无标签 = 透明圆钮；有标签 = 卡片色胶囊 + 细描边
     final ShapeBorder shape = label == null
         ? const CircleBorder()
         : StadiumBorder(side: BorderSide(color: glassEdge(context)));
@@ -1059,13 +1169,14 @@ class GlassButton extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(onTap: onTap, child: _body(ic, fg)),
     );
+    if (onTap != null) w = MzPress(scale: 0.92, child: w);
     if (onTap == null) w = Opacity(opacity: 0.5, child: w);
     if (tooltip != null) w = Tooltip(message: tooltip!, child: w);
     return w;
   }
 
   Widget _body(Widget ic, Color fg) => SizedBox(
-    height: 44,
+    height: label == null ? 44 : 40,
     child: label == null
         ? SizedBox(width: 44, child: Center(child: ic))
         : Padding(
@@ -1079,7 +1190,7 @@ class GlassButton extends StatelessWidget {
                   label!,
                   style: TextStyle(
                     color: fg,
-                    fontSize: 14,
+                    fontSize: 13.5,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -1116,34 +1227,35 @@ class GlassCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = BorderRadius.circular(radius);
-    return Padding(
-      padding: margin,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
+    final body = DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: r,
+        boxShadow: softShadow(context),
+      ),
+      child: Material(
+        color: gradient == null
+            ? (color ?? glassFill(context, 0.92))
+            : Colors.transparent,
+        shape: RoundedRectangleBorder(
           borderRadius: r,
-          boxShadow: softShadow(context),
+          side: side ?? BorderSide(color: glassEdge(context)),
         ),
-        child: Material(
-          color: gradient == null
-              ? (color ?? glassFill(context, 0.92))
-              : Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: r,
-            side: side ?? BorderSide(color: glassEdge(context)),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Ink(
-            decoration: gradient == null
-                ? null
-                : BoxDecoration(gradient: gradient),
-            child: InkWell(
-              onTap: onTap,
-              onLongPress: onLongPress,
-              child: Padding(padding: padding, child: child),
-            ),
+        clipBehavior: Clip.antiAlias,
+        child: Ink(
+          decoration: gradient == null
+              ? null
+              : BoxDecoration(gradient: gradient),
+          child: InkWell(
+            onTap: onTap,
+            onLongPress: onLongPress,
+            child: Padding(padding: padding, child: child),
           ),
         ),
       ),
+    );
+    return Padding(
+      padding: margin,
+      child: onTap == null ? body : MzPress(scale: 0.98, child: body),
     );
   }
 }
@@ -1600,12 +1712,14 @@ class IconTile extends StatelessWidget {
                 width: 52,
                 height: 52,
                 decoration: BoxDecoration(
-                  color: ticketFill(context),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: glassEdge(context)),
-                  boxShadow: softShadow(context),
+                  color: Color.lerp(
+                    ticketFill(context),
+                    c,
+                    isDark(context) ? 0.24 : 0.12,
+                  ),
+                  borderRadius: BorderRadius.circular(18),
                 ),
-                child: Icon(icon, color: c, size: 26),
+                child: Icon(icon, color: c, size: 25),
               ),
             ),
             const SizedBox(height: 6),
@@ -1664,10 +1778,10 @@ class Pill extends StatelessWidget {
 // ---------------- 磨砂胶囊底栏 ----------------
 
 Widget glassPanel(BuildContext c, {required Widget child, double radius = 32}) {
-  // Claude 风：平卡片 + 细描边 + 极淡阴影
-  final r = BorderRadius.circular(math.min(radius, 22));
+  // 悬浮条：卡片色 + 细描边 + 悬浮阴影
+  final r = BorderRadius.circular(radius);
   return DecoratedBox(
-    decoration: BoxDecoration(borderRadius: r, boxShadow: softShadow(c)),
+    decoration: BoxDecoration(borderRadius: r, boxShadow: c.mz.floating),
     child: Material(
       color: ticketFill(c),
       shape: RoundedRectangleBorder(
@@ -1688,6 +1802,7 @@ class NavItem {
   const NavItem(this.icon, this.activeIcon, this.label, {this.badge = 0});
 }
 
+/// 老名字，样子就是 [MzDock]
 class FloatingNav extends StatelessWidget {
   final int index;
   final ValueChanged<int> onTap;
@@ -1706,137 +1821,14 @@ class FloatingNav extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
-        child: Row(
-          children: [
-            Expanded(
-              child: glassPanel(
-                context,
-                child: SizedBox(
-                  height: 64,
-                  child: Padding(
-                    padding: const EdgeInsets.all(5),
-                    child: Stack(
-                      children: [
-                        // 滑动的胶囊：切页时带一点回弹滑过去
-                        AnimatedAlign(
-                          duration: const Duration(milliseconds: 420),
-                          curve: Curves.easeOutBack,
-                          alignment: Alignment(
-                            items.length <= 1
-                                ? 0
-                                : -1 + 2 * index / (items.length - 1),
-                            0,
-                          ),
-                          child: FractionallySizedBox(
-                            widthFactor: 1 / items.length,
-                            heightFactor: 1,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: cs.secondaryContainer,
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                            ),
-                          ),
-                        ),
-                        Row(
-                          children: [
-                            for (var i = 0; i < items.length; i++)
-                              Expanded(
-                                child: _item(
-                                  context,
-                                  cs,
-                                  items[i],
-                                  i == index,
-                                  () => onTap(i),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Tooltip(
-              message: actionTip,
-              child: Jelly(
-                child: glassPanel(
-                  context,
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: onAction,
-                    child: SizedBox(
-                      width: 64,
-                      height: 64,
-                      child: Icon(actionIcon, size: 26, color: cs.onSurface),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _item(
-    BuildContext context,
-    ColorScheme cs,
-    NavItem it,
-    bool on,
-    VoidCallback f,
-  ) {
-    final c = on ? cs.primary : cs.onSurfaceVariant;
-    final icon = AnimatedScale(
-      scale: on ? 1.12 : 1,
-      duration: const Duration(milliseconds: 380),
-      curve: Curves.easeOutBack,
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 220),
-        transitionBuilder: (w, a) => ScaleTransition(scale: a, child: w),
-        child: Icon(
-          on ? it.activeIcon : it.icon,
-          key: ValueKey(on),
-          size: 23,
-          color: c,
-        ),
-      ),
-    );
-    return Jelly(
-      depth: 0.1,
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: f,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            it.badge > 0
-                ? Badge(label: Text('${it.badge}'), child: icon)
-                : icon,
-            const SizedBox(height: 2),
-            AnimatedDefaultTextStyle(
-              duration: const Duration(milliseconds: 220),
-              style: TextStyle(
-                fontSize: 11,
-                color: c,
-                fontWeight: on ? FontWeight.w700 : FontWeight.w500,
-              ),
-              child: Text(it.label),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => MzDock(
+    index: index,
+    items: items,
+    onTap: onTap,
+    actionIcon: actionIcon,
+    actionTip: actionTip,
+    onAction: onAction,
+  );
 }
 
 /// 以前压在深色渐变上要变白字；Claude 风底色是浅的，直接原样返回
@@ -1854,6 +1846,7 @@ class Composer extends StatefulWidget {
   final VoidCallback? onStop;
   final bool lift; // 自己顶起键盘高度（放在 bottomNavigationBar 时要）；放在 body 里就不用
   final TextInputAction sendAction;
+  final bool autofocus;
   const Composer({
     super.key,
     required this.onSubmit,
@@ -1865,6 +1858,7 @@ class Composer extends StatefulWidget {
     this.onStop,
     this.lift = true,
     this.sendAction = TextInputAction.search,
+    this.autofocus = false,
   });
 
   /// 外面往输入框里塞字（比如点了示例问题）
@@ -1932,103 +1926,109 @@ class _ComposerState extends State<Composer> {
           top: false,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-            child: Material(
-              color: ticketFill(context),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(24),
-                side: BorderSide(color: glassEdge(context)),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: ticketFill(context),
+                borderRadius: BorderRadius.circular(Rd.xl - 2),
+                border: Border.all(color: glassEdge(context)),
+                boxShadow: context.mz.raised,
               ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 6, 6),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextField(
-                      controller: _c,
-                      minLines: 1,
-                      maxLines: 5,
-                      textInputAction: widget.sendAction,
-                      onSubmitted: widget.sendAction == TextInputAction.newline
-                          ? null
-                          : (_) => _send(),
-                      style: const TextStyle(fontSize: 16),
-                      decoration: InputDecoration(
-                        hintText: widget.hint,
-                        filled: false,
-                        isDense: true,
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        contentPadding: const EdgeInsets.symmetric(
-                          vertical: 12,
+              child: Material(
+                type: MaterialType.transparency,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 6, 6),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextField(
+                        controller: _c,
+                        autofocus: widget.autofocus,
+                        minLines: 1,
+                        maxLines: 5,
+                        textInputAction: widget.sendAction,
+                        onSubmitted:
+                            widget.sendAction == TextInputAction.newline
+                            ? null
+                            : (_) => _send(),
+                        style: const TextStyle(fontSize: 16),
+                        decoration: InputDecoration(
+                          hintText: widget.hint,
+                          filled: false,
+                          isDense: true,
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 12,
+                          ),
                         ),
                       ),
-                    ),
-                    Row(
-                      children: [
-                        if (widget.onPlus != null)
-                          _round(
-                            context,
-                            icon: Icons.add_rounded,
-                            tip: '更多',
-                            onTap: widget.onPlus,
-                            fill: Colors.transparent,
-                            fg: cs.onSurfaceVariant,
-                            border: true,
-                          ),
-                        if (widget.tag.isNotEmpty) ...[
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(10),
-                              onTap: widget.onTag,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 8,
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        widget.tag,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          color: cs.onSurfaceVariant,
+                      Row(
+                        children: [
+                          if (widget.onPlus != null)
+                            _round(
+                              context,
+                              icon: Icons.add_rounded,
+                              tip: '更多',
+                              onTap: widget.onPlus,
+                              fill: Colors.transparent,
+                              fg: cs.onSurfaceVariant,
+                              border: true,
+                            ),
+                          if (widget.tag.isNotEmpty) ...[
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(10),
+                                onTap: widget.onTag,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 8,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          widget.tag,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            color: cs.onSurfaceVariant,
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                    Icon(
-                                      Icons.expand_more,
-                                      size: 16,
-                                      color: cs.onSurfaceVariant,
-                                    ),
-                                  ],
+                                      Icon(
+                                        Icons.expand_more,
+                                        size: 16,
+                                        color: cs.onSurfaceVariant,
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
+                          ],
+                          const Spacer(),
+                          AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 160),
+                            child: _round(
+                              context,
+                              key: ValueKey(tip),
+                              icon: icon,
+                              tip: tip,
+                              onTap: tap,
+                              fill: hot ? cs.primary : Colors.transparent,
+                              fg: hot ? Colors.white : cs.onSurfaceVariant,
+                              border: !hot,
+                            ),
                           ),
                         ],
-                        const Spacer(),
-                        AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 160),
-                          child: _round(
-                            context,
-                            key: ValueKey(tip),
-                            icon: icon,
-                            tip: tip,
-                            onTap: tap,
-                            fill: hot ? cs.primary : Colors.transparent,
-                            fg: hot ? Colors.white : cs.onSurfaceVariant,
-                            border: !hot,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -2050,21 +2050,23 @@ class _ComposerState extends State<Composer> {
   }) => Tooltip(
     key: key,
     message: tip,
-    child: Material(
-      color: fill,
-      shape: border
-          ? RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-              side: BorderSide(color: glassEdge(context)),
-            )
-          : RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: SizedBox(
-          width: 36,
-          height: 36,
-          child: Icon(icon, size: 20, color: fg),
+    child: MzPress(
+      scale: 0.9,
+      child: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          color: border ? context.mz.sunk : null,
+          gradient: border ? null : context.mz.candyDeep,
+          shape: BoxShape.circle,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: Icon(icon, size: 20, color: fg),
+          ),
         ),
       ),
     ),

@@ -55,28 +55,35 @@ class Cover extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         url.isEmpty
-            ? Container(color: bg, child: const Icon(Icons.movie_outlined))
+            ? _noCover(context, bg)
             : Image.network(
                 url,
                 fit: BoxFit.cover,
                 cacheWidth: 360, // 限制解码尺寸，老机器省内存
-                errorBuilder: (_, _, _) => Container(
-                  color: bg,
-                  child: const Icon(Icons.broken_image_outlined),
-                ),
+                errorBuilder: (_, _, _) => _noCover(context, bg),
+                frameBuilder: (_, child, frame, sync) => sync || calm(context)
+                    ? child
+                    : ColoredBox(
+                        color: bg,
+                        child: AnimatedOpacity(
+                          opacity: frame == null ? 0 : 1,
+                          duration: Mo.base,
+                          child: child,
+                        ),
+                      ),
               ),
         if (v.duration.isNotEmpty || v.play.isNotEmpty)
           const Positioned(
             left: 0,
             right: 0,
             bottom: 0,
-            height: 34,
+            height: 40,
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Color(0x00000000), Color(0x8C000000)],
+                  colors: [Color(0x00000000), Color(0xA6000000)],
                 ),
               ),
             ),
@@ -87,7 +94,13 @@ class Cover extends StatelessWidget {
           bottom: 4,
           child: LayoutBuilder(
             builder: (context, c) {
-              const st = TextStyle(color: Colors.white, fontSize: 11);
+              const st = TextStyle(
+                color: Colors.white,
+                fontSize: 11,
+                height: 1.3,
+                fontWeight: FontWeight.w600,
+                fontFeatures: [FontFeature.tabularFigures()],
+              );
               final dur = v.duration.isEmpty
                   ? null
                   : Text(
@@ -109,8 +122,8 @@ class Cover extends StatelessWidget {
               return Row(
                 children: [
                   const Icon(
-                    Icons.play_circle_outline,
-                    size: 13,
+                    Icons.play_arrow_rounded,
+                    size: 15,
                     color: Colors.white,
                   ),
                   const SizedBox(width: 2),
@@ -140,6 +153,16 @@ class Cover extends StatelessWidget {
   }
 }
 
+/// 没有封面 / 封面没加载出来：浅底 + 猫爪
+Widget _noCover(BuildContext context, Color bg) => ColoredBox(
+  color: bg,
+  child: Icon(
+    Icons.pets_rounded,
+    size: 22,
+    color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.55),
+  ),
+);
+
 /// 封面角上的勾选圈
 class _Check extends StatelessWidget {
   final bool on;
@@ -147,18 +170,26 @@ class _Check extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 160),
-      width: 26,
-      height: 26,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: on ? cs.primary : Colors.black.withValues(alpha: 0.28),
-        border: Border.all(color: Colors.white, width: 2),
+    return AnimatedScale(
+      scale: on ? 1 : 0.88,
+      duration: Mo.base,
+      curve: Mo.spring,
+      child: AnimatedContainer(
+        duration: Mo.fast,
+        width: 26,
+        height: 26,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: on ? cs.primary : Colors.black.withValues(alpha: 0.26),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: on ? 1 : 0.85),
+            width: on ? 2 : 1.5,
+          ),
+        ),
+        child: on
+            ? Icon(Icons.check_rounded, size: 16, color: cs.onPrimary)
+            : null,
       ),
-      child: on
-          ? const Icon(Icons.check_rounded, size: 16, color: Colors.white)
-          : null,
     );
   }
 }
@@ -189,75 +220,80 @@ class VideoCard extends StatelessWidget {
       agoText(v.pubTs),
       ?extra,
     ].where((s) => s.isNotEmpty).join(' · ');
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 160),
-      decoration: BoxDecoration(
-        color: selected
-            ? cs.primary.withValues(alpha: 0.10)
-            : ticketFill(context),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: selected ? cs.primary : glassEdge(context),
-          width: selected ? 1.6 : 1,
+    return MzPress(
+      child: AnimatedContainer(
+        duration: Mo.fast,
+        decoration: BoxDecoration(
+          color: selected
+              ? Color.lerp(ticketFill(context), cs.primary, 0.10)
+              : ticketFill(context),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: selected ? cs.primary : glassEdge(context),
+            width: selected ? 1.6 : 1,
+          ),
+          boxShadow: softShadow(context),
         ),
-        boxShadow: softShadow(context),
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
-          onLongPress: onLongPress,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Stack(
-                children: [
-                  Cover(v, w: null, radius: 15),
-                  Positioned(top: 6, right: 6, child: _Check(selected)),
-                ],
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(9, 7, 9, 0),
-                child: Text(
-                  v.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    height: 1.32,
-                    fontWeight: FontWeight.w500,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: onTap,
+            onLongPress: onLongPress,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Stack(
+                    children: [
+                      Cover(v, w: null, radius: 14),
+                      Positioned(top: 6, right: 6, child: _Check(selected)),
+                    ],
                   ),
                 ),
-              ),
-              const Spacer(),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(9, 0, 9, 8),
-                child: Row(
-                  children: [
-                    if (showUp && v.upName.isNotEmpty) ...[
-                      Icon(
-                        Icons.account_circle_outlined,
-                        size: 13,
-                        color: cs.outline,
-                      ),
-                      const SizedBox(width: 3),
-                    ],
-                    Expanded(
-                      child: Text(
-                        meta,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: cs.onSurfaceVariant,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 3, 10, 0),
+                  child: Text(
+                    v.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      height: 1.32,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 0, 10, 9),
+                  child: Row(
+                    children: [
+                      if (showUp && v.upName.isNotEmpty) ...[
+                        Icon(
+                          Icons.account_circle_outlined,
+                          size: 13,
+                          color: cs.outline,
+                        ),
+                        const SizedBox(width: 3),
+                      ],
+                      Expanded(
+                        child: Text(
+                          meta,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: cs.onSurfaceVariant,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -521,32 +557,21 @@ class SelectionBar extends StatelessWidget {
             const SizedBox(width: 10),
             Tooltip(
               message: '下载',
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: cs.primary.withValues(alpha: 0.35),
-                      blurRadius: 16,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
-                ),
-                child: Material(
-                  color: cs.primary,
-                  shape: const CircleBorder(),
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: onDownload,
-                    child: SizedBox(
-                      width: 64,
-                      height: 64,
-                      child: Icon(
-                        Icons.download_rounded,
-                        size: 28,
-                        color: cs.onPrimary,
-                      ),
-                    ),
+              child: MzPress(
+                scale: 0.9,
+                onTap: onDownload,
+                child: Container(
+                  width: 64,
+                  height: 64,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: context.mz.candyDeep,
+                    boxShadow: context.mz.floating,
+                  ),
+                  child: const Icon(
+                    Icons.download_rounded,
+                    size: 28,
+                    color: Colors.white,
                   ),
                 ),
               ),

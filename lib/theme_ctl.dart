@@ -31,6 +31,15 @@ class ThemeCtl extends ChangeNotifier with WidgetsBindingObserver {
   /// App 启动时调一次（Store 初始化之后）
   Future<void> load() async {
     final st = Store.I;
+    // v1.8 新前端：第一次打开时，从没换过风格的（存的是老默认「暖纸」或什么都没存）换成「橘猫」。
+    // 只做一次；换过壁纸取色 / 自选色 / Catppuccin 的不动，想换回暖纸在外观里点一下就行
+    if (!st.flag('miaoSkin')) {
+      await st.setFlag('miaoSkin', true);
+      final old = st.str('themeStyle');
+      if (old.isEmpty || old == AppStyle.warm.name) {
+        await st.setStr('themeStyle', AppStyle.miao.name);
+      }
+    }
     _prefs = ThemePrefs(
       style: AppStyle.parse(st.str('themeStyle')),
       mode: parseThemeMode(st.str('themeMode')),
