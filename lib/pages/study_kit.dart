@@ -410,7 +410,9 @@ class FinishView extends StatelessWidget {
                               stroke: 11,
                               color: goodColor(context),
                               child: CatFood.on
-                                  ? const CatSticker('party', size: 104)
+                                  ? const ClipOval(
+                                      child: CatSticker('party', size: 122),
+                                    )
                                   : Column(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [

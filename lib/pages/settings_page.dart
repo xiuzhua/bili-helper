@@ -208,7 +208,7 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
           child: Column(
             children: [
               if (CatFood.on) ...[
-                const CatSticker('search', size: 120),
+                const ClipOval(child: CatSticker('search', size: 120)),
                 const SizedBox(height: 14),
               ],
               Text(
