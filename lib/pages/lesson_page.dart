@@ -17,6 +17,7 @@ import 'ai_learn_pages.dart' show ReviewAudioPage;
 import 'player_page.dart';
 import 'study_page.dart';
 import '../adapt.dart';
+import 'study_kit.dart';
 
 void openLesson(BuildContext context, VideoItem v, {int cid = 0}) =>
     Navigator.push(
@@ -210,41 +211,29 @@ class _LessonPageState extends State<LessonPage> {
           if (e.key < quiz.length && quiz[e.key].answer == e.value) 1,
       ].length;
       body = ListView(
-        padding: padSafe(context, const EdgeInsets.fromLTRB(14, 8, 14, 40)),
+        padding: padSafe(context, const EdgeInsets.fromLTRB(16, 4, 16, 40)),
         children: [
-          Row(
-            children: [
-              Icon(Icons.task_alt_rounded, color: cs.primary),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text('课后小结', style: serifStyle(18, color: cs.onSurface)),
-              ),
-              if (noteBusy)
-                TextButton(
-                  onPressed: () => _cancel?.cancel(),
-                  child: const Text('停'),
-                )
-              else
-                TextButton(
-                  onPressed: () => _genNote(fresh: true),
-                  child: Text(note.isEmpty ? '生成' : '重新写'),
-                ),
-            ],
+          MzSection(
+            '课后小结',
+            sub: s.viaLabel,
+            padding: const EdgeInsets.fromLTRB(4, 4, 0, 10),
+            trailing: noteBusy
+                ? TextButton(
+                    onPressed: () => _cancel?.cancel(),
+                    child: const Text('停'),
+                  )
+                : TextButton(
+                    onPressed: () => _genNote(fresh: true),
+                    child: Text(note.isEmpty ? '生成' : '重新写'),
+                  ),
           ),
-          Text(s.viaLabel, style: Theme.of(context).textTheme.bodySmall),
           if (noteErr != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(noteErr!, style: TextStyle(color: cs.error)),
             ),
-          if (note.isNotEmpty)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-                child: MdView(note, onTime: _jump),
-              ),
-            ),
-          if (noteBusy) const LinearProgressIndicator(),
+          if (note.isNotEmpty) SoftCard(child: MdView(note, onTime: _jump)),
+          if (noteBusy) const MzBar(null),
           if (note.isNotEmpty && !noteBusy)
             Align(
               alignment: Alignment.centerLeft,
@@ -262,40 +251,41 @@ class _LessonPageState extends State<LessonPage> {
                 },
               ),
             ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Icon(Icons.quiz_outlined, color: cs.primary),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  quiz.isEmpty
-                      ? '小测'
-                      : done == quiz.length
-                      ? '小测：对了 $right / ${quiz.length} 题'
-                      : '小测：已做 $done / ${quiz.length} 题',
-                  style: serifStyle(18, color: cs.onSurface),
-                ),
-              ),
-              if (!quizBusy)
-                TextButton(
-                  onPressed: () => _genQuiz(fresh: quiz.isNotEmpty),
-                  child: Text(quiz.isEmpty ? '出题' : '换一套'),
-                ),
-            ],
+          MzSection(
+            quiz.isEmpty
+                ? '小测'
+                : done == quiz.length
+                ? '小测：对了 $right / ${quiz.length} 题'
+                : '小测：已做 $done / ${quiz.length} 题',
+            trailing: quizBusy
+                ? null
+                : TextButton(
+                    onPressed: () => _genQuiz(fresh: quiz.isNotEmpty),
+                    child: Text(quiz.isEmpty ? '出题' : '换一套'),
+                  ),
           ),
+          if (quiz.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+              child: StepBar(
+                at: -1,
+                marks: [
+                  for (var i = 0; i < quiz.length; i++)
+                    picks[i] == null ? null : picks[i] == quiz[i].answer,
+                ],
+              ),
+            ),
           if (quizErr != null)
             Text(quizErr!, style: TextStyle(color: cs.error)),
           if (quizBusy)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 12),
-              child: LinearProgressIndicator(),
+              child: MzBar(null),
             ),
           for (var i = 0; i < quiz.length; i++)
-            Card(
-              margin: const EdgeInsets.symmetric(vertical: 6),
+            SoftCard(
               child: Padding(
-                padding: const EdgeInsets.all(12),
+                padding: EdgeInsets.zero,
                 child: QuizCard(
                   no: i + 1,
                   q: quiz[i],
@@ -314,6 +304,9 @@ class _LessonPageState extends State<LessonPage> {
           const SizedBox(height: 8),
           // v1.7：这节课做成几分钟的复习音频，放进歌单
           OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(50),
+            ),
             icon: const Icon(Icons.headphones_rounded),
             label: const Text('做成复习音频，放进歌单'),
             onPressed: () => Navigator.push(
@@ -335,7 +328,11 @@ class _LessonPageState extends State<LessonPage> {
               ),
             ),
           ),
+          const SizedBox(height: 10),
           OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(50),
+            ),
             icon: const Icon(Icons.school_outlined),
             label: const Text('想学得更细：章节、问答、导图'),
             onPressed: () => openStudy(context, s.v, cid: s.cid),
@@ -446,65 +443,100 @@ class _LessonsPageState extends State<LessonsPage> {
         ],
       ),
       body: l.isEmpty
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Text(
-                  '还没有网课笔记。\n开着专注模式看完一节课（看到 90% 以上），会问你要不要出课后小结和小测；\n'
-                  '也可以在视频的「更多」菜单里点「课后小结」。',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: cs.onSurfaceVariant, height: 1.6),
-                ),
-              ),
+          ? const QuietNote(
+              '还没有网课笔记。\n开着专注模式看完一节课（看到 90% 以上），会问你要不要出课后小结和小测；\n'
+              '也可以在视频的「更多」菜单里点「课后小结」。',
+              icon: Icons.sticky_note_2_outlined,
+              sticker: 'read',
             )
           : ListView(
               padding: padSafe(
                 context,
-                const EdgeInsets.fromLTRB(12, 4, 12, 32),
+                const EdgeInsets.fromLTRB(16, 0, 16, 32),
               ),
               children: [
                 for (final (day, rs) in days) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(6, 12, 6, 4),
-                    child: Text(
-                      '$day · ${rs.length} 节',
-                      style: Theme.of(context).textTheme.titleSmall,
+                  MzSection(
+                    '$day · ${rs.length} 节',
+                    padding: const EdgeInsets.fromLTRB(4, 14, 0, 10),
+                  ),
+                  SoftCard(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Column(
+                      children: [
+                        for (final (i, r) in rs.indexed) ...[
+                          if (i > 0) const RowLine(),
+                          InkWell(
+                            onTap: () async {
+                              await Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      LessonPage(r.video, cid: r.cid),
+                                ),
+                              );
+                              _refresh();
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 9, 4, 9),
+                              child: Row(
+                                children: [
+                                  if (r.total > 0) ...[
+                                    Ring(
+                                      value: r.right / r.total,
+                                      size: 38,
+                                      stroke: 4,
+                                      color: context.mz.down.base,
+                                      child: Text(
+                                        '${r.right}',
+                                        textScaler: TextScaler.noScaling,
+                                        style: Ty.num(13, color: cs.onSurface),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 14),
+                                  ],
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          r.title,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Ty.row(context),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          [
+                                            if (r.up.isNotEmpty) r.up,
+                                            if (r.total > 0)
+                                              '小测 ${r.right}/${r.total}',
+                                          ].join(' · '),
+                                          style: Ty.sub(context),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  IconButton(
+                                    tooltip: '从列表里删掉',
+                                    icon: const Icon(
+                                      Icons.close_rounded,
+                                      size: 20,
+                                    ),
+                                    onPressed: () async {
+                                      await Lessons.remove(r.bvid, r.cid);
+                                      _refresh();
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                  for (final r in rs)
-                    Card(
-                      margin: const EdgeInsets.symmetric(vertical: 3),
-                      child: ListTile(
-                        title: Text(
-                          r.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: Text(
-                          [
-                            if (r.up.isNotEmpty) r.up,
-                            if (r.total > 0) '小测 ${r.right}/${r.total}',
-                          ].join(' · '),
-                        ),
-                        onTap: () async {
-                          await Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => LessonPage(r.video, cid: r.cid),
-                            ),
-                          );
-                          _refresh();
-                        },
-                        trailing: IconButton(
-                          tooltip: '从列表里删掉',
-                          icon: const Icon(Icons.close_rounded, size: 20),
-                          onPressed: () async {
-                            await Lessons.remove(r.bvid, r.cid);
-                            _refresh();
-                          },
-                        ),
-                      ),
-                    ),
                 ],
               ],
             ),

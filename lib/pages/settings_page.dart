@@ -20,6 +20,7 @@ import '../store.dart';
 import '../theme.dart';
 import '../theme_ctl.dart';
 import '../version.dart';
+import '../ui.dart';
 import 'update_page.dart';
 import '../wipe.dart';
 import '../accounts.dart' show appReboot;
@@ -58,6 +59,17 @@ enum SettingsCat {
   final IconData icon;
   final String summary;
 }
+
+/// 每一类一种颜色，首页的图标和里面的图标用同一种，一眼认得出在哪一类
+Hue hueOf(BuildContext c, SettingsCat cat) => switch (cat) {
+  SettingsCat.look => c.mz.find,
+  SettingsCat.ai => c.mz.ai,
+  SettingsCat.download => c.mz.down,
+  SettingsCat.auto => c.mz.data,
+  SettingsCat.tools => c.mz.music,
+  SettingsCat.background => c.mz.study,
+  SettingsCat.device => c.mz.data,
+};
 
 /// 设置首页上分成三组卡片
 const settingsHubGroups = <(String, List<SettingsCat>)>[
@@ -101,6 +113,9 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
   final _q = TextEditingController();
   String _query = '';
 
+  /// 平板、电脑上右边显示哪一类
+  SettingsCat _side = SettingsCat.look;
+
   @override
   void dispose() {
     _q.dispose();
@@ -118,7 +133,11 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
     _ => c.summary,
   };
 
-  Future<void> _open(SettingsCat c) async {
+  Future<void> _open(SettingsCat c, bool wide) async {
+    if (wide) {
+      setState(() => _side = c);
+      return;
+    }
     await Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => SettingsCategoryPage(cat: c)),
@@ -126,25 +145,15 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
     if (mounted) setState(() {});
   }
 
-  Widget _catTile(SettingsCat c) {
-    final cs = Theme.of(context).colorScheme;
-    return ListTile(
-      key: ValueKey('cat_${c.name}'),
-      leading: Container(
-        width: 38,
-        height: 38,
-        decoration: BoxDecoration(
-          color: cs.secondaryContainer,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Icon(c.icon, size: 21, color: cs.onSecondaryContainer),
-      ),
-      title: Text(c.label),
-      subtitle: Text(_summary(c), maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: () => _open(c),
-    );
-  }
+  Widget _catTile(SettingsCat c, bool wide) => MzRow(
+    key: ValueKey('cat_${c.name}'),
+    icon: c.icon,
+    hue: hueOf(context, c),
+    title: c.label,
+    sub: _summary(c),
+    selected: wide && c == _side,
+    onTap: () => _open(c, wide),
+  );
 
   /// v1.7.2：教程、说明、更新内容，搜索也找得到
   List<SettingItem> _help() => [
@@ -185,19 +194,32 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
             if (settingMatches(_query, '${c.label} ${g.title} ${it.text}'))
               it.w,
         ];
-        if (hit.isNotEmpty) out.add(section('${c.label} · ${g.title}', hit));
+        if (hit.isNotEmpty) {
+          out.add(
+            section('${c.label} · ${g.title}', hit, hue: hueOf(context, c)),
+          );
+        }
       }
     }
     if (out.isEmpty) {
       out.add(
         Padding(
-          padding: const EdgeInsets.fromLTRB(24, 32, 24, 0),
-          child: Text(
-            '没找到「$_query」相关的设置，换个说法试试，比如「弹幕」「目录」「投币」',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
+          padding: const EdgeInsets.fromLTRB(24, 40, 24, 0),
+          child: Column(
+            children: [
+              if (CatFood.on) ...[
+                const ClipOval(child: CatSticker('search', size: 120)),
+                const SizedBox(height: 14),
+              ],
+              Text(
+                '没找到「$_query」相关的设置，换个说法试试，比如「弹幕」「目录」「投币」',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  height: 1.6,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           ),
         ),
       );
@@ -205,83 +227,144 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
     return out;
   }
 
+  /// 搜索框固定在标题下面，往下滑也一直在
+  Widget _search(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Sp.page, 2, Sp.page, 10),
+      child: TextField(
+        key: const ValueKey('settingsSearch'),
+        controller: _q,
+        textInputAction: TextInputAction.search,
+        onChanged: (v) => setState(() => _query = v.trim()),
+        decoration: InputDecoration(
+          hintText: '搜索设置，比如「弹幕」「深色」',
+          prefixIcon: Icon(Icons.search_rounded, color: cs.onSurfaceVariant),
+          suffixIcon: _query.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: '清除',
+                  icon: const Icon(Icons.close_rounded),
+                  onPressed: () => setState(() {
+                    _q.clear();
+                    _query = '';
+                  }),
+                ),
+          filled: true,
+          fillColor: context.mz.card,
+          contentPadding: const EdgeInsets.symmetric(vertical: 13),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(Rd.pill),
+            borderSide: BorderSide(color: context.mz.edge),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(Rd.pill),
+            borderSide: BorderSide(color: context.mz.edge),
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _hub(bool wide) => [
+    for (final (title, cats) in settingsHubGroups)
+      section(title, [for (final c in cats) _catTile(c, wide)], rows: true),
+    section('帮助', [for (final it in _help()) it.w]), // v1.7.2
+    section('更新', [const UpdateTile()]), // v1.5
+    aboutLine(),
+  ];
+
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: const Text('设置')),
-      body: ListView(
-        padding: padSafe(context, const EdgeInsets.only(bottom: 24)),
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-            child: TextField(
-              key: const ValueKey('settingsSearch'),
-              controller: _q,
-              textInputAction: TextInputAction.search,
-              onChanged: (v) => setState(() => _query = v.trim()),
-              decoration: InputDecoration(
-                hintText: '搜索设置',
-                prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: _query.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: '清除',
-                        icon: const Icon(Icons.close_rounded),
-                        onPressed: () => setState(() {
-                          _q.clear();
-                          _query = '';
-                        }),
-                      ),
-                filled: true,
-                fillColor: cs.surfaceContainerHighest.withValues(alpha: 0.5),
-                contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(18),
-                  borderSide: BorderSide.none,
+      body: LayoutBuilder(
+        builder: (context, box) {
+          // 宽屏左边列表、右边直接看内容，不用来回进出
+          final wide = box.maxWidth >= 840 && _query.isEmpty;
+          final list = Column(
+            children: [
+              _search(context),
+              Expanded(
+                child: ListView(
+                  key: const PageStorageKey('settingsHub'),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: padSafe(context, const EdgeInsets.only(bottom: 24)),
+                  children: _query.isNotEmpty ? _results() : _hub(wide),
                 ),
               ),
-            ),
-          ),
-          if (_query.isNotEmpty)
-            ..._results()
-          else ...[
-            for (final (title, cats) in settingsHubGroups)
-              section(title, [for (final c in cats) _catTile(c)]),
-            section('帮助', [for (final it in _help()) it.w]), // v1.7.2
-            section('更新', [const UpdateTile()]), // v1.5
-            aboutLine(),
-          ],
-        ],
+            ],
+          );
+          if (!wide) {
+            return Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 760),
+                child: list,
+              ),
+            );
+          }
+          return Row(
+            children: [
+              SizedBox(width: 340, child: list),
+              VerticalDivider(width: 1, color: context.mz.edge),
+              Expanded(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
+                    child: SettingsCategoryBody(
+                      key: ValueKey('side_${_side.name}'),
+                      cat: _side,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 }
 
 /// 一个分类的二级页
-class SettingsCategoryPage extends StatefulWidget {
+class SettingsCategoryPage extends StatelessWidget {
   const SettingsCategoryPage({super.key, required this.cat});
   final SettingsCat cat;
+
   @override
-  State<SettingsCategoryPage> createState() => _SettingsCategoryPageState();
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(cat.label)),
+    body: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 760),
+        child: SettingsCategoryBody(cat: cat),
+      ),
+    ),
+  );
 }
 
-class _SettingsCategoryPageState extends State<SettingsCategoryPage>
+/// 一个分类里的全部设置；二级页和宽屏右半边共用
+class SettingsCategoryBody extends StatefulWidget {
+  const SettingsCategoryBody({super.key, required this.cat});
+  final SettingsCat cat;
+  @override
+  State<SettingsCategoryBody> createState() => _SettingsCategoryBodyState();
+}
+
+class _SettingsCategoryBodyState extends State<SettingsCategoryBody>
     with _SettingsKit {
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.cat.label)),
-      body: ListView(
-        padding: padSafe(context, const EdgeInsets.only(bottom: 24)),
-        children: [
-          for (final g in groupsOf(widget.cat))
-            section(g.title, [for (final it in g.items) it.w]),
-          if (widget.cat == SettingsCat.device) aboutLine(),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ListView(
+    padding: padSafe(context, const EdgeInsets.only(bottom: 24)),
+    children: [
+      for (final g in groupsOf(widget.cat))
+        section(g.title, [
+          for (final it in g.items) it.w,
+        ], hue: hueOf(context, widget.cat)),
+      if (widget.cat == SettingsCat.device) aboutLine(),
+    ],
+  );
 }
 
 /// 设置项怎么画、每个分类有哪些项。首页（搜索）和分类页共用，所以改一个开关两边都会刷新。
@@ -323,7 +406,7 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
       leading: Icon(icon),
       title: Text(title),
       subtitle: Text(sub),
-      trailing: const Icon(Icons.chevron_right),
+      trailing: const _Chev(),
       onTap: onTap,
     ),
   );
@@ -341,30 +424,43 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
       ListTile(
         title: Text(title),
         subtitle: Text(sub),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              icon: const Icon(Icons.remove_circle_outline),
-              onPressed: value > min
-                  ? () => setState(() => set(value - 1))
-                  : null,
-            ),
-            SizedBox(
-              width: 24,
-              child: Text(
-                '$value',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleMedium,
+        trailing: Container(
+          decoration: BoxDecoration(
+            color: context.mz.sunk,
+            borderRadius: BorderRadius.circular(Rd.pill),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: '减一',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.remove_rounded, size: 18),
+                onPressed: value > min
+                    ? () => setState(() => set(value - 1))
+                    : null,
               ),
-            ),
-            IconButton(
-              icon: const Icon(Icons.add_circle_outline),
-              onPressed: value < max
-                  ? () => setState(() => set(value + 1))
-                  : null,
-            ),
-          ],
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 20),
+                child: Text(
+                  '$value',
+                  textAlign: TextAlign.center,
+                  style: Ty.num(
+                    15,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: '加一',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.add_rounded, size: 18),
+                onPressed: value < max
+                    ? () => setState(() => set(value + 1))
+                    : null,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -384,17 +480,7 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
       ListTile(
         title: Text(title),
         subtitle: Text(sub),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              '$value $unit',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(width: 4),
-            const Icon(Icons.edit_outlined, size: 18),
-          ],
-        ),
+        trailing: _value('$value $unit'),
         onTap: () async {
           final v = await _askNumber(title, value, max);
           if (v != null) setState(() => set(v));
@@ -402,6 +488,30 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
       ),
     );
   }
+
+  /// 右边那个能改的值
+  Widget _value(String t) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 150),
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: context.mz.sunk,
+        borderRadius: BorderRadius.circular(Rd.pill),
+      ),
+      child: Text(
+        t,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          fontSize: 13.5,
+          height: 1.25,
+          fontWeight: FontWeight.w700,
+          color: Theme.of(context).colorScheme.onSurface,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    ),
+  );
 
   /// v1.3：按时刻定时巡检（每天 / 每周几的几点）
   SettingItem _scheduleTile() {
@@ -411,14 +521,7 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
       ListTile(
         title: const Text('按时刻定时巡检'),
         subtitle: const Text('比如每天 20:00、每周日；App 开着时到点跑，没开着就等下次打开当天补跑'),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(sc.label(), style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(width: 4),
-            const Icon(Icons.edit_outlined, size: 18),
-          ],
-        ),
+        trailing: _value(sc.label()),
         onTap: () async {
           final r = await _askSchedule(sc);
           if (r == null) return;
@@ -589,36 +692,67 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
   }
 
   /// 分组卡片（借鉴 link-downloader：圆角大卡 + 细边框）
-  Widget section(String title, List<Widget> children) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-          child: Text(
-            title,
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              fontSize: 13,
+  /// 一组：小标题 + 一张卡。[rows] = 里面已经是 [MzRow]（图标垫着浅底）
+  Widget section(
+    String title,
+    List<Widget> children, {
+    Hue? hue,
+    bool rows = false,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    final body = rows
+        ? MzGroup(margin: EdgeInsets.zero, children: children)
+        : MzCard(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: ListTileTheme.merge(
+              iconColor: (hue ?? context.mz.find).base,
+              titleTextStyle: Theme.of(
+                context,
+              ).textTheme.bodyLarge?.merge(Ty.row(context)),
+              subtitleTextStyle: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.merge(Ty.sub(context)),
+              contentPadding: const EdgeInsets.fromLTRB(16, 2, 14, 2),
+              horizontalTitleGap: 12,
+              minLeadingWidth: 28,
+              child: Column(
+                children: [
+                  for (final (i, w) in children.indexed) ...[
+                    if (i > 0)
+                      Divider(
+                        height: 1,
+                        thickness: 1,
+                        indent: 16,
+                        endIndent: 16,
+                        color: context.mz.edge,
+                      ),
+                    w,
+                  ],
+                ],
+              ),
+            ),
+          );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Sp.page, 14, Sp.page, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+            child: Text(
+              title,
+              style: TextStyle(
+                color: cs.onSurfaceVariant,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
-        ),
-        Card(
-          margin: EdgeInsets.zero,
-          elevation: 0,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-            side: BorderSide(
-              color: Theme.of(context).colorScheme.outlineVariant,
-            ),
-          ),
-          child: Column(children: children),
-        ),
-      ],
-    ),
-  );
+          body,
+        ],
+      ),
+    );
+  }
 
   int _taps = 0;
 
@@ -1608,6 +1742,17 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         ),
       ]),
   ];
+}
+
+/// 行尾的小箭头，永远是灰的，不跟着分类的颜色走
+class _Chev extends StatelessWidget {
+  const _Chev();
+  @override
+  Widget build(BuildContext context) => Icon(
+    Icons.chevron_right_rounded,
+    size: 20,
+    color: Theme.of(context).colorScheme.outline,
+  );
 }
 
 /// 电池优化状态 + 一键去关；从系统设置回来自动刷新

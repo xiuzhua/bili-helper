@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../ui.dart';
 import '../ai.dart';
 import '../ai_img.dart';
 import '../ai_learn.dart';
@@ -28,16 +29,18 @@ import 'music_page.dart';
 import 'player_page.dart';
 import 'study_page.dart';
 import '../adapt.dart';
+import 'study_kit.dart';
 
 void _push(BuildContext c, Widget w) =>
     Navigator.push(c, MaterialPageRoute(builder: (_) => w));
 
 Widget _note(BuildContext c, String s) => Padding(
-  padding: const EdgeInsets.only(top: 4),
+  padding: const EdgeInsets.only(top: 4, bottom: 4),
   child: Text(
     s,
     style: TextStyle(
-      fontSize: 12.5,
+      fontSize: 13,
+      height: 1.6,
       color: Theme.of(c).colorScheme.onSurfaceVariant,
     ),
   ),
@@ -52,47 +55,56 @@ class AiLearnCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget tile(IconData i, String t, String s, Widget page) => ListTile(
-      leading: Icon(i),
-      title: Text(t),
-      subtitle: Text(s),
-      onTap: () => _push(context, page),
-    );
-    return Card(
-      child: Column(
-        children: [
-          tile(
-            Icons.photo_camera_outlined,
-            '拍题找视频',
-            '拍一道不会的题：AI 讲思路，再找讲这个考点的视频',
-            const SnapPage(),
-          ),
-          tile(
-            Icons.insights_rounded,
-            '错题考点诊断',
-            '错题按高考考点统计，看看最弱的是哪几块',
-            const DiagnosisPage(),
-          ),
-          tile(
-            Icons.psychology_alt_outlined,
-            '一步步讲题',
-            '不直接给答案，一步步带你自己做出来',
-            const TutorPage(),
-          ),
-          tile(
-            Icons.record_voice_over_outlined,
-            '复习音频',
-            '把今天的网课笔记读成几分钟的音频，睡前听',
-            const ReviewAudioPage(),
-          ),
-          tile(
-            Icons.auto_fix_high_rounded,
-            '收藏夹整理',
-            'AI 按科目分好，把网课挑进「我的网课」',
-            FavSortPage(myMid: myMid),
-          ),
-        ],
+    final z = context.mz;
+    final items = <(IconData, Hue, String, String, Widget)>[
+      (
+        Icons.photo_camera_outlined,
+        z.find,
+        '拍题找视频',
+        '拍一道不会的题：AI 讲思路，再找讲这个考点的视频',
+        const SnapPage(),
       ),
+      (
+        Icons.psychology_alt_outlined,
+        z.ai,
+        '一步步讲题',
+        '不直接给答案，一步步带你自己做出来',
+        const TutorPage(),
+      ),
+      (
+        Icons.insights_rounded,
+        z.music,
+        '错题考点诊断',
+        '错题按高考考点统计，看看最弱的是哪几块',
+        const DiagnosisPage(),
+      ),
+      (
+        Icons.record_voice_over_outlined,
+        z.study,
+        '复习音频',
+        '把今天的网课笔记读成几分钟的音频，睡前听',
+        const ReviewAudioPage(),
+      ),
+      (
+        Icons.auto_fix_high_rounded,
+        z.data,
+        '收藏夹整理',
+        'AI 按科目分好，把网课挑进「我的网课」',
+        FavSortPage(myMid: myMid),
+      ),
+    ];
+    return MzGroup(
+      margin: EdgeInsets.zero,
+      children: [
+        for (final (i, h, t, s, page) in items)
+          MzRow(
+            icon: i,
+            hue: h,
+            title: t,
+            sub: s,
+            onTap: () => _push(context, page),
+          ),
+      ],
     );
   }
 }
@@ -293,59 +305,21 @@ class _LiveAskState extends State<_LiveAsk> {
                   ],
                 ),
               for (final (q, a) in _qa) ...[
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(vertical: 6),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: cs.primaryContainer,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(q),
-                  ),
-                ),
-                MdView(a, onTime: widget.jump, fontSize: 14.5),
+                AskBubble(child: Text(q)),
+                MdView(a, onTime: widget.jump),
               ],
-              if (_busy)
-                _now.isEmpty
-                    ? const LinearProgressIndicator()
-                    : MdView(_now, fontSize: 14.5),
+              if (_busy) _now.isEmpty ? const MzBar(null) : MdView(_now),
               if (_err.isNotEmpty)
                 Text(_err, style: TextStyle(color: cs.error)),
             ],
           ),
         ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _in,
-                    enabled: ready,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => _send(),
-                    decoration: const InputDecoration(
-                      hintText: '问这里的内容…',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                IconButton.filled(
-                  onPressed: _busy || !ready ? null : _send,
-                  icon: const Icon(Icons.send_rounded),
-                ),
-              ],
-            ),
-          ),
+        AskBar(
+          controller: _in,
+          hint: '问这里的内容…',
+          enabled: ready,
+          busy: _busy,
+          onSend: _send,
         ),
       ],
     );
@@ -460,7 +434,7 @@ class _BoardViewState extends State<BoardView>
         if (!AiConfig.current.ready) _note(context, AiConfig.notReadyWhy),
         if (_busy) ...[
           const SizedBox(height: 10),
-          const LinearProgressIndicator(),
+          const MzBar(null),
           _note(context, _status),
         ],
         if (_err.isNotEmpty)
@@ -549,8 +523,10 @@ class _DiagnosisPageState extends State<DiagnosisPage> {
   @override
   Widget build(BuildContext context) {
     final stats = Diagnosis.stats(_all, _tags);
+    final z = context.mz;
+    int miss(TopicStat x) => x.qs.fold(0, (a, q) => a + q.wrong);
+    final most = stats.fold(0, (a, x) => miss(x) > a ? miss(x) : a);
     final untagged = _all.where((q) => !_tags.containsKey(q.key)).length;
-    final t = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(title: const Text('错题考点诊断')),
       body: _all.isEmpty
@@ -561,24 +537,25 @@ class _DiagnosisPageState extends State<DiagnosisPage> {
                 const EdgeInsets.fromLTRB(16, 12, 16, 32),
               ),
               children: [
-                Text('一共 ${_all.length} 道错题', style: t.titleMedium),
+                Text('一共 ${_all.length} 道错题', style: Ty.card(context)),
                 if (untagged > 0) ...[
                   _note(
                     context,
                     '还有 $untagged 道没标考点。AI 会给每道题标上科目和考点（用便宜的那个模型）。',
                   ),
                   const SizedBox(height: 8),
-                  FilledButton.icon(
-                    onPressed: _busy || !AiConfig.current.ready ? null : _tag,
-                    icon: const Icon(Icons.auto_awesome_outlined),
-                    label: const Text('标考点'),
+                  MzButton(
+                    '标考点',
+                    icon: Icons.auto_awesome_outlined,
+                    wide: true,
+                    onTap: _busy || !AiConfig.current.ready ? null : _tag,
                   ),
                   if (!AiConfig.current.ready)
                     _note(context, AiConfig.notReadyWhy),
                 ],
                 if (_busy) ...[
                   const SizedBox(height: 8),
-                  const LinearProgressIndicator(),
+                  const MzBar(null),
                   _note(context, _status),
                 ],
                 if (_err.isNotEmpty)
@@ -590,21 +567,26 @@ class _DiagnosisPageState extends State<DiagnosisPage> {
                   ),
                 const SizedBox(height: 12),
                 for (final (i, s) in stats.indexed)
-                  Card(
-                    color: i < 3 && s.topic != '未分类'
-                        ? Theme.of(
-                            context,
-                          ).colorScheme.errorContainer.withValues(alpha: 0.35)
-                        : null,
+                  SoftCard(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
                     child: Padding(
-                      padding: const EdgeInsets.all(12),
+                      padding: EdgeInsets.zero,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             '${s.subject} · ${s.topic}',
-                            style: t.titleSmall,
+                            style: Ty.row(context).copyWith(fontSize: 15.5),
                           ),
+                          const SizedBox(height: 8),
+                          // 条越长，这块错得越多（和最多的那块比）
+                          MzBar(
+                            most == 0 ? 0 : miss(s) / most,
+                            gradient: LinearGradient(
+                              colors: [z.music.base, z.find.base],
+                            ),
+                          ),
+                          const SizedBox(height: 4),
                           _note(
                             context,
                             '${s.qs.length} 道题，一共错了 ${s.qs.fold(0, (a, q) => a + q.wrong)} 次'
@@ -808,104 +790,59 @@ class _TutorPageState extends State<TutorPage> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
               children: [
                 if (_msgs.isEmpty)
-                  _note(
-                    context,
-                    ready
-                        ? '把题目打进来（或者从「拍题找视频」「错题本」点「一步步讲」进来）。我不会直接给答案，'
-                              '会一步步问你，卡住了就说「不会」，实在想看答案就说「直接告诉我答案」。'
-                        : AiConfig.notReadyWhy,
+                  Padding(
+                    padding: const EdgeInsets.only(top: 48),
+                    child: MzEmpty(
+                      title: ready ? '带你自己做出来' : '还差一步',
+                      sub: ready
+                          ? '把题目打进来（或者从「拍题找视频」「错题本」点「一步步讲」进来）。我不会直接给答案，'
+                                '会一步步问你，卡住了就说「不会」，实在想看答案就说「直接告诉我答案」。'
+                          : AiConfig.notReadyWhy,
+                      icon: Icons.psychology_alt_outlined,
+                      sticker: 'read',
+                      hue: context.mz.ai,
+                    ),
                   ),
                 for (final m in _msgs)
                   m.role == 'user'
-                      ? Align(
-                          alignment: Alignment.centerRight,
-                          child: Container(
-                            margin: const EdgeInsets.symmetric(vertical: 6),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            constraints: const BoxConstraints(maxWidth: 520),
-                            decoration: BoxDecoration(
-                              color: cs.primaryContainer,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                for (final p in m.imgs)
-                                  if (File(p).existsSync())
-                                    Padding(
-                                      padding: const EdgeInsets.only(bottom: 6),
+                      ? AskBubble(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              for (final p in m.imgs)
+                                if (File(p).existsSync())
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 6),
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(Rd.s),
                                       child: Image.file(File(p), height: 140),
                                     ),
-                                TexText(m.text),
-                              ],
-                            ),
+                                  ),
+                              TexText(m.text),
+                            ],
                           ),
                         )
                       : Padding(
                           padding: const EdgeInsets.symmetric(vertical: 6),
-                          child: MdView(m.text, fontSize: 14.5),
+                          child: MdView(m.text),
                         ),
-                if (_busy)
-                  _now.isEmpty
-                      ? const LinearProgressIndicator()
-                      : MdView(_now, fontSize: 14.5),
+                if (_busy) _now.isEmpty ? const MzBar(null) : MdView(_now),
                 if (_err.isNotEmpty)
                   Text(_err, style: TextStyle(color: cs.error)),
               ],
             ),
           ),
-          if (_msgs.isNotEmpty && !_busy)
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                children: [
-                  for (final s in [
-                    '不会，给个提示',
-                    '我算出来了，帮我看看',
-                    '直接告诉我答案',
-                    '再出一道同类题',
-                  ])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ActionChip(
-                        label: Text(s),
-                        onPressed: () => _send(s),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _in,
-                      enabled: ready,
-                      minLines: 1,
-                      maxLines: 4,
-                      decoration: const InputDecoration(
-                        hintText: '写下你的想法或答案…',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filled(
-                    onPressed: _busy || !ready ? null : () => _send(_in.text),
-                    icon: const Icon(Icons.send_rounded),
-                  ),
-                ],
-              ),
-            ),
+          AskBar(
+            controller: _in,
+            hint: '写下你的想法或答案…',
+            enabled: ready,
+            busy: _busy,
+            enterSends: false,
+            onSend: () => _send(_in.text),
+            quick: _msgs.isEmpty || _busy
+                ? const []
+                : const ['不会，给个提示', '我算出来了，帮我看看', '直接告诉我答案', '再出一道同类题'],
+            onQuick: _send,
           ),
         ],
       ),
@@ -1266,27 +1203,53 @@ class _SnapPageState extends State<SnapPage> {
       body: ListView(
         padding: padSafe(context, const EdgeInsets.fromLTRB(16, 12, 16, 32)),
         children: [
-          _note(
-            context,
-            '选一张题目照片（可以先用相机拍好，题目拍清楚、拍正）。AI 认出考点、讲思路，再去 B站 找讲这个考点的视频。模型要能看图。',
+          // 还没选照片时整块都能点
+          if (_img == null)
+            SoftCard(
+              radius: Rd.xl,
+              onTap: _busy || !AiConfig.current.ready ? null : _pick,
+              padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
+              child: Column(
+                children: [
+                  MzIcon(
+                    Icons.photo_camera_rounded,
+                    hue: context.mz.find,
+                    size: 64,
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    '选一张题目照片（可以先用相机拍好，题目拍清楚、拍正）。AI 认出考点、讲思路，再去 B站 找讲这个考点的视频。模型要能看图。',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      height: 1.65,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          MzButton(
+            _img == null ? '选题目照片' : '换一张',
+            icon: Icons.add_photo_alternate_outlined,
+            wide: true,
+            height: 50,
+            onTap: _busy || !AiConfig.current.ready ? null : _pick,
           ),
-          const SizedBox(height: 10),
-          FilledButton.icon(
-            onPressed: _busy || !AiConfig.current.ready ? null : _pick,
-            icon: const Icon(Icons.add_photo_alternate_outlined),
-            label: Text(_img == null ? '选题目照片' : '换一张'),
-          ),
-          if (!AiConfig.current.ready) _note(context, AiConfig.notReadyWhy),
+          if (!AiConfig.current.ready)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: _note(context, AiConfig.notReadyWhy),
+            ),
           if (_img != null) ...[
             const SizedBox(height: 12),
             ClipRRect(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(Rd.m),
               child: Image.file(File(_img!), height: 200, fit: BoxFit.contain),
             ),
           ],
           if (_busy) ...[
             const SizedBox(height: 12),
-            const LinearProgressIndicator(),
+            const MzBar(null),
             _note(context, _status),
           ],
           if (_err.isNotEmpty)
@@ -1298,7 +1261,7 @@ class _SnapPageState extends State<SnapPage> {
             const SizedBox(height: 16),
             Text(
               '${r.subject.isEmpty ? '' : '${r.subject} · '}${r.topic}',
-              style: t.titleMedium,
+              style: Ty.card(context),
             ),
             if (r.question.isNotEmpty) ...[
               const SizedBox(height: 6),
@@ -1308,7 +1271,7 @@ class _SnapPageState extends State<SnapPage> {
                   : SelectableText(r.question, style: t.bodySmall),
             ],
             const SizedBox(height: 8),
-            MdView(r.idea, fontSize: 14.5),
+            MdView(r.idea),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
@@ -1343,7 +1306,7 @@ class _SnapPageState extends State<SnapPage> {
             ),
             if (_vids.isNotEmpty) ...[
               const SizedBox(height: 12),
-              Text('讲这个考点的视频', style: t.titleSmall),
+              Text('讲这个考点的视频', style: Ty.section(context)),
               for (final v in _vids)
                 VideoTile(
                   v,
@@ -1625,7 +1588,7 @@ class _ReviewAudioPageState extends State<ReviewAudioPage> {
           ),
           if (_busy) ...[
             const SizedBox(height: 10),
-            const LinearProgressIndicator(),
+            const MzBar(null),
             _note(context, _status),
             TextButton(
               onPressed: () => _cancel?.cancel(),
@@ -1772,7 +1735,7 @@ class _FavSortPageState extends State<FavSortPage> {
           ),
           if (!AiConfig.current.ready) _note(context, AiConfig.notReadyWhy),
           const SizedBox(height: 8),
-          if (fs == null && _err.isEmpty) const LinearProgressIndicator(),
+          if (fs == null && _err.isEmpty) const MzBar(null),
           if (fs != null)
             Wrap(
               spacing: 8,
@@ -1790,7 +1753,7 @@ class _FavSortPageState extends State<FavSortPage> {
             ),
           if (_busy) ...[
             const SizedBox(height: 10),
-            const LinearProgressIndicator(),
+            const MzBar(null),
             _note(context, _status),
           ],
           if (_err.isNotEmpty)

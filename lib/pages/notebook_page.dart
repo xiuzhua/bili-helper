@@ -5,24 +5,22 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../ui.dart';
 import '../ai_study.dart';
 import '../api.dart';
-import '../gaokao.dart';
-import '../lesson.dart';
 import '../md_view.dart';
 import '../notebook.dart';
-import '../study_focus.dart';
 import '../widgets.dart';
-import '../words.dart';
 import 'ai_learn_pages.dart';
 import 'assist_page.dart';
-import 'focus_page.dart';
-import 'gaokao_page.dart';
-import 'lesson_page.dart';
 import 'player_page.dart';
+import 'study_home.dart';
+import 'study_kit.dart';
 import 'study_page.dart';
-import 'words_page.dart';
 import '../adapt.dart';
+import '../tex_view.dart';
+
+export 'study_home.dart' show StudyHubCard;
 
 /// 从一组视频新建笔记本（收藏夹、合集、勾选的视频都走这里）
 Future<void> makeNotebook(
@@ -78,6 +76,7 @@ Future<void> makeNotebook(
 
 // ----------------------------- 学习首页：笔记本列表 + 今天复习 -----------------------------
 
+/// 学习首页：上面是今天的事，下面是该回看的视频、笔记本、AI 学习工具；平板上分两栏
 class NotebooksPage extends StatefulWidget {
   const NotebooksPage({super.key});
   @override
@@ -89,147 +88,257 @@ class _NotebooksPageState extends State<NotebooksPage> {
 
   void _refresh() => setState(() => nbs = Notebooks.all());
 
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final due = Review.due(nbs);
-    final wrong = WrongBook.all().length;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('学习'),
+  Future<void> _open(Widget page) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+    if (mounted) _refresh();
+  }
+
+  Future<void> _remove(Notebook nb) async {
+    final y = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: Text('删掉「${nb.name}」？'),
+        content: const Text('只删笔记本和学习进度，视频和下载的文件都不动。'),
         actions: [
-          TextButton.icon(
-            icon: const Icon(Icons.travel_explore_rounded),
-            label: const Text('深度调研'),
-            onPressed: () async {
-              await Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const ResearchPage()),
-              );
-              if (mounted) setState(() {});
-            },
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('取消'),
           ),
-        ],
-      ),
-      body: ListView(
-        padding: padSafe(context, const EdgeInsets.fromLTRB(12, 8, 12, 32)),
-        children: [
-          // v1.5：专注、打卡、单词卡、网课笔记
-          const StudyHubCard(),
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  leading: Icon(
-                    Icons.event_repeat,
-                    color: due.isEmpty ? null : cs.primary,
-                  ),
-                  title: Text(
-                    due.isEmpty ? '今天没有要复习的' : '今天要复习 ${due.length} 个视频',
-                  ),
-                  subtitle: const Text('学完一个视频后，第 1、2、4、7、15 天提醒你复习'),
-                ),
-                for (final (nb, s) in due.take(8))
-                  ListTile(
-                    dense: true,
-                    title: Text(
-                      s.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    subtitle: Text(
-                      '${nb.name} · 第 ${(nb.reviewed[s.bvid] ?? 0) + 1} 轮',
-                    ),
-                    onTap: () => openStudy(context, s.video, cid: s.cid),
-                    trailing: TextButton(
-                      onPressed: () async {
-                        await Review.done(nb, s);
-                        _refresh();
-                      },
-                      child: const Text('复习完了'),
-                    ),
-                  ),
-                ListTile(
-                  leading: const Icon(Icons.menu_book_outlined),
-                  title: Text('错题本（$wrong）'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () async {
-                    await Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const WrongBookPage()),
-                    );
-                    _refresh();
-                  },
-                ),
-              ],
-            ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('删掉'),
           ),
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.all(8),
-            child: Text('笔记本', style: Theme.of(context).textTheme.titleMedium),
-          ),
-          if (nbs.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(
-                '还没有笔记本。在「我的」→ 收藏夹 / 合集旁边点「学」，或在视频列表里勾几个视频点「学习」，就能把它们做成一个笔记本一起学。',
-                style: TextStyle(color: cs.onSurfaceVariant),
-              ),
-            ),
-          for (final nb in nbs)
-            Card(
-              child: ListTile(
-                title: Text(nb.name),
-                subtitle: Text(
-                  '${nb.srcs.length} 个视频${nb.totalSec > 0 ? ' · 共 ${(nb.totalSec / 60).round()} 分钟' : ''} · 学完 ${nb.learned.length} 个',
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () async {
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => NotebookPage(nb)),
-                  );
-                  _refresh();
-                },
-                onLongPress: () async {
-                  final y = await showDialog<bool>(
-                    context: context,
-                    builder: (ctx) => AlertDialog(
-                      scrollable: true,
-                      title: Text('删掉「${nb.name}」？'),
-                      content: const Text('只删笔记本和学习进度，视频和下载的文件都不动。'),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx, false),
-                          child: const Text('取消'),
-                        ),
-                        FilledButton(
-                          onPressed: () => Navigator.pop(ctx, true),
-                          child: const Text('删掉'),
-                        ),
-                      ],
-                    ),
-                  );
-                  if (y == true) {
-                    await Notebooks.remove(nb.id);
-                    _refresh();
-                  }
-                },
-              ),
-            ),
-          // v1.5：拍题、错题诊断、讲题、复习音频、收藏夹整理
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 16, 8, 8),
-            child: Text(
-              'AI 帮你学',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-          ),
-          const AiLearnCard(),
         ],
       ),
     );
+    if (y == true) {
+      await Notebooks.remove(nb.id);
+      _refresh();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hub = StudyHubCard(onBack: _refresh);
+    final rest = [
+      ..._review(context),
+      ..._books(context),
+      const SectionHead('AI 帮你学'),
+      const AiLearnCard(),
+    ];
+    // 主页的标签页里没有返回键，换成菜单那一排；从别处点进来还是普通标题栏
+    final tab = MzShell.of(context) != null;
+    final research = GlassButton(
+      icon: Icons.travel_explore_rounded,
+      tooltip: '深度调研',
+      onTap: () => _open(const ResearchPage()),
+    );
+    return Scaffold(
+      appBar: tab ? null : AppBar(title: const Text('学习'), actions: [research]),
+      body: Stack(
+        children: [
+          MzAura(a: context.mz.study.base, b: context.mz.find.base),
+          SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                if (tab) MzTopBar(actions: [research]),
+                Expanded(child: _body(context, hub, rest)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _body(BuildContext context, Widget hub, List<Widget> rest) =>
+      LayoutBuilder(
+        builder: (context, box) {
+          if (box.maxWidth < 720) {
+            return ListView(
+              padding: padSafe(
+                context,
+                const EdgeInsets.fromLTRB(Sp.page, 0, Sp.page, 32),
+              ),
+              children: [hub, ...rest],
+            );
+          }
+          // 平板、电脑：左边今天，右边资料
+          return SingleChildScrollView(
+            padding: padSafe(context, const EdgeInsets.fromLTRB(20, 0, 20, 32)),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1120),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: hub),
+                    const SizedBox(width: 24),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: rest,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      );
+
+  /// 学过的视频隔几天回看一次
+  List<Widget> _review(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final due = Review.due(nbs);
+    if (due.isEmpty) {
+      return [
+        const SectionHead('回看'),
+        SoftCard(
+          padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('今天没有要复习的', style: TextStyle(fontSize: 15)),
+              const SizedBox(height: 2),
+              Text(
+                '学完一个视频后，第 1、2、4、7、15 天提醒你复习',
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.5,
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ];
+    }
+    return [
+      SectionHead('回看', sub: '今天要复习 ${due.length} 个视频'),
+      SoftCard(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(
+          children: [
+            for (final (i, (nb, s)) in due.take(8).indexed) ...[
+              if (i > 0) const RowLine(),
+              InkWell(
+                onTap: () => _open(StudyPage(s.video, cid: s.cid)),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 9, 8, 9),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              s.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 15),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${nb.name} · 第 ${(nb.reviewed[s.bvid] ?? 0) + 1} 轮',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: cs.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () async {
+                          await Review.done(nb, s);
+                          _refresh();
+                        },
+                        child: const Text('复习完了'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _books(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return [
+      const SectionHead('笔记本'),
+      if (nbs.isEmpty)
+        SoftCard(
+          child: Text(
+            '还没有笔记本。在「我的」→ 收藏夹 / 合集旁边点「学」，或在视频列表里勾几个视频点「学习」，就能把它们做成一个笔记本一起学。',
+            style: TextStyle(height: 1.6, color: cs.onSurfaceVariant),
+          ),
+        ),
+      for (final nb in nbs)
+        SoftCard(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
+          onTap: () => _open(NotebookPage(nb)),
+          onLongPress: () => _remove(nb),
+          child: Row(
+            children: [
+              Ring(
+                value: nb.srcs.isEmpty ? 0 : nb.learned.length / nb.srcs.length,
+                size: 44,
+                stroke: 4,
+                child: Text(
+                  '${nb.learned.length}',
+                  textScaler: TextScaler.noScaling,
+                  style: Ty.num(15, color: cs.onSurface),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      nb.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 15.5),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '学完 ${nb.learned.length} / ${nb.srcs.length} 个${nb.totalSec > 0 ? ' · 共 ${(nb.totalSec / 60).round()} 分钟' : ''}',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              PopupMenuButton<String>(
+                tooltip: '更多',
+                icon: Icon(
+                  Icons.more_vert_rounded,
+                  size: 20,
+                  color: cs.onSurfaceVariant,
+                ),
+                onSelected: (_) => _remove(nb),
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'del', child: Text('删掉这个笔记本')),
+                ],
+              ),
+            ],
+          ),
+        ),
+    ];
   }
 }
 
@@ -373,53 +482,96 @@ class _SrcList extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final d = data;
     return ListView(
-      padding: padSafe(context, const EdgeInsets.only(bottom: 32)),
+      padding: padSafe(context, const EdgeInsets.fromLTRB(16, 8, 16, 32)),
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
           child: Text(
             d == null
                 ? '在读字幕…'
                 : '${nb.srcs.length} 个视频，${d.readable} 个有字幕能读。勾上「学完了」就开始按遗忘曲线提醒复习。',
-            style: TextStyle(color: cs.onSurfaceVariant),
+            style: TextStyle(height: 1.6, color: cs.onSurfaceVariant),
           ),
         ),
-        for (var i = 0; i < nb.srcs.length; i++)
-          () {
-            final s = nb.srcs[i];
-            final learned = nb.learned[s.bvid];
-            final next = learned == null
-                ? null
-                : Review.nextDue(learned, nb.reviewed[s.bvid] ?? 0);
-            final noSub = d != null && d.lines[i].isEmpty;
-            return CheckboxListTile(
-              value: learned != null,
-              onChanged: (v) async {
-                await Review.setLearned(nb, s, v ?? false);
-                onChanged();
-              },
-              controlAffinity: ListTileControlAffinity.leading,
-              title: Text(
-                'V${i + 1} ${s.title}',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: Text(
-                [
-                  if (s.sec > 0) mmss(s.sec),
-                  if (noSub) '没字幕',
-                  if (learned != null)
-                    next == null ? '复习完了' : '下次复习 ${next.month}月${next.day}日',
-                ].join(' · '),
-              ),
-              secondary: IconButton(
-                tooltip: '学这个视频',
-                icon: const Icon(Icons.school_outlined),
-                onPressed: () => openStudy(context, s.video, cid: s.cid),
-              ),
-            );
-          }(),
+        SoftCard(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            children: [
+              for (var i = 0; i < nb.srcs.length; i++) ...[
+                if (i > 0) const RowLine(indent: 54),
+                _row(context, i),
+              ],
+            ],
+          ),
+        ),
       ],
+    );
+  }
+
+  Widget _row(BuildContext context, int i) {
+    final d = data;
+    final s = nb.srcs[i];
+    final learned = nb.learned[s.bvid];
+    final next = learned == null
+        ? null
+        : Review.nextDue(learned, nb.reviewed[s.bvid] ?? 0);
+    final noSub = d != null && d.lines[i].isEmpty;
+    return InkWell(
+      onTap: () => openStudy(context, s.video, cid: s.cid),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(6, 6, 8, 6),
+        child: Row(
+          children: [
+            Tooltip(
+              message: '学完了',
+              child: Checkbox(
+                value: learned != null,
+                shape: const CircleBorder(),
+                activeColor: goodColor(context),
+                checkColor: context.mz.card,
+                onChanged: (v) async {
+                  await Review.setLearned(nb, s, v ?? false);
+                  onChanged();
+                },
+              ),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'V${i + 1} ${s.title}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Ty.row(context),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    [
+                      if (s.sec > 0) mmss(s.sec),
+                      if (noSub) '没字幕',
+                      if (learned != null)
+                        next == null
+                            ? '复习完了'
+                            : '下次复习 ${next.month}月${next.day}日',
+                    ].join(' · '),
+                    style: Ty.sub(context),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: '学这个视频',
+              icon: Icon(
+                Icons.play_circle_rounded,
+                size: 28,
+                color: context.mz.study.base,
+              ),
+              onPressed: () => openStudy(context, s.video, cid: s.cid),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -509,24 +661,8 @@ class _NbAskState extends State<_NbAsk> with AutomaticKeepAliveClientMixin {
     }
   }
 
-  Widget _bubble(String s, bool me) {
-    final cs = Theme.of(context).colorScheme;
-    return Align(
-      alignment: me ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * 0.88,
-        ),
-        decoration: BoxDecoration(
-          color: me ? cs.primaryContainer : cs.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: me ? Text(s) : MdView(s, onCite: widget.cite, fontSize: 14.5),
-      ),
-    );
-  }
+  Widget _bubble(String s, bool me) =>
+      me ? AskBubble(child: Text(s)) : MdView(s, onCite: widget.cite);
 
   @override
   Widget build(BuildContext context) {
@@ -536,7 +672,7 @@ class _NbAskState extends State<_NbAsk> with AutomaticKeepAliveClientMixin {
         Expanded(
           child: ListView(
             controller: _sc,
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(18, 8, 18, 16),
             children: [
               if (qa.isEmpty && live == null)
                 Padding(
@@ -560,52 +696,14 @@ class _NbAskState extends State<_NbAsk> with AutomaticKeepAliveClientMixin {
             ],
           ),
         ),
-        SizedBox(
-          height: tallFor(context, 44),
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            children: [
-              for (final t in quick)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: ActionChip(label: Text(t), onPressed: () => _ask(t)),
-                ),
-            ],
-          ),
-        ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 8, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _in,
-                    minLines: 1,
-                    maxLines: 4,
-                    onSubmitted: _ask,
-                    textInputAction: TextInputAction.send,
-                    decoration: const InputDecoration(
-                      hintText: '问这几个视频…',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                live != null
-                    ? IconButton(
-                        onPressed: () => _cancel?.cancel(),
-                        icon: const Icon(Icons.stop_circle_outlined),
-                      )
-                    : IconButton(
-                        onPressed: () => _ask(_in.text),
-                        icon: const Icon(Icons.send),
-                      ),
-              ],
-            ),
-          ),
+        AskBar(
+          controller: _in,
+          hint: '问这几个视频…',
+          busy: live != null,
+          onSend: () => _ask(_in.text),
+          onStop: () => _cancel?.cancel(),
+          quick: quick,
+          onQuick: _ask,
         ),
       ],
     );
@@ -760,7 +858,7 @@ class _NbDocsState extends State<_NbDocs> with AutomaticKeepAliveClientMixin {
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           MdView(t, onCite: widget.cite),
-          if (busy) const LinearProgressIndicator(),
+          if (busy) const MzBar(null),
         ],
       ],
     );
@@ -837,6 +935,48 @@ class _CardsState extends State<_Cards> with AutomaticKeepAliveClientMixin {
     }
   }
 
+  /// 一面：问题用大字，答案能放公式和长一点的话
+  Widget _face(BuildContext context, FlashCard c, bool rear) => SoftCard(
+    margin: EdgeInsets.zero,
+    radius: Rd.xl,
+    padding: EdgeInsets.zero,
+    child: SizedBox.expand(
+      child: CenterScroll(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SoftTag(
+                rear ? '答案' : '问题',
+                color: rear ? context.mz.down.ink : context.mz.study.ink,
+              ),
+              const SizedBox(height: 16),
+              TexText(
+                rear ? c.a : c.q,
+                style: TextStyle(
+                  fontSize: rear ? 18 : 21,
+                  height: 1.65,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+              if (rear && c.v != null && c.at != null)
+                TextButton(
+                  onPressed: () => widget.cite(c.v!, c.at!),
+                  child: Text('▶ V${c.v} ${mmss(c.at!)}'),
+                ),
+              if (!rear)
+                Padding(
+                  padding: const EdgeInsets.only(top: 18),
+                  child: Text('点一下翻面', style: Ty.sub(context)),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
@@ -869,7 +1009,12 @@ class _CardsState extends State<_Cards> with AutomaticKeepAliveClientMixin {
         children: [
           Row(
             children: [
-              Expanded(child: Text('还剩 ${left.length} / ${cards.length} 张')),
+              Expanded(
+                child: Text(
+                  '还剩 ${left.length} / ${cards.length} 张',
+                  style: TextStyle(color: cs.onSurfaceVariant),
+                ),
+              ),
               TextButton(
                 onPressed: () => _gen(fresh: true),
                 child: const Text('换一套'),
@@ -879,37 +1024,11 @@ class _CardsState extends State<_Cards> with AutomaticKeepAliveClientMixin {
           Expanded(
             child: GestureDetector(
               onTap: () => setState(() => back = !back),
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 220),
-                child: Card(
-                  key: ValueKey('$k$back'),
-                  color: back ? cs.secondaryContainer : cs.surfaceContainerHigh,
-                  child: CenterScroll(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            back ? '答案' : '问题',
-                            style: TextStyle(color: cs.onSurfaceVariant),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            back ? c.a : c.q,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(fontSize: 20),
-                          ),
-                          if (back && c.v != null && c.at != null)
-                            TextButton(
-                              onPressed: () => widget.cite(c.v!, c.at!),
-                              child: Text('▶ V${c.v} ${mmss(c.at!)}'),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+              child: FlipFace(
+                key: ValueKey('card$k'),
+                back: back,
+                front: _face(context, c, false),
+                rear: _face(context, c, true),
               ),
             ),
           ),
@@ -917,22 +1036,27 @@ class _CardsState extends State<_Cards> with AutomaticKeepAliveClientMixin {
           Row(
             children: [
               Expanded(
-                child: OutlinedButton(
-                  onPressed: () => setState(() {
+                child: BigChoice(
+                  label: '还没记住',
+                  icon: Icons.replay_rounded,
+                  color: badColor(context),
+                  onTap: () => setState(() {
                     i++;
                     back = false;
                   }),
-                  child: const Text('还没记住'),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: FilledButton(
-                  onPressed: () => setState(() {
+                child: BigChoice(
+                  label: '记住了',
+                  icon: Icons.check_rounded,
+                  color: context.mz.find.base,
+                  solid: true,
+                  onTap: () => setState(() {
                     known.add(k);
                     back = false;
                   }),
-                  child: const Text('记住了'),
                 ),
               ),
             ],
@@ -1092,95 +1216,5 @@ void studyPicked(BuildContext context, List<VideoItem> vs, {String name = ''}) {
     );
   } else {
     makeNotebook(context, vs, name: name);
-  }
-}
-
-/// v1.5：「学习」页最上面那张：专注模式、高考打卡、每日单词卡、网课笔记
-class StudyHubCard extends StatefulWidget {
-  const StudyHubCard({super.key});
-  @override
-  State<StudyHubCard> createState() => _StudyHubCardState();
-}
-
-class _StudyHubCardState extends State<StudyHubCard> {
-  Future<void> _go(Widget page) async {
-    await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
-    if (mounted) setState(() {});
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final now = DateTime.now();
-    final exam = Gaokao.next(now: now);
-    final blocks = Gaokao.blocks;
-    final done = Gaokao.doneOn(now);
-    final wb = WordBook.I;
-    final today = wb.todayNew();
-    final graded = wb.gradedToday;
-    final f = StudyFocus.I;
-    Widget cell(IconData i, String t, String sub, VoidCallback onTap) =>
-        Expanded(
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-              child: Column(
-                children: [
-                  Icon(i, color: cs.primary),
-                  const SizedBox(height: 4),
-                  Text(t, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  Text(
-                    sub,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(4),
-        child: Row(
-          children: [
-            cell(
-              Icons.center_focus_strong_rounded,
-              f.on ? '专注中' : '专注模式',
-              f.on ? '今天 ${f.todayMin} 分钟' : '只留网课',
-              () async {
-                if (f.on) {
-                  await stopFocus(context);
-                } else {
-                  await showFocusStart(context);
-                }
-                if (mounted) setState(() {});
-              },
-            ),
-            cell(
-              Icons.event_available_rounded,
-              exam == null ? '高考打卡' : '${Gaokao.daysLeft(exam, now: now)} 天',
-              '打卡 ${blocks.where((b) => done.contains(b.id)).length}/${blocks.length}',
-              () => _go(const GaokaoPage()),
-            ),
-            cell(
-              Icons.style_rounded,
-              '单词卡',
-              '${today.where((c) => graded.contains(c.key)).length}/${today.length}',
-              () => _go(const WordsPage()),
-            ),
-            cell(
-              Icons.task_alt_rounded,
-              '网课笔记',
-              '${Lessons.all().length} 节',
-              () => _go(const LessonsPage()),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }

@@ -5,6 +5,8 @@ import '../ai_study.dart';
 import '../learn_along.dart';
 import 'study_page.dart' show QuizCard, errText, newQuizSeed;
 import '../adapt.dart';
+import 'study_kit.dart';
+import '../ui.dart';
 
 /// 停下来做题。[qs] 是正在出的题；做完 / 跳过后关掉，调用的地方接着放。
 /// [jump] 回到视频某秒再看（会先关掉这个弹窗）
@@ -113,7 +115,7 @@ class _StopQuizState extends State<StopQuiz> {
             ),
             const SizedBox(height: 12),
             if (snap.connectionState != ConnectionState.done) ...[
-              const LinearProgressIndicator(),
+              const MzBar(null),
               const SizedBox(height: 8),
               Text(
                 'AI 在按刚才这段出题…',
@@ -123,10 +125,9 @@ class _StopQuizState extends State<StopQuiz> {
               Text(errText(snap.error!), style: TextStyle(color: cs.error))
             else
               for (var i = 0; i < l.length; i++)
-                Card(
-                  margin: const EdgeInsets.symmetric(vertical: 6),
+                SoftCard(
                   child: Padding(
-                    padding: const EdgeInsets.all(12),
+                    padding: EdgeInsets.zero,
                     child: QuizCard(
                       no: i + 1,
                       q: l[i],
@@ -145,15 +146,18 @@ class _StopQuizState extends State<StopQuiz> {
                       ? '全对，这段学会啦 (๑•̀ㅂ•́)و✧'
                       : '错的 $wrong 道放进错题本了，明天复习。',
                   style: TextStyle(
-                    color: wrong == 0 ? Colors.green : cs.onSurfaceVariant,
+                    color: wrong == 0
+                        ? goodColor(context)
+                        : cs.onSurfaceVariant,
                   ),
                 ),
               ),
             const SizedBox(height: 12),
-            FilledButton.icon(
-              icon: const Icon(Icons.play_arrow_rounded),
-              label: Text(done || snap.hasError ? '接着看' : '先跳过，接着看'),
-              onPressed: () => Navigator.pop(context),
+            MzButton(
+              done || snap.hasError ? '接着看' : '先跳过，接着看',
+              icon: Icons.play_arrow_rounded,
+              wide: true,
+              onTap: () => Navigator.pop(context),
             ),
           ],
         );
@@ -163,69 +167,70 @@ class _StopQuizState extends State<StopQuiz> {
 }
 
 /// 设置「边看边测」：什么时候出、几分钟一段
-Future<void> showLiveQuizSettings(BuildContext context) =>
-    showModalBottomSheet<void>(
-      isScrollControlled: true,
-      context: context,
-      showDragHandle: true,
-      builder: (context) => StatefulBuilder(
-        builder: (context, set) {
-          final every = LiveQuiz.everyMin;
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: SheetScroll(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
+Future<void> showLiveQuizSettings(
+  BuildContext context,
+) => showModalBottomSheet<void>(
+  isScrollControlled: true,
+  context: context,
+  showDragHandle: true,
+  builder: (context) => StatefulBuilder(
+    builder: (context, set) {
+      final every = LiveQuiz.everyMin;
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: SheetScroll(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('边看边测', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 4),
+                const Text('看网课时每过一段停一下，AI 按刚讲的内容出两道题。要用字幕和 AI。'),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
                   children: [
-                    Text('边看边测', style: Theme.of(context).textTheme.titleMedium),
-                    const SizedBox(height: 4),
-                    const Text('看网课时每过一段停一下，AI 按刚讲的内容出两道题。要用字幕和 AI。'),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        for (final (k, t) in const [
-                          ('focus', '专注模式时出'),
-                          ('always', '看视频都出'),
-                          ('off', '不出'),
-                        ])
-                          ChoiceChip(
-                            label: Text(t),
-                            selected: LiveQuiz.mode == k,
-                            onSelected: (_) async {
-                              await LiveQuiz.setMode(k);
-                              set(() {});
-                            },
-                          ),
-                      ],
-                    ),
-                    Row(
-                      children: [
-                        const Text('每段多长'),
-                        Expanded(
-                          child: Slider(
-                            value: every.toDouble(),
-                            min: 2,
-                            max: 15,
-                            divisions: 13,
-                            label: '$every 分钟',
-                            onChanged: (v) async {
-                              await LiveQuiz.setEveryMin(v.round());
-                              set(() {});
-                            },
-                          ),
-                        ),
-                        Text('$every 分钟'),
-                      ],
-                    ),
-                    const Text('UP 分了章节的视频按章节停。', style: TextStyle(fontSize: 12)),
+                    for (final (k, t) in const [
+                      ('focus', '专注模式时出'),
+                      ('always', '看视频都出'),
+                      ('off', '不出'),
+                    ])
+                      ChoiceChip(
+                        label: Text(t),
+                        selected: LiveQuiz.mode == k,
+                        onSelected: (_) async {
+                          await LiveQuiz.setMode(k);
+                          set(() {});
+                        },
+                      ),
                   ],
                 ),
-              ),
+                Row(
+                  children: [
+                    const Text('每段多长'),
+                    Expanded(
+                      child: Slider(
+                        value: every.toDouble(),
+                        min: 2,
+                        max: 15,
+                        divisions: 13,
+                        label: '$every 分钟',
+                        onChanged: (v) async {
+                          await LiveQuiz.setEveryMin(v.round());
+                          set(() {});
+                        },
+                      ),
+                    ),
+                    Text('$every 分钟'),
+                  ],
+                ),
+                const Text('UP 分了章节的视频按章节停。', style: TextStyle(fontSize: 12)),
+              ],
             ),
-          );
-        },
-      ),
-    );
+          ),
+        ),
+      );
+    },
+  ),
+);
