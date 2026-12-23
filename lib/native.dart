@@ -313,6 +313,17 @@ class Native {
     }
   }
 
+  /// 华为 / 鸿蒙：直接打开「应用启动管理」。
+  /// 返回 null = 打开了；'app' = 没有那一页，改开了本 App 的设置页；其他 = 错误
+  static Future<String?> launchManager() async {
+    try {
+      final r = await _c.invokeMethod<String>('launchManager');
+      return (r == null || r.isEmpty) ? null : r;
+    } catch (e) {
+      return '$e';
+    }
+  }
+
   /// 打开本 App 的系统设置页（华为：在这里改「启动管理」）
   static Future<String?> appSettings() async {
     try {

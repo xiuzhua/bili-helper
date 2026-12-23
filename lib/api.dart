@@ -1450,9 +1450,9 @@ class BiliApi {
     final ss = ((d['data']?['session_list'] as List?) ?? const [])
         .whereType<Map>()
         .toList();
-    final ids = [for (final s in ss) toInt(s['talker_id'])]
-        .where((e) => e > 0)
-        .toList();
+    final ids = [
+      for (final s in ss) toInt(s['talker_id']),
+    ].where((e) => e > 0).toList();
     final names = <int, String>{};
     if (ids.isNotEmpty) {
       try {

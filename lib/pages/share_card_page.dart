@@ -95,7 +95,7 @@ class _ShareCardPageState extends State<ShareCardPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('分享卡片')),
       body: ListView(
-        padding: padSafe(context, const EdgeInsets.fromLTRB(20, 8, 20, 24)),
+        padding: padWide(context, const EdgeInsets.fromLTRB(20, 8, 20, 24)),
         children: [
           Center(
             child: RepaintBoundary(

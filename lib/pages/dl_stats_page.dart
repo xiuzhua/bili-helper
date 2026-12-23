@@ -181,7 +181,7 @@ class _DlStatsPageState extends State<DlStatsPage> {
         ],
       ),
       body: ListView(
-        padding: padSafe(context, const EdgeInsets.all(16)),
+        padding: padWide(context, const EdgeInsets.all(16)),
         children: [
           MzCard(
             padding: const EdgeInsets.fromLTRB(10, 18, 10, 16),

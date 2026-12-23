@@ -129,6 +129,17 @@ if 'android.intent.action.TTS_SERVICE' not in s:
     i = s.rindex('</manifest>')
     s = s[:i] + q + s[i:]
 
+# 画面一律用老牌的 Skia 画。新的 Impeller 在一部分华为 / 鸿蒙和老显卡上会花屏、闪退，
+# 引擎自己那份避开名单要靠谷歌服务的标记认华为，国行机器上没有这个标记。PiliPlus、Namida 也都关了
+if 'EnableImpeller' not in s:
+    flag = (
+        '\n        <meta-data\n'
+        '            android:name="io.flutter.embedding.android.EnableImpeller"\n'
+        '            android:value="false"/>\n    '
+    )
+    i = s.rindex('</application>')
+    s = s[:i] + flag + s[i:]
+
 # 安卓 10 及以下读写公共目录（安卓 11+ 写 Movies / Music / Pictures 不需要权限）
 s = re.sub(r'(android\.permission\.READ_EXTERNAL_STORAGE"\s+android:maxSdkVersion=")29(")', r'\g<1>32\2', s)
 mf.write_text(s, encoding='utf-8')

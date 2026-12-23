@@ -63,11 +63,15 @@ import 'ui.dart';
 import 'whats_new.dart';
 import 'widgets.dart';
 import 'adapt.dart';
+import 'sys_bars.dart';
+import 'desk_keys.dart';
+import 'zh_text.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (Plat.desktop) await Win.initWindow(); // v1.4：电脑版窗口标题、大小
   if (Plat.desktop) await DeskTray.I.init(); // v1.3：托盘图标，关窗口缩到托盘
+  await SysBars.init(); // 各代安卓的状态栏、导航条
   CrashLog.install(); // v1.2.0：没接住的错误记下来（开发者选项里看）
   await Store.I.init();
   await WhatsNew.prepare(); // v1.7.2：要在别的代码写 Store 之前看是不是刚装好
@@ -119,9 +123,19 @@ class BiliHelperApp extends StatelessWidget {
           onPointerDown: (e) {
             if (isBackButton(e.buttons)) appNav.currentState?.maybePop();
           },
-          child: SideInset(child: child ?? const SizedBox.shrink()),
+          child: DeskKeys(
+            nav: appNav,
+            // 没自己写系统栏颜色的页面，统一用这一份
+            child: AnnotatedRegion<SystemUiOverlayStyle>(
+              value: overlayOf(context),
+              child: SideInset(child: child ?? const SizedBox.shrink()),
+            ),
+          ),
         ),
         debugShowCheckedModeBanner: false,
+        locale: zhLocale,
+        supportedLocales: const [zhLocale],
+        localizationsDelegates: zhDelegates,
         theme: t.theme(Brightness.light),
         darkTheme: t.theme(Brightness.dark),
         themeMode: t.prefs.mode,
@@ -224,6 +238,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // 电脑快捷键
+    DeskKeys.onTab = (i) => _inside ? _dockTap(_dock[i]) : null;
+    DeskKeys.onSearch = () => _inside ? _openSearch() : null;
+    DeskKeys.onSettings = _openSettings;
     StudyFocus.I.addListener(_onFocus); // v1.5：专注模式开关时主页换样子
     StudyFocus.I.onTimeUp = () {
       final c = appNav.currentContext;
@@ -661,7 +679,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ),
           ),
           if (_sideOpen) VerticalDivider(width: 1, color: glassEdge(context)),
-          Expanded(child: page),
+          // 右边每一页按自己真正的宽度排，不算侧栏
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final m = MediaQuery.of(context);
+                return MediaQuery(
+                  data: m.copyWith(size: Size(box.maxWidth, m.size.height)),
+                  child: page,
+                );
+              },
+            ),
+          ),
         ],
       ),
     );
@@ -923,42 +952,44 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
               child: Text('想找什么？', style: Ty.card(ctx)),
             ),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(16, 2, 8, 6),
-              child: Row(
-                children: [
-                  for (final (k, i, t, h) in [
-                    (
-                      '\u0000ups',
-                      Icons.people_alt_rounded,
-                      'UP 主',
-                      ctx.mz.music,
-                    ),
-                    (
-                      '\u0000dl',
-                      Icons.folder_special_rounded,
-                      '已下载',
-                      ctx.mz.down,
-                    ),
-                    (
-                      '\u0000assist',
-                      Icons.auto_awesome_rounded,
-                      'AI 工具箱',
-                      ctx.mz.ai,
-                    ),
-                    (
-                      '\u0000focus',
-                      Icons.center_focus_strong_rounded,
-                      '专注',
-                      ctx.mz.study,
-                    ),
-                  ])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: MzChip(t, icon: i, hue: h, onTap: () => to(k)),
-                    ),
-                ],
+            HDrag(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(16, 2, 8, 6),
+                child: Row(
+                  children: [
+                    for (final (k, i, t, h) in [
+                      (
+                        '\u0000ups',
+                        Icons.people_alt_rounded,
+                        'UP 主',
+                        ctx.mz.music,
+                      ),
+                      (
+                        '\u0000dl',
+                        Icons.folder_special_rounded,
+                        '已下载',
+                        ctx.mz.down,
+                      ),
+                      (
+                        '\u0000assist',
+                        Icons.auto_awesome_rounded,
+                        'AI 工具箱',
+                        ctx.mz.ai,
+                      ),
+                      (
+                        '\u0000focus',
+                        Icons.center_focus_strong_rounded,
+                        '专注',
+                        ctx.mz.study,
+                      ),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: MzChip(t, icon: i, hue: h, onTap: () => to(k)),
+                      ),
+                  ],
+                ),
               ),
             ),
             Composer(
@@ -1513,6 +1544,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                               AiAgent.I.open(c);
                               _go(0);
                             },
+                            onSecondaryTap: () => _delChat(c),
                             onLongPress: () => _delChat(c),
                             child: Padding(
                               padding: const EdgeInsets.fromLTRB(
@@ -1859,53 +1891,55 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   // 猫从票后面探头
-                  SizedBox(
-                    width: 300,
-                    child: Stack(
-                      alignment: Alignment.topCenter,
-                      children: [
-                        const MzPeek(width: 216),
-                        Padding(
-                          padding: const EdgeInsets.only(top: 118),
-                          child: FanStack(
-                            width: 232,
-                            height: 184,
-                            front: Ticket(
-                              axis: Axis.horizontal,
-                              cut: 112,
-                              radius: 26,
-                              gradient: context.mz.candyDeep,
-                              stubColor: context.mz.card,
-                              child: Column(
-                                children: [
-                                  SizedBox(
-                                    height: 112,
-                                    child: Center(
-                                      child: Text(
-                                        '喵载',
-                                        style: serifStyle(
-                                          44,
-                                          color: Colors.white,
+                  capText(
+                    SizedBox(
+                      width: 300,
+                      child: Stack(
+                        alignment: Alignment.topCenter,
+                        children: [
+                          const MzPeek(width: 216),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 118),
+                            child: FanStack(
+                              width: 232,
+                              height: 184,
+                              front: Ticket(
+                                axis: Axis.horizontal,
+                                cut: 112,
+                                radius: 26,
+                                gradient: context.mz.candyDeep,
+                                stubColor: context.mz.card,
+                                child: Column(
+                                  children: [
+                                    SizedBox(
+                                      height: 112,
+                                      child: Center(
+                                        child: Text(
+                                          '喵载',
+                                          style: serifStyle(
+                                            44,
+                                            color: Colors.white,
+                                          ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                                  Expanded(
-                                    child: Center(
-                                      child: Text(
-                                        Plat.desktop
-                                            ? '搜索 · 下载 · 播放'
-                                            : '听歌 · 学习 · 下载',
-                                        style: Ty.sub(context),
+                                    Expanded(
+                                      child: Center(
+                                        child: Text(
+                                          Plat.desktop
+                                              ? '搜索 · 下载 · 播放'
+                                              : '听歌 · 学习 · 下载',
+                                          style: Ty.sub(context),
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(height: 28),

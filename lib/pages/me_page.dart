@@ -16,6 +16,8 @@ import 'home_tab.dart' show squareFace, wanText;
 import '../catfood.dart';
 import 'notebook_page.dart';
 import '../adapt.dart';
+import '../desk_keys.dart';
+import '../plat.dart';
 
 // ======================= 分页抽象 =======================
 
@@ -232,10 +234,7 @@ class _MePageState extends State<MePage> {
       length: _tabs.length,
       child: Scaffold(
         body: AnnotatedRegion<SystemUiOverlayStyle>(
-          value: SystemUiOverlayStyle.light.copyWith(
-            statusBarColor: Colors.transparent,
-            systemNavigationBarColor: Theme.of(context).scaffoldBackgroundColor,
-          ),
+          value: overlayOf(context, darkTop: true),
           child: Backdrop(
             color: context.tint.plum,
             height: 260,
@@ -383,7 +382,10 @@ class _MePageState extends State<MePage> {
                     color: Theme.of(context).colorScheme.onSurface,
                     borderRadius: BorderRadius.circular(999),
                   ),
-                  tabs: [for (final t in _tabs) Tab(text: t, height: 36)],
+                  tabs: [
+                    for (final t in _tabs)
+                      Tab(text: t, height: tallFor(context, 36)),
+                  ],
                 ),
                 Expanded(
                   child: TabBarView(
@@ -594,7 +596,8 @@ class _FeedViewState extends State<FeedView>
       if (!selecting && total != null) '已加载 ${_items.length}',
       if (_feed.note.isNotEmpty) _feed.note,
       if (_loadingAll) '· 正在加载全部…',
-      if (!_loadingAll && !selecting && _items.isNotEmpty) '· 点一下选中，长按看更多',
+      if (!_loadingAll && !selecting && _items.isNotEmpty)
+        Plat.words('· 点一下选中，长按看更多'),
     ].join(' ');
     final Widget body;
     if (_items.isEmpty && (_loading || _loadingAll)) {
@@ -629,29 +632,32 @@ class _FeedViewState extends State<FeedView>
               SliverToBoxAdapter(
                 child: SizedBox(
                   height: tallFor(context, 48),
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: ChoiceChip(
-                          label: const Text('全部 UP'),
-                          selected: _up == null,
-                          onSelected: (_) => setState(() => _up = null),
-                        ),
-                      ),
-                      for (final (name, n) in upCounts(_items).take(30))
+                  child: HDrag(
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+                      children: [
                         Padding(
                           padding: const EdgeInsets.only(right: 6),
                           child: ChoiceChip(
-                            label: Text('$name $n'),
-                            selected: _up == name,
-                            onSelected: (_) =>
-                                setState(() => _up = _up == name ? null : name),
+                            label: const Text('全部 UP'),
+                            selected: _up == null,
+                            onSelected: (_) => setState(() => _up = null),
                           ),
                         ),
-                    ],
+                        for (final (name, n) in upCounts(_items).take(30))
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: ChoiceChip(
+                              label: Text('$name $n'),
+                              selected: _up == name,
+                              onSelected: (_) => setState(
+                                () => _up = _up == name ? null : name,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),

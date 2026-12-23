@@ -141,7 +141,7 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
         ],
       ),
       body: ListView(
-        padding: padSafe(context, const EdgeInsets.fromLTRB(16, 4, 16, 40)),
+        padding: padWide(context, const EdgeInsets.fromLTRB(16, 4, 16, 40)),
         children: [
           // ---- 这周进度 ----
           SoftCard(

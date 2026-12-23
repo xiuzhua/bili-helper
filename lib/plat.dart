@@ -20,6 +20,14 @@ class Plat {
     'at_users',
   };
 
+  /// 提示里的手机话换成电脑话：长按 → 右键，手机里 → 电脑里
+  static String words(String s) => !desktop
+      ? s
+      : s
+            .replaceAll('长按', '右键')
+            .replaceAll('这台手机', '这台电脑')
+            .replaceAll('手机里', '电脑里');
+
   /// Windows 路径统一成正斜杠：代码里到处用 '/' 拼路径、取文件名，Windows 本身也认正斜杠
   static String norm(String p) => p.replaceAll('\\', '/');
 

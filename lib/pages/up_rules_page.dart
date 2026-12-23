@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../subs.dart';
 import '../up_rules.dart';
 import '../ui.dart';
+import '../adapt.dart';
 
 class UpRulesPage extends StatefulWidget {
   const UpRulesPage({super.key});
@@ -92,6 +93,7 @@ class _UpRulesPageState extends State<UpRulesPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('按 UP 主设规则')),
       body: ListView(
+        padding: padWide(context, const EdgeInsets.only(bottom: 24)),
         children: [
           for (final r in rules)
             ListTile(

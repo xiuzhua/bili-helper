@@ -20,6 +20,7 @@ import '../catfood.dart';
 import '../adapt.dart';
 import 'chat_parts.dart';
 import 'study_kit.dart';
+import '../desk_keys.dart';
 
 /// AI 模式的主页：Claude 手机端那样的对话页（消息流 + 底部输入框）
 class AiChatView extends StatefulWidget {
@@ -192,47 +193,49 @@ class _AiChatViewState extends State<AiChatView> {
         if (l.isEmpty) return const SizedBox.shrink();
         return SizedBox(
           height: 72,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            children: [
-              for (final p in l)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: Image.file(
-                          File(p),
-                          width: 60,
-                          height: 60,
-                          fit: BoxFit.cover,
-                          cacheWidth: 180,
-                        ),
-                      ),
-                      Positioned(
-                        right: -6,
-                        top: -6,
-                        child: InkWell(
-                          onTap: () => AiImages.drop(p),
-                          child: const CircleAvatar(
-                            radius: 10,
-                            child: Icon(Icons.close_rounded, size: 14),
+          child: HDrag(
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              children: [
+                for (final p in l)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: Image.file(
+                            File(p),
+                            width: 60,
+                            height: 60,
+                            fit: BoxFit.cover,
+                            cacheWidth: 180,
                           ),
                         ),
-                      ),
-                    ],
+                        Positioned(
+                          right: -6,
+                          top: -6,
+                          child: InkWell(
+                            onTap: () => AiImages.drop(p),
+                            child: const CircleAvatar(
+                              radius: 10,
+                              child: Icon(Icons.close_rounded, size: 14),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              if (l.length < AiImages.max)
-                IconButton.outlined(
-                  tooltip: '再加一张',
-                  onPressed: _pickImg,
-                  icon: const Icon(Icons.add_photo_alternate_outlined),
-                ),
-            ],
+                if (l.length < AiImages.max)
+                  IconButton.outlined(
+                    tooltip: '再加一张',
+                    onPressed: _pickImg,
+                    icon: const Icon(Icons.add_photo_alternate_outlined),
+                  ),
+              ],
+            ),
           ),
         );
       },
@@ -699,6 +702,7 @@ class _AiChatViewState extends State<AiChatView> {
                 // v1.3：长按弹菜单（复制全文 / 选一部分）。以前直接在气泡里拖选，
                 // 多段文字 + 列表滚动时复制出来会缺字、尾巴重复好几遍
                 GestureDetector(
+                  onSecondaryTap: () => copyMenu(context, plain),
                   onLongPress: () => copyMenu(context, plain),
                   child: _catMd(m.text),
                 ),
@@ -1180,7 +1184,7 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
         ],
       ),
       body: ListView(
-        padding: padSafe(context, const EdgeInsets.fromLTRB(16, 4, 16, 32)),
+        padding: padWide(context, const EdgeInsets.fromLTRB(16, 4, 16, 32)),
         children: [
           MzCard(
             hue: context.mz.ai,
@@ -1560,7 +1564,7 @@ class _McpPageState extends State<McpPage> {
         ],
       ),
       body: ListView(
-        padding: padSafe(context, const EdgeInsets.fromLTRB(16, 4, 16, 32)),
+        padding: padWide(context, const EdgeInsets.fromLTRB(16, 4, 16, 32)),
         children: [
           Text(
             '插件用的是 MCP 协议（Claude / Cursor / Dify 都在用的那套）。手机上只能接「远程 MCP」（填网址就能连的），'

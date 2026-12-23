@@ -134,7 +134,7 @@ class _SteinPageState extends State<SteinPage> {
               ),
             )
           : ListView(
-              padding: padSafe(context, const EdgeInsets.all(16)),
+              padding: padWide(context, const EdgeInsets.all(16)),
               children: [
                 Text(
                   widget.video.title,

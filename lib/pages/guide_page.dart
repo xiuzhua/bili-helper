@@ -1,6 +1,7 @@
 // v1.7.2：新手教程、使用说明、更新公告的界面。文字在 guide.dart 和 whats_new.dart。
 import 'package:flutter/material.dart';
 
+import '../plat.dart';
 import '../catfood.dart';
 import '../guide.dart';
 import '../md_view.dart';
@@ -8,6 +9,7 @@ import '../ui.dart';
 import '../version.dart';
 import '../whats_new.dart';
 import '../adapt.dart';
+import '../desk_keys.dart';
 
 /// 新手教程：一页一件事，随时能跳过
 class GuidePage extends StatefulWidget {
@@ -86,7 +88,7 @@ class _GuidePageState extends State<GuidePage> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          p,
+                          Plat.words(p),
                           style: TextStyle(
                             fontSize: 15,
                             height: 1.55,
@@ -126,10 +128,12 @@ class _GuidePageState extends State<GuidePage> {
         child: Column(
           children: [
             Expanded(
-              child: PageView(
-                controller: _pages,
-                onPageChanged: (i) => setState(() => _at = i),
-                children: [for (final s in _steps) _step(context, s)],
+              child: HDrag(
+                child: PageView(
+                  controller: _pages,
+                  onPageChanged: (i) => setState(() => _at = i),
+                  children: [for (final s in _steps) _step(context, s)],
+                ),
               ),
             ),
             Row(
@@ -191,7 +195,7 @@ class ManualPage extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('使用说明')),
     body: ListView(
-      padding: padSafe(context, const EdgeInsets.fromLTRB(12, 8, 12, 32)),
+      padding: padWide(context, const EdgeInsets.fromLTRB(12, 8, 12, 32)),
       children: [
         Card(
           clipBehavior: Clip.antiAlias,
@@ -215,7 +219,7 @@ class ManualPage extends StatelessWidget {
               shape: const Border(),
               collapsedShape: const Border(),
               childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              children: [MdView(text, fontSize: 14.5)],
+              children: [MdView(Plat.words(text), fontSize: 14.5)],
             ),
           ),
       ],
@@ -231,7 +235,7 @@ class WhatsNewPage extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('更新内容')),
     body: ListView(
-      padding: padSafe(context, const EdgeInsets.fromLTRB(20, 8, 20, 32)),
+      padding: padWide(context, const EdgeInsets.fromLTRB(20, 8, 20, 32)),
       children: [
         Text(
           '喵载 $newsVersion',

@@ -168,7 +168,7 @@ class _SubsPageState extends State<SubsPage> {
         label: const Text('从关注里选'),
       ),
       body: ListView(
-        padding: padSafe(context, const EdgeInsets.only(bottom: 96)),
+        padding: padWide(context, const EdgeInsets.only(bottom: 96)),
         children: [
           SwitchListTile(
             title: const Text('自动下载新投稿'),

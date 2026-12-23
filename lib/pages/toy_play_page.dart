@@ -7,6 +7,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../native.dart';
 import '../toy.dart';
 import '../adapt.dart';
+import '../sys_bars.dart';
 
 /// v1.5.0：在 App 里玩一个 Toy 作品（系统 WebView 打开 www.bilibili.com/toy/<slug>/）。
 /// 用系统 WebView 自己的身份访问，不冒充 B站 App：作者设了「仅 App 内打开」的作品
@@ -56,7 +57,7 @@ class _ToyPlayPageState extends State<ToyPlayPage> {
       WidgetsBinding.instance.addPostFrameCallback((_) => SideInset.release());
     }
     // 退出时恢复：系统栏显示、方向跟随手机
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SysBars.show();
     SystemChrome.setPreferredOrientations(const []);
     super.dispose();
   }
@@ -121,9 +122,11 @@ class _ToyPlayPageState extends State<ToyPlayPage> {
   Future<void> _toggleFull() async {
     setState(() => _full = !_full);
     _full ? SideInset.hold() : SideInset.release();
-    await SystemChrome.setEnabledSystemUIMode(
-      _full ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
-    );
+    _full
+        ? await SystemChrome.setEnabledSystemUIMode(
+            SystemUiMode.immersiveSticky,
+          )
+        : await SysBars.show();
   }
 
   Future<void> _toggleLandscape() async {

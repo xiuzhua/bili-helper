@@ -8,6 +8,9 @@ import '../widgets.dart';
 import 'downloads_page.dart';
 import 'plan_page.dart';
 import 'login_warn.dart';
+import '../desk_keys.dart';
+import '../adapt.dart';
+import '../plat.dart';
 
 /// 「任务」页：批量点赞 / 投币 / 评论 / 下载的进度。
 /// 下载好的任务：点一下打开，长按或点「⋮」可以分享 / 删除 / 复制位置
@@ -71,7 +74,11 @@ class TasksTab extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(6, 10, 6, 0),
               child: Text(
                 '同时下 ${Store.I.dlConcurrency} 个 · 每个 ${Store.I.dlConns} 条连接'
-                '${Store.I.dlNotify ? ' · 切到后台也会继续（看通知栏）' : ''}',
+                '${Store.I.dlNotify
+                    ? Plat.desktop
+                          ? ' · 缩到托盘也会继续'
+                          : ' · 切到后台也会继续（看通知栏）'
+                    : ''}',
                 style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
               ),
             ),
@@ -100,63 +107,65 @@ class TasksTab extends StatelessWidget {
           const LoginWarnBanner(),
           const SizedBox(height: 12),
           if (jobs.isNotEmpty)
-            SingleChildScrollView(
-              clipBehavior: Clip.none,
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  if (paused.isNotEmpty)
+            HDrag(
+              child: SingleChildScrollView(
+                clipBehavior: Clip.none,
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    if (paused.isNotEmpty)
+                      _act(
+                        context,
+                        Icons.play_arrow_rounded,
+                        '继续 ${paused.length} 个',
+                        b.resumePaused,
+                        main: true,
+                      ),
+                    if (dlActive > 0)
+                      _act(
+                        context,
+                        Icons.pause_rounded,
+                        '暂停下载',
+                        b.pauseDownloads,
+                      ),
+                    if (dlWait > 1)
+                      _act(
+                        context,
+                        Icons.sort_rounded,
+                        '短的先下',
+                        b.sortWaitingShortFirst,
+                      ),
                     _act(
                       context,
-                      Icons.play_arrow_rounded,
-                      '继续 ${paused.length} 个',
-                      b.resumePaused,
-                      main: true,
+                      Icons.stop_circle_outlined,
+                      '全部取消',
+                      b.pending == 0 ? null : b.cancelAll,
                     ),
-                  if (dlActive > 0)
                     _act(
                       context,
-                      Icons.pause_rounded,
-                      '暂停下载',
-                      b.pauseDownloads,
+                      Icons.replay_rounded,
+                      '重试失败',
+                      b.count(JobState.failed) == 0 ? null : b.retryFailed,
                     ),
-                  if (dlWait > 1)
                     _act(
                       context,
-                      Icons.sort_rounded,
-                      '短的先下',
-                      b.sortWaitingShortFirst,
+                      Icons.restart_alt_rounded,
+                      '失败的全部重下',
+                      b.jobs.any(
+                            (j) =>
+                                j.kind.isDownload && j.state == JobState.failed,
+                          )
+                          ? b.redownloadFailed
+                          : null,
                     ),
-                  _act(
-                    context,
-                    Icons.stop_circle_outlined,
-                    '全部取消',
-                    b.pending == 0 ? null : b.cancelAll,
-                  ),
-                  _act(
-                    context,
-                    Icons.replay_rounded,
-                    '重试失败',
-                    b.count(JobState.failed) == 0 ? null : b.retryFailed,
-                  ),
-                  _act(
-                    context,
-                    Icons.restart_alt_rounded,
-                    '失败的全部重下',
-                    b.jobs.any(
-                          (j) =>
-                              j.kind.isDownload && j.state == JobState.failed,
-                        )
-                        ? b.redownloadFailed
-                        : null,
-                  ),
-                  _act(
-                    context,
-                    Icons.cleaning_services_outlined,
-                    '清除已结束',
-                    ended.isNotEmpty ? b.clearFinished : null,
-                  ),
-                ],
+                    _act(
+                      context,
+                      Icons.cleaning_services_outlined,
+                      '清除已结束',
+                      ended.isNotEmpty ? b.clearFinished : null,
+                    ),
+                  ],
+                ),
               ),
             ),
           const SizedBox(height: 4),
@@ -177,9 +186,9 @@ class TasksTab extends StatelessWidget {
             shown.isEmpty
                 ? ListView(
                     padding: EdgeInsets.fromLTRB(
-                      14,
+                      14 + wideSide(context, 1080),
                       pad.top + 4,
-                      14,
+                      14 + wideSide(context, 1080),
                       pad.bottom + 16,
                     ),
                     children: [
@@ -195,9 +204,9 @@ class TasksTab extends StatelessWidget {
                   )
                 : ListView.builder(
                     padding: EdgeInsets.fromLTRB(
-                      14,
+                      14 + wideSide(context, 1080),
                       pad.top + 4,
-                      14,
+                      14 + wideSide(context, 1080),
                       pad.bottom + 16,
                     ),
                     itemCount: head.length + rows.length,
@@ -489,7 +498,7 @@ class _JobTile extends StatelessWidget {
                             padding: const EdgeInsets.only(top: 4),
                             child: Text(
                               j.files.length == 1
-                                  ? '点一下打开 · 长按分享 / 删除'
+                                  ? Plat.words('点一下打开 · 长按分享 / 删除')
                                   : '${j.files.length} 个文件 · 点一下选择',
                               style: TextStyle(
                                 fontSize: 11.5,

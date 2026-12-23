@@ -229,6 +229,7 @@ class VideoCard extends StatelessWidget {
           child: InkWell(
             borderRadius: BorderRadius.circular(18),
             onTap: onTap,
+            onSecondaryTap: onLongPress,
             onLongPress: onLongPress,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -306,7 +307,13 @@ class VideoHero extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) =>
+        capText(_card(context, box.maxWidth > 620), max: 1.8),
+  );
+
+  /// [wide]：平板、电脑上封面放左边，标题放右边；手机上标题压在封面上
+  Widget _card(BuildContext context, bool wide) {
     final cs = Theme.of(context).colorScheme;
     final z = context.mz;
     return MzPress(
@@ -326,46 +333,129 @@ class VideoHero extends StatelessWidget {
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(24),
-          child: LimitedAspect(
-            aspectRatio: 16 / 9.4,
-            maxHeight: 340,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                if (v.cover.isEmpty)
-                  _noCover(context, cs.surfaceContainerHighest)
-                else
-                  Image.network(
-                    httpsImg(v.cover, '672w_420h_1c'),
-                    fit: BoxFit.cover,
-                    cacheWidth: 900,
-                    errorBuilder: (_, _, _) =>
-                        _noCover(context, cs.surfaceContainerHighest),
-                  ),
-                const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: [0.25, 1],
-                      colors: [Color(0x00000000), Color(0xD9000000)],
-                    ),
+          child: wide
+              ? _wide(context)
+              : AspectRatio(
+                  aspectRatio: 16 / 9.4,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (v.cover.isEmpty)
+                        _noCover(context, cs.surfaceContainerHighest)
+                      else
+                        Image.network(
+                          httpsImg(v.cover, '672w_420h_1c'),
+                          fit: BoxFit.cover,
+                          cacheWidth: 900,
+                          errorBuilder: (_, _, _) =>
+                              _noCover(context, cs.surfaceContainerHighest),
+                        ),
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            stops: [0.25, 1],
+                            colors: [Color(0x00000000), Color(0xD9000000)],
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        left: 16,
+                        right: 16,
+                        bottom: 14,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              v.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: serifStyle(
+                                20,
+                                height: 1.3,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              [
+                                if (v.upName.isNotEmpty) v.upName,
+                                if (v.play.isNotEmpty) '${playText(v.play)}播放',
+                                if (v.duration.isNotEmpty) v.duration,
+                              ].join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                color: Color(0xE6FFFFFF),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Positioned(top: 12, right: 12, child: _Check(selected)),
+                      Material(
+                        type: MaterialType.transparency,
+                        child: InkWell(
+                          onTap: onTap,
+                          onSecondaryTap: onLongPress,
+                          onLongPress: onLongPress,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                Positioned(
-                  left: 16,
-                  right: 16,
-                  bottom: 14,
+        ),
+      ),
+    );
+  }
+
+  Widget _wide(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    // 大字时跟着长高
+    final h =
+        212 +
+        90 * (MediaQuery.textScalerOf(context).scale(1) - 1).clamp(0.0, 1.0);
+    return SizedBox(
+      height: h,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          MzCoverAura(v.cover, dim: 0.52),
+          Row(
+            children: [
+              SizedBox(
+                width: 212 * 16 / 10,
+                height: h,
+                child: v.cover.isEmpty
+                    ? _noCover(context, cs.surfaceContainerHighest)
+                    : Image.network(
+                        httpsImg(v.cover, '672w_420h_1c'),
+                        fit: BoxFit.cover,
+                        cacheWidth: 900,
+                        errorBuilder: (_, _, _) =>
+                            _noCover(context, cs.surfaceContainerHighest),
+                      ),
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 18, 56, 18),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
                         v.title,
-                        maxLines: 2,
+                        maxLines: 3,
                         overflow: TextOverflow.ellipsis,
-                        style: serifStyle(20, height: 1.3, color: Colors.white),
+                        style: serifStyle(
+                          23,
+                          height: 1.32,
+                          color: Colors.white,
+                        ),
                       ),
-                      const SizedBox(height: 5),
+                      const SizedBox(height: 10),
                       Text(
                         [
                           if (v.upName.isNotEmpty) v.upName,
@@ -375,22 +465,26 @@ class VideoHero extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 13.5,
                           color: Color(0xE6FFFFFF),
                         ),
                       ),
                     ],
                   ),
                 ),
-                Positioned(top: 12, right: 12, child: _Check(selected)),
-                Material(
-                  type: MaterialType.transparency,
-                  child: InkWell(onTap: onTap, onLongPress: onLongPress),
-                ),
-              ],
+              ),
+            ],
+          ),
+          Positioned(top: 12, right: 12, child: _Check(selected)),
+          Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: onTap,
+              onSecondaryTap: onLongPress,
+              onLongPress: onLongPress,
             ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -441,6 +535,7 @@ class VideoTile extends StatelessWidget {
           child: InkWell(
             borderRadius: BorderRadius.circular(18),
             onTap: onTap,
+            onSecondaryTap: onLongPress,
             onLongPress: onLongPress,
             child: Padding(
               padding: const EdgeInsets.all(8),
@@ -507,24 +602,37 @@ class HintBar extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) {
+    final hint = Text(
+      text,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: 12,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+    );
+    // 字调得很大时挤不下一行：提示在上，按钮在下
+    final tall =
+        actions.isNotEmpty && MediaQuery.textScalerOf(context).scale(10) > 16;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 2, 8, 2),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              text,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+      child: tall
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                hint,
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: actions,
+                ),
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(child: hint),
+                ...actions,
+              ],
             ),
-          ),
-          ...actions,
-        ],
-      ),
     );
   }
 }
@@ -591,59 +699,69 @@ class SelectionBar extends StatelessWidget {
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
+        padding: EdgeInsets.fromLTRB(
+          14 + wideSide(context, 640),
+          4,
+          14 + wideSide(context, 640),
+          10,
+        ),
         child: Row(
           children: [
             Expanded(
               child: glassPanel(
                 context,
-                child: SizedBox(
-                  height: 64,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Row(
-                      children: [
-                        if (count > 0)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 10, right: 4),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  '$count',
-                                  style: TextStyle(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w800,
-                                    color: cs.primary,
+                child: capText(
+                  SizedBox(
+                    height: 64,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Row(
+                        children: [
+                          if (count > 0)
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                left: 10,
+                                right: 4,
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    '$count',
+                                    style: TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w800,
+                                      color: cs.primary,
+                                    ),
                                   ),
-                                ),
-                                Text(
-                                  '已选',
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    color: cs.onSurfaceVariant,
+                                  Text(
+                                    '已选',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      color: cs.onSurfaceVariant,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
-                        if (!Plat.desktop) ...[
-                          item(
-                            Icons.thumb_up_alt_outlined,
-                            '点赞',
-                            () => onAct(JobKind.like),
-                          ),
-                          item(
-                            Icons.monetization_on_outlined,
-                            '投币',
-                            () => onAct(JobKind.coin),
-                          ),
+                          if (!Plat.desktop) ...[
+                            item(
+                              Icons.thumb_up_alt_outlined,
+                              '点赞',
+                              () => onAct(JobKind.like),
+                            ),
+                            item(
+                              Icons.monetization_on_outlined,
+                              '投币',
+                              () => onAct(JobKind.coin),
+                            ),
+                          ],
+                          if (onStudy != null)
+                            item(Icons.school_outlined, '学习', onStudy!),
+                          if (onAt != null && !Plat.desktop)
+                            item(Icons.alternate_email, '@ 名单', onAt!),
                         ],
-                        if (onStudy != null)
-                          item(Icons.school_outlined, '学习', onStudy!),
-                        if (onAt != null && !Plat.desktop)
-                          item(Icons.alternate_email, '@ 名单', onAt!),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -703,7 +821,7 @@ String dlDesc(JobKind k) {
   return switch (k) {
     JobKind.video =>
       '${qnLabel(st.dlQn)} ${st.dlCodec.toUpperCase()} ${st.dlContainer.toUpperCase()}'
-          '${videoExtras()}，存到${where('Movies/${Batch.album}（相册能看到）')}',
+          '${videoExtras()}，存到${where(Plat.desktop ? '下载/${Batch.album}' : 'Movies/${Batch.album}（相册能看到）')}',
     JobKind.mp3 =>
       '${st.mp3Kbps}kbps 44.1kHz 立体声，老 MP3 机也能放，存到${where('Music/${Batch.album}')}',
     JobKind.cover => '原图，存到${where('Pictures/${Batch.album}')}',
@@ -908,6 +1026,17 @@ Future<DlPlan?> pickDlPlan(
           children: [
             for (final x in all)
               GestureDetector(
+                onSecondaryTap: () => set(() {
+                  if (!multi) {
+                    setMulti(true);
+                    on.add(x);
+                    HapticFeedback.selectionClick();
+                  } else if (on.contains(x) && on.length > 1) {
+                    on.remove(x);
+                  } else {
+                    on.add(x);
+                  }
+                }),
                 onLongPress: () => set(() {
                   if (!multi) {
                     setMulti(true);
@@ -942,7 +1071,7 @@ Future<DlPlan?> pickDlPlan(
           children: [
             Expanded(
               child: Text(
-                multi ? '多选中：会分别下 $n 份' : '点一下换，长按可以多选',
+                multi ? '多选中：会分别下 $n 份' : Plat.words('点一下换，长按可以多选'),
                 style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
               ),
             ),
@@ -1117,18 +1246,21 @@ Future<DlPlan?> pickDlPlan(
                               )
                             : const SizedBox.shrink(),
                       ),
-                      // v1.5：用流量时
-                      ListTile(
-                        dense: true,
-                        leading: const Icon(Icons.signal_cellular_alt_rounded),
-                        title: const Text('用手机流量时'),
-                        subtitle: Text(NetGuard.label(NetGuard.mode)),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () async {
-                          await pickNetMode(ctx);
-                          set(() {});
-                        },
-                      ),
+                      // v1.5：用流量时（电脑没有流量卡）
+                      if (!Plat.desktop)
+                        ListTile(
+                          dense: true,
+                          leading: const Icon(
+                            Icons.signal_cellular_alt_rounded,
+                          ),
+                          title: const Text('用手机流量时'),
+                          subtitle: Text(NetGuard.label(NetGuard.mode)),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () async {
+                            await pickNetMode(ctx);
+                            set(() {});
+                          },
+                        ),
                     ],
                   ),
                 ),
@@ -1248,7 +1380,11 @@ Future<bool> confirmBatch(
     if (dls.contains(JobKind.video) && st.dlQn > 80) {
       lines.add('（${qnLabel(st.dlQn)} 一般要大会员，不够格会自动降到能拿到的最高档）');
     }
-    lines.add('切到后台 / 锁屏也会继续下（通知栏会挂一条进度）；中途被杀掉的话，下次打开在「任务」里点继续就能接着下。');
+    lines.add(
+      Plat.desktop
+          ? '窗口缩到托盘也会继续下；中途退出的话，下次打开在「任务」里点继续就能接着下。'
+          : '切到后台 / 锁屏也会继续下（通知栏会挂一条进度）；中途被杀掉的话，下次打开在「任务」里点继续就能接着下。',
+    );
   }
   if (count > 50 && acts.isNotEmpty) {
     lines.add('\n数量比较多，B站 可能会风控；被拦时会自动暂停，过一阵再点继续就行。');
@@ -1487,8 +1623,8 @@ Future<bool> deleteFiles(BuildContext context, List<String> paths) async {
       title: const Text('删除文件？'),
       content: Text(
         paths.length == 1
-            ? '「${fileName(paths.first)}」会从手机里删掉，不能恢复。'
-            : '这 ${paths.length} 个文件会从手机里删掉，不能恢复。',
+            ? Plat.words('「${fileName(paths.first)}」会从手机里删掉，不能恢复。')
+            : Plat.words('这 ${paths.length} 个文件会从手机里删掉，不能恢复。'),
       ),
       actions: [
         TextButton(
@@ -1569,7 +1705,7 @@ Future<void> fileSheet(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 24),
                   leading: const Icon(Icons.open_in_new),
                   title: const Text('用其它 App 打开'),
-                  subtitle: const Text('用手机里的播放器 / 相册 / 音乐打开'),
+                  subtitle: Text(Plat.words('用手机里的播放器 / 相册 / 音乐打开')),
                   onTap: () {
                     Navigator.pop(ctx);
                     openFileExternal(context, paths.first);

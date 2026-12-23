@@ -225,7 +225,7 @@ class _UpdatePageState extends State<UpdatePage> {
     return Scaffold(
       appBar: AppBar(title: const Text('检查更新')),
       body: ListView(
-        padding: padSafe(context, const EdgeInsets.fromLTRB(12, 8, 12, 32)),
+        padding: padWide(context, const EdgeInsets.fromLTRB(12, 8, 12, 32)),
         children: [
           Card(
             child: Padding(

@@ -578,7 +578,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
         context,
         cover: '',
         tag: '从这里开始',
-        title: '挑一个想看的，下到手机里',
+        title: Plat.words('挑一个想看的，下到手机里'),
         sub: '粘贴链接，或者去发现页逛逛',
         icon: Icons.arrow_forward_rounded,
         onTap: () => widget.onTab(2),

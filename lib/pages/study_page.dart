@@ -21,6 +21,7 @@ import 'player_page.dart';
 import 'study_kit.dart';
 import 'wrong_review_page.dart';
 import '../adapt.dart';
+import '../desk_keys.dart';
 
 void openStudy(BuildContext context, VideoItem v, {int cid = 0}) =>
     Navigator.push(
@@ -129,7 +130,10 @@ class _StudyPageState extends State<StudyPage> {
               ? null
               : TabBar(
                   isScrollable: true,
-                  tabs: [for (final t in tabs) Tab(text: t)],
+                  tabs: [
+                    for (final t in tabs)
+                      Tab(text: t, height: tallFor(context, 46)),
+                  ],
                 ),
         ),
         body: err != null
@@ -1381,15 +1385,17 @@ class _WrongBookPageState extends State<WrongBookPage> {
           preferredSize: Size.fromHeight(tallFor(context, 50)),
           child: Align(
             alignment: Alignment.centerLeft,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
-              child: Row(
-                children: [
-                  _tab(_WrongTab.today, '今天该复习 ${WrongBook.due().length}'),
-                  _tab(_WrongTab.all, '全部'),
-                  _tab(_WrongTab.done, '已学会'),
-                ],
+            child: HDrag(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
+                child: Row(
+                  children: [
+                    _tab(_WrongTab.today, '今天该复习 ${WrongBook.due().length}'),
+                    _tab(_WrongTab.all, '全部'),
+                    _tab(_WrongTab.done, '已学会'),
+                  ],
+                ),
               ),
             ),
           ),
@@ -1404,7 +1410,7 @@ class _WrongBookPageState extends State<WrongBookPage> {
               _WrongTab.done => '还没有学会的题。在不同的日子连着做对 3 次，就会收到这里，随时能找回来。',
             })
           : ListView.builder(
-              padding: padSafe(
+              padding: padWide(
                 context,
                 const EdgeInsets.fromLTRB(16, 4, 16, 32),
               ),

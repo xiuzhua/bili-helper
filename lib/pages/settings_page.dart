@@ -39,6 +39,7 @@ import 'assist_page.dart';
 import 'music_page.dart';
 import 'notebook_page.dart';
 import '../adapt.dart';
+import '../desk_keys.dart';
 
 // v1.6.0：设置从一长页拆成「设置中心」：顶上搜索框 + 7 个分类，各分类一页。
 // 结构参考 Seal（设置首页按类别分组，点进二级页）。侧栏、主页都没动。
@@ -989,7 +990,7 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         Icons.font_download_outlined,
         '自定义字体',
         st.fontName.isEmpty || AppFont.family.isEmpty
-            ? '默认：Noto Serif + 思源宋体。点这里从手机里选 .ttf / .otf，整个 App 都换'
+            ? Plat.words('默认：Noto Serif + 思源宋体。点这里从手机里选 .ttf / .otf，整个 App 都换')
             : '正在用「${st.fontName}」· 点这里换一个',
         _pickFont,
         keys: '字体 字形 宋体 ttf otf',
@@ -1442,6 +1443,28 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
             (v) => st.setFlag('closeToTray', v),
           ),
         if (Plat.desktop)
+          SettingItem(
+            '快捷键 键盘 鼠标 右键 电脑版',
+            ExpansionTile(
+              title: const Text('键盘和鼠标怎么用'),
+              subtitle: const Text('Esc 返回，右键等于长按，Ctrl+1～5 切换页面'),
+              shape: const Border(),
+              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              children: [
+                for (final (k, v) in DeskKeys.help)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 5),
+                    child: Row(
+                      children: [
+                        SizedBox(width: 120, child: Text(k, style: Ty.num(13))),
+                        Expanded(child: Text(v)),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        if (Plat.desktop)
           _switch(
             '开机自动启动',
             '登录 Windows 后自动打开喵载',
@@ -1829,19 +1852,42 @@ class _BatteryTileState extends State<_BatteryTile>
                 )
               : null,
         ),
-        ListTile(
-          leading: const Icon(Icons.settings_applications_outlined),
-          title: const Text('应用详情 / 启动管理'),
-          subtitle: const Text('华为、小米、OPPO 等还要在这里允许「自启动 / 后台活动」'),
-          trailing: const Icon(Icons.open_in_new, size: 18),
-          onTap: () async {
-            final r = await Native.appSettings();
-            if (r != null && mounted) _snack('打不开系统设置：$r');
-          },
+        FutureBuilder<DeviceInfo>(
+          future: Native.device(),
+          builder: (context, s) => s.data?.isHuawei == true
+              ? _huawei()
+              : ListTile(
+                  leading: const Icon(Icons.settings_applications_outlined),
+                  title: const Text('应用详情 / 启动管理'),
+                  subtitle: const Text('小米、OPPO、vivo 等还要在这里允许「自启动 / 后台活动」'),
+                  trailing: const Icon(Icons.open_in_new, size: 18),
+                  onTap: () async {
+                    final r = await Native.appSettings();
+                    if (r != null && mounted) _snack('打不开系统设置：$r');
+                  },
+                ),
         ),
       ],
     );
   }
+
+  /// 华为、鸿蒙锁屏后会自己关后台，「电池优化」那一项管不到它，要去「应用启动管理」里放行。
+  /// 步骤照华为官网「应用无法后台运行怎么办」写
+  Widget _huawei() => ListTile(
+    leading: const Icon(Icons.settings_applications_outlined),
+    title: const Text('华为 / 鸿蒙：允许在后台下载'),
+    subtitle: const Text(
+      '点进去找到「喵载」，关掉「自动管理」，弹出来的三项都打开。\n'
+      '下大文件时再把喵载在多任务里往下拉一下锁住，别开省电模式',
+    ),
+    isThreeLine: true,
+    trailing: const Icon(Icons.open_in_new, size: 18),
+    onTap: () async {
+      final r = await Native.launchManager();
+      if (!mounted || r == null) return;
+      _snack(r == 'app' ? '没找到启动管理，在这一页点「耗电详情 → 启动管理」' : '打不开系统设置：$r');
+    },
+  );
 }
 
 /// 显示这台手机能硬解哪些编码（1080P / 4K 各查一次）

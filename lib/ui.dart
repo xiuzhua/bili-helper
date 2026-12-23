@@ -9,6 +9,9 @@ import 'package:flutter/services.dart';
 import 'app_font.dart';
 import 'kit.dart';
 import 'theme.dart';
+import 'sys_bars.dart';
+import 'plat.dart';
+import 'desk_keys.dart';
 
 export 'kit.dart';
 export 'theme.dart';
@@ -91,7 +94,12 @@ ThemeData appTheme(
     dividerColor: line,
     extensions: [l.tints],
     fontFamily: AppFont.family.isEmpty ? null : AppFont.family,
-    fontFamilyFallback: AppFont.family.isEmpty ? null : titleFallback,
+    // 电脑上不指定中文字体，系统会一个字一个字地挑，粗细和字形混着来
+    fontFamilyFallback: AppFont.family.isNotEmpty
+        ? titleFallback
+        : Plat.desktop
+        ? const ['Microsoft YaHei UI', 'Microsoft YaHei']
+        : null,
   );
   TextStyle? sf(TextStyle? s) => s?.copyWith(
     fontFamily: titleFont,
@@ -281,12 +289,12 @@ ThemeData appTheme(
 }
 
 /// 状态栏图标跟着明暗走（底色是浅色的羊皮纸，不能再一律白字）
-SystemUiOverlayStyle overlayOf(BuildContext c) =>
-    (isDark(c) ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
-        .copyWith(
-          statusBarColor: Colors.transparent,
-          systemNavigationBarColor: Theme.of(c).scaffoldBackgroundColor,
-        );
+SystemUiOverlayStyle overlayOf(BuildContext c, {bool? darkTop}) =>
+    SysBars.style(
+      darkTop: darkTop ?? isDark(c),
+      darkBottom: isDark(c),
+      nav: Theme.of(c).scaffoldBackgroundColor,
+    );
 
 // ---------------- 动画 ----------------
 
@@ -942,61 +950,63 @@ class _FanCarouselState extends State<FanCarousel>
                       ),
                     ),
                   Positioned.fill(
-                    child: PageView.builder(
-                      controller: pc,
-                      clipBehavior: Clip.none,
-                      physics: const BouncingScrollPhysics(),
-                      itemCount: widget.cards.length,
-                      onPageChanged: (i) {
-                        setState(() => _page = i);
-                        HapticFeedback.selectionClick();
-                        widget.onPage?.call(i);
-                      },
-                      itemBuilder: (context, i) {
-                        final d = p - i; // >0：这张在当前卡左边
-                        final ad = d.abs().clamp(0.0, 1.6);
-                        final cur = i == _page;
-                        Widget card = SizedBox(
-                          width: w,
-                          height: h,
-                          child: widget.cards[i],
-                        );
-                        if (!cur) {
-                          card = GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => pc.animateToPage(
-                              i,
-                              duration: const Duration(milliseconds: 520),
-                              curve: Curves.easeOutCubic,
-                            ),
-                            child: AbsorbPointer(child: card),
+                    child: HDrag(
+                      child: PageView.builder(
+                        controller: pc,
+                        clipBehavior: Clip.none,
+                        physics: const BouncingScrollPhysics(),
+                        itemCount: widget.cards.length,
+                        onPageChanged: (i) {
+                          setState(() => _page = i);
+                          HapticFeedback.selectionClick();
+                          widget.onPage?.call(i);
+                        },
+                        itemBuilder: (context, i) {
+                          final d = p - i; // >0：这张在当前卡左边
+                          final ad = d.abs().clamp(0.0, 1.6);
+                          final cur = i == _page;
+                          Widget card = SizedBox(
+                            width: w,
+                            height: h,
+                            child: widget.cards[i],
                           );
-                        }
-                        return Align(
-                          alignment: Alignment.topCenter,
-                          child: Transform.translate(
-                            // 两边的票往中间收，露出一条彩色边，看得出还能左右翻
-                            offset: Offset(
-                              d.clamp(-1.6, 1.6) * 74,
-                              ad * 20 + 40 * (1 - rise),
-                            ),
-                            child: Transform.rotate(
-                              angle: -d * 0.16,
-                              alignment: const Alignment(0, 2.4),
-                              child: Transform.scale(
-                                scale: (1 - 0.13 * ad) * (0.86 + 0.14 * rise),
-                                child: Opacity(
-                                  opacity: rise.clamp(
-                                    0.0,
-                                    1.0,
-                                  ), // 停下来就是 1，不多开离屏层
-                                  child: card,
+                          if (!cur) {
+                            card = GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => pc.animateToPage(
+                                i,
+                                duration: const Duration(milliseconds: 520),
+                                curve: Curves.easeOutCubic,
+                              ),
+                              child: AbsorbPointer(child: card),
+                            );
+                          }
+                          return Align(
+                            alignment: Alignment.topCenter,
+                            child: Transform.translate(
+                              // 两边的票往中间收，露出一条彩色边，看得出还能左右翻
+                              offset: Offset(
+                                d.clamp(-1.6, 1.6) * 74,
+                                ad * 20 + 40 * (1 - rise),
+                              ),
+                              child: Transform.rotate(
+                                angle: -d * 0.16,
+                                alignment: const Alignment(0, 2.4),
+                                child: Transform.scale(
+                                  scale: (1 - 0.13 * ad) * (0.86 + 0.14 * rise),
+                                  child: Opacity(
+                                    opacity: rise.clamp(
+                                      0.0,
+                                      1.0,
+                                    ), // 停下来就是 1，不多开离屏层
+                                    child: card,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        );
-                      },
+                          );
+                        },
+                      ),
                     ),
                   ),
                 ],
@@ -1149,17 +1159,19 @@ class MzTopBar extends StatelessWidget {
               Padding(padding: const EdgeInsets.only(left: 6), child: a)
           else
             Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                reverse: true,
-                child: Row(
-                  children: [
-                    for (final a in actions)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 8),
-                        child: a,
-                      ),
-                  ],
+              child: HDrag(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  reverse: true,
+                  child: Row(
+                    children: [
+                      for (final a in actions)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 8),
+                          child: a,
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1280,6 +1292,7 @@ class GlassCard extends StatelessWidget {
               : BoxDecoration(gradient: gradient),
           child: InkWell(
             onTap: onTap,
+            onSecondaryTap: onLongPress,
             onLongPress: onLongPress,
             child: Padding(padding: padding, child: child),
           ),
@@ -1536,7 +1549,12 @@ class Ticket extends StatelessWidget {
         clipper: _TicketClipper(cut, axis, radius, notch),
         child: Material(
           type: MaterialType.transparency,
-          child: InkWell(onTap: onTap, onLongPress: onLongPress, child: child),
+          child: InkWell(
+            onTap: onTap,
+            onSecondaryTap: onLongPress,
+            onLongPress: onLongPress,
+            child: child,
+          ),
         ),
       ),
     );
@@ -1930,7 +1948,8 @@ class _ComposerState extends State<Composer> {
   void _send() {
     final t = _c.text.trim();
     if (t.isEmpty || widget.busy) return;
-    FocusScope.of(context).unfocus();
+    // 手机上收起键盘；电脑上留在输入框里接着打
+    if (!Plat.desktop) FocusScope.of(context).unfocus();
     _c.clear();
     widget.onSubmit(t);
   }
@@ -1939,6 +1958,21 @@ class _ComposerState extends State<Composer> {
     final d = await Clipboard.getData(Clipboard.kTextPlain);
     final t = d?.text?.trim() ?? '';
     if (t.isNotEmpty) _c.text = t;
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    final enter =
+        e.logicalKey == LogicalKeyboardKey.enter ||
+        e.logicalKey == LogicalKeyboardKey.numpadEnter;
+    if (!Plat.desktop ||
+        widget.sendAction != TextInputAction.newline ||
+        !enter ||
+        HardwareKeyboard.instance.isShiftPressed ||
+        _c.value.composing.isValid) {
+      return KeyEventResult.ignored; // 拼音还没上屏时，回车是选字
+    }
+    if (e is KeyDownEvent && !widget.busy) _send();
+    return KeyEventResult.handled;
   }
 
   @override
@@ -1974,26 +2008,32 @@ class _ComposerState extends State<Composer> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      TextField(
-                        controller: _c,
-                        autofocus: widget.autofocus,
-                        minLines: 1,
-                        maxLines: 5,
-                        textInputAction: widget.sendAction,
-                        onSubmitted:
-                            widget.sendAction == TextInputAction.newline
-                            ? null
-                            : (_) => _send(),
-                        style: const TextStyle(fontSize: 16),
-                        decoration: InputDecoration(
-                          hintText: widget.hint,
-                          filled: false,
-                          isDense: true,
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          contentPadding: const EdgeInsets.symmetric(
-                            vertical: 12,
+                      // 电脑上回车发送、Shift+回车换行，和常见聊天软件一样
+                      Focus(
+                        canRequestFocus: false,
+                        skipTraversal: true,
+                        onKeyEvent: _onKey,
+                        child: TextField(
+                          controller: _c,
+                          autofocus: widget.autofocus,
+                          minLines: 1,
+                          maxLines: 5,
+                          textInputAction: widget.sendAction,
+                          onSubmitted:
+                              widget.sendAction == TextInputAction.newline
+                              ? null
+                              : (_) => _send(),
+                          style: const TextStyle(fontSize: 16),
+                          decoration: InputDecoration(
+                            hintText: widget.hint,
+                            filled: false,
+                            isDense: true,
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            contentPadding: const EdgeInsets.symmetric(
+                              vertical: 12,
+                            ),
                           ),
                         ),
                       ),

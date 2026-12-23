@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../adapt.dart';
 import '../catfood.dart';
 import '../ui.dart';
+import '../desk_keys.dart';
 
 /// 动画时长；系统开了「减弱动态效果」就是 0
 Duration calmMs(BuildContext c, int ms) => MediaQuery.disableAnimationsOf(c)
@@ -684,17 +685,19 @@ class AskBar extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (quick.isNotEmpty)
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
-            child: Row(
-              children: [
-                for (final q in quick)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: MzChip(q, onTap: () => onQuick?.call(q)),
-                  ),
-              ],
+          HDrag(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+              child: Row(
+                children: [
+                  for (final q in quick)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: MzChip(q, onTap: () => onQuick?.call(q)),
+                    ),
+                ],
+              ),
             ),
           ),
         SafeArea(

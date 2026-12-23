@@ -82,7 +82,7 @@ class _BackupPageState extends State<BackupPage> {
       body: AbsorbPointer(
         absorbing: _busy,
         child: ListView(
-          padding: padSafe(context, const EdgeInsets.fromLTRB(16, 8, 16, 32)),
+          padding: padWide(context, const EdgeInsets.fromLTRB(16, 8, 16, 32)),
           children: [
             if (_busy) const LinearProgressIndicator(),
             Text(

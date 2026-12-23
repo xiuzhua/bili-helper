@@ -1002,11 +1002,7 @@ class WrongBook {
           title,
           q,
           t.millisecondsSinceEpoch,
-          due: DateTime(
-            t.year,
-            t.month,
-            t.day + r.days,
-          ).millisecondsSinceEpoch,
+          due: DateTime(t.year, t.month, t.day + r.days).millisecondsSinceEpoch,
           last: t.millisecondsSinceEpoch,
           stab: r.stab,
           diff: r.diff,

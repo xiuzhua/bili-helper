@@ -128,7 +128,7 @@ class _DevPageState extends State<DevPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('开发者选项')),
       body: ListView(
-        padding: padSafe(context, const EdgeInsets.only(bottom: 24)),
+        padding: padWide(context, const EdgeInsets.only(bottom: 24)),
         children: [
           const ListTile(
             dense: true,

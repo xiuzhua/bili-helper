@@ -179,7 +179,7 @@ class _CachePageState extends State<CachePage> {
         ],
       ),
       body: ListView(
-        padding: padSafe(context, const EdgeInsets.only(bottom: 24)),
+        padding: padWide(context, const EdgeInsets.only(bottom: 24)),
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),

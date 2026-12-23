@@ -7,6 +7,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../plat.dart';
 import '../ai.dart';
 import '../api.dart';
 import '../catfood.dart';
@@ -23,6 +24,7 @@ import 'music_widgets.dart';
 import 'now_widgets.dart';
 import 'study_page.dart' show errText, msgView;
 import '../adapt.dart';
+import '../desk_keys.dart';
 
 void openMusic(BuildContext context) => Navigator.push(
   context,
@@ -919,8 +921,8 @@ class _MusicHomePageState extends State<MusicHomePage> {
             padding: side + const EdgeInsets.only(top: 2),
             child: Text(
               _heard > 0
-                  ? '${_lib.length} 首在手机里，一共听过 $_heard 次'
-                  : '${_lib.length} 首在手机里',
+                  ? Plat.words('${_lib.length} 首在手机里，一共听过 $_heard 次')
+                  : Plat.words('${_lib.length} 首在手机里'),
               style: TextStyle(
                 fontSize: 13,
                 color: cs.onSurface.withValues(alpha: 0.78),
@@ -977,17 +979,22 @@ class _MusicHomePageState extends State<MusicHomePage> {
           MzSection('最近听过', padding: EdgeInsets.fromLTRB(pad, 24, pad, 12)),
           SizedBox(
             height: RecentCard.h + 8 + tallFor(context, 44),
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: side,
-              itemCount: _recent.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 14),
-              itemBuilder: (context, i) => RecentCard(
-                song: _recent[i],
-                onTap: () =>
-                    playSongs(context, _recent, start: i).then((_) => _load()),
-                onMenu: () =>
-                    songMenu(context, _recent[i]).then((_) => _load()),
+            child: HDrag(
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: side,
+                itemCount: _recent.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 14),
+                itemBuilder: (context, i) => RecentCard(
+                  song: _recent[i],
+                  onTap: () => playSongs(
+                    context,
+                    _recent,
+                    start: i,
+                  ).then((_) => _load()),
+                  onMenu: () =>
+                      songMenu(context, _recent[i]).then((_) => _load()),
+                ),
               ),
             ),
           ),
@@ -1030,24 +1037,27 @@ class _MusicHomePageState extends State<MusicHomePage> {
                   for (final m in _mixes)
                     if (m.key != 'liked') m,
                 ];
-                return ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: side,
-                  itemCount: l.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 14),
-                  itemBuilder: (context, i) => ShelfCard(
-                    title: l[i].name,
-                    sub: l[i].sub,
-                    width: 136,
-                    cover: (s) => MixCover(songs: l[i].songs, size: s, skip: i),
-                    onPlay: l[i].songs.isEmpty
-                        ? null
-                        : () => playSongs(context, l[i].songs),
-                    onTap: () => _open(
-                      SongListPage(
-                        title: l[i].name,
-                        songs: l[i].songs,
-                        note: l[i].sub,
+                return HDrag(
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding: side,
+                    itemCount: l.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 14),
+                    itemBuilder: (context, i) => ShelfCard(
+                      title: l[i].name,
+                      sub: l[i].sub,
+                      width: 136,
+                      cover: (s) =>
+                          MixCover(songs: l[i].songs, size: s, skip: i),
+                      onPlay: l[i].songs.isEmpty
+                          ? null
+                          : () => playSongs(context, l[i].songs),
+                      onTap: () => _open(
+                        SongListPage(
+                          title: l[i].name,
+                          songs: l[i].songs,
+                          note: l[i].sub,
+                        ),
                       ),
                     ),
                   ),
@@ -1221,26 +1231,28 @@ class _MusicHomePageState extends State<MusicHomePage> {
         const SizedBox(height: 10),
         SizedBox(
           height: tallFor(context, 42),
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.symmetric(horizontal: pad),
-            children: [
-              for (final t in const [
-                '专注学习',
-                '放松一下',
-                '运动燃起来',
-                '睡前安静',
-                '下雨天',
-                '心情不好',
-                '开心',
-              ])
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: Center(
-                    child: MzChip(t, onTap: _ai ? null : () => _aiPick(t)),
+          child: HDrag(
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: EdgeInsets.symmetric(horizontal: pad),
+              children: [
+                for (final t in const [
+                  '专注学习',
+                  '放松一下',
+                  '运动燃起来',
+                  '睡前安静',
+                  '下雨天',
+                  '心情不好',
+                  '开心',
+                ])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Center(
+                      child: MzChip(t, onTap: _ai ? null : () => _aiPick(t)),
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ],
@@ -1362,7 +1374,7 @@ Future<String?> _pickCover(BuildContext context, Playlist p) async {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.photo_outlined),
-                title: const Text('从手机里挑一张图'),
+                title: Text(Plat.words('从手机里挑一张图')),
                 onTap: () => Navigator.pop(ctx, '@pick'),
               ),
               ListTile(

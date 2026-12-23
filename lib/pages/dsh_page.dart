@@ -383,7 +383,7 @@ class _DshHubPageState extends State<DshHubPage> {
         ],
       ),
       body: ListView.builder(
-        padding: padSafe(context, const EdgeInsets.fromLTRB(16, 4, 16, 32)),
+        padding: padWide(context, const EdgeInsets.fromLTRB(16, 4, 16, 32)),
         itemCount: head.length + shown.length,
         itemBuilder: (_, i) {
           if (i < head.length) return head[i];

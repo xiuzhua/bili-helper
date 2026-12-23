@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'tex.dart';
 import 'tex_view.dart';
 import 'ui.dart';
+import 'desk_keys.dart';
 
 /// 小号 Markdown：标题、列表、**粗体**、`代码`、LaTeX 公式（v1.7.3）、代码块、表格、引用。
 /// v1.4-C2：[mm:ss] 时间点可以点（给了 [onTime] 时）。
@@ -297,7 +298,12 @@ class _MdViewState extends State<MdView> {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(14),
         child: wide
-            ? SingleChildScrollView(scrollDirection: Axis.horizontal, child: t)
+            ? HDrag(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: t,
+                ),
+              )
             : t,
       ),
     );
@@ -415,17 +421,19 @@ class CodeBlock extends StatelessWidget {
               ],
             ),
           ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-            child: Text(
-              code,
-              softWrap: false,
-              style: TextStyle(
-                fontFamily: 'monospace',
-                fontSize: 13,
-                height: 1.6,
-                color: cs.onSurface,
+          HDrag(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+              child: Text(
+                code,
+                softWrap: false,
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 13,
+                  height: 1.6,
+                  color: cs.onSurface,
+                ),
               ),
             ),
           ),

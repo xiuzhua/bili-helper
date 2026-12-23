@@ -118,7 +118,7 @@ class _CmtScrapePageState extends State<CmtScrapePage> {
     return Scaffold(
       appBar: AppBar(title: const Text('抓取 B站 评论')),
       body: ListView(
-        padding: padSafe(context, const EdgeInsets.fromLTRB(16, 8, 16, 32)),
+        padding: padWide(context, const EdgeInsets.fromLTRB(16, 8, 16, 32)),
         children: [
           Text(widget.video.title, maxLines: 2, style: t.titleMedium),
           head('主评论'),

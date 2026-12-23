@@ -128,7 +128,7 @@ class _PgcFollowTabState extends State<PgcFollowTab>
           child: RefreshIndicator(
             onRefresh: () => _more(reset: true),
             child: ListView.builder(
-              padding: padSafe(
+              padding: padWide(
                 context,
                 const EdgeInsets.fromLTRB(12, 0, 12, 24),
               ),
@@ -396,7 +396,7 @@ class _PgcPageState extends State<PgcPage> {
               ),
             )
           : ListView.builder(
-              padding: padSafe(context, const EdgeInsets.only(bottom: 96)),
+              padding: padWide(context, const EdgeInsets.only(bottom: 96)),
               itemCount: _eps.length + 1,
               itemBuilder: (_, i) {
                 if (i == 0) {

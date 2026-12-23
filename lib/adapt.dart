@@ -9,6 +9,18 @@ import 'package:flutter/rendering.dart';
 EdgeInsets padSafe(BuildContext context, EdgeInsets p) =>
     p.copyWith(bottom: p.bottom + MediaQuery.paddingOf(context).bottom);
 
+/// 窗口比 [max] 宽时，左右各该留多少白
+double wideSide(BuildContext context, double max) =>
+    math.max(0.0, (MediaQuery.sizeOf(context).width - max) / 2);
+
+/// 列表页用：窗口很宽时两边留白，内容最多 [max] 宽，不拉成一长条。
+/// 只加内边距，鼠标放在两边空白处滚轮照样能滚。只给占满整页的列表用
+EdgeInsets padWide(BuildContext context, EdgeInsets p, {double max = 920}) {
+  final side = wideSide(context, max);
+  final q = padSafe(context, p);
+  return q.copyWith(left: q.left + side, right: q.right + side);
+}
+
 /// 里面有字的横条：系统字号调大就跟着长高，调小不缩
 double tallFor(BuildContext context, double h) =>
     h * math.max(1.0, MediaQuery.textScalerOf(context).scale(11) / 11);
@@ -45,7 +57,10 @@ class SideInset extends StatelessWidget {
             data: l == 0 && r == 0
                 ? m
                 : m.copyWith(
-                    size: Size(math.max(0, m.size.width - l - r), m.size.height),
+                    size: Size(
+                      math.max(0, m.size.width - l - r),
+                      m.size.height,
+                    ),
                     padding: m.padding.copyWith(left: 0, right: 0),
                     viewPadding: m.viewPadding.copyWith(left: 0, right: 0),
                   ),
@@ -78,9 +93,8 @@ class CenterScroll extends StatelessWidget {
   const CenterScroll({super.key, required this.child});
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: SingleChildScrollView(primary: false, child: child),
-  );
+  Widget build(BuildContext context) =>
+      Center(child: SingleChildScrollView(primary: false, child: child));
 }
 
 /// 按比例显示画面，但不超过 [maxHeight]；横屏、平板上不会一张图占满整页
@@ -118,16 +132,20 @@ class CardGridDelegate extends SliverGridDelegate {
 
   static const gap = 10.0;
 
-  static int colsFor(double w) =>
-      w >= 876 ? 4 : (w >= 576 ? 3 : (w >= 220 ? 2 : 1));
+  static int colsFor(double w) => w >= 1560
+      ? 6
+      : w >= 1220
+      ? 5
+      : w >= 876
+      ? 4
+      : (w >= 576 ? 3 : (w >= 220 ? 2 : 1));
 
   @override
   SliverGridLayout getLayout(SliverConstraints constraints) {
     final w = constraints.crossAxisExtent;
     final cols = colsFor(w);
     final cell = math.max(0.0, (w - gap * (cols - 1)) / cols);
-    final h =
-        cell * 10 / 16 + math.max(72 * textScale, 15 + 57 * textScale);
+    final h = cell * 10 / 16 + math.max(72 * textScale, 15 + 57 * textScale);
     return SliverGridRegularTileLayout(
       crossAxisCount: cols,
       mainAxisStride: h + gap,
@@ -141,3 +159,7 @@ class CardGridDelegate extends SliverGridDelegate {
   @override
   bool shouldRelayout(CardGridDelegate old) => old.textScale != textScale;
 }
+
+/// 里头高度是定死的小块（底部操作条、卡片）：字最多放大到 [max] 倍，再大就被切掉了
+Widget capText(Widget child, {double max = 1.3}) =>
+    MediaQuery.withClampedTextScaling(maxScaleFactor: max, child: child);

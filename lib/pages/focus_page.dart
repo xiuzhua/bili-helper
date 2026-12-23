@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../adapt.dart';
 import '../ai_study.dart' show WrongBook;
 import '../api.dart';
 import '../gaokao.dart';
@@ -305,24 +306,27 @@ class FocusHome extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => stopFocus(context),
-                      child: const Text('结束专注', maxLines: 1),
+              capText(
+                max: 1.35,
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => stopFocus(context),
+                        child: const Text('结束专注', maxLines: 1),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: MzButton(
-                      '搜网课',
-                      icon: Icons.search_rounded,
-                      height: 44,
-                      onTap: onSearch,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: MzButton(
+                        '搜网课',
+                        icon: Icons.search_rounded,
+                        height: 44,
+                        onTap: onSearch,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),

@@ -174,7 +174,7 @@ class _ClipPageState extends State<ClipPage> {
       body: _loading
           ? const Center(child: MzLoading())
           : ListView(
-              padding: padSafe(context, const EdgeInsets.all(16)),
+              padding: padWide(context, const EdgeInsets.all(16)),
               children: [
                 Text(widget.video.title, maxLines: 2, style: t.titleMedium),
                 const SizedBox(height: 4),

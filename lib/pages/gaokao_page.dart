@@ -9,6 +9,7 @@ import '../words.dart';
 import 'words_page.dart';
 import '../adapt.dart';
 import 'study_kit.dart';
+import '../plat.dart';
 
 Future<void> openGaokao(BuildContext context) => Navigator.push<void>(
   context,
@@ -62,7 +63,7 @@ class _GaokaoPageState extends State<GaokaoPage> {
         ],
       ),
       body: ListView(
-        padding: padSafe(context, const EdgeInsets.fromLTRB(16, 4, 16, 40)),
+        padding: padWide(context, const EdgeInsets.fromLTRB(16, 4, 16, 40)),
         children: [
           // ---- 倒计时 ----
           MzCard(
@@ -179,7 +180,7 @@ class _GaokaoPageState extends State<GaokaoPage> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6),
             child: Text(
-              '颜色越深，那天打的卡越多。高考打卡、单词卡、专注时间都只存在这台手机上。',
+              Plat.words('颜色越深，那天打的卡越多。高考打卡、单词卡、专注时间都只存在这台手机上。'),
               style: TextStyle(
                 color: cs.onSurfaceVariant,
                 fontSize: 12,
@@ -432,7 +433,7 @@ class _ExamsPageState extends State<_ExamsPage> {
         onPressed: _edit,
       ),
       body: ListView(
-        padding: padSafe(context, const EdgeInsets.fromLTRB(8, 4, 8, 96)),
+        padding: padWide(context, const EdgeInsets.fromLTRB(8, 4, 8, 96)),
         children: [
           const Padding(
             padding: EdgeInsets.all(8),
@@ -555,7 +556,7 @@ class _BlocksPageState extends State<_BlocksPage> {
         onPressed: _edit,
       ),
       body: ReorderableListView(
-        padding: padSafe(context, const EdgeInsets.fromLTRB(8, 4, 8, 96)),
+        padding: padWide(context, const EdgeInsets.fromLTRB(8, 4, 8, 96)),
         header: Padding(
           padding: const EdgeInsets.all(8),
           child: Text(

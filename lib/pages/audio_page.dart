@@ -15,6 +15,7 @@ import 'music_page.dart';
 import 'now_widgets.dart';
 import 'queue_sheet.dart';
 import 'sleep_sheet.dart';
+import '../sys_bars.dart';
 
 /// 打开「正在听」页：从底下的迷你播放条长大
 void openAudioPage(BuildContext context) =>
@@ -71,15 +72,11 @@ class _AudioPageState extends State<AudioPage> {
           cover: cur?.cover ?? '',
           builder: (context, tone, image, aspect) =>
               AnnotatedRegion<SystemUiOverlayStyle>(
-                value:
-                    (tone.dark
-                            ? SystemUiOverlayStyle.light
-                            : SystemUiOverlayStyle.dark)
-                        .copyWith(
-                          statusBarColor: Colors.transparent,
-                          systemNavigationBarColor: Colors.transparent,
-                          systemNavigationBarContrastEnforced: false,
-                        ),
+                value: SysBars.style(
+                  darkTop: tone.dark,
+                  darkBottom: tone.dark,
+                  nav: tone.dark ? Colors.black : Colors.white,
+                ),
                 child: Theme(
                   data: tone.theme(base),
                   child: PopScope(

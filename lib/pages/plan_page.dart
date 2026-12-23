@@ -90,7 +90,7 @@ class PlanPage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('明天预告')),
       body: ListView(
-        padding: padSafe(context, const EdgeInsets.all(12)),
+        padding: padWide(context, const EdgeInsets.all(12)),
         children: [
           for (final l in lines)
             ListTile(

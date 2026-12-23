@@ -173,6 +173,7 @@ class MainActivity : AudioServiceActivity() {
                     "batteryIgnored" -> result.success(batteryIgnored())
                     "requestBattery" -> result.success(requestBattery())
                     "appSettings" -> result.success(appSettings())
+                    "launchManager" -> result.success(launchManager())
                     "openLink" -> result.success(openLink(call.argument<String>("url") ?: ""))
                     // v1.3.0：画中画 / 投屏找设备
                     "pipSupported" -> result.success(pipSupported())
@@ -331,6 +332,28 @@ class MainActivity : AudioServiceActivity() {
     }
 
     /** 打开本 App 的系统设置页（华为「应用启动管理」、通知权限都从这里进） */
+    /**
+     * 华为 / 鸿蒙 2～4 的「应用启动管理」。没有公开接口，各版本的页面名字不一样，从新到旧挨个试；
+     * 页面不在或不让打开就换下一个，都不行就开本 App 的设置页。返回空 = 打开了，"app" = 开的是设置页
+     */
+    private fun launchManager(): String {
+        val pkg = "com.huawei.systemmanager"
+        for (cls in listOf(
+            "startupmgr.ui.StartupNormalAppListActivity",
+            "appcontrol.activity.StartupAppControlActivity",
+            "optimize.process.ProtectActivity",
+        )) {
+            try {
+                startActivity(
+                    Intent().setClassName(pkg, "$pkg.$cls").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+                return ""
+            } catch (_: Exception) {
+            }
+        }
+        return appSettings().ifEmpty { "app" }
+    }
+
     private fun appSettings(): String = try {
         startActivity(
             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))

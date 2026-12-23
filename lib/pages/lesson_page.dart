@@ -450,7 +450,7 @@ class _LessonsPageState extends State<LessonsPage> {
               sticker: 'read',
             )
           : ListView(
-              padding: padSafe(
+              padding: padWide(
                 context,
                 const EdgeInsets.fromLTRB(16, 0, 16, 32),
               ),

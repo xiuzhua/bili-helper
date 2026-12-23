@@ -12,6 +12,7 @@ import 'video_menu.dart';
 import 'toy_page.dart';
 import 'notebook_page.dart';
 import '../adapt.dart';
+import '../plat.dart';
 
 /// 「发现」页：推荐 / 热门 / 搜索，都能多选后点赞、投币、下载、@ 关注的人
 class DiscoverTab extends StatefulWidget {
@@ -346,8 +347,10 @@ class _DiscoverTabState extends State<DiscoverTab> {
                   selecting
                       ? '已选 ${_sel.length} 个（可跨标签页选）'
                       : _filter.isOn
-                      ? '显示 ${shown.length} / ${_items.length} 个（已筛选）· 长按预览 / 听 / 分享'
-                      : '点一下选中 · 长按看更多',
+                      ? Plat.words(
+                          '显示 ${shown.length} / ${_items.length} 个（已筛选）· 长按预览 / 听 / 分享',
+                        )
+                      : Plat.words('点一下选中 · 长按看更多'),
                   actions: [
                     if (selecting)
                       TextButton(

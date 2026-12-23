@@ -79,7 +79,7 @@ class _CoursesTabState extends State<CoursesTab>
     return RefreshIndicator(
       onRefresh: () => _more(reset: true),
       child: ListView.builder(
-        padding: padSafe(context, const EdgeInsets.fromLTRB(12, 4, 12, 24)),
+        padding: padWide(context, const EdgeInsets.fromLTRB(12, 4, 12, 24)),
         itemCount: _list.length + 1,
         itemBuilder: (_, i) {
           if (i == _list.length) {
@@ -255,7 +255,7 @@ class _CoursePageState extends State<CoursePage> {
               ),
             )
           : ListView.builder(
-              padding: padSafe(context, const EdgeInsets.only(bottom: 96)),
+              padding: padWide(context, const EdgeInsets.only(bottom: 96)),
               itemCount: _eps.length,
               itemBuilder: (_, i) {
                 final e = _eps[i];

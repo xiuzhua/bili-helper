@@ -30,6 +30,7 @@ import 'player_page.dart';
 import 'study_page.dart';
 import '../adapt.dart';
 import 'study_kit.dart';
+import '../plat.dart';
 
 void _push(BuildContext c, Widget w) =>
     Navigator.push(c, MaterialPageRoute(builder: (_) => w));
@@ -532,7 +533,7 @@ class _DiagnosisPageState extends State<DiagnosisPage> {
       body: _all.isEmpty
           ? msgView('错题本还是空的。在视频的「学习」或课后小结里做小测，做错的会进错题本，攒几道再来看。')
           : ListView(
-              padding: padSafe(
+              padding: padWide(
                 context,
                 const EdgeInsets.fromLTRB(16, 12, 16, 32),
               ),
@@ -682,7 +683,10 @@ class _VideoSearchPageState extends State<VideoSearchPage> {
                   ),
                 Padding(
                   padding: const EdgeInsets.all(16),
-                  child: _note(context, '点一下在线看，长按用这个视频学习（章节、笔记、小测）。'),
+                  child: _note(
+                    context,
+                    Plat.words('点一下在线看，长按用这个视频学习（章节、笔记、小测）。'),
+                  ),
                 ),
               ],
             ),
@@ -1201,7 +1205,7 @@ class _SnapPageState extends State<SnapPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('拍题找视频')),
       body: ListView(
-        padding: padSafe(context, const EdgeInsets.fromLTRB(16, 12, 16, 32)),
+        padding: padWide(context, const EdgeInsets.fromLTRB(16, 12, 16, 32)),
         children: [
           // 还没选照片时整块都能点
           if (_img == null)
@@ -1439,7 +1443,7 @@ class _ReviewAudioPageState extends State<ReviewAudioPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('复习音频')),
       body: ListView(
-        padding: padSafe(context, const EdgeInsets.fromLTRB(16, 12, 16, 32)),
+        padding: padWide(context, const EdgeInsets.fromLTRB(16, 12, 16, 32)),
         children: [
           _note(
             context,
@@ -1727,7 +1731,7 @@ class _FavSortPageState extends State<FavSortPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('收藏夹整理')),
       body: ListView(
-        padding: padSafe(context, const EdgeInsets.fromLTRB(16, 12, 16, 32)),
+        padding: padWide(context, const EdgeInsets.fromLTRB(16, 12, 16, 32)),
         children: [
           _note(
             context,
@@ -1841,7 +1845,7 @@ class CourseVidsPage extends StatelessWidget {
               ],
               Padding(
                 padding: const EdgeInsets.all(16),
-                child: _note(context, '点一下在线看，长按用这个视频学习，往左滑从这里拿掉。'),
+                child: _note(context, Plat.words('点一下在线看，长按用这个视频学习，往左滑从这里拿掉。')),
               ),
             ],
           );

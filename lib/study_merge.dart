@@ -266,9 +266,8 @@ String _exams(Object? mine, Object? theirs) {
 
 /// 周计划：谁的周新用谁的；同一周用这台的，勾过的并在一起
 String _week(Object? mine, Object? theirs) {
-  WeekPlan? read(Object? s) => s is String && s.isNotEmpty
-      ? WeekPlan.fromJson(_map(s))
-      : null;
+  WeekPlan? read(Object? s) =>
+      s is String && s.isNotEmpty ? WeekPlan.fromJson(_map(s)) : null;
   final a = read(mine), b = read(theirs);
   if (a == null || b == null) return jsonEncode((a ?? b)?.toJson());
   final c = b.week.compareTo(a.week);

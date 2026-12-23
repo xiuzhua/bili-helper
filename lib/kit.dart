@@ -279,9 +279,14 @@ class MzPress extends StatefulWidget {
 }
 
 class _MzPressState extends State<MzPress> {
-  bool _down = false;
+  bool _down = false, _over = false;
   void _set(bool v) {
     if (_down != v && mounted) setState(() => _down = v);
+  }
+
+  /// 鼠标移上来轻轻抬一点（手机上不会触发）
+  void _hover(bool v) {
+    if (_over != v && mounted) setState(() => _over = v);
   }
 
   @override
@@ -291,7 +296,13 @@ class _MzPressState extends State<MzPress> {
       onPointerUp: (_) => _set(false),
       onPointerCancel: (_) => _set(false),
       child: AnimatedScale(
-        scale: _down && !calm(context) ? widget.scale : 1,
+        scale: calm(context)
+            ? 1
+            : _down
+            ? widget.scale
+            : _over
+            ? 1.012
+            : 1,
         duration: _down ? const Duration(milliseconds: 90) : Mo.slow,
         curve: _down ? Curves.easeOut : Mo.spring,
         child: widget.child,
@@ -308,12 +319,20 @@ class _MzPressState extends State<MzPress> {
                   HapticFeedback.selectionClick();
                   widget.onTap!();
                 },
+          onSecondaryTap: widget.onLongPress,
           onLongPress: widget.onLongPress,
           child: w,
         ),
       );
     }
-    return w;
+    return MouseRegion(
+      cursor: widget.onTap == null
+          ? MouseCursor.defer
+          : SystemMouseCursors.click,
+      onEnter: (_) => _hover(true),
+      onExit: (_) => _hover(false),
+      child: w,
+    );
   }
 }
 
@@ -492,6 +511,7 @@ class MzCard extends StatelessWidget {
         child: InkWell(
           borderRadius: r,
           onTap: onTap,
+          onSecondaryTap: onLongPress,
           onLongPress: onLongPress,
           child: Padding(padding: padding, child: child),
         ),
@@ -748,14 +768,17 @@ class MzButton extends StatelessWidget {
                 const SizedBox(width: 6),
               ],
               Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
+                child: // 放不下就整体缩小，按钮上的字不能只剩半句
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),
@@ -1462,6 +1485,7 @@ class MzRow extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
+        onSecondaryTap: onLongPress,
         onLongPress: onLongPress,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),

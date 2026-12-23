@@ -70,7 +70,7 @@ class _AiUsagePageState extends State<AiUsagePage> {
     return Scaffold(
       appBar: AppBar(title: const Text('AI 用量')),
       body: ListView(
-        padding: padSafe(context, const EdgeInsets.all(16)),
+        padding: padWide(context, const EdgeInsets.all(16)),
         children: [
           Text('今天', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 6),

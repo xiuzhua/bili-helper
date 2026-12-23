@@ -276,9 +276,8 @@ List<BackupChange> backupDiff(
     final to = _after(e.key, from, e.value);
     if (to != null && '$from' != '$to') out.add(BackupChange(e.key, from, to));
   }
-  return out..sort(
-    (a, b) => (a.sensitive == b.sensitive ? 0 : (a.sensitive ? -1 : 1)),
-  );
+  return out
+    ..sort((a, b) => (a.sensitive == b.sensitive ? 0 : (a.sensitive ? -1 : 1)));
 }
 
 /// 敏感设置的中文名（确认框里用）

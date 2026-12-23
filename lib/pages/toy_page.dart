@@ -10,6 +10,7 @@ import '../ui.dart';
 import '../widgets.dart';
 import 'toy_play_page.dart';
 import '../adapt.dart';
+import '../desk_keys.dart';
 
 /// v1.5.0：B站 Toy 广场（互动小游戏 / 测试 / 工具），点一个就在 App 里玩。
 /// 数据是广场网页自己用的公开只读接口，不用登录。
@@ -233,10 +234,12 @@ class _ToyHubPageState extends State<ToyHubPage> {
           ),
           SizedBox(
             height: tallFor(context, 40),
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              children: [for (final t in _tabs) chip(t)],
+            child: HDrag(
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                children: [for (final t in _tabs) chip(t)],
+              ),
             ),
           ),
           const SizedBox(height: 6),

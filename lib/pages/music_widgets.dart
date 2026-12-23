@@ -363,6 +363,7 @@ class RecentCard extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: onTap,
+        onSecondaryTap: onMenu,
         onLongPress: onMenu,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -415,6 +416,7 @@ class ShelfCard extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
         onTap: onTap,
+        onSecondaryTap: onMenu,
         onLongPress: onMenu,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 
 import 'tex.dart';
+import 'desk_keys.dart';
 
 /// 排不出来返回 null。行内的字号倍数传 1：混在文字里的组件，外面会按系统字号一起放大
 Widget? _math(String tex, TextStyle style, {bool block = false}) {
@@ -56,9 +57,11 @@ class TexBlock extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Center(
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: w,
+        child: HDrag(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: w,
+          ),
         ),
       ),
     );

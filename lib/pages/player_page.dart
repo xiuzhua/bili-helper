@@ -35,6 +35,8 @@ import 'video_controls.dart';
 import '../ui.dart';
 import '../catfood.dart';
 import '../adapt.dart';
+import '../sys_bars.dart';
+import '../desk_keys.dart';
 
 /// v1.2.0：App 内看视频。两种来源：
 ///  - 本地文件（下载好的 MP4 / MKV）
@@ -142,7 +144,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (Native.inPip.value) Native.pipExit(); // 电脑版：关掉播放页时窗口还原
     _c?.dispose();
     SystemChrome.setPreferredOrientations([]);
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SysBars.show();
     super.dispose();
   }
 
@@ -524,7 +526,7 @@ class _PlayerPageState extends State<PlayerPage> {
       SideInset.release();
     }
     await SystemChrome.setPreferredOrientations([]);
-    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    await SysBars.show();
   }
 
   @override
@@ -750,74 +752,76 @@ class _PlayerPageState extends State<PlayerPage> {
     PreviewSrc? src,
   ) {
     final sp = c?.value.playbackSpeed ?? 1.0;
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (c != null)
-            VideoTool(
-              icon: Icons.speed_rounded,
-              label: sp == 1 ? '倍速' : speedText(sp),
-              tooltip: '倍速',
-              on: sp != 1,
-              onTap: () => _pickSpeed(context, c),
-            ),
-          if (_online && src != null && src.accept.length > 1)
-            VideoTool(
-              icon: Icons.hd_outlined,
-              label: '清晰度',
-              onTap: () => _pickQn(context, src),
-            ),
-          ListenableBuilder(
-            listenable: SleepTimer.I,
-            builder: (context, _) {
-              final t = SleepTimer.I;
-              return VideoTool(
-                icon: t.active ? Icons.bedtime : Icons.bedtime_outlined,
-                label: t.mode == SleepMode.timer
-                    ? t.label.replaceAll(' 后停', '')
-                    : '定时关',
-                tooltip: t.active ? '定时关闭：${t.label}' : '定时关闭',
-                on: t.active,
-                onTap: () => showSleepSheet(context),
-              );
-            },
-          ),
-          VideoTool(icon: Icons.cast_rounded, label: '投屏', onTap: _cast),
-          if (_pipOk && c != null)
-            VideoTool(
-              icon: Icons.picture_in_picture_alt_rounded,
-              label: '小窗',
-              tooltip: '小窗播放',
-              onTap: _pip,
-            ),
-          // 从现在放到的地方开始，只下一段
-          if (_online)
-            VideoTool(
-              icon: Icons.content_cut_rounded,
-              label: '剪一段',
-              tooltip: '只下载其中一段',
-              onTap: () {
-                final v = widget.video!;
-                final at = (c?.value.position.inSeconds ?? 0).toDouble();
-                openClip(
-                  context,
-                  _cid > 0 ? v.withCids([_cid]) : v,
-                  from: at,
-                  to: at + 60,
+    return HDrag(
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (c != null)
+              VideoTool(
+                icon: Icons.speed_rounded,
+                label: sp == 1 ? '倍速' : speedText(sp),
+                tooltip: '倍速',
+                on: sp != 1,
+                onTap: () => _pickSpeed(context, c),
+              ),
+            if (_online && src != null && src.accept.length > 1)
+              VideoTool(
+                icon: Icons.hd_outlined,
+                label: '清晰度',
+                onTap: () => _pickQn(context, src),
+              ),
+            ListenableBuilder(
+              listenable: SleepTimer.I,
+              builder: (context, _) {
+                final t = SleepTimer.I;
+                return VideoTool(
+                  icon: t.active ? Icons.bedtime : Icons.bedtime_outlined,
+                  label: t.mode == SleepMode.timer
+                      ? t.label.replaceAll(' 后停', '')
+                      : '定时关',
+                  tooltip: t.active ? '定时关闭：${t.label}' : '定时关闭',
+                  on: t.active,
+                  onTap: () => showSleepSheet(context),
                 );
               },
             ),
-          if (!_online)
-            VideoTool(
-              icon: Icons.open_in_new_rounded,
-              label: '别的 App',
-              tooltip: '用其它 App 打开',
-              onTap: () => openFileExternal(context, widget.path),
-            ),
-        ],
+            VideoTool(icon: Icons.cast_rounded, label: '投屏', onTap: _cast),
+            if (_pipOk && c != null)
+              VideoTool(
+                icon: Icons.picture_in_picture_alt_rounded,
+                label: '小窗',
+                tooltip: '小窗播放',
+                onTap: _pip,
+              ),
+            // 从现在放到的地方开始，只下一段
+            if (_online)
+              VideoTool(
+                icon: Icons.content_cut_rounded,
+                label: '剪一段',
+                tooltip: '只下载其中一段',
+                onTap: () {
+                  final v = widget.video!;
+                  final at = (c?.value.position.inSeconds ?? 0).toDouble();
+                  openClip(
+                    context,
+                    _cid > 0 ? v.withCids([_cid]) : v,
+                    from: at,
+                    to: at + 60,
+                  );
+                },
+              ),
+            if (!_online)
+              VideoTool(
+                icon: Icons.open_in_new_rounded,
+                label: '别的 App',
+                tooltip: '用其它 App 打开',
+                onTap: () => openFileExternal(context, widget.path),
+              ),
+          ],
+        ),
       ),
     );
   }

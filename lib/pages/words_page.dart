@@ -227,7 +227,7 @@ class _WordsPageState extends State<WordsPage> {
         ],
       ),
       body: ListView(
-        padding: padSafe(context, const EdgeInsets.fromLTRB(16, 4, 16, 40)),
+        padding: padWide(context, const EdgeInsets.fromLTRB(16, 4, 16, 40)),
         children: [
           SoftCard(
             padding: const EdgeInsets.all(18),
@@ -1329,7 +1329,7 @@ class _WrongWordsPageState extends State<WrongWordsPage> {
               sticker: 'ok',
             )
           : ListView(
-              padding: padSafe(
+              padding: padWide(
                 context,
                 const EdgeInsets.fromLTRB(16, 4, 16, 96),
               ),

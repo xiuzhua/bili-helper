@@ -140,9 +140,9 @@ class _UpsTabState extends State<UpsTab> {
             const MzAura(height: 260),
             ListView(
               padding: EdgeInsets.fromLTRB(
-                14,
+                14 + wideSide(context, 1080),
                 pad.top + 4,
-                14,
+                14 + wideSide(context, 1080),
                 pad.bottom + 16,
               ),
               children: [

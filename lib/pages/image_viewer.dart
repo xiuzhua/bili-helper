@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../batch.dart';
 import '../native.dart';
 import '../adapt.dart';
+import '../desk_keys.dart';
 
 Future<void> openImages(
   BuildContext context,
@@ -140,42 +141,44 @@ class _ImageViewerState extends State<ImageViewer> {
         onPointerCancel: _up,
         child: Transform.translate(
           offset: Offset(0, _drag),
-          child: PageView.builder(
-            controller: _pc,
-            // 放大时不让左右滑，免得拖图片时翻页
-            physics: _zoomed ? const NeverScrollableScrollPhysics() : null,
-            itemCount: n,
-            onPageChanged: (i) => setState(() {
-              _i = i;
-              _zoomed = false;
-            }),
-            itemBuilder: (_, i) {
-              TapDownDetails? down;
-              return GestureDetector(
-                onDoubleTapDown: (d) => down = d,
-                onDoubleTap: () => _toggleZoom(i, down),
-                onTap: _zoomed ? null : () => Navigator.pop(context),
-                child: InteractiveViewer(
-                  transformationController: _tc(i),
-                  minScale: 1,
-                  maxScale: 6,
-                  onInteractionEnd: (_) => setState(
-                    () => _zoomed = _tc(i).value.getMaxScaleOnAxis() > 1.01,
-                  ),
-                  child: Center(
-                    child: Image.file(
-                      File(widget.paths[i]),
-                      fit: BoxFit.contain,
-                      errorBuilder: (_, _, _) => const Icon(
-                        Icons.broken_image_outlined,
-                        color: Colors.white54,
-                        size: 64,
+          child: HDrag(
+            child: PageView.builder(
+              controller: _pc,
+              // 放大时不让左右滑，免得拖图片时翻页
+              physics: _zoomed ? const NeverScrollableScrollPhysics() : null,
+              itemCount: n,
+              onPageChanged: (i) => setState(() {
+                _i = i;
+                _zoomed = false;
+              }),
+              itemBuilder: (_, i) {
+                TapDownDetails? down;
+                return GestureDetector(
+                  onDoubleTapDown: (d) => down = d,
+                  onDoubleTap: () => _toggleZoom(i, down),
+                  onTap: _zoomed ? null : () => Navigator.pop(context),
+                  child: InteractiveViewer(
+                    transformationController: _tc(i),
+                    minScale: 1,
+                    maxScale: 6,
+                    onInteractionEnd: (_) => setState(
+                      () => _zoomed = _tc(i).value.getMaxScaleOnAxis() > 1.01,
+                    ),
+                    child: Center(
+                      child: Image.file(
+                        File(widget.paths[i]),
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, _, _) => const Icon(
+                          Icons.broken_image_outlined,
+                          color: Colors.white54,
+                          size: 64,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ),

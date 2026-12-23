@@ -7,6 +7,7 @@ import '../widgets.dart';
 import '../ui.dart';
 import 'at_page.dart';
 import 'notebook_page.dart';
+import '../desk_keys.dart';
 
 /// 长按视频 / 分享页点「选集」：先拿详情，有分P或合集就打开选集页，没有就提示一句
 Future<void> openEpisodes(BuildContext context, VideoItem v, int myMid) async {
@@ -246,22 +247,24 @@ class _EpisodesPageState extends State<EpisodesPage> {
                 onChanged: (s) => setState(() => _filter = s.trim()),
               ),
             ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-            child: Row(
-              children: [
-                _chip(
-                  _filter.isEmpty ? '全选' : '全选筛出的',
-                  () => _selectVisible(true),
-                ),
-                _chip('全不选', () => _selectVisible(false)),
-                _chip('反选', _invert),
-                if (_tab == _Tab.season &&
-                    _curIdx >= 0 &&
-                    _curIdx < d.episodes.length - 1)
-                  _chip('这集之后的', _afterCurrent),
-              ],
+          HDrag(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+              child: Row(
+                children: [
+                  _chip(
+                    _filter.isEmpty ? '全选' : '全选筛出的',
+                    () => _selectVisible(true),
+                  ),
+                  _chip('全不选', () => _selectVisible(false)),
+                  _chip('反选', _invert),
+                  if (_tab == _Tab.season &&
+                      _curIdx >= 0 &&
+                      _curIdx < d.episodes.length - 1)
+                    _chip('这集之后的', _afterCurrent),
+                ],
+              ),
             ),
           ),
           const Divider(height: 1),

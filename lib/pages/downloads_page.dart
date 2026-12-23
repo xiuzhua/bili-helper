@@ -10,6 +10,8 @@ import '../widgets.dart';
 import 'assist_page.dart';
 import 'recover_ui.dart';
 import '../adapt.dart';
+import '../desk_keys.dart';
+import '../plat.dart';
 
 /// 「已下载」：所有下好的视频 / MP3 / 封面 / 头像。
 /// 点一下打开；长按进入多选，可以一起分享 / 删除
@@ -234,6 +236,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
       'face': '头像',
       'dynImg': '动态图',
     };
+    final side = wideSide(context, 1040); // 电脑大窗口两边留白
     return Scaffold(
       appBar: AppBar(
         title: Text(selecting ? '已选 ${_sel.length} 个' : '已下载'),
@@ -279,42 +282,49 @@ class _DownloadsPageState extends State<DownloadsPage> {
         ],
       ),
       body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
             height: tallFor(context, 52),
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
-              children: [
-                for (final e in kinds.entries)
-                  if (e.key.isEmpty || _kind == e.key || _has(e.key))
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: Center(
-                        child: MzChip(
-                          e.key.isEmpty
-                              ? '${e.value} ${Store.I.dlHistory.length}'
-                              : e.value,
-                          icon: e.key.isEmpty ? null : _look(context, e.key).$1,
-                          hue: _look(context, e.key).$2,
-                          on: _kind == e.key,
-                          onTap: () => setState(() {
-                            _kind = e.key;
-                            _sel.clear();
-                          }),
+            child: HDrag(
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: EdgeInsets.fromLTRB(16 + side, 6, 8 + side, 6),
+                children: [
+                  for (final e in kinds.entries)
+                    if (e.key.isEmpty || _kind == e.key || _has(e.key))
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: Center(
+                          child: MzChip(
+                            e.key.isEmpty
+                                ? '${e.value} ${Store.I.dlHistory.length}'
+                                : e.value,
+                            icon: e.key.isEmpty
+                                ? null
+                                : _look(context, e.key).$1,
+                            hue: _look(context, e.key).$2,
+                            on: _kind == e.key,
+                            onTap: () => setState(() {
+                              _kind = e.key;
+                              _sel.clear();
+                            }),
+                          ),
                         ),
                       ),
-                    ),
-              ],
+                ],
+              ),
             ),
           ),
           if (list.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 2, 20, 6),
+              padding: EdgeInsets.fromLTRB(20 + side, 2, 20 + side, 6),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  selecting ? '点一下勾选 / 取消' : '点一下打开 · 长按多选后一起分享、改名、转 MP3 或删除',
+                  selecting
+                      ? '点一下勾选 / 取消'
+                      : Plat.words('点一下打开 · 长按多选后一起分享、改名、转 MP3 或删除'),
                   style: Ty.sub(context),
                 ),
               ),
@@ -336,8 +346,12 @@ class _DownloadsPageState extends State<DownloadsPage> {
                 : ListView.builder(
                     // 勾选时下面有操作条，它自己会避开导航条
                     padding: selecting
-                        ? const EdgeInsets.only(bottom: 16)
-                        : padSafe(context, const EdgeInsets.only(bottom: 16)),
+                        ? EdgeInsets.fromLTRB(side, 0, side, 16)
+                        : padWide(
+                            context,
+                            const EdgeInsets.only(bottom: 16),
+                            max: 1040,
+                          ),
                     itemCount: list.length,
                     itemBuilder: (_, i) {
                       final day = _day(list[i].ts);
@@ -431,6 +445,8 @@ class _DownloadsPageState extends State<DownloadsPage> {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => _tap(r),
+          onSecondaryTap: () =>
+              setState(() => on ? _sel.remove(r.id) : _sel.add(r.id)),
           onLongPress: () =>
               setState(() => on ? _sel.remove(r.id) : _sel.add(r.id)),
           child: Padding(

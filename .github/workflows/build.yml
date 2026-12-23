@@ -228,6 +228,9 @@ jobs:
           cp branding/windows/app_icon.ico windows/runner/resources/app_icon.ico
           sed -i 's#L"bili_helper"#L"\\u55b5\\u8f7d"#' windows/runner/main.cpp
           grep -n 'window.Create' windows/runner/main.cpp
+          # 电脑上也用 Skia 画：Impeller 在一部分显卡上掉帧、花屏，显卡占用也高（PiliPlus、Namida 同样关掉）
+          sed -i 's#^\( *\)flutter::DartProject project(L"data");#&\n\1project.set_impeller_switch(flutter::ImpellerSwitch::Disabled);#' windows/runner/main.cpp
+          grep -n 'set_impeller_switch' windows/runner/main.cpp
 
       - name: 拉依赖
         run: flutter pub get

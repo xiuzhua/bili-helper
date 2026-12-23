@@ -82,7 +82,7 @@ class _AtListsPageState extends State<AtListsPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('@ 名单')),
       body: ListView(
-        padding: padSafe(context, const EdgeInsets.fromLTRB(16, 8, 16, 96)),
+        padding: padWide(context, const EdgeInsets.fromLTRB(16, 8, 16, 96)),
         children: [
           Text(
             '把常 @ 的人存成名单。以后在视频列表里多选视频 → 点「@ 名单」→ 点名单，就发出去了。',

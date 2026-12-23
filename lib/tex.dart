@@ -2,8 +2,7 @@
 // 这里只处理文字，不依赖界面，方便测试。
 
 /// 写进提示词：让 AI 怎么写公式
-const texRule =
-    r'公式用 LaTeX 写，行内的用 $...$ 包起来，单独一行的用 $$...$$，中文不要写进公式里';
+const texRule = r'公式用 LaTeX 写，行内的用 $...$ 包起来，单独一行的用 $$...$$，中文不要写进公式里';
 
 /// 要 AI 回 JSON 时用这条
 const texRuleJson = '$texRule；JSON 里的反斜杠要写两个（如 \\\\frac）';

@@ -55,7 +55,7 @@ class _AccountsPageState extends State<AccountsPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('切换账号')),
       body: ListView(
-        padding: padSafe(context, const EdgeInsets.all(12)),
+        padding: padWide(context, const EdgeInsets.all(12)),
         children: [
           Text(
             '只是切换登录：不会在账号之间互相点赞、投币或做别的事。切换时会停掉没做完的点赞 / 投币 / 评论任务，下载不受影响。登录信息加密存在这台设备上，不进备份。',

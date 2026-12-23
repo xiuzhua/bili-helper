@@ -2238,8 +2238,9 @@ ${Store.I.flag('aiToolGroups', true) && c != null ? toolCatalog(_groups(c)) : ''
   /// 之后只发「摘要 + 最近几轮」。界面上的消息全保留，只是不再发给模型。
   Future<void> _compress(AiChat c) async {
     if (!Store.I.flag('aiCompress', true)) return;
-    final live = [for (var i = c.cut; i < c.msgs.length; i++) i]
-        .where((i) => c.msgs[i].role != 'error');
+    final live = [
+      for (var i = c.cut; i < c.msgs.length; i++) i,
+    ].where((i) => c.msgs[i].role != 'error');
     final total = live.fold<int>(0, (s, i) => s + _size(c.msgs[i]));
     if (total < 24000 && live.length < 60) return;
     // 留最近 3 次用户提问开始的部分；切点必须落在 user 消息上（工具调用和结果不能拆开）
@@ -3191,9 +3192,9 @@ ${Store.I.flag('aiToolGroups', true) && c != null ? toolCatalog(_groups(c)) : ''
         return 'kind 不对';
 
       case 'manage_ups':
-        final add = [for (final m in (a['add'] as List?) ?? const []) toInt(m)]
-            .where((e) => e > 0)
-            .toSet();
+        final add = [
+          for (final m in (a['add'] as List?) ?? const []) toInt(m),
+        ].where((e) => e > 0).toSet();
         final rm = [
           for (final m in (a['remove'] as List?) ?? const []) toInt(m),
         ].toSet();
