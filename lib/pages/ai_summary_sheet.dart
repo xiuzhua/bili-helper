@@ -13,6 +13,7 @@ import '../store.dart';
 import '../widgets.dart';
 import 'player_page.dart';
 import 'study_page.dart';
+import '../ui.dart';
 
 Future<void> showAiSummary(BuildContext context, VideoItem v) =>
     showModalBottomSheet<void>(
@@ -177,10 +178,7 @@ class _SummaryViewState extends State<_SummaryView> {
       controller: widget.scroll,
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
       children: [
-        Text(
-          widget.video.title,
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
+        Text(widget.video.title, style: Ty.card(context)),
         const SizedBox(height: 4),
         Text(
           s?.mine == true ? '由你配置的 AI 读字幕生成，可能有错' : 'B站 AI 总结',
@@ -189,11 +187,25 @@ class _SummaryViewState extends State<_SummaryView> {
         const SizedBox(height: 12),
         if (_loading)
           const Padding(
-            padding: EdgeInsets.all(24),
-            child: Center(child: CircularProgressIndicator()),
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: MzShimmer(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  MzSkel(height: 13),
+                  SizedBox(height: 11),
+                  MzSkel(height: 13),
+                  SizedBox(height: 11),
+                  MzSkel(height: 13, width: 190),
+                ],
+              ),
+            ),
           )
         else if (_live.isNotEmpty)
-          SelectableText(_live, style: const TextStyle(height: 1.6))
+          SelectableText(
+            _live,
+            style: const TextStyle(fontSize: 15.5, height: 1.7),
+          )
         else if (_err.isNotEmpty) ...[
           Text(_err),
           const SizedBox(height: 12),
@@ -210,7 +222,10 @@ class _SummaryViewState extends State<_SummaryView> {
             ),
         ] else if (s != null) ...[
           if (s.summary.isNotEmpty)
-            SelectableText(s.summary, style: const TextStyle(height: 1.6)),
+            SelectableText(
+              s.summary,
+              style: const TextStyle(fontSize: 15.5, height: 1.7),
+            ),
           for (final o in s.outline) ...[
             const SizedBox(height: 14),
             InkWell(
@@ -219,7 +234,7 @@ class _SummaryViewState extends State<_SummaryView> {
                 o.points.isEmpty
                     ? '${clock(Duration(seconds: o.at))}  ${o.title}'
                     : o.title,
-                style: Theme.of(context).textTheme.titleSmall,
+                style: Ty.section(context).copyWith(fontSize: 15.5),
               ),
             ),
             for (final p in o.points)
@@ -230,15 +245,31 @@ class _SummaryViewState extends State<_SummaryView> {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        clock(Duration(seconds: p.at)),
-                        style: TextStyle(
-                          color: cs.primary,
-                          fontFeatures: const [],
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: cs.primaryContainer,
+                          borderRadius: BorderRadius.circular(Rd.s),
+                        ),
+                        child: Text(
+                          clock(Duration(seconds: p.at)),
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: cs.onPrimaryContainer,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
                         ),
                       ),
                       const SizedBox(width: 10),
-                      Expanded(child: Text(p.text)),
+                      Expanded(
+                        child: Text(
+                          p.text,
+                          style: const TextStyle(height: 1.55),
+                        ),
+                      ),
                     ],
                   ),
                 ),

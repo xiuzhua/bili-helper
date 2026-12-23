@@ -1180,17 +1180,21 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
         ],
       ),
       body: ListView(
-        padding: padSafe(context, const EdgeInsets.fromLTRB(18, 8, 18, 32)),
+        padding: padSafe(context, const EdgeInsets.fromLTRB(16, 4, 16, 32)),
         children: [
-          Text(
-            'App 直接从手机请求你填的接口，不经过任何中转服务器。Key 用手机 Keystore 加密保存。',
-            style: TextStyle(
-              fontSize: 12.5,
-              color: cs.onSurfaceVariant,
-              height: 1.5,
+          MzCard(
+            hue: context.mz.ai,
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 13),
+            child: Text(
+              'App 直接从手机请求你填的接口，不经过任何中转服务器。Key 用手机 Keystore 加密保存。',
+              style: TextStyle(
+                fontSize: 13,
+                color: context.mz.ai.ink,
+                height: 1.6,
+              ),
             ),
           ),
-          const SizedBox(height: 14),
+          const MzSection('用哪家的接口'),
           // 接口格式（窄屏也不挤：用一排可换行的小标签）
           Wrap(
             spacing: 8,
@@ -1222,7 +1226,7 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
                   ),
               ],
             ),
-          const SizedBox(height: 14),
+          const MzSection('地址和 Key'),
           TextField(
             controller: _base,
             keyboardType: TextInputType.url,
@@ -1271,7 +1275,7 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
                 helper: '要选支持工具调用（function calling）的模型',
               ),
             ),
-          const SizedBox(height: 12),
+          const MzSection('省钱和语音', sub: '都可以空着，用到了再填'),
           TextField(
             controller: _fast,
             decoration: dec(
@@ -1330,9 +1334,7 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
                 label: const Text('测试连接'),
               ),
               const SizedBox(width: 10),
-              Expanded(
-                child: FilledButton(onPressed: _save, child: const Text('保存')),
-              ),
+              Expanded(child: MzButton('保存', onTap: _save)),
             ],
           ),
           if (_msg.isNotEmpty)
@@ -1341,7 +1343,10 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
               child: SelectableText(
                 _msg,
                 style: TextStyle(
-                  color: _msg.startsWith('✓') ? cs.primary : cs.error,
+                  height: 1.6,
+                  color: _msg.startsWith('✓')
+                      ? goodColor(context)
+                      : badColor(context),
                 ),
               ),
             ),
