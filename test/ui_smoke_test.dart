@@ -323,7 +323,12 @@ void main() {
     await _phone(t);
     await t.pumpWidget(_app(const AiSettingsPage()));
     await t.pump(const Duration(milliseconds: 300));
-    // v1.4-C1：多了「小活用的模型」一栏，按钮可能在下面，滚过去看
+    // v1.4-C1：多了「小活用的模型」一栏；新界面分了三组，它在第三组，滚过去看
+    await t.scrollUntilVisible(
+      find.text('小活用的模型（可空）'),
+      120,
+      scrollable: _vScroll(),
+    );
     expect(find.text('小活用的模型（可空）'), findsOneWidget);
     await t.scrollUntilVisible(find.text('测试连接'), 200, scrollable: _vScroll());
     expect(find.text('测试连接'), findsOneWidget);

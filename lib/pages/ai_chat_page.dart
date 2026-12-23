@@ -424,7 +424,7 @@ class _AiChatViewState extends State<AiChatView> {
           children: [
             Center(
               child: CatFood.on
-                  ? const CatSticker('hi', size: 112)
+                  ? const ClipOval(child: CatSticker('hi', size: 116))
                   : DecoratedBox(
                       decoration: ShapeDecoration(
                         shape: const EarsBorder(radius: 22, ear: 11),
