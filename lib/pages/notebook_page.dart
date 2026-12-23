@@ -139,7 +139,6 @@ class _NotebooksPageState extends State<NotebooksPage> {
         children: [
           MzAura(a: context.mz.study.base, b: context.mz.find.base),
           SafeArea(
-            top: tab,
             bottom: false,
             child: Column(
               children: [
