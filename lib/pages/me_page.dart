@@ -210,19 +210,22 @@ class _MePageState extends State<MePage> {
     final top = MediaQuery.paddingOf(context).top;
     // 四格等宽，数字太长就缩小（衬线体比原来的粗黑体宽）
     Widget stat(String v, String t) => Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(v, style: Ty.num(20, color: Colors.white)),
-          ),
-          Text(
-            t,
-            style: const TextStyle(color: Color(0xD9FFFFFF), fontSize: 11.5),
-          ),
-        ],
+      child: Padding(
+        padding: const EdgeInsets.only(right: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(v, style: Ty.num(20, color: Colors.white)),
+            ),
+            Text(
+              t,
+              style: const TextStyle(color: Color(0xD9FFFFFF), fontSize: 11.5),
+            ),
+          ],
+        ),
       ),
     );
     return DefaultTabController(
@@ -854,8 +857,7 @@ class _FolderTabState extends State<FolderTab>
   Widget build(BuildContext context) {
     super.build(context);
     final cs = Theme.of(context).colorScheme;
-    if (_list.isEmpty && _loading)
-      return const Center(child: MzLoading());
+    if (_list.isEmpty && _loading) return const Center(child: MzLoading());
     return RefreshIndicator(
       onRefresh: () => _load(reset: true),
       child: NotificationListener<ScrollNotification>(

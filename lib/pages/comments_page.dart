@@ -182,7 +182,10 @@ class _CommentsPageState extends State<CommentsPage> {
       visualDensity: VisualDensity.compact,
       foregroundColor: cs.onSurfaceVariant,
       padding: const EdgeInsets.symmetric(horizontal: 10),
-      textStyle: Ty.sub(context).copyWith(fontWeight: FontWeight.w600),
+      textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+      ),
     );
     return Padding(
       padding: EdgeInsets.fromLTRB(sub ? 62 : 16, sub ? 6 : 12, 16, 0),

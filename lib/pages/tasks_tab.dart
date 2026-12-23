@@ -32,6 +32,11 @@ class TasksTab extends StatelessWidget {
         final dlActive =
             dlWait + running.where((j) => j.kind.isDownload).length;
         final pad = MediaQuery.paddingOf(context);
+        // 窄屏大字放不下两个带字的按钮，只留图标，长按有说明
+        final tight =
+            MediaQuery.sizeOf(context).width /
+                MediaQuery.textScalerOf(context).scale(1) <
+            300;
         final head = <Widget>[
           BigHeader(
             flush: true,
@@ -40,7 +45,8 @@ class TasksTab extends StatelessWidget {
             actions: [
               GlassButton(
                 icon: Icons.event_note_outlined,
-                label: '明天预告',
+                label: tight ? null : '明天预告',
+                tooltip: '明天预告',
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(builder: (_) => const PlanPage()),
@@ -48,7 +54,8 @@ class TasksTab extends StatelessWidget {
               ),
               GlassButton(
                 icon: Icons.folder_special_outlined,
-                label: '已下载 ${Store.I.dlHistory.length}',
+                label: tight ? null : '已下载 ${Store.I.dlHistory.length}',
+                tooltip: '已下载',
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(builder: (_) => const DownloadsPage()),
@@ -265,22 +272,25 @@ class TasksTab extends StatelessWidget {
                     children: [
                       for (final (t, n, c) in row)
                         Expanded(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '$n',
-                                  style: Ty.num(
-                                    21,
-                                    color: n == 0 ? cs.outline : c,
+                          child: Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '$n',
+                                    style: Ty.num(
+                                      21,
+                                      color: n == 0 ? cs.outline : c,
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(height: 1),
-                                Text(t, style: Ty.sub(context)),
-                              ],
+                                  const SizedBox(height: 1),
+                                  Text(t, style: Ty.sub(context)),
+                                ],
+                              ),
                             ),
                           ),
                         ),
