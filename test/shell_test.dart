@@ -24,6 +24,23 @@ const _me = {
   'money': 326.5,
   'face': '',
   'level_info': {'current_level': 5, 'current_exp': 18200, 'next_exp': 28800},
+  // 推荐接口要签名，给两把假钥匙
+  'wbi_img': {
+    'img_url': 'https://x/0123456789abcdef0123456789abcdef.png',
+    'sub_url': 'https://x/fedcba9876543210fedcba9876543210.png',
+  },
+};
+
+Map<String, dynamic> _arc(int i) => {
+  'id': i,
+  'goto': 'av',
+  'bvid': 'BV1test$i',
+  'title': '第 $i 个视频',
+  'pic': '',
+  'duration': 100 + i,
+  'pubdate': 1766000000,
+  'owner': {'mid': 9, 'name': '某个 UP'},
+  'stat': {'view': 1000 * i},
 };
 
 Future<void> _boot(
@@ -52,6 +69,8 @@ Future<void> _boot(
                     'code': 0,
                     'data': <String, dynamic>{
                       if (o.uri.path.endsWith('interface/nav')) ..._me,
+                      if (o.uri.path.endsWith('feed/rcmd'))
+                        'item': [for (var i = 1; i < 9; i++) _arc(i)],
                     },
                   },
           ),
@@ -134,6 +153,23 @@ void main() {
     }
     expect(t.takeException(), isNull);
     await _close(t);
+  });
+
+  testWidgets('发现页选了视频底栏让位，切走或页面拆掉就还回来', (t) async {
+    await _boot(t);
+    _dock(t).onTap(1);
+    await _settle(t);
+    await t.tap(find.text('第 2 个视频'));
+    await _settle(t);
+    expect(find.byType(MzDock), findsNothing, reason: '选着视频，底栏该让给操作栏');
+    await t.binding.handlePopRoute();
+    await _settle(t);
+    expect(_dock(t).index, 0, reason: '回到主页，底栏要在');
+    _dock(t).onTap(1);
+    await _settle(t);
+    expect(MzShell.hideDock.value, 1);
+    await _close(t);
+    expect(MzShell.hideDock.value, 0, reason: '页面拆掉了，底栏不能一直藏着');
   });
 
   testWidgets('在主页往下滚了，再点一下「主页」回到最上面', (t) async {
