@@ -112,6 +112,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'guestOk': true,
       'newsSeen': '99.0.0',
+      'lastRunMs': DateTime.now().millisecondsSinceEpoch, // 刚巡检过，测试里不再跑
       'ups': ['{"mid":1,"name":"木木弹琴","face":""}'],
     });
     await Store.I.init();
