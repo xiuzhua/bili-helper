@@ -91,7 +91,15 @@ void main() {
     });
 
     test('老错题（没有难度、没有上次时间）也能接着排', () {
-      final w = WrongQ('BV1', 1, 't', _q('a'), _ms(1), right: 1, due: _ms(5, 0));
+      final w = WrongQ(
+        'BV1',
+        1,
+        't',
+        _q('a'),
+        _ms(1),
+        right: 1,
+        due: _ms(5, 0),
+      );
       w.grade(true, DateTime(2026, 12, 5, 9));
       expect(w.right, 2);
       expect(w.stab, greaterThan(0));
@@ -252,9 +260,7 @@ void main() {
       expect(t.takeException(), isNull);
 
       await t.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(body: TexText(r'坏的 $\frac{1$ 公式')),
-        ),
+        const MaterialApp(home: Scaffold(body: TexText(r'坏的 $\frac{1$ 公式'))),
       );
       expect(find.byType(Math), findsNothing);
       expect(find.textContaining(r'\frac{1', findRichText: true), findsWidgets);
@@ -296,15 +302,31 @@ void main() {
     test('同一道题听最近做的，独有的都留着，对方的照片路径不要', () {
       final mine = _book([
         WrongQ(
-          'BV1', 1, 't', _q('两边都有'), _ms(1), //
-          wrong: 3, right: 0, due: _ms(11), last: _ms(10), img: '/mine.jpg',
+          'BV1',
+          1,
+          't',
+          _q('两边都有'),
+          _ms(1), //
+          wrong: 3,
+          right: 0,
+          due: _ms(11),
+          last: _ms(10),
+          img: '/mine.jpg',
         ),
         WrongQ('BV1', 1, 't', _q('只有这台有'), _ms(2)),
       ]);
       final theirs = _book([
         WrongQ(
-          'BV1', 1, 't', _q('两边都有'), _ms(1), //
-          wrong: 1, right: 2, due: _ms(20), last: _ms(15), why: '算错',
+          'BV1',
+          1,
+          't',
+          _q('两边都有'),
+          _ms(1), //
+          wrong: 1,
+          right: 2,
+          due: _ms(20),
+          last: _ms(15),
+          why: '算错',
         ),
         WrongQ('BV2', 1, 't', _q('只有备份有'), _ms(3), img: '/theirs.jpg'),
       ]);
@@ -319,31 +341,40 @@ void main() {
     });
 
     test('单词进度听最近的；打卡并在一起；坏数据不动这台的', () {
-      final p = jsonDecode(
-        mergeStudy(
-              'wordProg',
-              jsonEncode({
-                'a': {'b': 3, 'd': '2026-12-20', 'l': '2026-12-16'},
-                'b': {'b': 1, 'd': '2026-12-20', 'l': '2026-12-19'},
-              }),
-              jsonEncode({
-                'a': {'b': 1, 'd': '2026-12-02', 'l': '2026-12-01', 'n': 4},
-                'c': {'b': 2, 'd': '2026-12-20', 'l': '2026-12-18'},
-              }),
-            )!
-            as String,
-      ) as Map;
+      final p =
+          jsonDecode(
+                mergeStudy(
+                      'wordProg',
+                      jsonEncode({
+                        'a': {'b': 3, 'd': '2026-12-20', 'l': '2026-12-16'},
+                        'b': {'b': 1, 'd': '2026-12-20', 'l': '2026-12-19'},
+                      }),
+                      jsonEncode({
+                        'a': {
+                          'b': 1,
+                          'd': '2026-12-02',
+                          'l': '2026-12-01',
+                          'n': 4,
+                        },
+                        'c': {'b': 2, 'd': '2026-12-20', 'l': '2026-12-18'},
+                      }),
+                    )!
+                    as String,
+              )
+              as Map;
       expect(p.keys.toSet(), {'a', 'b', 'c'});
       expect(p['a']['b'], 3);
       expect(p['a']['n'], 4);
-      final t = jsonDecode(
-        mergeStudy(
-              'gkTicks',
-              '{"2026-12-20":["phy"]}',
-              '{"2026-12-20":["eng"],"2026-12-19":["phy"]}',
-            )!
-            as String,
-      ) as Map;
+      final t =
+          jsonDecode(
+                mergeStudy(
+                      'gkTicks',
+                      '{"2026-12-20":["phy"]}',
+                      '{"2026-12-20":["eng"],"2026-12-19":["phy"]}',
+                    )!
+                    as String,
+              )
+              as Map;
       expect((t['2026-12-20'] as List).toSet(), {'phy', 'eng'});
       expect(t['2026-12-19'], ['phy']);
       const mine = '{"2026-12-20":30}';
@@ -365,10 +396,7 @@ void main() {
       await WrongBook.add(_q('新手机上的'), now: DateTime(2026, 12, 21));
       await Backup.importText(text);
       expect(WrongBook.all().map((w) => w.q.q).toSet(), {'大题', '新手机上的'});
-      expect(
-        WrongBook.all().firstWhere((w) => w.q.q == '大题').why,
-        '不会',
-      );
+      expect(WrongBook.all().firstWhere((w) => w.q.q == '大题').why, '不会');
       expect(Store.I.str('gkTicks'), contains('phy'));
       final again = backupDiff(parseBackup(text), Store.I.rawAll());
       expect(again.where((d) => d.study), isEmpty);

@@ -162,6 +162,36 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _seen.add(i);
   });
 
+  final _tabKeys = [for (var i = 0; i < 6; i++) GlobalKey()];
+
+  /// 底栏：点别的标签就过去；已经在这页了，再点一下回到最上面
+  void _dockTap(int i) {
+    if (i != _tab) return _setTab(i);
+    ScrollableState? sc;
+    void walk(Element e) {
+      if (sc != null) return;
+      if (e is StatefulElement && e.state is ScrollableState) {
+        final s = e.state as ScrollableState;
+        if (axisDirectionToAxis(s.axisDirection) == Axis.vertical &&
+            s.position.hasPixels &&
+            s.position.pixels > 0) {
+          sc = s;
+          return;
+        }
+      }
+      e.visitChildren(walk);
+    }
+
+    _tabKeys[i].currentContext?.visitChildElements(walk);
+    final p = sc?.position;
+    if (p == null) return;
+    if (calm(context)) {
+      p.jumpTo(0);
+    } else {
+      p.animateTo(0, duration: Mo.slow, curve: Mo.out);
+    }
+  }
+
   /// v1.4：没登录也能进（游客模式）。登录才能用的功能会自己提示要登录
   bool get _inside => _nav?.isLogin == true || Store.I.flag('guestOk');
   bool get _guest => _nav?.isLogin != true;
@@ -648,7 +678,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         enabled: _tab == i,
         child: TabReveal(
           active: _tab == i,
-          child: _seen.contains(i) ? page() : const SizedBox.shrink(),
+          child: KeyedSubtree(
+            key: _tabKeys[i],
+            child: _seen.contains(i) ? page() : const SizedBox.shrink(),
+          ),
         ),
       ),
     );
@@ -826,7 +859,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               listenable: Batch.I,
               builder: (context, _) => MzDock(
                 index: _dock.indexOf(_tab),
-                onTap: (i) => _setTab(_dock[i]),
+                onTap: (i) => _dockTap(_dock[i]),
                 actionIcon: Icons.search_rounded,
                 actionTip: '搜视频 / 粘贴链接',
                 onAction: _openSearch,

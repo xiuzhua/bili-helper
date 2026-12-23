@@ -109,7 +109,9 @@ class _BackupPageState extends State<BackupPage> {
                   ListTile(
                     leading: const Icon(Icons.wifi_tethering),
                     title: const Text('局域网同步 / 接着看'),
-                    subtitle: const Text('手机和电脑在同一个 Wi-Fi 下互传设置和学习数据，接着看对方在看的视频'),
+                    subtitle: const Text(
+                      '手机和电脑在同一个 Wi-Fi 下互传设置和学习数据，接着看对方在看的视频',
+                    ),
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(builder: (_) => const LanPage()),
@@ -131,10 +133,12 @@ class _BackupPageState extends State<BackupPage> {
                 hintText: 'https://dav.jianguoyun.com/dav/bili',
               ),
             ),
+            const SizedBox(height: 10),
             TextField(
               controller: _user,
               decoration: const InputDecoration(labelText: '账号'),
             ),
+            const SizedBox(height: 10),
             TextField(
               controller: _pass,
               obscureText: true,

@@ -136,6 +136,25 @@ void main() {
     await _close(t);
   });
 
+  testWidgets('在主页往下滚了，再点一下「主页」回到最上面', (t) async {
+    await _boot(t);
+    final list = find
+        .byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        )
+        .hitTestable()
+        .first;
+    final pos = t.state<ScrollableState>(list).position;
+    pos.jumpTo(300);
+    await _settle(t, 2);
+    expect(pos.pixels, 300);
+    _dock(t).onTap(0);
+    await _settle(t);
+    expect(pos.pixels, 0);
+    expect(_dock(t).index, 0);
+    await _close(t);
+  });
+
   for (final (n, w, h, s, b) in [
     ('小屏大字', 320.0, 600.0, 1.6, Brightness.light),
     ('横屏', 800.0, 360.0, 1.0, Brightness.dark),

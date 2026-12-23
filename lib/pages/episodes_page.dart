@@ -290,7 +290,8 @@ class _EpisodesPageState extends State<EpisodesPage> {
       for (var i = 0; i < d.episodes.length; i++)
         if (_match(d.episodes[i].title)) i,
     ];
-    if (items.isEmpty) return const Center(
+    if (items.isEmpty)
+      return const Center(
         child: MzEmpty(title: '没有匹配的视频', icon: Icons.search_off_rounded),
       );
     return ListView.builder(
@@ -333,7 +334,8 @@ class _EpisodesPageState extends State<EpisodesPage> {
       for (final p in d.pages)
         if (_match(p.title)) p,
     ];
-    if (items.isEmpty) return const Center(
+    if (items.isEmpty)
+      return const Center(
         child: MzEmpty(title: '没有匹配的分P', icon: Icons.search_off_rounded),
       );
     return ListView.builder(
