@@ -23,6 +23,7 @@ import 'notebook_page.dart';
 import 'study_page.dart' show WrongBookPage, errText;
 import 'study_plan_page.dart' show StudyPlanTile;
 import 'words_page.dart';
+import 'study_kit.dart';
 
 /// 开始专注：选多久、提前结束要等几秒、藏哪些
 Future<bool> showFocusStart(BuildContext context) async {
@@ -48,7 +49,7 @@ Future<bool> showFocusStart(BuildContext context) async {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('开始专注', style: serifStyle(22, color: cs.onSurface)),
+                Text('开始专注', style: Ty.page(ctx).copyWith(fontSize: 26)),
                 const SizedBox(height: 4),
                 Text(
                   '主页只留网课和学习的东西，推荐、热门、评论、UP 动态先藏起来。',
@@ -106,13 +107,12 @@ Future<bool> showFocusStart(BuildContext context) async {
                   },
                 ),
                 const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    icon: const Icon(Icons.center_focus_strong_rounded),
-                    label: Text(mins == 0 ? '开始（不限时）' : '开始专注 $mins 分钟'),
-                    onPressed: () => Navigator.pop(ctx, true),
-                  ),
+                MzButton(
+                  mins == 0 ? '开始（不限时）' : '开始专注 $mins 分钟',
+                  icon: Icons.center_focus_strong_rounded,
+                  wide: true,
+                  height: 52,
+                  onTap: () => Navigator.pop(ctx, true),
                 ),
               ],
             ),
@@ -235,235 +235,227 @@ class FocusHome extends StatelessWidget {
     final graded = wb.gradedToday;
     final folders = f.folders;
     final lessons = Lessons.all().take(3).toList();
+    final z = context.mz;
     Widget tile(
       IconData icon,
+      Hue hue,
       String t,
       String sub,
-      VoidCallback onTap, {
-      Widget? trailing,
-    }) => ListTile(
-      leading: Icon(icon, color: cs.primary),
-      title: Text(t),
-      subtitle: sub.isEmpty
-          ? null
-          : Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis),
-      trailing: trailing ?? const Icon(Icons.chevron_right_rounded),
-      onTap: onTap,
-    );
+      VoidCallback onTap,
+    ) => MzRow(icon: icon, hue: hue, title: t, sub: sub, onTap: onTap);
     return ListView(
       padding: EdgeInsets.fromLTRB(
-        14,
+        16,
         8,
-        14,
+        16,
         MediaQuery.paddingOf(context).bottom + 24,
       ),
       children: [
         // ---- 计时 ----
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(Icons.center_focus_strong_rounded, color: cs.primary),
-                    const SizedBox(width: 8),
-                    Text('专注中', style: serifStyle(20, color: cs.onSurface)),
-                    const Spacer(),
-                    Text(
-                      '今天 ${StudyFocus.minText(f.todayMin)}',
-                      style: TextStyle(
-                        color: cs.onSurfaceVariant,
-                        fontSize: 13,
+        SoftCard(
+          radius: Rd.xl,
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Ring(
+                    value: l == null || f.plannedMin <= 0
+                        ? 1
+                        : 1 - l.inSeconds / (f.plannedMin * 60),
+                    size: 104,
+                    stroke: 9,
+                    color: z.study.base,
+                    child: Padding(
+                      padding: const EdgeInsets.all(18),
+                      child: FittedBox(
+                        child: Column(
+                          children: [
+                            Text(
+                              '${l == null ? f.elapsed.inMinutes : (l.inSeconds / 60).ceil()}',
+                              style: Ty.num(36, color: cs.onSurface),
+                            ),
+                            Text('分钟', style: Ty.sub(context)),
+                          ],
+                        ),
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  l == null
-                      ? '已经 ${StudyFocus.minText(f.elapsed.inMinutes)}'
-                      : '还剩 ${StudyFocus.minText((l.inSeconds / 60).ceil())}',
-                  style: serifStyle(30, color: cs.primary),
-                ),
-                if (l != null && f.plannedMin > 0) ...[
-                  const SizedBox(height: 6),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: LinearProgressIndicator(
-                      minHeight: 6,
-                      value: 1 - l.inSeconds / (f.plannedMin * 60),
+                  ),
+                  const SizedBox(width: 18),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('专注中', style: Ty.sub(context)),
+                        const SizedBox(height: 2),
+                        Text(
+                          l == null
+                              ? '已经 ${StudyFocus.minText(f.elapsed.inMinutes)}'
+                              : '还剩 ${StudyFocus.minText((l.inSeconds / 60).ceil())}',
+                          style: Ty.card(context).copyWith(fontSize: 23),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '今天一共 ${StudyFocus.minText(f.todayMin)}',
+                          style: Ty.sub(context),
+                        ),
+                      ],
                     ),
                   ),
                 ],
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        icon: const Icon(Icons.search_rounded),
-                        label: const Text('搜网课'),
-                        onPressed: onSearch,
-                      ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => stopFocus(context),
+                      child: const Text('结束专注', maxLines: 1),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        icon: const Icon(Icons.stop_circle_outlined),
-                        label: const Text('结束专注'),
-                        onPressed: () => stopFocus(context),
-                      ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: MzButton(
+                      '搜网课',
+                      icon: Icons.search_rounded,
+                      height: 44,
+                      onTap: onSearch,
                     ),
-                  ],
-                ),
-              ],
-            ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 6),
         // ---- 打卡 + 单词 ----
-        Card(
-          child: Column(
-            children: [
-              tile(
-                Icons.event_available_rounded,
-                exam == null
-                    ? '高考打卡'
-                    : '距离${exam.name} ${Gaokao.daysLeft(exam, now: now)} 天',
-                '今天打卡 ${blocks.where((b) => done.contains(b.id)).length} / ${blocks.length}',
-                () => _push(context, const GaokaoPage()),
-              ),
-              const StudyPlanTile(), // v1.7：这周的学习计划
-              tile(
-                Icons.style_rounded,
-                '每日单词卡',
-                wb.todayDone
-                    ? '今天的 ${today.length} 个背完了'
-                    : '今天 ${today.where((c) => graded.contains(c.key)).length} / ${today.length}',
-                () => _push(context, const WordsPage()),
-              ),
-            ],
+        MzGroup(
+          children: [
+            tile(
+              Icons.event_available_rounded,
+              z.find,
+              exam == null
+                  ? '高考打卡'
+                  : '距离${exam.name} ${Gaokao.daysLeft(exam, now: now)} 天',
+              '今天打卡 ${blocks.where((b) => done.contains(b.id)).length} / ${blocks.length}',
+              () => _push(context, const GaokaoPage()),
+            ),
+            const StudyPlanTile(), // v1.7：这周的学习计划
+            tile(
+              Icons.style_rounded,
+              z.music,
+              '每日单词卡',
+              wb.todayDone
+                  ? '今天的 ${today.length} 个背完了'
+                  : '今天 ${today.where((c) => graded.contains(c.key)).length} / ${today.length}',
+              () => _push(context, const WordsPage()),
+            ),
+          ],
+        ),
+        // ---- 网课 ----
+        MzSection(
+          '我的网课',
+          trailing: TextButton(
+            onPressed: () =>
+                _push(context, PickCourseFoldersPage(myMid: myMid)),
+            child: const Text('挑收藏夹'),
           ),
         ),
-        const SizedBox(height: 6),
-        // ---- 网课 ----
-        Padding(
-          padding: const EdgeInsets.fromLTRB(6, 10, 6, 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '我的网课',
-                  style: Theme.of(context).textTheme.titleMedium,
+        MzGroup(
+          children: [
+            tile(
+              Icons.shopping_bag_outlined,
+              z.data,
+              '买过的课程',
+              'B站 课堂里自己买的课',
+              () => _push(
+                context,
+                Scaffold(
+                  appBar: AppBar(title: const Text('买过的课程')),
+                  body: const CoursesTab(),
                 ),
               ),
-              TextButton.icon(
-                icon: const Icon(Icons.playlist_add_check_rounded, size: 18),
-                label: const Text('挑收藏夹'),
-                onPressed: () =>
-                    _push(context, PickCourseFoldersPage(myMid: myMid)),
-              ),
-            ],
-          ),
-        ),
-        Card(
-          child: Column(
-            children: [
+            ),
+            for (final c in folders)
               tile(
-                Icons.shopping_bag_outlined,
-                '买过的课程',
-                'B站 课堂里自己买的课',
+                c.isSeason
+                    ? Icons.video_library_outlined
+                    : Icons.folder_outlined,
+                z.study,
+                c.title,
+                c.isSeason ? '合集' : '收藏夹',
                 () => _push(
                   context,
-                  Scaffold(
-                    appBar: AppBar(title: const Text('买过的课程')),
-                    body: const CoursesTab(),
-                  ),
-                ),
-              ),
-              for (final c in folders)
-                tile(
-                  c.isSeason
-                      ? Icons.video_library_outlined
-                      : Icons.folder_outlined,
-                  c.title,
-                  c.isSeason ? '合集' : '收藏夹',
-                  () => _push(
-                    context,
-                    FolderPage(
-                      folder: FavFolder(
-                        id: c.id,
-                        title: c.title,
-                        isSeason: c.isSeason,
-                      ),
-                      myMid: myMid,
+                  FolderPage(
+                    folder: FavFolder(
+                      id: c.id,
+                      title: c.title,
+                      isSeason: c.isSeason,
                     ),
+                    myMid: myMid,
                   ),
                 ),
-              // v1.5：收藏夹整理挑出来的网课
-              if (StudyFocus.I.courseVids.isNotEmpty)
-                tile(
-                  Icons.auto_fix_high_rounded,
-                  '整理出的网课',
-                  StudyFocus.I.courseVids.entries
-                      .map((e) => '${e.key} ${e.value.length}')
-                      .join(' · '),
-                  () => _push(context, const CourseVidsPage()),
+              ),
+            // v1.5：收藏夹整理挑出来的网课
+            if (StudyFocus.I.courseVids.isNotEmpty)
+              tile(
+                Icons.auto_fix_high_rounded,
+                z.ai,
+                '整理出的网课',
+                StudyFocus.I.courseVids.entries
+                    .map((e) => '${e.key} ${e.value.length}')
+                    .join(' · '),
+                () => _push(context, const CourseVidsPage()),
+              ),
+            if (folders.isEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Text(
+                  '点右上角「挑收藏夹」，把放网课的收藏夹 / 合集放到这里。',
+                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
                 ),
-              if (folders.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: Text(
-                    '点右上角「挑收藏夹」，把放网课的收藏夹 / 合集放到这里。',
-                    style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
-                  ),
-                ),
-            ],
-          ),
+              ),
+          ],
         ),
-        const SizedBox(height: 6),
         // ---- v1.5：AI 学习工具 ----
-        Padding(
-          padding: const EdgeInsets.fromLTRB(6, 10, 6, 4),
-          child: Text('AI 帮你学', style: Theme.of(context).textTheme.titleMedium),
-        ),
+        const MzSection('AI 帮你学'),
         AiLearnCard(myMid: myMid),
-        const SizedBox(height: 6),
+        const MzSection('笔记和复习'),
         // ---- 笔记 ----
-        Card(
-          child: Column(
-            children: [
-              tile(
-                Icons.task_alt_rounded,
-                '网课笔记',
-                lessons.isEmpty
-                    ? '看完一节课会问你要不要出小结和小测'
-                    : '最近：${lessons.first.title}',
-                () => _push(context, const LessonsPage()),
-              ),
-              tile(
-                Icons.school_outlined,
-                '学习笔记本',
-                '整个收藏夹一起学、按遗忘曲线复习',
-                () => _push(context, const NotebooksPage()),
-              ),
-              tile(
-                Icons.menu_book_outlined,
-                '错题本',
-                WrongBook.due().isEmpty
-                    ? '小测做错的题，第二天推给你复习'
-                    : '今天要复习 ${WrongBook.due().length} 道',
-                () => _push(context, const WrongBookPage(today: true)),
-              ),
-              tile(
-                Icons.headphones_rounded,
-                '学习时听',
-                '纯音乐、轻音乐',
-                () => openMusic(context),
-              ),
-            ],
-          ),
+        MzGroup(
+          children: [
+            tile(
+              Icons.task_alt_rounded,
+              z.down,
+              '网课笔记',
+              lessons.isEmpty
+                  ? '看完一节课会问你要不要出小结和小测'
+                  : '最近：${lessons.first.title}',
+              () => _push(context, const LessonsPage()),
+            ),
+            tile(
+              Icons.school_outlined,
+              z.study,
+              '学习笔记本',
+              '整个收藏夹一起学、按遗忘曲线复习',
+              () => _push(context, const NotebooksPage()),
+            ),
+            tile(
+              Icons.menu_book_outlined,
+              z.music,
+              '错题本',
+              WrongBook.due().isEmpty
+                  ? '小测做错的题，第二天推给你复习'
+                  : '今天要复习 ${WrongBook.due().length} 道',
+              () => _push(context, const WrongBookPage(today: true)),
+            ),
+            tile(
+              Icons.headphones_rounded,
+              z.ai,
+              '学习时听',
+              '纯音乐、轻音乐',
+              () => openMusic(context),
+            ),
+          ],
         ),
       ],
     );

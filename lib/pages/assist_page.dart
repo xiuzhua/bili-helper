@@ -19,6 +19,7 @@ import 'notebook_page.dart';
 import 'player_page.dart';
 import 'study_page.dart' show errText, msgView;
 import '../adapt.dart';
+import '../ui.dart';
 
 void _push(BuildContext context, Widget page) =>
     Navigator.push(context, MaterialPageRoute(builder: (_) => page));
@@ -32,58 +33,74 @@ class AssistHubPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ready = AiConfig.current.ready;
-    Widget tile(IconData i, String t, String sub, Widget page) => ListTile(
-      leading: Icon(i),
-      title: Text(t),
-      subtitle: Text(sub),
-      trailing: const Icon(Icons.chevron_right_rounded),
+    final z = context.mz;
+    Widget tile(IconData i, Hue h, String t, String sub, Widget page) => MzRow(
+      icon: i,
+      hue: h,
+      title: t,
+      sub: sub,
       onTap: () => _push(context, page),
     );
     return Scaffold(
       appBar: AppBar(title: const Text('AI 工具箱')),
       bottomNavigationBar: const MiniPlayer(),
       body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
         children: [
           if (!ready)
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text('还没设好 AI：${AiConfig.notReadyWhy}。不用 AI 的功能照样能用。'),
+            MzCard(
+              hue: z.data,
+              margin: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                '还没设好 AI：${AiConfig.notReadyWhy}。不用 AI 的功能照样能用。',
+                style: TextStyle(height: 1.6, color: z.data.ink),
+              ),
             ),
-          tile(
-            Icons.travel_explore_rounded,
-            '深度调研',
-            '一个题目 → 搜 B站 → 读字幕 → 带出处的调研报告',
-            const ResearchPage(),
-          ),
-          tile(
-            Icons.manage_search_rounded,
-            '搜我下过的',
-            '按意思找，比如「放松的歌」「讲导数的」',
-            const LocalSearchPage(),
-          ),
-          tile(
-            Icons.newspaper_rounded,
-            '关注更新摘要',
-            '关注的人新发的视频，每个三句话说清楚',
-            const DigestPage(),
-          ),
-          tile(
-            Icons.school_outlined,
-            '学习笔记本',
-            '多个视频一起问、学习计划、复习提醒',
-            const NotebooksPage(),
-          ),
-          tile(
-            Icons.library_music_outlined,
-            '听歌区',
-            '歌单、自动合集、AI 按心情挑歌',
-            const MusicHomePage(),
-          ),
-          tile(
-            Icons.data_usage_rounded,
-            'AI 用量和缓存',
-            '每天用了多少、清缓存',
-            const AiUsagePage(),
+          MzGroup(
+            children: [
+              tile(
+                Icons.travel_explore_rounded,
+                z.ai,
+                '深度调研',
+                '一个题目 → 搜 B站 → 读字幕 → 带出处的调研报告',
+                const ResearchPage(),
+              ),
+              tile(
+                Icons.manage_search_rounded,
+                z.find,
+                '搜我下过的',
+                '按意思找，比如「放松的歌」「讲导数的」',
+                const LocalSearchPage(),
+              ),
+              tile(
+                Icons.newspaper_rounded,
+                z.data,
+                '关注更新摘要',
+                '关注的人新发的视频，每个三句话说清楚',
+                const DigestPage(),
+              ),
+              tile(
+                Icons.school_outlined,
+                z.study,
+                '学习笔记本',
+                '多个视频一起问、学习计划、复习提醒',
+                const NotebooksPage(),
+              ),
+              tile(
+                Icons.library_music_outlined,
+                z.music,
+                '听歌区',
+                '歌单、自动合集、AI 按心情挑歌',
+                const MusicHomePage(),
+              ),
+              tile(
+                Icons.data_usage_rounded,
+                z.down,
+                'AI 用量和缓存',
+                '每天用了多少、清缓存',
+                const AiUsagePage(),
+              ),
+            ],
           ),
         ],
       ),

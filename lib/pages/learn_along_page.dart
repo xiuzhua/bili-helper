@@ -5,6 +5,8 @@ import '../ai_study.dart';
 import '../learn_along.dart';
 import 'study_page.dart' show QuizCard, errText, newQuizSeed;
 import '../adapt.dart';
+import 'study_kit.dart';
+import '../ui.dart';
 
 /// 停下来做题。[qs] 是正在出的题；做完 / 跳过后关掉，调用的地方接着放。
 /// [jump] 回到视频某秒再看（会先关掉这个弹窗）
@@ -113,7 +115,7 @@ class _StopQuizState extends State<StopQuiz> {
             ),
             const SizedBox(height: 12),
             if (snap.connectionState != ConnectionState.done) ...[
-              const LinearProgressIndicator(),
+              const MzBar(null),
               const SizedBox(height: 8),
               Text(
                 'AI 在按刚才这段出题…',
@@ -123,10 +125,9 @@ class _StopQuizState extends State<StopQuiz> {
               Text(errText(snap.error!), style: TextStyle(color: cs.error))
             else
               for (var i = 0; i < l.length; i++)
-                Card(
-                  margin: const EdgeInsets.symmetric(vertical: 6),
+                SoftCard(
                   child: Padding(
-                    padding: const EdgeInsets.all(12),
+                    padding: EdgeInsets.zero,
                     child: QuizCard(
                       no: i + 1,
                       q: l[i],
@@ -145,15 +146,18 @@ class _StopQuizState extends State<StopQuiz> {
                       ? '全对，这段学会啦 (๑•̀ㅂ•́)و✧'
                       : '错的 $wrong 道放进错题本了，明天复习。',
                   style: TextStyle(
-                    color: wrong == 0 ? Colors.green : cs.onSurfaceVariant,
+                    color: wrong == 0
+                        ? goodColor(context)
+                        : cs.onSurfaceVariant,
                   ),
                 ),
               ),
             const SizedBox(height: 12),
-            FilledButton.icon(
-              icon: const Icon(Icons.play_arrow_rounded),
-              label: Text(done || snap.hasError ? '接着看' : '先跳过，接着看'),
-              onPressed: () => Navigator.pop(context),
+            MzButton(
+              done || snap.hasError ? '接着看' : '先跳过，接着看',
+              icon: Icons.play_arrow_rounded,
+              wide: true,
+              onTap: () => Navigator.pop(context),
             ),
           ],
         );
