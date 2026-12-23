@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import '../cast.dart';
 import '../media.dart';
 import '../adapt.dart';
+import '../ui.dart';
+import 'now_widgets.dart';
 
 Future<void> showCastSheet(
   BuildContext context,
@@ -15,6 +17,7 @@ Future<void> showCastSheet(
   context: context,
   showDragHandle: true,
   isScrollControlled: true,
+  constraints: const BoxConstraints(maxWidth: 560),
   builder: (_) => _CastPanel(title: title, src: src),
 );
 
@@ -115,86 +118,118 @@ class _CastPanelState extends State<_CastPanel> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final z = context.mz;
     final c = _ctl;
+    final small = TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5, height: 1.5);
     return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-        child: SheetScroll(
+      child: SheetScroll(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                c == null ? '投屏到电视' : '正在投到「${c.dev.name}」',
-                style: Theme.of(context).textTheme.titleMedium,
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(c == null ? '投屏到电视' : '正在投到「${c.dev.name}」', style: serifStyle(23, color: cs.onSurface)),
+                        const SizedBox(height: 4),
+                        Text(
+                          c == null ? (_searching ? '正在找同一个 Wi-Fi 里的电视和盒子…' : '挑一台，画面就过去') : widget.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: small,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  MzIcon(c == null ? Icons.cast_rounded : Icons.cast_connected_rounded, hue: z.study, size: 48),
+                ],
               ),
-              const SizedBox(height: 8),
-              if (_searching) const LinearProgressIndicator(),
+              const SizedBox(height: 14),
+              if (_searching) ClipRRect(borderRadius: BorderRadius.circular(9), child: const LinearProgressIndicator(minHeight: 3)),
               if (_err.isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(_err, style: TextStyle(color: cs.error)),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Text(_err, style: TextStyle(color: cs.error, height: 1.5)),
                 ),
               if (c == null) ...[
                 for (final d in _devs)
-                  ListTile(
-                    leading: const Icon(Icons.tv_rounded),
-                    title: Text(d.name),
-                    subtitle: Text(d.host),
-                    onTap: _searching ? null : () => _cast(d),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Material(
+                      color: cs.onSurface.withValues(alpha: 0.05),
+                      borderRadius: BorderRadius.circular(Rd.l),
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                        leading: const Icon(Icons.tv_rounded),
+                        title: Text(d.name),
+                        subtitle: Text(d.host),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: _searching ? null : () => _cast(d),
+                      ),
+                    ),
                   ),
-                TextButton.icon(
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
                   icon: const Icon(Icons.refresh_rounded),
                   label: const Text('重新找'),
                   onPressed: _searching ? null : _search,
                 ),
-                Text(
-                  '手机要保持亮屏、App 开着，电视才能一直拿到画面。',
-                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
-                ),
+                const SizedBox(height: 10),
+                Text('手机要保持亮屏、App 开着，电视才能一直拿到画面。', style: small),
               ] else ...[
-                Slider(
-                  value: _dur.inSeconds <= 0
-                      ? 0
-                      : _pos.inSeconds.clamp(0, _dur.inSeconds).toDouble(),
-                  max: _dur.inSeconds <= 0 ? 1 : _dur.inSeconds.toDouble(),
-                  onChanged: _dur.inSeconds <= 0
-                      ? null
-                      : (v) =>
-                            setState(() => _pos = Duration(seconds: v.round())),
-                  onChangeEnd: (v) =>
-                      _act((c) => c.seek(Duration(seconds: v.round()))),
+                SeekBar(
+                  position: _pos,
+                  duration: _dur,
+                  playing: _playing,
+                  wave: false,
+                  active: cs.primary,
+                  track: cs.onSurface.withValues(alpha: 0.16),
+                  onSeek: (t) {
+                    setState(() => _pos = t);
+                    _act((c) => c.seek(t));
+                  },
                 ),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [Text(clock(_pos)), Text(clock(_dur))],
+                  children: [Text(clock(_pos), style: small), Text(clock(_dur), style: small)],
                 ),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     IconButton(
+                      tooltip: '后退 10 秒',
+                      iconSize: 30,
                       icon: const Icon(Icons.replay_10_rounded),
-                      onPressed: () =>
-                          _act((c) => c.seek(_pos - const Duration(seconds: 10))),
+                      onPressed: () => _act((c) => c.seek(_pos - const Duration(seconds: 10))),
                     ),
-                    IconButton.filled(
-                      iconSize: 36,
-                      icon: Icon(
-                        _playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                      ),
-                      onPressed: () async {
+                    const SizedBox(width: 20),
+                    PlayOrb(
+                      playing: _playing,
+                      size: 68,
+                      color: cs.primary,
+                      onColor: cs.onPrimary,
+                      onTap: () async {
                         await _act((c) => _playing ? c.pause() : c.play());
                         if (mounted) setState(() => _playing = !_playing);
                       },
                     ),
+                    const SizedBox(width: 20),
                     IconButton(
+                      tooltip: '快进 30 秒',
+                      iconSize: 30,
                       icon: const Icon(Icons.forward_30_rounded),
-                      onPressed: () =>
-                          _act((c) => c.seek(_pos + const Duration(seconds: 30))),
+                      onPressed: () => _act((c) => c.seek(_pos + const Duration(seconds: 30))),
                     ),
                   ],
                 ),
-                TextButton.icon(
+                const SizedBox(height: 16),
+                OutlinedButton.icon(
                   icon: const Icon(Icons.cast_connected_rounded),
                   label: const Text('停止投屏'),
                   onPressed: _stop,
