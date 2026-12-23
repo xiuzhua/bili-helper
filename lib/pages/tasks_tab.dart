@@ -253,51 +253,55 @@ class TasksTab extends StatelessWidget {
           ),
           const SizedBox(width: 18),
           Expanded(
-            child: Column(
-              children: [
-                for (final row in [
-                  [
-                    ('进行中', b.count(JobState.running), z.find.base),
-                    ('等待', b.count(JobState.waiting), cs.onSurfaceVariant),
-                    ('暂停', paused, z.ai.base),
-                  ],
-                  [
-                    ('完成', b.count(JobState.done), z.down.base),
-                    ('跳过', b.count(JobState.skipped), z.data.base),
-                    ('失败', b.count(JobState.failed), cs.error),
-                  ],
-                ]) ...[
-                  if (row.first.$1 == '完成') const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      for (final (t, n, c) in row)
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '$n',
-                                    style: Ty.num(
-                                      21,
-                                      color: n == 0 ? cs.outline : c,
+            // 六个数要一样大，大字号下封个顶
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.2,
+              child: Column(
+                children: [
+                  for (final row in [
+                    [
+                      ('进行中', b.count(JobState.running), z.find.base),
+                      ('等待', b.count(JobState.waiting), cs.onSurfaceVariant),
+                      ('暂停', paused, z.ai.base),
+                    ],
+                    [
+                      ('完成', b.count(JobState.done), z.down.base),
+                      ('跳过', b.count(JobState.skipped), z.data.base),
+                      ('失败', b.count(JobState.failed), cs.error),
+                    ],
+                  ]) ...[
+                    if (row.first.$1 == '完成') const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        for (final (t, n, c) in row)
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '$n',
+                                      style: Ty.num(
+                                        21,
+                                        color: n == 0 ? cs.outline : c,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 1),
-                                  Text(t, style: Ty.sub(context)),
-                                ],
+                                    const SizedBox(height: 1),
+                                    Text(t, style: Ty.sub(context)),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                    ],
-                  ),
+                      ],
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ],

@@ -323,27 +323,30 @@ class _MePageState extends State<MePage> {
                             const SizedBox(height: 14),
                             Padding(
                               padding: const EdgeInsets.only(left: 12),
-                              child: Row(
-                                children: [
-                                  stat(
-                                    s == null ? '-' : wanText(s.follower),
-                                    '粉丝',
-                                  ),
-                                  stat(
-                                    s == null ? '-' : wanText(s.following),
-                                    '关注',
-                                  ),
-                                  stat(
-                                    s == null ? '-' : wanText(s.dynamics),
-                                    '动态',
-                                  ),
-                                  stat(
-                                    nav.money % 1 == 0
-                                        ? nav.money.toStringAsFixed(0)
-                                        : nav.money.toStringAsFixed(1),
-                                    '硬币',
-                                  ),
-                                ],
+                              child: MediaQuery.withClampedTextScaling(
+                                maxScaleFactor: 1.2,
+                                child: Row(
+                                  children: [
+                                    stat(
+                                      s == null ? '-' : wanText(s.follower),
+                                      '粉丝',
+                                    ),
+                                    stat(
+                                      s == null ? '-' : wanText(s.following),
+                                      '关注',
+                                    ),
+                                    stat(
+                                      s == null ? '-' : wanText(s.dynamics),
+                                      '动态',
+                                    ),
+                                    stat(
+                                      nav.money % 1 == 0
+                                          ? nav.money.toStringAsFixed(0)
+                                          : nav.money.toStringAsFixed(1),
+                                      '硬币',
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ],
@@ -591,9 +594,8 @@ class _FeedViewState extends State<FeedView>
       if (!selecting && total != null) '已加载 ${_items.length}',
       if (_feed.note.isNotEmpty) _feed.note,
       if (_loadingAll) '· 正在加载全部…',
-      if (!_loadingAll && !selecting && _items.isNotEmpty)
-        '· 点选多个，长按预览 / 分享 / 挑分P',
-    ].join('　');
+      if (!_loadingAll && !selecting && _items.isNotEmpty) '· 点一下选中，长按看更多',
+    ].join(' ');
     final Widget body;
     if (_items.isEmpty && (_loading || _loadingAll)) {
       body = const Center(child: CatLoading());
