@@ -8,75 +8,57 @@ import '../adapt.dart';
 import '../catfood.dart';
 import '../ui.dart';
 
-/// 系统开了「减弱动态效果」就不动
-Duration calm(BuildContext c, int ms) => MediaQuery.disableAnimationsOf(c)
+/// 动画时长；系统开了「减弱动态效果」就是 0
+Duration calmMs(BuildContext c, int ms) => MediaQuery.disableAnimationsOf(c)
     ? Duration.zero
     : Duration(milliseconds: ms);
 
 /// 答对、做完用的绿：不刺眼，压在卡片上字也清楚
-Color goodColor(BuildContext c) =>
-    isDark(c) ? const Color(0xFF9DC590) : const Color(0xFF4A7A41);
+Color goodColor(BuildContext c) => c.mz.down.ink;
 
 Color badColor(BuildContext c) =>
-    isDark(c) ? const Color(0xFFE99A8E) : Theme.of(c).colorScheme.error;
+    isDark(c) ? const Color(0xFFF0A092) : Theme.of(c).colorScheme.error;
 
 /// 强调色叠在卡片上的浅底
-Color washOf(BuildContext c, Color x, [double a = 0.12]) => Color.alphaBlend(
-  x.withValues(alpha: isDark(c) ? a + 0.06 : a),
-  ticketFill(c),
-);
-
-/// 装饰浅底：亮色直接用主题的粉彩，暗色压到卡片里
-Color softTint(BuildContext c, Color tint) => isDark(c)
-    ? Color.lerp(ticketFill(c), tint, 0.16)!
-    : Color.lerp(ticketFill(c), tint, 0.8)!;
+Color washOf(BuildContext c, Color x, [double a = 0.12]) =>
+    Color.alphaBlend(x.withValues(alpha: isDark(c) ? a + 0.06 : a), c.mz.card);
 
 const kTab = [FontFeature.tabularFigures()];
 
-/// 一张安静的卡片：细边、没有阴影
+/// 学习区的标准卡片：就是公用的 [MzCard]，下面自带一点间距。
+/// 里面是一行行能点的内容时（padding 是 0），按下的水波纹也裁成圆角
 class SoftCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final EdgeInsetsGeometry margin;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
-  final Color? color;
-  final Color? line;
   final double radius;
   const SoftCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(16),
-    this.margin = const EdgeInsets.only(bottom: 12),
+    this.padding = const EdgeInsets.all(Sp.l),
+    this.margin = const EdgeInsets.only(bottom: Sp.m),
     this.onTap,
     this.onLongPress,
-    this.color,
-    this.line,
-    this.radius = 20,
+    this.radius = Rd.l,
   });
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: margin,
-    child: Material(
-      color: color ?? ticketFill(context),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(radius),
-        side: BorderSide(color: line ?? glassEdge(context)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: onTap == null && onLongPress == null
-          ? Padding(padding: padding, child: child)
-          : InkWell(
-              onTap: onTap,
-              onLongPress: onLongPress,
-              child: Padding(padding: padding, child: child),
-            ),
+  Widget build(BuildContext context) => MzCard(
+    margin: margin,
+    radius: radius,
+    padding: EdgeInsets.zero,
+    onTap: onTap,
+    onLongPress: onLongPress,
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(radius - 1),
+      child: Padding(padding: padding, child: child),
     ),
   );
 }
 
-/// 小节标题：左边标题，右边可以放一个动作
+/// 小节标题，右边可以放一个按钮
 class SectionHead extends StatelessWidget {
   final String title;
   final Widget? action;
@@ -84,64 +66,25 @@ class SectionHead extends StatelessWidget {
   const SectionHead(this.title, {super.key, this.action, this.sub = ''});
 
   @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 12, 0, 8),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 36),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(title, style: serifStyle(18, color: cs.onSurface)),
-                  if (sub.isNotEmpty)
-                    Text(
-                      sub,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            ?action,
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      MzSection(title, sub: sub, trailing: action);
 }
 
-/// 图标垫一块浅色
-class IconPad extends StatelessWidget {
-  final IconData icon;
-  final Color? tint;
-  final Color? fg;
-  final double size;
-  const IconPad(this.icon, {super.key, this.tint, this.fg, this.size = 40});
-
+/// 卡片里一行行之间的细线
+class RowLine extends StatelessWidget {
+  final double indent;
+  const RowLine({super.key, this.indent = 16});
   @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    decoration: BoxDecoration(
-      color: softTint(context, tint ?? context.tint.peach),
-      borderRadius: BorderRadius.circular(size * 0.32),
-    ),
-    child: Icon(
-      icon,
-      size: size * 0.52,
-      color: fg ?? Theme.of(context).colorScheme.onSurface,
-    ),
+  Widget build(BuildContext context) => Divider(
+    height: 1,
+    thickness: 1,
+    indent: indent,
+    endIndent: 16,
+    color: context.mz.edge,
   );
 }
 
-/// 进度圆环，第一次出现从 0 转到位，之后只补变化的那段
+/// 进度圆环；不给颜色就是主题的渐变
 class Ring extends StatelessWidget {
   final double value;
   final double size;
@@ -158,89 +101,15 @@ class Ring extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return RepaintBoundary(
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: value.clamp(0.0, 1.0)),
-        duration: calm(context, 700),
-        curve: Curves.easeOutCubic,
-        builder: (context, v, child) => CustomPaint(
-          painter: _RingPainter(
-            v,
-            stroke,
-            color ?? cs.primary,
-            cs.onSurface.withValues(alpha: isDark(context) ? 0.14 : 0.08),
-          ),
-          child: SizedBox(
-            width: size,
-            height: size,
-            child: Center(child: child),
-          ),
-        ),
-        child: child,
-      ),
-    );
-  }
-}
-
-class _RingPainter extends CustomPainter {
-  final double v, stroke;
-  final Color c, track;
-  _RingPainter(this.v, this.stroke, this.c, this.track);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final r = (size.shortestSide - stroke) / 2;
-    final o = size.center(Offset.zero);
-    final p = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..strokeCap = StrokeCap.round;
-    canvas.drawCircle(o, r, p..color = track);
-    if (v > 0) {
-      canvas.drawArc(
-        Rect.fromCircle(center: o, radius: r),
-        -math.pi / 2,
-        2 * math.pi * v,
-        false,
-        p..color = c,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_RingPainter o) =>
-      o.v != v || o.c != c || o.track != track || o.stroke != stroke;
-}
-
-/// 圆头进度条
-class SoftBar extends StatelessWidget {
-  final double value;
-  final double height;
-  final Color? color;
-  const SoftBar(this.value, {super.key, this.height = 6, this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: value.clamp(0.0, 1.0)),
-      duration: calm(context, 500),
-      curve: Curves.easeOutCubic,
-      builder: (context, v, _) => ClipRRect(
-        borderRadius: BorderRadius.circular(height),
-        child: LinearProgressIndicator(
-          value: v,
-          minHeight: height,
-          color: color ?? cs.primary,
-          backgroundColor: cs.onSurface.withValues(
-            alpha: isDark(context) ? 0.14 : 0.08,
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: MzRing(
+      value,
+      size: size,
+      stroke: stroke,
+      colors: color == null ? null : [color!, color!],
+      child: child,
+    ),
+  );
 }
 
 /// 小标签
@@ -286,7 +155,8 @@ class SoftTag extends StatelessWidget {
   }
 }
 
-/// 空的、出错的：猫粮模式放贴纸，平时放一个浅底图标
+/// 空的、出错的。短句直接用 [MzEmpty]；说明比较长的（怎么用、为什么没有），
+/// 图标缩小一点，字用正文的大小左右留宽，好读
 class QuietNote extends StatelessWidget {
   final String text;
   final IconData icon;
@@ -297,7 +167,7 @@ class QuietNote extends StatelessWidget {
   const QuietNote(
     this.text, {
     super.key,
-    this.icon = Icons.spa_outlined,
+    this.icon = Icons.pets_rounded,
     this.sticker = 'box',
     this.action,
     this.onAction,
@@ -307,6 +177,7 @@ class QuietNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final h = context.mz.study;
     return CenterScroll(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(32, 24, 32, 32),
@@ -314,41 +185,46 @@ class QuietNote extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (CatFood.on)
-              CatSticker(sticker, size: 132)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(Rd.xl),
+                child: CatSticker(sticker, size: 136),
+              )
             else
-              Container(
-                width: 72,
-                height: 72,
-                decoration: BoxDecoration(
-                  color: softTint(context, context.tint.lavender),
-                  shape: BoxShape.circle,
+              DecoratedBox(
+                decoration: ShapeDecoration(
+                  shape: const EarsBorder(radius: 28, ear: 14),
+                  color: h.soft,
                 ),
-                child: Icon(icon, size: 32, color: cs.onSurfaceVariant),
+                child: SizedBox(
+                  width: 88,
+                  height: 78,
+                  child: Icon(icon, size: 36, color: h.base),
+                ),
               ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 20),
             ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 360),
+              constraints: const BoxConstraints(maxWidth: 380),
               child: Text(
                 text,
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 14.5,
-                  height: 1.65,
+                  height: 1.7,
                   color: cs.onSurfaceVariant,
                 ),
               ),
             ),
             if (onAction != null) ...[
-              const SizedBox(height: 18),
+              const SizedBox(height: 20),
               tonal
-                  ? FilledButton.tonal(
+                  ? OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(132, 46),
+                      ),
                       onPressed: onAction,
                       child: Text(action ?? '好'),
                     )
-                  : FilledButton(
-                      onPressed: onAction,
-                      child: Text(action ?? '好'),
-                    ),
+                  : MzButton(action ?? '好', onTap: onAction),
             ],
           ],
         ),
@@ -377,59 +253,68 @@ class BigChoice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final fg = solid ? cs.onPrimary : color;
-    return Material(
-      color: solid ? color : washOf(context, color, 0.1),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: solid
-            ? BorderSide.none
-            : BorderSide(color: color.withValues(alpha: 0.35)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 60),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
+    final fg = solid ? Colors.white : color;
+    final r = BorderRadius.circular(Rd.l);
+    return MzPress(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: r,
+          gradient: solid ? context.mz.candyDeep : null,
+          color: solid ? null : washOf(context, color, 0.1),
+          border: solid
+              ? null
+              : Border.all(color: color.withValues(alpha: 0.32)),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: r,
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 60),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 9,
+                ),
+                child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (icon != null) ...[
-                      Icon(icon, size: 19, color: fg),
-                      const SizedBox(width: 6),
-                    ],
-                    Flexible(
-                      child: Text(
-                        label,
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (icon != null) ...[
+                          Icon(icon, size: 19, color: fg),
+                          const SizedBox(width: 6),
+                        ],
+                        Flexible(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: fg,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (sub.isNotEmpty)
+                      Text(
+                        sub,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          color: fg,
+                          fontSize: 12,
+                          color: fg.withValues(alpha: 0.82),
                         ),
                       ),
-                    ),
                   ],
                 ),
-                if (sub.isNotEmpty)
-                  Text(
-                    sub,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: fg.withValues(alpha: 0.82),
-                    ),
-                  ),
-              ],
+              ),
             ),
           ),
         ),
@@ -451,14 +336,14 @@ class StepBar extends StatelessWidget {
     final track = cs.onSurface.withValues(alpha: isDark(context) ? 0.16 : 0.09);
     // 太多格就看不清了，换成一整条
     if (marks.length > 40) {
-      return SoftBar(marks.isEmpty ? 0 : at / marks.length, height: 5);
+      return MzBar(marks.isEmpty ? 0 : at / marks.length, height: 5);
     }
     return Row(
       children: [
         for (var i = 0; i < marks.length; i++)
           Expanded(
             child: AnimatedContainer(
-              duration: calm(context, 220),
+              duration: calmMs(context, 220),
               height: 5,
               margin: EdgeInsets.only(left: i == 0 ? 0 : 3),
               decoration: BoxDecoration(
@@ -531,11 +416,10 @@ class FinishView extends StatelessWidget {
                                       children: [
                                         Text(
                                           '$right',
-                                          style: serifStyle(
+                                          style: Ty.num(
                                             44,
                                             color: cs.onSurface,
-                                            height: 1,
-                                          ).copyWith(fontFeatures: kTab),
+                                          ),
                                         ),
                                         const SizedBox(height: 4),
                                         Text(
@@ -554,7 +438,7 @@ class FinishView extends StatelessWidget {
                       Text(
                         title,
                         textAlign: TextAlign.center,
-                        style: serifStyle(24, color: cs.onSurface),
+                        style: Ty.page(context).copyWith(fontSize: 26),
                       ),
                       const SizedBox(height: 6),
                       Text(
@@ -583,10 +467,10 @@ class FinishView extends StatelessWidget {
                                         fit: BoxFit.scaleDown,
                                         child: Text(
                                           a,
-                                          style: serifStyle(
+                                          style: Ty.num(
                                             21,
                                             color: cs.onSurface,
-                                          ).copyWith(fontFeatures: kTab),
+                                          ),
                                         ),
                                       ),
                                       const SizedBox(height: 2),
@@ -668,17 +552,16 @@ class _PaperBurstState extends State<PaperBurst>
 
   @override
   Widget build(BuildContext context) {
-    final t = context.tint;
-    final cs = Theme.of(context).colorScheme;
+    final z = context.mz;
     return IgnorePointer(
       child: RepaintBoundary(
         child: CustomPaint(
           painter: _BurstPainter(_c, [
-            cs.primary,
-            goodColor(context),
-            t.indigoLight,
-            Color.lerp(t.lemon, cs.primary, 0.35)!,
-            t.plum,
+            z.find.base,
+            z.music.base,
+            z.data.base,
+            z.down.base,
+            z.study.base,
           ]),
         ),
       ),

@@ -275,26 +275,18 @@ class _WordsPageState extends State<WordsPage> {
                   ],
                 ),
                 const SizedBox(height: 16),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(50),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(15),
-                    ),
-                  ),
-                  onPressed: today.isEmpty
+                MzButton(
+                  left.isEmpty ? '今天的新词再过一遍' : '翻卡背新词（还剩 ${left.length} 个）',
+                  icon: Icons.play_arrow_rounded,
+                  wide: true,
+                  height: 52,
+                  onTap: today.isEmpty
                       ? null
                       : () => _session(
                           left.isEmpty ? today : left,
                           false,
                           '今天的新词',
                         ),
-                  child: Text(
-                    left.isEmpty ? '今天的新词再过一遍' : '翻卡背新词（还剩 ${left.length} 个）',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 15.5),
-                  ),
                 ),
                 const SizedBox(height: 10),
                 Row(
@@ -372,13 +364,7 @@ class _WordsPageState extends State<WordsPage> {
               child: Column(
                 children: [
                   for (final (i, c) in today.indexed) ...[
-                    if (i > 0)
-                      Divider(
-                        height: 1,
-                        indent: 50,
-                        endIndent: 16,
-                        color: glassEdge(context),
-                      ),
+                    if (i > 0) const RowLine(indent: 50),
                     _WordRow(
                       c,
                       done: graded.contains(c.key),
@@ -608,7 +594,7 @@ class _WordSessionPageState extends State<WordSessionPage>
     } else {
       _fly.animateTo(
         0,
-        duration: calm(context, 220),
+        duration: calmMs(context, 220),
         curve: Curves.easeOutCubic,
       );
     }
@@ -882,7 +868,7 @@ class _WordSessionPageState extends State<WordSessionPage>
             bottom: -7.0 * k,
             child: _Sheet(
               fill: Color.lerp(
-                ticketFill(context),
+                context.mz.card,
                 Theme.of(context).scaffoldBackgroundColor,
                 0.35 * k,
               ),
@@ -933,21 +919,8 @@ class _WordSessionPageState extends State<WordSessionPage>
   }
 
   Widget _controls(BuildContext context, WordCard c, {bool tall = false}) {
-    final cs = Theme.of(context).colorScheme;
     if (!_show) {
-      return SizedBox(
-        width: double.infinity,
-        child: FilledButton(
-          style: FilledButton.styleFrom(
-            minimumSize: const Size.fromHeight(60),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-            ),
-          ),
-          onPressed: _turn,
-          child: const Text('看意思', style: TextStyle(fontSize: 16)),
-        ),
-      );
+      return MzButton('看意思', wide: true, height: 60, onTap: _turn);
     }
     final no = BigChoice(
       label: '没记住',
@@ -960,7 +933,7 @@ class _WordSessionPageState extends State<WordSessionPage>
       label: '记住了',
       sub: _nextSeen(c),
       icon: Icons.check_rounded,
-      color: cs.primary,
+      color: context.mz.find.base,
       solid: true,
       onTap: () => _grade(true),
     );
@@ -1061,13 +1034,7 @@ class _WordSessionPageState extends State<WordSessionPage>
           ),
         if (_picked != null) ...[
           const SizedBox(height: 4),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(52),
-            ),
-            onPressed: _next,
-            child: const Text('下一个'),
-          ),
+          MzButton('下一个', wide: true, height: 52, onTap: _next),
         ],
       ],
     );
@@ -1084,7 +1051,7 @@ class _Sheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final base = fill ?? ticketFill(context);
+    final base = fill ?? context.mz.card;
     final t = tint;
     return Material(
       color: t == null
@@ -1094,8 +1061,8 @@ class _Sheet extends StatelessWidget {
         borderRadius: BorderRadius.circular(28),
         side: BorderSide(
           color: t == null
-              ? glassEdge(context)
-              : Color.lerp(glassEdge(context), t, power)!,
+              ? context.mz.edge
+              : Color.lerp(context.mz.edge, t, power)!,
         ),
       ),
       clipBehavior: Clip.antiAlias,
@@ -1402,13 +1369,7 @@ class _WrongWordsPageState extends State<WrongWordsPage> {
                   child: Column(
                     children: [
                       for (final (i, (c, p)) in l.indexed) ...[
-                        if (i > 0)
-                          Divider(
-                            height: 1,
-                            indent: 16,
-                            endIndent: 16,
-                            color: glassEdge(context),
-                          ),
+                        if (i > 0) const RowLine(),
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 8, 6, 8),
                           child: Row(

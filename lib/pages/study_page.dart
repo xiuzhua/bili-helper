@@ -918,7 +918,7 @@ ButtonStyle optionStyle(BuildContext context, Color? mark) =>
       padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
       backgroundColor: mark == null ? null : washOf(context, mark, 0.1),
       side: BorderSide(
-        color: mark?.withValues(alpha: 0.55) ?? glassEdge(context),
+        color: mark?.withValues(alpha: 0.55) ?? context.mz.edge,
         width: mark == null ? 1 : 1.4,
       ),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
@@ -944,7 +944,7 @@ class OptionBadge extends StatelessWidget {
         color: c ?? cs.onSurface.withValues(alpha: 0.06),
       ),
       child: icon != null
-          ? Icon(icon, size: 18, color: ticketFill(context))
+          ? Icon(icon, size: 18, color: context.mz.card)
           : Text(
               letter,
               textScaler: TextScaler.noScaling,
@@ -1476,16 +1476,12 @@ class _WrongBookPageState extends State<WrongBookPage> {
     }
     return Padding(
       padding: const EdgeInsets.only(bottom: 12, top: 4),
-      child: FilledButton.icon(
-        style: FilledButton.styleFrom(
-          minimumSize: const Size.fromHeight(50),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(15),
-          ),
-        ),
-        icon: const Icon(Icons.view_carousel_outlined),
-        label: const Text('一道一道来'),
-        onPressed: () async {
+      child: MzButton(
+        '一道一道来',
+        icon: Icons.play_arrow_rounded,
+        wide: true,
+        height: 50,
+        onTap: () async {
           await Navigator.push(
             context,
             MaterialPageRoute(builder: (_) => WrongReviewPage(items: all)),

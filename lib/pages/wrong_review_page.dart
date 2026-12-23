@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../ai_learn.dart';
 import '../ai_study.dart';
 import '../api.dart';
+import '../ui.dart';
 import 'ai_learn_pages.dart';
 import 'player_page.dart';
 import 'study_kit.dart';
@@ -121,7 +122,7 @@ class _WrongReviewPageState extends State<WrongReviewPage> {
           ),
           Expanded(
             child: AnimatedSwitcher(
-              duration: calm(context, 240),
+              duration: calmMs(context, 240),
               switchInCurve: Curves.easeOutCubic,
               transitionBuilder: (ch, a) => FadeTransition(
                 opacity: a,
@@ -249,15 +250,11 @@ class _WrongReviewPageState extends State<WrongReviewPage> {
                             onPressed: _next,
                             child: const Text('先跳过', maxLines: 1),
                           )
-                        : FilledButton(
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size.fromHeight(50),
-                            ),
-                            onPressed: _next,
-                            child: Text(
-                              _i + 1 < _l.length ? '下一道' : '看结果',
-                              maxLines: 1,
-                            ),
+                        : MzButton(
+                            _i + 1 < _l.length ? '下一道' : '看结果',
+                            wide: true,
+                            height: 50,
+                            onTap: _next,
                           ),
                   ),
                 ],
