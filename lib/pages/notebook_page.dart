@@ -482,53 +482,96 @@ class _SrcList extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final d = data;
     return ListView(
-      padding: padSafe(context, const EdgeInsets.only(bottom: 32)),
+      padding: padSafe(context, const EdgeInsets.fromLTRB(16, 8, 16, 32)),
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
           child: Text(
             d == null
                 ? '在读字幕…'
                 : '${nb.srcs.length} 个视频，${d.readable} 个有字幕能读。勾上「学完了」就开始按遗忘曲线提醒复习。',
-            style: TextStyle(color: cs.onSurfaceVariant),
+            style: TextStyle(height: 1.6, color: cs.onSurfaceVariant),
           ),
         ),
-        for (var i = 0; i < nb.srcs.length; i++)
-          () {
-            final s = nb.srcs[i];
-            final learned = nb.learned[s.bvid];
-            final next = learned == null
-                ? null
-                : Review.nextDue(learned, nb.reviewed[s.bvid] ?? 0);
-            final noSub = d != null && d.lines[i].isEmpty;
-            return CheckboxListTile(
-              value: learned != null,
-              onChanged: (v) async {
-                await Review.setLearned(nb, s, v ?? false);
-                onChanged();
-              },
-              controlAffinity: ListTileControlAffinity.leading,
-              title: Text(
-                'V${i + 1} ${s.title}',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: Text(
-                [
-                  if (s.sec > 0) mmss(s.sec),
-                  if (noSub) '没字幕',
-                  if (learned != null)
-                    next == null ? '复习完了' : '下次复习 ${next.month}月${next.day}日',
-                ].join(' · '),
-              ),
-              secondary: IconButton(
-                tooltip: '学这个视频',
-                icon: const Icon(Icons.school_outlined),
-                onPressed: () => openStudy(context, s.video, cid: s.cid),
-              ),
-            );
-          }(),
+        SoftCard(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            children: [
+              for (var i = 0; i < nb.srcs.length; i++) ...[
+                if (i > 0) const RowLine(indent: 54),
+                _row(context, i),
+              ],
+            ],
+          ),
+        ),
       ],
+    );
+  }
+
+  Widget _row(BuildContext context, int i) {
+    final d = data;
+    final s = nb.srcs[i];
+    final learned = nb.learned[s.bvid];
+    final next = learned == null
+        ? null
+        : Review.nextDue(learned, nb.reviewed[s.bvid] ?? 0);
+    final noSub = d != null && d.lines[i].isEmpty;
+    return InkWell(
+      onTap: () => openStudy(context, s.video, cid: s.cid),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(6, 6, 8, 6),
+        child: Row(
+          children: [
+            Tooltip(
+              message: '学完了',
+              child: Checkbox(
+                value: learned != null,
+                shape: const CircleBorder(),
+                activeColor: goodColor(context),
+                checkColor: context.mz.card,
+                onChanged: (v) async {
+                  await Review.setLearned(nb, s, v ?? false);
+                  onChanged();
+                },
+              ),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'V${i + 1} ${s.title}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Ty.row(context),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    [
+                      if (s.sec > 0) mmss(s.sec),
+                      if (noSub) '没字幕',
+                      if (learned != null)
+                        next == null
+                            ? '复习完了'
+                            : '下次复习 ${next.month}月${next.day}日',
+                    ].join(' · '),
+                    style: Ty.sub(context),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: '学这个视频',
+              icon: Icon(
+                Icons.play_circle_rounded,
+                size: 28,
+                color: context.mz.study.base,
+              ),
+              onPressed: () => openStudy(context, s.video, cid: s.cid),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

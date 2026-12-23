@@ -523,8 +523,10 @@ class _DiagnosisPageState extends State<DiagnosisPage> {
   @override
   Widget build(BuildContext context) {
     final stats = Diagnosis.stats(_all, _tags);
+    final z = context.mz;
+    int miss(TopicStat x) => x.qs.fold(0, (a, q) => a + q.wrong);
+    final most = stats.fold(0, (a, x) => miss(x) > a ? miss(x) : a);
     final untagged = _all.where((q) => !_tags.containsKey(q.key)).length;
-    final t = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(title: const Text('错题考点诊断')),
       body: _all.isEmpty
@@ -535,17 +537,18 @@ class _DiagnosisPageState extends State<DiagnosisPage> {
                 const EdgeInsets.fromLTRB(16, 12, 16, 32),
               ),
               children: [
-                Text('一共 ${_all.length} 道错题', style: t.titleMedium),
+                Text('一共 ${_all.length} 道错题', style: Ty.card(context)),
                 if (untagged > 0) ...[
                   _note(
                     context,
                     '还有 $untagged 道没标考点。AI 会给每道题标上科目和考点（用便宜的那个模型）。',
                   ),
                   const SizedBox(height: 8),
-                  FilledButton.icon(
-                    onPressed: _busy || !AiConfig.current.ready ? null : _tag,
-                    icon: const Icon(Icons.auto_awesome_outlined),
-                    label: const Text('标考点'),
+                  MzButton(
+                    '标考点',
+                    icon: Icons.auto_awesome_outlined,
+                    wide: true,
+                    onTap: _busy || !AiConfig.current.ready ? null : _tag,
                   ),
                   if (!AiConfig.current.ready)
                     _note(context, AiConfig.notReadyWhy),
@@ -564,21 +567,26 @@ class _DiagnosisPageState extends State<DiagnosisPage> {
                   ),
                 const SizedBox(height: 12),
                 for (final (i, s) in stats.indexed)
-                  Card(
-                    color: i < 3 && s.topic != '未分类'
-                        ? Theme.of(
-                            context,
-                          ).colorScheme.errorContainer.withValues(alpha: 0.35)
-                        : null,
+                  SoftCard(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
                     child: Padding(
-                      padding: const EdgeInsets.all(12),
+                      padding: EdgeInsets.zero,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             '${s.subject} · ${s.topic}',
-                            style: t.titleSmall,
+                            style: Ty.row(context).copyWith(fontSize: 15.5),
                           ),
+                          const SizedBox(height: 8),
+                          // 条越长，这块错得越多（和最多的那块比）
+                          MzBar(
+                            most == 0 ? 0 : miss(s) / most,
+                            gradient: LinearGradient(
+                              colors: [z.music.base, z.find.base],
+                            ),
+                          ),
+                          const SizedBox(height: 4),
                           _note(
                             context,
                             '${s.qs.length} 道题，一共错了 ${s.qs.fold(0, (a, q) => a + q.wrong)} 次'
@@ -1195,21 +1203,47 @@ class _SnapPageState extends State<SnapPage> {
       body: ListView(
         padding: padSafe(context, const EdgeInsets.fromLTRB(16, 12, 16, 32)),
         children: [
-          _note(
-            context,
-            '选一张题目照片（可以先用相机拍好，题目拍清楚、拍正）。AI 认出考点、讲思路，再去 B站 找讲这个考点的视频。模型要能看图。',
+          // 还没选照片时整块都能点
+          if (_img == null)
+            SoftCard(
+              radius: Rd.xl,
+              onTap: _busy || !AiConfig.current.ready ? null : _pick,
+              padding: const EdgeInsets.fromLTRB(20, 28, 20, 24),
+              child: Column(
+                children: [
+                  MzIcon(
+                    Icons.photo_camera_rounded,
+                    hue: context.mz.find,
+                    size: 64,
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    '选一张题目照片（可以先用相机拍好，题目拍清楚、拍正）。AI 认出考点、讲思路，再去 B站 找讲这个考点的视频。模型要能看图。',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      height: 1.65,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          MzButton(
+            _img == null ? '选题目照片' : '换一张',
+            icon: Icons.add_photo_alternate_outlined,
+            wide: true,
+            height: 50,
+            onTap: _busy || !AiConfig.current.ready ? null : _pick,
           ),
-          const SizedBox(height: 10),
-          FilledButton.icon(
-            onPressed: _busy || !AiConfig.current.ready ? null : _pick,
-            icon: const Icon(Icons.add_photo_alternate_outlined),
-            label: Text(_img == null ? '选题目照片' : '换一张'),
-          ),
-          if (!AiConfig.current.ready) _note(context, AiConfig.notReadyWhy),
+          if (!AiConfig.current.ready)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: _note(context, AiConfig.notReadyWhy),
+            ),
           if (_img != null) ...[
             const SizedBox(height: 12),
             ClipRRect(
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(Rd.m),
               child: Image.file(File(_img!), height: 200, fit: BoxFit.contain),
             ),
           ],
@@ -1227,7 +1261,7 @@ class _SnapPageState extends State<SnapPage> {
             const SizedBox(height: 16),
             Text(
               '${r.subject.isEmpty ? '' : '${r.subject} · '}${r.topic}',
-              style: t.titleMedium,
+              style: Ty.card(context),
             ),
             if (r.question.isNotEmpty) ...[
               const SizedBox(height: 6),
@@ -1237,7 +1271,7 @@ class _SnapPageState extends State<SnapPage> {
                   : SelectableText(r.question, style: t.bodySmall),
             ],
             const SizedBox(height: 8),
-            MdView(r.idea, fontSize: 14.5),
+            MdView(r.idea),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
@@ -1272,7 +1306,7 @@ class _SnapPageState extends State<SnapPage> {
             ),
             if (_vids.isNotEmpty) ...[
               const SizedBox(height: 12),
-              Text('讲这个考点的视频', style: t.titleSmall),
+              Text('讲这个考点的视频', style: Ty.section(context)),
               for (final v in _vids)
                 VideoTile(
                   v,

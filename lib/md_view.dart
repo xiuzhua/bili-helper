@@ -127,7 +127,10 @@ class _MdViewState extends State<MdView> {
       }
       final block = texBlockOf(line);
       if (block != null) {
-        out.add(TexBlock(block, base));
+        // 单独一行的公式放大一点，手机上看得清上下标
+        out.add(
+          TexBlock(block, base.copyWith(fontSize: widget.fontSize * 1.15)),
+        );
         continue;
       }
       final h = _h.firstMatch(line);
