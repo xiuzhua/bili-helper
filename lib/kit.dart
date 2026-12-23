@@ -182,7 +182,8 @@ class MzColors {
     final b = t.candyB ?? t.plum;
     Hue hue(Color raw) {
       // 换了别的风格时往强调色靠一点，看着是一家的
-      final c = t.candyA != null ? raw : Color.lerp(raw, t.indigo, 0.16)!;
+      final own = t.deepB == const Color(0xFFDD3F78);
+      final c = own ? raw : Color.lerp(raw, t.deepB ?? t.indigo, 0.14)!;
       return Hue(
         dark ? Color.lerp(c, Colors.white, 0.16)! : c,
         Color.lerp(card, c, dark ? 0.24 : 0.13)!,
@@ -208,9 +209,10 @@ class MzColors {
           ? Color.lerp(card, Colors.white, 0.09)!
           : cs.outlineVariant.withValues(alpha: 0.75),
       candy: g(a, b),
-      candyDeep: t.candyA == null
-          ? g(t.indigo, Color.lerp(t.indigo, t.plum, 0.7)!)
-          : g(const Color(0xFFEE6A2B), const Color(0xFFDD3F78)),
+      candyDeep: g(
+        t.deepA ?? t.indigo,
+        t.deepB ?? Color.lerp(t.indigo, t.plum, 0.7)!,
+      ),
       music: hue(const Color(0xFFDD3F78)),
       study: hue(const Color(0xFF3A73D9)),
       down: hue(const Color(0xFF1F9468)),

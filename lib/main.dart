@@ -800,11 +800,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           // 听歌页自己有一条
           if (_tab != _musicTab)
             side
-                ? const MiniPlayer()
+                ? const MiniPlayer(hero: false)
                 : MediaQuery.removePadding(
                     context: context,
                     removeBottom: true,
-                    child: const MiniPlayer(),
+                    child: const MiniPlayer(hero: false),
                   ),
           if (!side)
             ListenableBuilder(
@@ -1583,7 +1583,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     item(
                       Icons.graphic_eq_rounded,
                       '正在听',
-                      () => _push(const AudioPage()),
+                      () {
+                        _closeDrawer();
+                        openAudioPage(context);
+                      },
                     ),
                   if (Music.I.liked.isNotEmpty)
                     item(

@@ -976,10 +976,10 @@ class _FanCarouselState extends State<FanCarousel>
                               child: Transform.scale(
                                 scale: (1 - 0.13 * ad) * (0.86 + 0.14 * rise),
                                 child: Opacity(
-                                  opacity: ((1 - 0.12 * ad) * rise).clamp(
+                                  opacity: rise.clamp(
                                     0.0,
                                     1.0,
-                                  ),
+                                  ), // 停下来就是 1，不多开离屏层
                                   child: card,
                                 ),
                               ),

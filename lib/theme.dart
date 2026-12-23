@@ -109,9 +109,14 @@ class Tints extends ThemeExtension<Tints> {
   /// 主渐变的两头（进度条、圆环这类装饰）；没给就从 indigoLight / plum 算
   final Color? candyA, candyB;
 
+  /// 上面要压白字的那条渐变（主按钮、选中项）；没给就从 indigo / plum 算
+  final Color? deepA, deepB;
+
   const Tints({
     this.candyA,
     this.candyB,
+    this.deepA,
+    this.deepB,
     required this.terracotta,
     required this.indigo,
     required this.indigoLight,
@@ -184,6 +189,8 @@ class Tints extends ThemeExtension<Tints> {
   }) => Tints(
     candyA: candyA ?? this.candyA,
     candyB: candyB ?? this.candyB,
+    deepA: deepA,
+    deepB: deepB,
     terracotta: terracotta ?? this.terracotta,
     indigo: indigo ?? this.indigo,
     indigoLight: indigoLight ?? this.indigoLight,
@@ -210,6 +217,8 @@ class Tints extends ThemeExtension<Tints> {
     return Tints(
       candyA: Color.lerp(candyA, o.candyA, t),
       candyB: Color.lerp(candyB, o.candyB, t),
+      deepA: Color.lerp(deepA, o.deepA, t),
+      deepB: Color.lerp(deepB, o.deepB, t),
       terracotta: l(terracotta, o.terracotta),
       indigo: l(indigo, o.indigo),
       indigoLight: l(indigoLight, o.indigoLight),
@@ -308,6 +317,8 @@ const _miaoLight = Tints(
   band: Color(0xFFFFEADB),
   candyA: Color(0xFFFFA04C),
   candyB: Color(0xFFFF5F8F),
+  deepA: Color(0xFFEE6A2B),
+  deepB: Color(0xFFDD3F78),
 );
 
 Look _miao(Brightness b) {
@@ -458,6 +469,21 @@ Look _warm(Brightness b) {
 
 // ---------------- 种子色（壁纸取色 / 自选色）：Material 3 自动配色 ----------------
 
+/// 把颜色压深到能压白字（对比度 3.2 以上），色相不变
+Color _forWhite(Color c) {
+  var h = HSLColor.fromColor(c);
+  while (h.lightness > 0.05 &&
+      1.05 / (h.toColor().computeLuminance() + 0.05) < 3.2) {
+    h = h.withLightness(h.lightness - 0.02);
+  }
+  return h.toColor();
+}
+
+Color _turn(Color c, double deg) {
+  final h = HSLColor.fromColor(c);
+  return h.withHue((h.hue + deg) % 360).toColor();
+}
+
 Look _seeded(Color seed, Brightness b) {
   final dark = b == Brightness.dark;
   final s = ColorScheme.fromSeed(seedColor: seed, brightness: b);
@@ -489,6 +515,11 @@ Look _seeded(Color seed, Brightness b) {
     surfDark: darkCard,
     sheet: card,
     band: dark ? s.secondaryContainer : l.secondaryContainer,
+    // M3 会把种子色调灰；渐变直接用种子色本人，挑粉色就是粉色
+    candyA: _turn(seed, 22),
+    candyB: seed,
+    deepA: _forWhite(_turn(seed, 22)),
+    deepB: _forWhite(_turn(seed, -8)),
   );
   return Look(
     brightness: b,

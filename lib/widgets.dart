@@ -61,16 +61,6 @@ class Cover extends StatelessWidget {
                 fit: BoxFit.cover,
                 cacheWidth: 360, // 限制解码尺寸，老机器省内存
                 errorBuilder: (_, _, _) => _noCover(context, bg),
-                frameBuilder: (_, child, frame, sync) => sync || calm(context)
-                    ? child
-                    : ColoredBox(
-                        color: bg,
-                        child: AnimatedOpacity(
-                          opacity: frame == null ? 0 : 1,
-                          duration: Mo.base,
-                          child: child,
-                        ),
-                      ),
               ),
         if (v.duration.isNotEmpty || v.play.isNotEmpty)
           const Positioned(
