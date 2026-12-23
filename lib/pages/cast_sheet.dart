@@ -120,7 +120,11 @@ class _CastPanelState extends State<_CastPanel> {
     final cs = Theme.of(context).colorScheme;
     final z = context.mz;
     final c = _ctl;
-    final small = TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5, height: 1.5);
+    final small = TextStyle(
+      color: cs.onSurfaceVariant,
+      fontSize: 12.5,
+      height: 1.5,
+    );
     return SafeArea(
       child: SheetScroll(
         child: Padding(
@@ -135,10 +139,17 @@ class _CastPanelState extends State<_CastPanel> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(c == null ? '投屏到电视' : '正在投到「${c.dev.name}」', style: serifStyle(23, color: cs.onSurface)),
+                        Text(
+                          c == null ? '投屏到电视' : '正在投到「${c.dev.name}」',
+                          style: serifStyle(23, color: cs.onSurface),
+                        ),
                         const SizedBox(height: 4),
                         Text(
-                          c == null ? (_searching ? '正在找同一个 Wi-Fi 里的电视和盒子…' : '挑一台，画面就过去') : widget.title,
+                          c == null
+                              ? (_searching
+                                    ? '正在找同一个 Wi-Fi 里的电视和盒子…'
+                                    : '挑一台，画面就过去')
+                              : widget.title,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: small,
@@ -147,15 +158,28 @@ class _CastPanelState extends State<_CastPanel> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  MzIcon(c == null ? Icons.cast_rounded : Icons.cast_connected_rounded, hue: z.study, size: 48),
+                  MzIcon(
+                    c == null
+                        ? Icons.cast_rounded
+                        : Icons.cast_connected_rounded,
+                    hue: z.study,
+                    size: 48,
+                  ),
                 ],
               ),
               const SizedBox(height: 14),
-              if (_searching) ClipRRect(borderRadius: BorderRadius.circular(9), child: const LinearProgressIndicator(minHeight: 3)),
+              if (_searching)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(9),
+                  child: const LinearProgressIndicator(minHeight: 3),
+                ),
               if (_err.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Text(_err, style: TextStyle(color: cs.error, height: 1.5)),
+                  child: Text(
+                    _err,
+                    style: TextStyle(color: cs.error, height: 1.5),
+                  ),
                 ),
               if (c == null) ...[
                 for (final d in _devs)
@@ -197,7 +221,10 @@ class _CastPanelState extends State<_CastPanel> {
                 ),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [Text(clock(_pos), style: small), Text(clock(_dur), style: small)],
+                  children: [
+                    Text(clock(_pos), style: small),
+                    Text(clock(_dur), style: small),
+                  ],
                 ),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -206,7 +233,9 @@ class _CastPanelState extends State<_CastPanel> {
                       tooltip: '后退 10 秒',
                       iconSize: 30,
                       icon: const Icon(Icons.replay_10_rounded),
-                      onPressed: () => _act((c) => c.seek(_pos - const Duration(seconds: 10))),
+                      onPressed: () => _act(
+                        (c) => c.seek(_pos - const Duration(seconds: 10)),
+                      ),
                     ),
                     const SizedBox(width: 20),
                     PlayOrb(
@@ -224,7 +253,9 @@ class _CastPanelState extends State<_CastPanel> {
                       tooltip: '快进 30 秒',
                       iconSize: 30,
                       icon: const Icon(Icons.forward_30_rounded),
-                      onPressed: () => _act((c) => c.seek(_pos + const Duration(seconds: 30))),
+                      onPressed: () => _act(
+                        (c) => c.seek(_pos + const Duration(seconds: 30)),
+                      ),
                     ),
                   ],
                 ),

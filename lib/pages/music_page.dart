@@ -30,7 +30,12 @@ void openMusic(BuildContext context) => Navigator.push(
 );
 
 /// 封面：网络图、本机图，都没有就放个音符。[height] 不写就是方的
-Widget songCover(String c, {double size = 48, double? height, double radius = 8}) {
+Widget songCover(
+  String c, {
+  double size = 48,
+  double? height,
+  double radius = 8,
+}) {
   final h = height ?? size;
   return ClipRRect(
     borderRadius: BorderRadius.circular(radius),
@@ -42,7 +47,11 @@ Widget songCover(String c, {double size = 48, double? height, double radius = 8}
           final cs = Theme.of(context).colorScheme;
           final fallback = ColoredBox(
             color: cs.surfaceContainerHighest,
-            child: Icon(Icons.music_note_rounded, size: (h < size ? h : size) * 0.46, color: cs.onSurfaceVariant),
+            child: Icon(
+              Icons.music_note_rounded,
+              size: (h < size ? h : size) * 0.46,
+              color: cs.onSurfaceVariant,
+            ),
           );
           final p = coverProvider(c);
           if (p == null) return fallback;
@@ -54,7 +63,9 @@ Widget songCover(String c, {double size = 48, double? height, double radius = 8}
             fit: BoxFit.cover,
             gaplessPlayback: true,
             errorBuilder: (_, _, _) => fallback,
-            frameBuilder: (_, child, frame, sync) => frame == null && !sync ? ColoredBox(color: cs.surfaceContainerHighest) : child,
+            frameBuilder: (_, child, frame, sync) => frame == null && !sync
+                ? ColoredBox(color: cs.surfaceContainerHighest)
+                : child,
           );
         },
       ),
@@ -106,35 +117,67 @@ Future<void> addToPlaylistSheet(BuildContext context, List<Song> songs) async {
   final pick = await showModalBottomSheet<String>(
     context: context,
     showDragHandle: true,
-    builder: (ctx) => SafeArea(
-      child: ListView(
-        shrinkWrap: true,
-        children: [
-          ListTile(
-            title: Text(
-              songs.length == 1
-                  ? '把《${songs.first.title}》加到…'
-                  : '把这 ${songs.length} 首加到…',
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.add_rounded),
-            title: const Text('新建歌单'),
-            onTap: () => Navigator.pop(ctx, ''),
-          ),
-          for (final p in pls)
-            ListTile(
-              leading: songCover(
-                p.cover.isNotEmpty ? p.cover : _firstCover(p.songs),
-                size: 40,
+    isScrollControlled: true,
+    constraints: const BoxConstraints(maxWidth: 640),
+    builder: (ctx) {
+      final cs = Theme.of(ctx).colorScheme;
+      Widget row(Widget lead, String t, String? sub, String v) => ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 3),
+        leading: lead,
+        title: Text(t, maxLines: 1, overflow: TextOverflow.ellipsis),
+        subtitle: sub == null
+            ? null
+            : Text(
+                sub,
+                style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5),
               ),
-              title: Text(p.name),
-              subtitle: Text('${p.songs.length} 首'),
-              onTap: () => Navigator.pop(ctx, p.id),
-            ),
-        ],
-      ),
-    ),
+        onTap: () => Navigator.pop(ctx, v),
+      );
+      return SafeArea(
+        child: SheetScroll(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),
+                child: Text(
+                  songs.length == 1
+                      ? '把《${songs.first.title}》加到…'
+                      : '把这 ${songs.length} 首加到…',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: serifStyle(21, color: cs.onSurface),
+                ),
+              ),
+              row(
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: cs.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: SizedBox.square(
+                    dimension: 48,
+                    child: Icon(Icons.add_rounded, color: cs.primary),
+                  ),
+                ),
+                '新建歌单',
+                null,
+                '',
+              ),
+              for (final p in pls)
+                row(
+                  MixCover(own: p.cover, songs: p.songs, size: 48, radius: 13),
+                  p.name,
+                  '${p.songs.length} 首',
+                  p.id,
+                ),
+              const SizedBox(height: 12),
+            ],
+          ),
+        ),
+      );
+    },
   );
   if (pick == null || !context.mounted) return;
   if (pick.isEmpty) {
@@ -241,14 +284,44 @@ class _AboutState extends State<_About> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
       children: [
-        Text('这首歌的故事', style: serifStyle(19, color: cs.onSurface)),
-        Text(widget.song.title, style: TextStyle(color: cs.onSurfaceVariant)),
-        const SizedBox(height: 12),
+        Row(
+          children: [
+            songCover(widget.song.cover, size: 84, height: 56, radius: 14),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('这首歌的故事', style: serifStyle(21, color: cs.onSurface)),
+                  const SizedBox(height: 2),
+                  Text(
+                    widget.song.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
         if (_err.isNotEmpty) msgView(_err, retry: _run),
         if (_text.isEmpty && _busy && _err.isEmpty)
-          const LinearProgressIndicator(),
+          const MzShimmer(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                MzSkel(height: 14),
+                SizedBox(height: 12),
+                MzSkel(height: 14),
+                SizedBox(height: 12),
+                MzSkel(height: 14, width: 200),
+              ],
+            ),
+          ),
         if (_text.isNotEmpty) MdView(_text),
         const SizedBox(height: 12),
         Text(
@@ -321,7 +394,12 @@ class _MiniBar extends StatelessWidget {
                                 enabled: hero,
                                 child: Hero(
                                   tag: nowCoverTag,
-                                  child: NowCover(cover: cur.cover, tone: tone, radius: 13, decode: 72),
+                                  child: NowCover(
+                                    cover: cur.cover,
+                                    tone: tone,
+                                    radius: 13,
+                                    decode: 72,
+                                  ),
                                 ),
                               ),
                             ),
@@ -335,14 +413,23 @@ class _MiniBar extends StatelessWidget {
                                     cur.title,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(color: tone.on, fontSize: 14.5, fontWeight: FontWeight.w600, height: 1.25),
+                                    style: TextStyle(
+                                      color: tone.on,
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w600,
+                                      height: 1.25,
+                                    ),
                                   ),
                                   if (cur.artist.isNotEmpty)
                                     Text(
                                       cur.artist,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(color: tone.sub, fontSize: 12, height: 1.3),
+                                      style: TextStyle(
+                                        color: tone.sub,
+                                        fontSize: 12,
+                                        height: 1.3,
+                                      ),
                                     ),
                                 ],
                               ),
@@ -351,7 +438,11 @@ class _MiniBar extends StatelessWidget {
                               tooltip: playing ? '暂停' : '播放',
                               color: tone.on,
                               iconSize: 28,
-                              icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                              icon: Icon(
+                                playing
+                                    ? Icons.pause_rounded
+                                    : Icons.play_arrow_rounded,
+                              ),
                               onPressed: playing ? p.pause : p.play,
                             ),
                             IconButton(
@@ -449,8 +540,13 @@ class LikeButton extends StatefulWidget {
   State<LikeButton> createState() => _LikeButtonState();
 }
 
-class _LikeButtonState extends State<LikeButton> with SingleTickerProviderStateMixin {
-  late final _pop = AnimationController(vsync: this, duration: const Duration(milliseconds: 420), value: 1);
+class _LikeButtonState extends State<LikeButton>
+    with SingleTickerProviderStateMixin {
+  late final _pop = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 420),
+    value: 1,
+  );
 
   @override
   void dispose() {
@@ -466,8 +562,20 @@ class _LikeButtonState extends State<LikeButton> with SingleTickerProviderStateM
       iconSize: widget.size,
       icon: ScaleTransition(
         scale: TweenSequence([
-          TweenSequenceItem(tween: Tween(begin: 1.0, end: 1.32).chain(CurveTween(curve: Curves.easeOut)), weight: 35),
-          TweenSequenceItem(tween: Tween(begin: 1.32, end: 1.0).chain(CurveTween(curve: Curves.elasticOut)), weight: 65),
+          TweenSequenceItem(
+            tween: Tween(
+              begin: 1.0,
+              end: 1.32,
+            ).chain(CurveTween(curve: Curves.easeOut)),
+            weight: 35,
+          ),
+          TweenSequenceItem(
+            tween: Tween(
+              begin: 1.32,
+              end: 1.0,
+            ).chain(CurveTween(curve: Curves.elasticOut)),
+            weight: 65,
+          ),
         ]).animate(_pop),
         child: Icon(
           on ? Icons.favorite_rounded : Icons.favorite_border_rounded,
@@ -478,7 +586,8 @@ class _LikeButtonState extends State<LikeButton> with SingleTickerProviderStateM
         final now = await Music.I.toggleLike(widget.song);
         if (!mounted) return;
         setState(() {});
-        if (now && !MediaQuery.disableAnimationsOf(this.context)) _pop.forward(from: 0);
+        if (now && !MediaQuery.disableAnimationsOf(this.context))
+          _pop.forward(from: 0);
       },
     );
   }
@@ -529,7 +638,10 @@ class _MusicHomePageState extends State<MusicHomePage> {
     for (final s in [..._lib, ..._liked, for (final p in _pls) ...p.songs]) {
       if (last.containsKey(s.id)) pool.putIfAbsent(s.id, () => s);
     }
-    return (pool.values.toList()..sort((a, b) => last[b.id]!.compareTo(last[a.id]!))).take(20).toList();
+    return (pool.values.toList()
+          ..sort((a, b) => last[b.id]!.compareTo(last[a.id]!)))
+        .take(20)
+        .toList();
   }
 
   Future<void> _open(Widget page) async {
@@ -698,7 +810,11 @@ class _MusicHomePageState extends State<MusicHomePage> {
       bottomNavigationBar: const MiniPlayer(),
       body: NowBuilder(
         builder: (context, cur, playing) {
-          final first = cur != null ? Music.songOf(cur) : (_recent.isNotEmpty ? _recent.first : (_lib.isEmpty ? null : _lib.first));
+          final first = cur != null
+              ? Music.songOf(cur)
+              : (_recent.isNotEmpty
+                    ? _recent.first
+                    : (_lib.isEmpty ? null : _lib.first));
           return RefreshIndicator(
             edgeOffset: MediaQuery.paddingOf(context).top + kToolbarHeight,
             onRefresh: () async => _load(),
@@ -706,11 +822,20 @@ class _MusicHomePageState extends State<MusicHomePage> {
               physics: const AlwaysScrollableScrollPhysics(),
               child: Stack(
                 children: [
-                  if (first != null) ToneWash(cover: first.cover, height: 430) else MzAura(a: context.mz.music.base),
+                  if (first != null)
+                    ToneWash(cover: first.cover, height: 430)
+                  else
+                    MzAura(a: context.mz.music.base),
                   Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 1080),
-                      child: _content(context, w > 1080 ? 1080 : w, first, cur != null, playing),
+                      child: _content(
+                        context,
+                        w > 1080 ? 1080 : w,
+                        first,
+                        cur != null,
+                        playing,
+                      ),
                     ),
                   ),
                 ],
@@ -722,11 +847,18 @@ class _MusicHomePageState extends State<MusicHomePage> {
     );
   }
 
-  Widget _content(BuildContext context, double w, Song? first, bool now, bool playing) {
+  Widget _content(
+    BuildContext context,
+    double w,
+    Song? first,
+    bool now,
+    bool playing,
+  ) {
     final cs = Theme.of(context).colorScheme;
     final pad = w < 350 ? 14.0 : 20.0;
     final side = EdgeInsets.symmetric(horizontal: pad);
-    final empty = _lib.isEmpty && _liked.isEmpty && _pls.every((p) => p.songs.isEmpty);
+    final empty =
+        _lib.isEmpty && _liked.isEmpty && _pls.every((p) => p.songs.isEmpty);
     final hero = first == null
         ? null
         : ContinueCard(
@@ -739,15 +871,24 @@ class _MusicHomePageState extends State<MusicHomePage> {
                 openAudioPage(context);
               } else {
                 _resume(first).then((_) {
-                  if (context.mounted && AudioHub.I.active) openAudioPage(context);
+                  if (context.mounted && AudioHub.I.active)
+                    openAudioPage(context);
                 });
               }
             },
-            onPlay: () => now ? (playing ? AudioHub.I.player.pause() : AudioHub.I.player.play()) : _resume(first),
+            onPlay: () => now
+                ? (playing
+                      ? AudioHub.I.player.pause()
+                      : AudioHub.I.player.play())
+                : _resume(first),
           );
     final quick = _quick(context);
     final tops = [
-      GlassButton(icon: Icons.search_rounded, tooltip: '按意思搜下过的', onTap: () => _open(const LocalSearchPage())),
+      GlassButton(
+        icon: Icons.search_rounded,
+        tooltip: '按意思搜下过的',
+        onTap: () => _open(const LocalSearchPage()),
+      ),
       GlassButton(icon: Icons.refresh_rounded, tooltip: '刷新曲库', onTap: _load),
     ];
     final ask = _ask(context, pad);
@@ -764,7 +905,8 @@ class _MusicHomePageState extends State<MusicHomePage> {
               children: [
                 if (Navigator.canPop(context)) const BackButton(),
                 const Spacer(),
-                for (final a in tops) Padding(padding: const EdgeInsets.only(left: 8), child: a),
+                for (final a in tops)
+                  Padding(padding: const EdgeInsets.only(left: 8), child: a),
               ],
             ),
           ),
@@ -776,8 +918,13 @@ class _MusicHomePageState extends State<MusicHomePage> {
           Padding(
             padding: side + const EdgeInsets.only(top: 2),
             child: Text(
-              _heard > 0 ? '${_lib.length} 首在手机里，一共听过 $_heard 次' : '${_lib.length} 首在手机里',
-              style: TextStyle(fontSize: 13, color: cs.onSurface.withValues(alpha: 0.78)),
+              _heard > 0
+                  ? '${_lib.length} 首在手机里，一共听过 $_heard 次'
+                  : '${_lib.length} 首在手机里',
+              style: TextStyle(
+                fontSize: 13,
+                color: cs.onSurface.withValues(alpha: 0.78),
+              ),
             ),
           ),
         const SizedBox(height: 18),
@@ -790,12 +937,25 @@ class _MusicHomePageState extends State<MusicHomePage> {
               children: [
                 Expanded(flex: 5, child: hero),
                 const SizedBox(width: 18),
-                Expanded(flex: 6, child: Column(children: [quick, const SizedBox(height: 14), _ask(context, 0)])),
+                Expanded(
+                  flex: 6,
+                  child: Column(
+                    children: [
+                      quick,
+                      const SizedBox(height: 14),
+                      _ask(context, 0),
+                    ],
+                  ),
+                ),
               ],
             ),
           )
         else ...[
-          if (hero != null) Padding(padding: side + const EdgeInsets.only(bottom: 12), child: hero),
+          if (hero != null)
+            Padding(
+              padding: side + const EdgeInsets.only(bottom: 12),
+              child: hero,
+            ),
           if (empty)
             Padding(
               padding: side,
@@ -804,7 +964,8 @@ class _MusicHomePageState extends State<MusicHomePage> {
                 sticker: 'audio',
                 hue: context.mz.music,
                 title: '曲库还是空的',
-                sub: '下载几首 MP3 就会自动出现在这里；在线的歌可以在视频菜单里点「加到歌单」。\n重装过 App 的话，先到已下载里「从下载目录找回记录」。',
+                sub:
+                    '下载几首 MP3 就会自动出现在这里；在线的歌可以在视频菜单里点「加到歌单」。\n重装过 App 的话，先到已下载里「从下载目录找回记录」。',
               ),
             )
           else
@@ -823,8 +984,10 @@ class _MusicHomePageState extends State<MusicHomePage> {
               separatorBuilder: (_, _) => const SizedBox(width: 14),
               itemBuilder: (context, i) => RecentCard(
                 song: _recent[i],
-                onTap: () => playSongs(context, _recent, start: i).then((_) => _load()),
-                onMenu: () => songMenu(context, _recent[i]).then((_) => _load()),
+                onTap: () =>
+                    playSongs(context, _recent, start: i).then((_) => _load()),
+                onMenu: () =>
+                    songMenu(context, _recent[i]).then((_) => _load()),
               ),
             ),
           ),
@@ -832,7 +995,11 @@ class _MusicHomePageState extends State<MusicHomePage> {
         MzSection(
           '我的歌单',
           padding: EdgeInsets.fromLTRB(pad, 20, pad - 8, 6),
-          trailing: TextButton.icon(icon: const Icon(Icons.add_rounded, size: 20), label: const Text('新建'), onPressed: _newList),
+          trailing: TextButton.icon(
+            icon: const Icon(Icons.add_rounded, size: 20),
+            label: const Text('新建'),
+            onPressed: _newList,
+          ),
         ),
         if (_liked.isNotEmpty)
           Padding(
@@ -859,7 +1026,10 @@ class _MusicHomePageState extends State<MusicHomePage> {
             height: 136 + 8 + tallFor(context, 44),
             child: Builder(
               builder: (context) {
-                final l = [for (final m in _mixes) if (m.key != 'liked') m];
+                final l = [
+                  for (final m in _mixes)
+                    if (m.key != 'liked') m,
+                ];
                 return ListView.separated(
                   scrollDirection: Axis.horizontal,
                   padding: side,
@@ -870,8 +1040,16 @@ class _MusicHomePageState extends State<MusicHomePage> {
                     sub: l[i].sub,
                     width: 136,
                     cover: (s) => MixCover(songs: l[i].songs, size: s, skip: i),
-                    onPlay: l[i].songs.isEmpty ? null : () => playSongs(context, l[i].songs),
-                    onTap: () => _open(SongListPage(title: l[i].name, songs: l[i].songs, note: l[i].sub)),
+                    onPlay: l[i].songs.isEmpty
+                        ? null
+                        : () => playSongs(context, l[i].songs),
+                    onTap: () => _open(
+                      SongListPage(
+                        title: l[i].name,
+                        songs: l[i].songs,
+                        note: l[i].sub,
+                      ),
+                    ),
                   ),
                 );
               },
@@ -902,10 +1080,15 @@ class _MusicHomePageState extends State<MusicHomePage> {
         for (final p in _pls)
           ShelfCard(
             title: p.name,
-            sub: p.desc.isEmpty ? '${p.songs.length} 首' : '${p.songs.length} 首 · ${p.desc}',
+            sub: p.desc.isEmpty
+                ? '${p.songs.length} 首'
+                : '${p.songs.length} 首 · ${p.desc}',
             width: cell - 0.01,
-            cover: (s) => MixCover(own: p.cover, songs: p.songs, size: s, radius: 20),
-            onPlay: p.songs.isEmpty ? null : () => playSongs(context, p.sorted(Music.I.plays)),
+            cover: (s) =>
+                MixCover(own: p.cover, songs: p.songs, size: s, radius: 20),
+            onPlay: p.songs.isEmpty
+                ? null
+                : () => playSongs(context, p.sorted(Music.I.plays)),
             onMenu: () => _playlistMenu(p),
             onTap: () => _open(PlaylistPage(id: p.id)),
           ),
@@ -921,20 +1104,45 @@ class _MusicHomePageState extends State<MusicHomePage> {
         title: '随机放全部',
         sub: '${_lib.length} 首随便来',
         hue: z.music,
-        onTap: _lib.isEmpty ? null : () => playSongs(context, _lib, mode: PlayMode.shuffle),
+        onTap: _lib.isEmpty
+            ? null
+            : () => playSongs(context, _lib, mode: PlayMode.shuffle),
       ),
-      QuickTile(icon: Icons.menu_book_rounded, title: '学习时听', sub: '纯音乐，不吵', hue: z.study, onTap: _ai ? null : _study),
-      QuickTile(icon: Icons.bedtime_rounded, title: '睡前模式', sub: '定时慢慢停', hue: z.ai, onTap: _bedtime),
+      QuickTile(
+        icon: Icons.menu_book_rounded,
+        title: '学习时听',
+        sub: '纯音乐，不吵',
+        hue: z.study,
+        onTap: _ai ? null : _study,
+      ),
+      QuickTile(
+        icon: Icons.bedtime_rounded,
+        title: '睡前模式',
+        sub: '定时慢慢停',
+        hue: z.ai,
+        onTap: _bedtime,
+      ),
     ];
     // 字放很大时三格挤不下，改成竖着排
     if (MediaQuery.textScalerOf(context).scale(10) > 13.5) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [for (final (i, x) in tiles.indexed) Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : 8), child: x)],
+        children: [
+          for (final (i, x) in tiles.indexed)
+            Padding(
+              padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
+              child: x,
+            ),
+        ],
       );
     }
     return Row(
-      children: [for (final (i, x) in tiles.indexed) ...[if (i > 0) const SizedBox(width: 10), Expanded(child: x)]],
+      children: [
+        for (final (i, x) in tiles.indexed) ...[
+          if (i > 0) const SizedBox(width: 10),
+          Expanded(child: x),
+        ],
+      ],
     );
   }
 
@@ -955,20 +1163,57 @@ class _MusicHomePageState extends State<MusicHomePage> {
               filled: true,
               fillColor: context.mz.card,
               contentPadding: const EdgeInsets.symmetric(vertical: 14),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(99), borderSide: BorderSide(color: context.mz.edge)),
-              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(99), borderSide: BorderSide(color: context.mz.edge)),
-              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(99), borderSide: BorderSide(color: cs.primary, width: 1.5)),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(99),
+                borderSide: BorderSide(color: context.mz.edge),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(99),
+                borderSide: BorderSide(color: context.mz.edge),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(99),
+                borderSide: BorderSide(color: cs.primary, width: 1.5),
+              ),
               prefixIcon: Padding(
                 padding: const EdgeInsets.only(left: 6),
                 child: CatFood.on
-                    ? Padding(padding: const EdgeInsets.all(5), child: ClipOval(child: Image.asset(CatFood.asset('sing'), width: 36, height: 36, cacheWidth: 120)))
-                    : Icon(Icons.auto_awesome_rounded, size: 20, color: cs.primary),
+                    ? Padding(
+                        padding: const EdgeInsets.all(5),
+                        child: ClipOval(
+                          child: Image.asset(
+                            CatFood.asset('sing'),
+                            width: 36,
+                            height: 36,
+                            cacheWidth: 120,
+                          ),
+                        ),
+                      )
+                    : Icon(
+                        Icons.auto_awesome_rounded,
+                        size: 20,
+                        color: cs.primary,
+                      ),
               ),
               suffixIcon: _ai
-                  ? const Padding(padding: EdgeInsets.all(14), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)))
+                  ? const Padding(
+                      padding: EdgeInsets.all(14),
+                      child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
                   : Padding(
                       padding: const EdgeInsets.only(right: 4),
-                      child: IconButton(tooltip: '让 AI 挑歌', icon: Icon(Icons.arrow_upward_rounded, color: cs.primary), onPressed: () => _aiPick(_want.text)),
+                      child: IconButton(
+                        tooltip: '让 AI 挑歌',
+                        icon: Icon(
+                          Icons.arrow_upward_rounded,
+                          color: cs.primary,
+                        ),
+                        onPressed: () => _aiPick(_want.text),
+                      ),
                     ),
             ),
           ),
@@ -980,10 +1225,20 @@ class _MusicHomePageState extends State<MusicHomePage> {
             scrollDirection: Axis.horizontal,
             padding: EdgeInsets.symmetric(horizontal: pad),
             children: [
-              for (final t in const ['专注学习', '放松一下', '运动燃起来', '睡前安静', '下雨天', '心情不好', '开心'])
+              for (final t in const [
+                '专注学习',
+                '放松一下',
+                '运动燃起来',
+                '睡前安静',
+                '下雨天',
+                '心情不好',
+                '开心',
+              ])
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
-                  child: Center(child: MzChip(t, onTap: _ai ? null : () => _aiPick(t))),
+                  child: Center(
+                    child: MzChip(t, onTap: _ai ? null : () => _aiPick(t)),
+                  ),
                 ),
             ],
           ),
@@ -1203,7 +1458,12 @@ class _PlaylistPageState extends State<PlaylistPage> {
       return Scaffold(
         appBar: AppBar(
           title: const Text('拖动调整顺序'),
-          actions: [TextButton(onPressed: () => setState(() => _edit = false), child: const Text('好了'))],
+          actions: [
+            TextButton(
+              onPressed: () => setState(() => _edit = false),
+              child: const Text('好了'),
+            ),
+          ],
         ),
         bottomNavigationBar: const MiniPlayer(),
         body: ReorderableListView.builder(
@@ -1217,8 +1477,17 @@ class _PlaylistPageState extends State<PlaylistPage> {
           },
           itemBuilder: (context, i) => ListTile(
             key: ValueKey(p.songs[i].id),
-            leading: songCover(p.songs[i].cover, size: 64, height: 44, radius: 11),
-            title: Text(p.songs[i].title, maxLines: 1, overflow: TextOverflow.ellipsis),
+            leading: songCover(
+              p.songs[i].cover,
+              size: 64,
+              height: 44,
+              radius: 11,
+            ),
+            title: Text(
+              p.songs[i].title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             trailing: const Icon(Icons.drag_handle_rounded),
           ),
         ),
@@ -1236,7 +1505,10 @@ class _PlaylistPageState extends State<PlaylistPage> {
             p.sort = s;
             await _save();
           },
-          itemBuilder: (_) => [for (final s in SongSort.values) PopupMenuItem(value: s, child: Text(s.label))],
+          itemBuilder: (_) => [
+            for (final s in SongSort.values)
+              PopupMenuItem(value: s, child: Text(s.label)),
+          ],
         ),
         PopupMenuButton<String>(
           onSelected: (a) async {
@@ -1265,19 +1537,31 @@ class _PlaylistPageState extends State<PlaylistPage> {
         note: p.desc,
         meta: '${p.songs.length} 首 · ${p.sort.label}',
         toneCover: tone,
-        cover: (s) => MixCover(own: p.cover, songs: p.songs, size: s, radius: 22),
+        cover: (s) =>
+            MixCover(own: p.cover, songs: p.songs, size: s, radius: 22),
         actions: [
-          MzButton('播放', icon: Icons.play_arrow_rounded, onTap: songs.isEmpty ? null : () => playSongs(context, songs)),
+          MzButton(
+            '播放',
+            icon: Icons.play_arrow_rounded,
+            onTap: songs.isEmpty ? null : () => playSongs(context, songs),
+          ),
           FilledButton.tonalIcon(
             style: _soft(cs),
             icon: const Icon(Icons.shuffle_rounded, size: 20),
             label: const Text('随机'),
-            onPressed: songs.isEmpty ? null : () => playSongs(context, songs, mode: PlayMode.shuffle),
+            onPressed: songs.isEmpty
+                ? null
+                : () => playSongs(context, songs, mode: PlayMode.shuffle),
           ),
           const PlayModeButton(),
         ],
       ),
-      empty: MzEmpty(icon: Icons.queue_music_rounded, hue: context.mz.music, title: '还是空的', sub: '在听歌区的合集里，或者任意视频的菜单里点「加到歌单」。'),
+      empty: MzEmpty(
+        icon: Icons.queue_music_rounded,
+        hue: context.mz.music,
+        title: '还是空的',
+        sub: '在听歌区的合集里，或者任意视频的菜单里点「加到歌单」。',
+      ),
       songs: songs,
       plays: plays,
       onRemove: (s) async {
@@ -1349,33 +1633,42 @@ class _SongsScaffoldState extends State<SongsScaffold> {
         actions: widget.actions,
       ),
       bottomNavigationBar: const MiniPlayer(),
-      body: NowTiles(
-        builder: (context, now, playing) => CustomScrollView(
-          controller: _sc,
-          slivers: [
-            SliverToBoxAdapter(child: widget.header),
-            if (widget.extra != null) SliverToBoxAdapter(child: widget.extra),
-            if (widget.songs.isEmpty)
-              SliverToBoxAdapter(child: widget.empty)
-            else
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 20),
-                sliver: SliverList.builder(
-                  itemCount: widget.songs.length,
-                  itemBuilder: (context, i) {
-                    final s = widget.songs[i];
-                    return SongTile(
-                      song: s,
-                      plays: widget.plays[s.id] ?? 0,
-                      now: s.id == now,
-                      playing: playing,
-                      onTap: () => playSongs(context, widget.songs, start: i),
-                      onRemove: widget.onRemove == null ? null : () => widget.onRemove!(s),
-                    );
-                  },
+      body: LayoutBuilder(
+        builder: (context, box) => NowTiles(
+          builder: (context, now, playing) => CustomScrollView(
+            controller: _sc,
+            slivers: [
+              SliverToBoxAdapter(child: widget.header),
+              if (widget.extra != null) SliverToBoxAdapter(child: widget.extra),
+              if (widget.songs.isEmpty)
+                SliverToBoxAdapter(child: widget.empty)
+              else
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    8 + wideInset(box.maxWidth),
+                    0,
+                    8 + wideInset(box.maxWidth),
+                    20,
+                  ),
+                  sliver: SliverList.builder(
+                    itemCount: widget.songs.length,
+                    itemBuilder: (context, i) {
+                      final s = widget.songs[i];
+                      return SongTile(
+                        song: s,
+                        plays: widget.plays[s.id] ?? 0,
+                        now: s.id == now,
+                        playing: playing,
+                        onTap: () => playSongs(context, widget.songs, start: i),
+                        onRemove: widget.onRemove == null
+                            ? null
+                            : () => widget.onRemove!(s),
+                      );
+                    },
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1396,16 +1689,32 @@ Future<void> songMenu(BuildContext context, Song song) async {
           children: [
             ListTile(
               leading: songCover(song.cover, size: 64, height: 44, radius: 11),
-              title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+              title: Text(
+                song.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
               subtitle: song.artist.isEmpty ? null : Text(song.artist),
             ),
-            ListTile(leading: const Icon(Icons.playlist_add_rounded), title: const Text('加到歌单'), onTap: () => Navigator.pop(ctx, 'add')),
             ListTile(
-              leading: Icon(Music.I.isLiked(song.id) ? Icons.favorite_rounded : Icons.favorite_border_rounded),
+              leading: const Icon(Icons.playlist_add_rounded),
+              title: const Text('加到歌单'),
+              onTap: () => Navigator.pop(ctx, 'add'),
+            ),
+            ListTile(
+              leading: Icon(
+                Music.I.isLiked(song.id)
+                    ? Icons.favorite_rounded
+                    : Icons.favorite_border_rounded,
+              ),
               title: Text(Music.I.isLiked(song.id) ? '取消喜欢' : '喜欢'),
               onTap: () => Navigator.pop(ctx, 'like'),
             ),
-            ListTile(leading: const Icon(Icons.auto_stories_outlined), title: const Text('这首歌的故事（AI）'), onTap: () => Navigator.pop(ctx, 'about')),
+            ListTile(
+              leading: const Icon(Icons.auto_stories_outlined),
+              title: const Text('这首歌的故事（AI）'),
+              onTap: () => Navigator.pop(ctx, 'about'),
+            ),
             const SizedBox(height: 12),
           ],
         ),
@@ -1471,8 +1780,13 @@ class SongTile extends StatelessWidget {
                     songCover(song.cover, size: 72, height: 48, radius: 12),
                     if (now)
                       DecoratedBox(
-                        decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(12)),
-                        child: Center(child: EqBars(playing: playing, color: Colors.white)),
+                        decoration: BoxDecoration(
+                          color: Colors.black54,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Center(
+                          child: EqBars(playing: playing, color: Colors.white),
+                        ),
                       ),
                   ],
                 ),
@@ -1487,24 +1801,48 @@ class SongTile extends StatelessWidget {
                       song.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 15.5, color: now ? cs.primary : cs.onSurface, fontWeight: now ? FontWeight.w600 : FontWeight.w400),
+                      style: TextStyle(
+                        fontSize: 15.5,
+                        color: now ? cs.primary : cs.onSurface,
+                        fontWeight: now ? FontWeight.w600 : FontWeight.w400,
+                      ),
                     ),
                     if (sub.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
-                        child: Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12.5)),
+                        child: Text(
+                          sub,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: cs.onSurfaceVariant,
+                            fontSize: 12.5,
+                          ),
+                        ),
                       ),
                   ],
                 ),
               ),
               PopupMenuButton<String>(
                 iconColor: cs.onSurfaceVariant,
-                onSelected: (a) => a == 'remove' ? onRemove?.call() : _songAct(context, song, a),
+                onSelected: (a) => a == 'remove'
+                    ? onRemove?.call()
+                    : _songAct(context, song, a),
                 itemBuilder: (_) => [
                   const PopupMenuItem(value: 'add', child: Text('加到歌单')),
-                  PopupMenuItem(value: 'like', child: Text(Music.I.isLiked(song.id) ? '取消喜欢' : '喜欢')),
-                  const PopupMenuItem(value: 'about', child: Text('这首歌的故事（AI）')),
-                  if (onRemove != null) const PopupMenuItem(value: 'remove', child: Text('从这个歌单移除')),
+                  PopupMenuItem(
+                    value: 'like',
+                    child: Text(Music.I.isLiked(song.id) ? '取消喜欢' : '喜欢'),
+                  ),
+                  const PopupMenuItem(
+                    value: 'about',
+                    child: Text('这首歌的故事（AI）'),
+                  ),
+                  if (onRemove != null)
+                    const PopupMenuItem(
+                      value: 'remove',
+                      child: Text('从这个歌单移除'),
+                    ),
                 ],
               ),
             ],
@@ -1553,7 +1891,9 @@ class _SongListPageState extends State<SongListPage> {
         IconButton(
           tooltip: '全部加到歌单',
           icon: const Icon(Icons.playlist_add_rounded),
-          onPressed: shown.isEmpty ? null : () => addToPlaylistSheet(context, shown),
+          onPressed: shown.isEmpty
+              ? null
+              : () => addToPlaylistSheet(context, shown),
         ),
       ],
       header: ListHeader(
@@ -1563,12 +1903,18 @@ class _SongListPageState extends State<SongListPage> {
         toneCover: _firstCover(widget.songs),
         cover: (s) => MixCover(songs: widget.songs, size: s, radius: 22),
         actions: [
-          MzButton('播放', icon: Icons.play_arrow_rounded, onTap: shown.isEmpty ? null : () => playSongs(context, shown)),
+          MzButton(
+            '播放',
+            icon: Icons.play_arrow_rounded,
+            onTap: shown.isEmpty ? null : () => playSongs(context, shown),
+          ),
           FilledButton.tonalIcon(
             style: _soft(cs),
             icon: const Icon(Icons.shuffle_rounded, size: 20),
             label: const Text('随机'),
-            onPressed: shown.isEmpty ? null : () => playSongs(context, shown, mode: PlayMode.shuffle),
+            onPressed: shown.isEmpty
+                ? null
+                : () => playSongs(context, shown, mode: PlayMode.shuffle),
           ),
           if (widget.canSave)
             FilledButton.tonalIcon(
@@ -1576,7 +1922,11 @@ class _SongListPageState extends State<SongListPage> {
               icon: const Icon(Icons.save_alt_rounded, size: 20),
               label: const Text('存成歌单'),
               onPressed: () async {
-                await Music.I.createPlaylist(widget.title, songs: widget.songs, desc: widget.note);
+                await Music.I.createPlaylist(
+                  widget.title,
+                  songs: widget.songs,
+                  desc: widget.note,
+                );
                 if (context.mounted) toast(context, '存好了「${widget.title}」');
               },
             ),

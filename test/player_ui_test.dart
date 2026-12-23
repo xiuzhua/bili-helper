@@ -28,9 +28,12 @@ class _Audio extends JustAudioPlatform {
   @override
   Future<AudioPlayerPlatform> init(InitRequest r) async => _Player(r.id);
   @override
-  Future<DisposePlayerResponse> disposePlayer(DisposePlayerRequest r) async => DisposePlayerResponse();
+  Future<DisposePlayerResponse> disposePlayer(DisposePlayerRequest r) async =>
+      DisposePlayerResponse();
   @override
-  Future<DisposeAllPlayersResponse> disposeAllPlayers(DisposeAllPlayersRequest r) async => DisposeAllPlayersResponse();
+  Future<DisposeAllPlayersResponse> disposeAllPlayers(
+    DisposeAllPlayersRequest r,
+  ) async => DisposeAllPlayersResponse();
 }
 
 class _Player extends AudioPlayerPlatform {
@@ -64,19 +67,29 @@ class _Player extends AudioPlayerPlatform {
   @override
   Future<PauseResponse> pause(PauseRequest r) async => PauseResponse();
   @override
-  Future<SetVolumeResponse> setVolume(SetVolumeRequest r) async => SetVolumeResponse();
+  Future<SetVolumeResponse> setVolume(SetVolumeRequest r) async =>
+      SetVolumeResponse();
   @override
-  Future<SetSpeedResponse> setSpeed(SetSpeedRequest r) async => SetSpeedResponse();
+  Future<SetSpeedResponse> setSpeed(SetSpeedRequest r) async =>
+      SetSpeedResponse();
   @override
-  Future<SetPitchResponse> setPitch(SetPitchRequest r) async => SetPitchResponse();
+  Future<SetPitchResponse> setPitch(SetPitchRequest r) async =>
+      SetPitchResponse();
   @override
-  Future<SetSkipSilenceResponse> setSkipSilence(SetSkipSilenceRequest r) async => SetSkipSilenceResponse();
+  Future<SetSkipSilenceResponse> setSkipSilence(
+    SetSkipSilenceRequest r,
+  ) async => SetSkipSilenceResponse();
   @override
-  Future<SetLoopModeResponse> setLoopMode(SetLoopModeRequest r) async => SetLoopModeResponse();
+  Future<SetLoopModeResponse> setLoopMode(SetLoopModeRequest r) async =>
+      SetLoopModeResponse();
   @override
-  Future<SetShuffleModeResponse> setShuffleMode(SetShuffleModeRequest r) async => SetShuffleModeResponse();
+  Future<SetShuffleModeResponse> setShuffleMode(
+    SetShuffleModeRequest r,
+  ) async => SetShuffleModeResponse();
   @override
-  Future<SetShuffleOrderResponse> setShuffleOrder(SetShuffleOrderRequest r) async => SetShuffleOrderResponse();
+  Future<SetShuffleOrderResponse> setShuffleOrder(
+    SetShuffleOrderRequest r,
+  ) async => SetShuffleOrderResponse();
   @override
   Future<SeekResponse> seek(SeekRequest r) async {
     seeks.add((r.index, r.position));
@@ -104,7 +117,12 @@ class _Video extends VideoPlayerPlatform {
   Future<int?> createWithOptions(VideoCreationOptions o) async => 1;
   @override
   Stream<VideoEvent> videoEventsFor(int id) => Stream.value(
-    VideoEvent(eventType: VideoEventType.initialized, duration: const Duration(minutes: 10), size: const Size(1920, 1080), rotationCorrection: 0),
+    VideoEvent(
+      eventType: VideoEventType.initialized,
+      duration: const Duration(minutes: 10),
+      size: const Size(1920, 1080),
+      rotationCorrection: 0,
+    ),
   );
   @override
   Future<void> setLooping(int id, bool l) async {}
@@ -129,7 +147,11 @@ class _Video extends VideoPlayerPlatform {
 late Directory dir;
 const lines = ['第一句词', '第二句词', '第三句词', '第四句词', '第五句词', '第六句词'];
 
-Future<void> startSongs(WidgetTester t, {Size size = const Size(392, 820), double text = 1}) async {
+Future<void> startSongs(
+  WidgetTester t, {
+  Size size = const Size(392, 820),
+  double text = 1,
+}) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
   t.platformDispatcher.textScaleFactorTestValue = text;
@@ -138,9 +160,17 @@ Future<void> startSongs(WidgetTester t, {Size size = const Size(392, 820), doubl
   await t.runAsync(() async {
     final hub = AudioHub.I;
     final q = [
-      for (var i = 0; i < 4; i++) AudioEntry(id: 'f:$i', title: '第${i + 1}首歌的名字有点长长长长长长长长', artist: '某位 UP', path: '${dir.path}/s$i.mp3'),
+      for (var i = 0; i < 4; i++)
+        AudioEntry(
+          id: 'f:$i',
+          title: '第${i + 1}首歌的名字有点长长长长长长长长',
+          artist: '某位 UP',
+          path: '${dir.path}/s$i.mp3',
+        ),
     ];
-    await hub.player.setAudioSources([for (final e in q) AudioSource.uri(Uri.file(e.path))], initialIndex: 1);
+    await hub.player.setAudioSources([
+      for (final e in q) AudioSource.uri(Uri.file(e.path)),
+    ], initialIndex: 1);
     hub.queue = q;
     hub.changed.value++;
     await Future<void>.delayed(const Duration(milliseconds: 20));
@@ -149,12 +179,15 @@ Future<void> startSongs(WidgetTester t, {Size size = const Size(392, 820), doubl
 
 Future<void> settle(WidgetTester t) async {
   for (var i = 0; i < 8; i++) {
-    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 15)));
+    await t.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 15)),
+    );
     await t.pump(const Duration(milliseconds: 120));
   }
 }
 
-Widget app(Widget home, {Brightness b = Brightness.light}) => MaterialApp(theme: appTheme(b), home: home);
+Widget app(Widget home, {Brightness b = Brightness.light}) =>
+    MaterialApp(theme: appTheme(b), home: home);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -162,12 +195,21 @@ void main() {
   setUpAll(() async {
     JustAudioPlatform.instance = _Audio();
     VideoPlayerPlatform.instance = _Video();
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('com.ryanheise.audio_session'), (_) async => null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('com.ryanheise.audio_session'),
+          (_) async => null,
+        );
     SharedPreferences.setMockInitialValues({});
     await Store.I.init();
     dir = Directory.systemTemp.createTempSync('player_ui');
     for (var i = 0; i < 4; i++) {
-      File('${dir.path}/s$i.lrc').writeAsStringSync([for (var k = 0; k < lines.length; k++) '[00:${(k * 10).toString().padLeft(2, '0')}.00]${lines[k]}'].join('\n'));
+      File('${dir.path}/s$i.lrc').writeAsStringSync(
+        [
+          for (var k = 0; k < lines.length; k++)
+            '[00:${(k * 10).toString().padLeft(2, '0')}.00]${lines[k]}',
+        ].join('\n'),
+      );
     }
   });
   tearDownAll(() => dir.deleteSync(recursive: true));
@@ -175,8 +217,17 @@ void main() {
   test('封面取色：几百种颜色，亮的暗的，字和按钮都看得清', () {
     final r = math.Random(7);
     for (var i = 0; i < 400; i++) {
-      final seed = Color.fromARGB(255, r.nextInt(256), r.nextInt(256), r.nextInt(256));
-      for (final (b, black) in const [(Brightness.light, false), (Brightness.dark, false), (Brightness.dark, true)]) {
+      final seed = Color.fromARGB(
+        255,
+        r.nextInt(256),
+        r.nextInt(256),
+        r.nextInt(256),
+      );
+      for (final (b, black) in const [
+        (Brightness.light, false),
+        (Brightness.dark, false),
+        (Brightness.dark, true),
+      ]) {
         final t = Tone.of(seed, b, black: black);
         // 底图最亮 / 最暗能到的地方，和渐变到的底色，两头都要过
         final worst = b == Brightness.dark ? Tone.darkMax : Tone.lightMin;
@@ -190,24 +241,65 @@ void main() {
         expect(vs(t.sub), greaterThan(4.4), reason: '次要文字 $seed $b');
         expect(contrastOf(t.sub, t.bottom), greaterThan(4.5));
         expect(vs(t.accent), greaterThan(3.4), reason: '进度条 $seed $b');
-        expect(contrastOf(t.accent, t.onAccent), greaterThan(4.5), reason: '播放键上的图标');
+        expect(
+          contrastOf(t.accent, t.onAccent),
+          greaterThan(4.5),
+          reason: '播放键上的图标',
+        );
       }
     }
   });
 
   test('封面取色：红图认出红，灰图不乱上色', () {
-    CoverInk ink(int r, int g, int b) => CoverInk.fromPixels(Uint8List.fromList([for (var i = 0; i < 40 * 25; i++) ...[r, g, b, 255]]), 40, 25, 1.6);
+    CoverInk ink(int r, int g, int b) => CoverInk.fromPixels(
+      Uint8List.fromList([
+        for (var i = 0; i < 40 * 25; i++) ...[r, g, b, 255],
+      ]),
+      40,
+      25,
+      1.6,
+    );
     final red = HSLColor.fromColor(ink(200, 40, 30).seed);
     expect(red.hue < 20 || red.hue > 340, isTrue);
-    expect(HSLColor.fromColor(ink(128, 128, 130).seed).saturation, lessThan(0.15));
+    expect(
+      HSLColor.fromColor(ink(128, 128, 130).seed).saturation,
+      lessThan(0.15),
+    );
   });
 
   testWidgets('正在听：按钮都在，点封面看歌词，返回键先回到封面', (t) async {
     await startSongs(t);
-    await t.pumpWidget(app(Builder(builder: (c) => Scaffold(body: Center(child: TextButton(onPressed: () => openAudioPage(c), child: const Text('打开')))))));
+    await t.pumpWidget(
+      app(
+        Builder(
+          builder: (c) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () => openAudioPage(c),
+                child: const Text('打开'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
     await t.tap(find.text('打开'));
     await settle(t);
-    for (final tip in ['收起', '定时关闭', '顺序播放', '上一个', '播放', '下一个', '播放列表', '后退 15 秒', '快进 30 秒', '倍速', '看歌词', '更多', '喜欢']) {
+    for (final tip in [
+      '收起',
+      '定时关闭',
+      '顺序播放',
+      '上一个',
+      '播放',
+      '下一个',
+      '播放列表',
+      '后退 15 秒',
+      '快进 30 秒',
+      '倍速',
+      '看歌词',
+      '更多',
+      '喜欢',
+    ]) {
       expect(find.byTooltip(tip), findsWidgets, reason: tip);
     }
     expect(find.text('第三句词'), findsOneWidget); // 20 秒，封面下面就有这句
@@ -232,13 +324,34 @@ void main() {
 
   testWidgets('正在听：往下拖收回去，拖一点点会弹回来', (t) async {
     await startSongs(t);
-    await t.pumpWidget(app(Builder(builder: (c) => Scaffold(body: Center(child: TextButton(onPressed: () => openAudioPage(c), child: const Text('打开')))))));
+    await t.pumpWidget(
+      app(
+        Builder(
+          builder: (c) => Scaffold(
+            body: Center(
+              child: TextButton(
+                onPressed: () => openAudioPage(c),
+                child: const Text('打开'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
     await t.tap(find.text('打开'));
     await settle(t);
-    await t.timedDragFrom(const Offset(200, 60), const Offset(0, 60), const Duration(milliseconds: 600));
+    await t.timedDragFrom(
+      const Offset(200, 60),
+      const Offset(0, 60),
+      const Duration(milliseconds: 600),
+    );
     await settle(t);
     expect(find.byType(AudioPage), findsOneWidget);
-    await t.timedDragFrom(const Offset(200, 60), const Offset(0, 520), const Duration(milliseconds: 500));
+    await t.timedDragFrom(
+      const Offset(200, 60),
+      const Offset(0, 520),
+      const Duration(milliseconds: 500),
+    );
     await settle(t);
     expect(find.byType(AudioPage), findsNothing);
     expect(t.takeException(), isNull);
@@ -262,6 +375,30 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  testWidgets('划封面换歌：划一点弹回来，划过去放下一首', (t) async {
+    await startSongs(t);
+    await t.pumpWidget(app(const AudioPage()));
+    await settle(t);
+    seeks.clear();
+    final at = t.getCenter(find.byType(CoverSwipe));
+    await t.timedDragFrom(
+      at,
+      const Offset(-40, 0),
+      const Duration(milliseconds: 500),
+    );
+    await settle(t);
+    expect(seeks, isEmpty);
+    await t.timedDragFrom(
+      at,
+      const Offset(-220, 0),
+      const Duration(milliseconds: 400),
+    );
+    await settle(t);
+    expect(seeks.single.$1, 2);
+    expect(find.textContaining('第3首'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('播放列表：标出正在放的，点别的就放别的', (t) async {
     await startSongs(t);
     await t.pumpWidget(app(const AudioPage()));
@@ -269,19 +406,44 @@ void main() {
     await t.tap(find.byTooltip('播放列表'));
     await settle(t);
     expect(find.byType(QueueList), findsOneWidget);
-    expect(find.descendant(of: find.byType(QueueList), matching: find.byType(EqBars)), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(QueueList),
+        matching: find.byType(EqBars),
+      ),
+      findsOneWidget,
+    );
     seeks.clear();
-    await t.tap(find.descendant(of: find.byType(QueueList), matching: find.textContaining('第4首')));
+    await t.tap(
+      find.descendant(
+        of: find.byType(QueueList),
+        matching: find.textContaining('第4首'),
+      ),
+    );
     await settle(t);
     expect(seeks.last.$1, 3);
     expect(t.takeException(), isNull);
   });
 
   testWidgets('正在听：小屏、横屏、平板、两倍字号、深色都不溢出', (t) async {
-    for (final size in const [Size(320, 480), Size(320, 568), Size(360, 640), Size(392, 820), Size(640, 320), Size(800, 360), Size(834, 1112), Size(1280, 760)]) {
+    for (final size in const [
+      Size(320, 480),
+      Size(320, 568),
+      Size(360, 640),
+      Size(392, 820),
+      Size(640, 320),
+      Size(800, 360),
+      Size(834, 1112),
+      Size(1280, 760),
+    ]) {
       for (final text in const [1.0, 1.3, 2.0]) {
         await startSongs(t, size: size, text: text);
-        await t.pumpWidget(app(AudioPage(key: ValueKey('$size$text')), b: text > 1 ? Brightness.dark : Brightness.light));
+        await t.pumpWidget(
+          app(
+            AudioPage(key: ValueKey('$size$text')),
+            b: text > 1 ? Brightness.dark : Brightness.light,
+          ),
+        );
         await settle(t);
         expect(t.takeException(), isNull, reason: '$size 字号 $text');
         final w = find.byTooltip('看歌词');
@@ -298,7 +460,14 @@ void main() {
 
   testWidgets('迷你播放条：点一下打开正在听，左划下一首', (t) async {
     await startSongs(t);
-    await t.pumpWidget(app(const Scaffold(bottomNavigationBar: MiniPlayer(), body: SizedBox.expand())));
+    await t.pumpWidget(
+      app(
+        const Scaffold(
+          bottomNavigationBar: MiniPlayer(),
+          body: SizedBox.expand(),
+        ),
+      ),
+    );
     await settle(t);
     seeks.clear();
     await t.fling(find.byType(MiniPlayer), const Offset(-160, 0), 900);
@@ -322,7 +491,13 @@ void main() {
       await c.seekTo(const Duration(minutes: 2));
     });
     var out = 0;
-    await t.pumpWidget(app(Scaffold(body: VideoStage(c: c, full: true, onFull: () => out++))));
+    await t.pumpWidget(
+      app(
+        Scaffold(
+          body: VideoStage(c: c, full: true, onFull: () => out++),
+        ),
+      ),
+    );
     await t.pump();
     Future<void> twice(Offset o) async {
       await t.tapAt(o);

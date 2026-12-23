@@ -83,7 +83,11 @@ Future<void> importLyrics(BuildContext context, LyricsCtl ctl) async {
   final fs = await FilePicker.pickFiles(dialogTitle: '选歌词文件（.lrc / .srt）');
   if (fs.isEmpty) return;
   try {
-    final n = await Lyrics.import(e, await fs.first.readAsBytes(), fs.first.name);
+    final n = await Lyrics.import(
+      e,
+      await fs.first.readAsBytes(),
+      fs.first.name,
+    );
     if (context.mounted) toast(context, '导入了 $n 句');
     await ctl.reload();
   } on FormatException catch (e) {
@@ -99,7 +103,13 @@ class LyricsPeek extends StatelessWidget {
   final VoidCallback onOpen;
   final double size;
   final TextAlign align;
-  const LyricsPeek({super.key, required this.ctl, required this.onOpen, this.size = 20, this.align = TextAlign.start});
+  const LyricsPeek({
+    super.key,
+    required this.ctl,
+    required this.onOpen,
+    this.size = 20,
+    this.align = TextAlign.start,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -111,16 +121,29 @@ class LyricsPeek extends StatelessWidget {
         final l = ctl.lines;
         if (l.isEmpty) {
           return Align(
-            alignment: align == TextAlign.start ? Alignment.centerLeft : Alignment.center,
+            alignment: align == TextAlign.start
+                ? Alignment.centerLeft
+                : Alignment.center,
             heightFactor: 1,
             child: ctl.loading
-                ? Text('找歌词…', style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13))
+                ? Text(
+                    '找歌词…',
+                    style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
+                  )
                 : Wrap(
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text('没有歌词', style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13)),
+                      Text(
+                        '没有歌词',
+                        style: TextStyle(
+                          color: cs.onSurfaceVariant,
+                          fontSize: 13,
+                        ),
+                      ),
                       TextButton(
-                        style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                        ),
                         onPressed: () => importLyrics(context, ctl),
                         child: const Text('导入歌词'),
                       ),
@@ -129,7 +152,9 @@ class LyricsPeek extends StatelessWidget {
           );
         }
         final i = ctl.index;
-        String line(int k) => k < 0 || k >= l.length ? '' : (l[k].text.isEmpty ? '· · ·' : l[k].text);
+        String line(int k) => k < 0 || k >= l.length
+            ? ''
+            : (l[k].text.isEmpty ? '· · ·' : l[k].text);
         return Semantics(
           button: true,
           label: '看全部歌词',
@@ -140,11 +165,20 @@ class LyricsPeek extends StatelessWidget {
               duration: Duration(milliseconds: still ? 0 : 360),
               switchInCurve: Curves.easeOutCubic,
               switchOutCurve: Curves.easeInCubic,
-              layoutBuilder: (cur, prev) => Stack(alignment: Alignment.topLeft, children: [...prev, ?cur]),
+              layoutBuilder: (cur, prev) => Stack(
+                alignment: Alignment.topLeft,
+                children: [...prev, ?cur],
+              ),
               transitionBuilder: (c, a) => FadeTransition(
                 opacity: a,
                 child: SlideTransition(
-                  position: Tween(begin: Offset(0, a.status == AnimationStatus.reverse ? -0.22 : 0.22), end: Offset.zero).animate(a),
+                  position: Tween(
+                    begin: Offset(
+                      0,
+                      a.status == AnimationStatus.reverse ? -0.22 : 0.22,
+                    ),
+                    end: Offset.zero,
+                  ).animate(a),
                   child: c,
                 ),
               ),
@@ -168,7 +202,10 @@ class LyricsPeek extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textAlign: align,
-                      style: TextStyle(fontSize: size * 0.66, color: cs.onSurfaceVariant),
+                      style: TextStyle(
+                        fontSize: size * 0.66,
+                        color: cs.onSurfaceVariant,
+                      ),
                     ),
                   ],
                 ),
@@ -189,7 +226,12 @@ class LyricsView extends StatefulWidget {
   /// 上下留白、左右边距
   final EdgeInsets padding;
   final double size;
-  const LyricsView({super.key, required this.ctl, this.padding = const EdgeInsets.symmetric(horizontal: 24), this.size = 20});
+  const LyricsView({
+    super.key,
+    required this.ctl,
+    this.padding = const EdgeInsets.symmetric(horizontal: 24),
+    this.size = 20,
+  });
   @override
   State<LyricsView> createState() => _LyricsViewState();
 }
@@ -252,13 +294,18 @@ class _LyricsViewState extends State<LyricsView> {
     if (jump || far || MediaQuery.disableAnimationsOf(context)) {
       _sc.jumpTo(to);
     } else {
-      _sc.animateTo(to, duration: const Duration(milliseconds: 520), curve: Curves.easeInOutCubic);
+      _sc.animateTo(
+        to,
+        duration: const Duration(milliseconds: 520),
+        curve: Curves.easeInOutCubic,
+      );
     }
   }
 
   /// 算每句占多高（长句会折行），这样不用把几百句都画出来也能对准
   void _measure(double w, TextScaler ts, TextStyle st) {
-    final key = '${identityHashCode(ctl.lines)}|${w.round()}|${ts.scale(100)}|${st.fontFamily}|${widget.size}';
+    final key =
+        '${identityHashCode(ctl.lines)}|${w.round()}|${ts.scale(100)}|${st.fontFamily}|${widget.size}';
     if (key == _measured) return;
     _measured = key;
     final room = w / _grow, em = ts.scale(widget.size);
@@ -266,7 +313,11 @@ class _LyricsViewState extends State<LyricsView> {
     var y = 0.0;
     double? one;
     double lay(String t) {
-      final p = TextPainter(text: TextSpan(text: t, style: st), textDirection: TextDirection.ltr, textScaler: ts)..layout(maxWidth: room);
+      final p = TextPainter(
+        text: TextSpan(text: t, style: st),
+        textDirection: TextDirection.ltr,
+        textScaler: ts,
+      )..layout(maxWidth: room);
       final r = p.height;
       p.dispose();
       return r;
@@ -338,11 +389,18 @@ class _LyricsViewState extends State<LyricsView> {
               if (ctl.loading)
                 Text('找歌词…', style: TextStyle(color: cs.onSurfaceVariant))
               else ...[
-                Icon(Icons.lyrics_outlined, size: 40, color: cs.onSurfaceVariant),
+                Icon(
+                  Icons.lyrics_outlined,
+                  size: 40,
+                  color: cs.onSurfaceVariant,
+                ),
                 const SizedBox(height: 12),
                 Text('没有歌词', style: serifStyle(20, color: cs.onSurface)),
                 const SizedBox(height: 4),
-                Text('有 .lrc 或 .srt 文件的话，可以自己放进来', style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13)),
+                Text(
+                  '有 .lrc 或 .srt 文件的话，可以自己放进来',
+                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
+                ),
                 const SizedBox(height: 12),
                 FilledButton.tonalIcon(
                   icon: const Icon(Icons.file_open_outlined, size: 18),
@@ -367,14 +425,20 @@ class _LyricsViewState extends State<LyricsView> {
           children: [
             NotificationListener<ScrollNotification>(
               onNotification: (n) {
-                if (n is ScrollStartNotification && n.dragDetails != null) _touched();
+                if (n is ScrollStartNotification && n.dragDetails != null)
+                  _touched();
                 if (n is ScrollUpdateNotification && _hand) _aimAt();
                 if (n is ScrollEndNotification && _hand) _release();
                 return false;
               },
               child: ListView.builder(
                 controller: _sc,
-                padding: EdgeInsets.fromLTRB(widget.padding.left, _view * _eye, widget.padding.right, _view * (1 - _eye)),
+                padding: EdgeInsets.fromLTRB(
+                  widget.padding.left,
+                  _view * _eye,
+                  widget.padding.right,
+                  _view * (1 - _eye),
+                ),
                 itemCount: lines.length,
                 itemExtentBuilder: (i, _) => i < _h.length ? _h[i] : null,
                 itemBuilder: (_, k) {
@@ -383,7 +447,11 @@ class _LyricsViewState extends State<LyricsView> {
                   // 越远越淡；唱过的淡得更快，到顶上正好化没，不会被齐齐切掉
                   final n = _hand ? (k - _aim).abs() : far;
                   final a = _hand
-                      ? (n == 0 ? 1.0 : math.max(0.30, 0.78 - n * 0.09))
+                      ? (n == 0
+                            ? 1.0
+                            : (k < _aim
+                                  ? math.max(0.08, 0.84 - n * 0.19)
+                                  : math.max(0.30, 0.78 - n * 0.09)))
                       : on
                       ? 1.0
                       : k < cur
@@ -407,7 +475,9 @@ class _LyricsViewState extends State<LyricsView> {
                             width: w / _grow,
                             child: AnimatedDefaultTextStyle(
                               duration: Duration(milliseconds: still ? 0 : 420),
-                              style: st.copyWith(color: cs.onSurface.withValues(alpha: a)),
+                              style: st.copyWith(
+                                color: cs.onSurface.withValues(alpha: a),
+                              ),
                               child: Text(t.isEmpty ? '· · ·' : t),
                             ),
                           ),
@@ -430,7 +500,10 @@ class _LyricsViewState extends State<LyricsView> {
                       child: IgnorePointer(
                         child: Align(
                           alignment: Alignment.bottomCenter,
-                          child: Container(height: 1, color: cs.onSurface.withValues(alpha: 0.18)),
+                          child: Container(
+                            height: 1,
+                            color: cs.onSurface.withValues(alpha: 0.18),
+                          ),
                         ),
                       ),
                     ),
@@ -446,9 +519,20 @@ class _LyricsViewState extends State<LyricsView> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.play_arrow_rounded, size: 18, color: cs.onPrimary),
+                              Icon(
+                                Icons.play_arrow_rounded,
+                                size: 18,
+                                color: cs.onPrimary,
+                              ),
                               const SizedBox(width: 2),
-                              Text(clock(lines[_aim].at), style: TextStyle(color: cs.onPrimary, fontSize: 13, fontWeight: FontWeight.w600)),
+                              Text(
+                                clock(lines[_aim].at),
+                                style: TextStyle(
+                                  color: cs.onPrimary,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
                             ],
                           ),
                         ),
@@ -494,7 +578,10 @@ class LyricsTools extends StatelessWidget {
                     },
                     child: const Text('删掉导入的'),
                   ),
-                TextButton(onPressed: () => importLyrics(context, ctl), child: Text(ctl.imported ? '换一份' : '导入歌词')),
+                TextButton(
+                  onPressed: () => importLyrics(context, ctl),
+                  child: Text(ctl.imported ? '换一份' : '导入歌词'),
+                ),
               ],
             ),
     );

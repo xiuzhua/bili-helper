@@ -15,7 +15,8 @@ import 'now_widgets.dart' show SeekBar;
 const videoSpeeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0];
 
 /// 倍速写短一点：1x、1.25x
-String speedText(double s) => '${s == s.roundToDouble() ? s.toStringAsFixed(0) : '$s'}x';
+String speedText(double s) =>
+    '${s == s.roundToDouble() ? s.toStringAsFixed(0) : '$s'}x';
 
 /// 画面 + 操作层
 class VideoStage extends StatefulWidget {
@@ -34,7 +35,16 @@ class VideoStage extends StatefulWidget {
 
   /// 小窗里只留画面
   final bool bare;
-  const VideoStage({super.key, required this.c, this.full = false, required this.onFull, this.leading, this.actions = const [], this.hint = '', this.bare = false});
+  const VideoStage({
+    super.key,
+    required this.c,
+    this.full = false,
+    required this.onFull,
+    this.leading,
+    this.actions = const [],
+    this.hint = '',
+    this.bare = false,
+  });
   @override
   State<VideoStage> createState() => _VideoStageState();
 }
@@ -93,7 +103,8 @@ class _VideoStageState extends State<VideoStage> {
   void _arm() {
     _hide?.cancel();
     _hide = Timer(const Duration(seconds: 3), () {
-      if (mounted && c.value.isPlaying && _scrub == null) setState(() => _chrome = false);
+      if (mounted && c.value.isPlaying && _scrub == null)
+        setState(() => _chrome = false);
     });
   }
 
@@ -109,7 +120,11 @@ class _VideoStageState extends State<VideoStage> {
 
   void _skip(int s) {
     final v = c.value, t = v.position + Duration(seconds: s);
-    c.seekTo(t.isNegative ? Duration.zero : (v.duration > Duration.zero && t > v.duration ? v.duration : t));
+    c.seekTo(
+      t.isNegative
+          ? Duration.zero
+          : (v.duration > Duration.zero && t > v.duration ? v.duration : t),
+    );
     _flashT?.cancel();
     setState(() {
       final fwd = s > 0;
@@ -135,7 +150,11 @@ class _VideoStageState extends State<VideoStage> {
     final span = math.min(90.0, v.duration.inMilliseconds / 1000 * 0.9);
     _scrub0 += dx / w * span;
     final t = v.position + Duration(milliseconds: (_scrub0 * 1000).round());
-    setState(() => _scrub = t.isNegative ? Duration.zero : (t > v.duration ? v.duration : t));
+    setState(
+      () => _scrub = t.isNegative
+          ? Duration.zero
+          : (t > v.duration ? v.duration : t),
+    );
   }
 
   void _press(bool down) {
@@ -162,7 +181,12 @@ class _VideoStageState extends State<VideoStage> {
   @override
   Widget build(BuildContext context) {
     final v = c.value;
-    final pic = Center(child: AspectRatio(aspectRatio: v.aspectRatio > 0 ? v.aspectRatio : 16 / 9, child: VideoPlayer(c)));
+    final pic = Center(
+      child: AspectRatio(
+        aspectRatio: v.aspectRatio > 0 ? v.aspectRatio : 16 / 9,
+        child: VideoPlayer(c),
+      ),
+    );
     if (widget.bare) return pic;
     final still = calm(context);
     final on = _chrome && !_locked;
@@ -187,7 +211,9 @@ class _VideoStageState extends State<VideoStage> {
             onLongPressEnd: (_) => _press(false),
             onLongPressCancel: () => _press(false),
             onHorizontalDragStart: _locked ? null : (_) => _scrub0 = 0,
-            onHorizontalDragUpdate: _locked ? null : (d) => _scrubTo(d.delta.dx, w),
+            onHorizontalDragUpdate: _locked
+                ? null
+                : (d) => _scrubTo(d.delta.dx, w),
             onHorizontalDragEnd: _locked
                 ? null
                 : (_) {
@@ -196,11 +222,18 @@ class _VideoStageState extends State<VideoStage> {
                     setState(() => _scrub = null);
                     _show();
                   },
-            onHorizontalDragCancel: () => _scrub == null ? null : setState(() => _scrub = null),
+            onHorizontalDragCancel: () =>
+                _scrub == null ? null : setState(() => _scrub = null),
             // 全屏时右半边上下划调音量（系统自带的音量不动，只调这个视频的）
-            onVerticalDragStart: widget.full && !_locked ? (d) => _vol = d.localPosition.dx > w / 2 ? v.volume : null : null,
-            onVerticalDragUpdate: widget.full && !_locked ? (d) => _vol == null ? null : _volume(d.delta.dy, h) : null,
-            onVerticalDragEnd: widget.full && !_locked ? (_) => setState(() => _vol = null) : null,
+            onVerticalDragStart: widget.full && !_locked
+                ? (d) => _vol = d.localPosition.dx > w / 2 ? v.volume : null
+                : null,
+            onVerticalDragUpdate: widget.full && !_locked
+                ? (d) => _vol == null ? null : _volume(d.delta.dy, h)
+                : null,
+            onVerticalDragEnd: widget.full && !_locked
+                ? (_) => setState(() => _vol = null)
+                : null,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -215,26 +248,48 @@ class _VideoStageState extends State<VideoStage> {
                   ),
                 ),
                 if (v.isBuffering && !on)
-                  const Center(child: SizedBox.square(dimension: 34, child: CircularProgressIndicator(strokeWidth: 3, color: Colors.white))),
+                  const Center(
+                    child: SizedBox.square(
+                      dimension: 34,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 3,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
                 // 收起操作层时底下留一根细线，知道看到哪了
                 if (!on && !widget.full && v.duration > Duration.zero)
                   Align(
                     alignment: Alignment.bottomLeft,
                     child: FractionallySizedBox(
-                      widthFactor: (v.position.inMilliseconds / v.duration.inMilliseconds).clamp(0.0, 1.0),
+                      widthFactor:
+                          (v.position.inMilliseconds /
+                                  v.duration.inMilliseconds)
+                              .clamp(0.0, 1.0),
                       child: Container(height: 2.5, color: _hot(context)),
                     ),
                   ),
-                if (widget.full && !Plat.desktop && (_chrome || !_locked && on)) _lock(context),
+                if (widget.full && !Plat.desktop && (_chrome || !_locked && on))
+                  _lock(context),
                 if (now != null)
                   _Badge(
                     '${clock(now)} / ${clock(v.duration)}',
-                    sub: '${now >= v.position ? '往后' : '往前'} ${(now - v.position).inSeconds.abs()} 秒，松手跳过去',
+                    sub:
+                        '${now >= v.position ? '往后' : '往前'} ${(now - v.position).inSeconds.abs()} 秒，松手跳过去',
                   )
                 else if (_wasSpeed != null)
-                  _Badge('${speedText(v.playbackSpeed)} 快放中', icon: Icons.fast_forward_rounded, top: true)
+                  _Badge(
+                    '${speedText(v.playbackSpeed)} 快放中',
+                    icon: Icons.fast_forward_rounded,
+                    top: true,
+                  )
                 else if (_vol != null)
-                  _Badge('音量 ${(_vol! * 100).round()}%', icon: _vol == 0 ? Icons.volume_off_rounded : Icons.volume_up_rounded)
+                  _Badge(
+                    '音量 ${(_vol! * 100).round()}%',
+                    icon: _vol == 0
+                        ? Icons.volume_off_rounded
+                        : Icons.volume_up_rounded,
+                  )
                 else
                   _Badge(widget.hint),
               ],
@@ -265,9 +320,22 @@ class _VideoStageState extends State<VideoStage> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(_jumpFwd ? Icons.fast_forward_rounded : Icons.fast_rewind_rounded, color: Colors.white, size: 30),
+              Icon(
+                _jumpFwd
+                    ? Icons.fast_forward_rounded
+                    : Icons.fast_rewind_rounded,
+                color: Colors.white,
+                size: 30,
+              ),
               const SizedBox(height: 4),
-              Text('$_jump 秒', style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+              Text(
+                '$_jump 秒',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ],
           ),
         ),
@@ -282,8 +350,15 @@ class _VideoStageState extends State<VideoStage> {
         padding: const EdgeInsets.only(left: 14),
         child: IconButton(
           tooltip: _locked ? '解锁' : '锁住，免得误碰',
-          style: IconButton.styleFrom(backgroundColor: Colors.black45, foregroundColor: Colors.white, minimumSize: const Size(48, 48)),
-          icon: Icon(_locked ? Icons.lock_rounded : Icons.lock_open_rounded, size: 21),
+          style: IconButton.styleFrom(
+            backgroundColor: Colors.black45,
+            foregroundColor: Colors.white,
+            minimumSize: const Size(48, 48),
+          ),
+          icon: Icon(
+            _locked ? Icons.lock_rounded : Icons.lock_open_rounded,
+            size: 21,
+          ),
           onPressed: () {
             setState(() => _locked = !_locked);
             _show();
@@ -298,12 +373,18 @@ class _VideoStageState extends State<VideoStage> {
     final hot = _hot(context);
     final big = h > 260;
     final speed = v.playbackSpeed;
-    Widget round(IconData i, String tip, VoidCallback f, double s) => IconButton(
-      tooltip: tip,
-      style: IconButton.styleFrom(foregroundColor: Colors.white, backgroundColor: Colors.black26, fixedSize: Size.square(s), padding: EdgeInsets.zero),
-      icon: Icon(i, size: s * 0.54),
-      onPressed: f,
-    );
+    Widget round(IconData i, String tip, VoidCallback f, double s) =>
+        IconButton(
+          tooltip: tip,
+          style: IconButton.styleFrom(
+            foregroundColor: Colors.white,
+            backgroundColor: Colors.black26,
+            fixedSize: Size.square(s),
+            padding: EdgeInsets.zero,
+          ),
+          icon: Icon(i, size: s * 0.54),
+          onPressed: f,
+        );
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -314,7 +395,12 @@ class _VideoStageState extends State<VideoStage> {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               stops: [0, 0.30, 0.56, 1],
-              colors: [Color(0x8A000000), Color(0x08000000), Color(0x08000000), Color(0xC0000000)],
+              colors: [
+                Color(0x8A000000),
+                Color(0x08000000),
+                Color(0x08000000),
+                Color(0xC0000000),
+              ],
             ),
           ),
         ),
@@ -332,35 +418,60 @@ class _VideoStageState extends State<VideoStage> {
             ),
           ),
         ),
-        if (_scrub == null) Center(
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (big) ...[round(Icons.replay_10_rounded, '后退 10 秒', () { _skip(-10); _arm(); }, 46), const SizedBox(width: 30)],
-              Tooltip(
-                message: v.isPlaying ? '暂停' : '播放',
-                child: MzPress(
-                  scale: 0.9,
-                  child: Material(
-                    color: Colors.white,
-                    shape: const CircleBorder(),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: _toggle,
-                      child: SizedBox.square(
-                        dimension: big ? 68 : 56,
-                        child: v.isBuffering && v.isPlaying
-                            ? const Padding(padding: EdgeInsets.all(18), child: CircularProgressIndicator(strokeWidth: 3, color: Colors.black87))
-                            : Icon(v.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded, size: big ? 40 : 34, color: Colors.black87),
+        if (_scrub == null)
+          Center(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (big) ...[
+                  round(Icons.replay_10_rounded, '后退 10 秒', () {
+                    _skip(-10);
+                    _arm();
+                  }, 46),
+                  const SizedBox(width: 30),
+                ],
+                Tooltip(
+                  message: v.isPlaying ? '暂停' : '播放',
+                  child: MzPress(
+                    scale: 0.9,
+                    child: Material(
+                      color: Colors.white,
+                      shape: const CircleBorder(),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: _toggle,
+                        child: SizedBox.square(
+                          dimension: big ? 68 : 56,
+                          child: v.isBuffering && v.isPlaying
+                              ? const Padding(
+                                  padding: EdgeInsets.all(18),
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 3,
+                                    color: Colors.black87,
+                                  ),
+                                )
+                              : Icon(
+                                  v.isPlaying
+                                      ? Icons.pause_rounded
+                                      : Icons.play_arrow_rounded,
+                                  size: big ? 40 : 34,
+                                  color: Colors.black87,
+                                ),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              if (big) ...[const SizedBox(width: 30), round(Icons.forward_10_rounded, '快进 10 秒', () { _skip(10); _arm(); }, 46)],
-            ],
+                if (big) ...[
+                  const SizedBox(width: 30),
+                  round(Icons.forward_10_rounded, '快进 10 秒', () {
+                    _skip(10);
+                    _arm();
+                  }, 46),
+                ],
+              ],
+            ),
           ),
-        ),
         Positioned(
           left: 12 + safe.left,
           right: 2 + safe.right,
@@ -369,15 +480,24 @@ class _VideoStageState extends State<VideoStage> {
             children: [
               Text(
                 clock(_scrub ?? v.position),
-                textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
-                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()]),
+                textScaler: MediaQuery.textScalerOf(
+                  context,
+                ).clamp(maxScaleFactor: 1.4),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
               ),
               const SizedBox(width: 4),
               Expanded(
                 child: SeekBar(
                   position: _scrub ?? v.position,
                   duration: v.duration,
-                  buffered: v.buffered.isEmpty ? Duration.zero : v.buffered.last.end,
+                  buffered: v.buffered.isEmpty
+                      ? Duration.zero
+                      : v.buffered.last.end,
                   wave: false,
                   active: hot,
                   thumb: Colors.white,
@@ -392,8 +512,14 @@ class _VideoStageState extends State<VideoStage> {
               const SizedBox(width: 4),
               Text(
                 clock(v.duration),
-                textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.4),
-                style: const TextStyle(color: Colors.white70, fontSize: 12, fontFeatures: [FontFeature.tabularFigures()]),
+                textScaler: MediaQuery.textScalerOf(
+                  context,
+                ).clamp(maxScaleFactor: 1.4),
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 12,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
               ),
               if (widget.full)
                 PopupMenuButton<double>(
@@ -403,7 +529,14 @@ class _VideoStageState extends State<VideoStage> {
                     c.setPlaybackSpeed(s);
                     _arm();
                   },
-                  itemBuilder: (_) => [for (final s in videoSpeeds.reversed) PopupMenuItem(value: s, height: 40, child: Text(speedText(s)))],
+                  itemBuilder: (_) => [
+                    for (final s in videoSpeeds.reversed)
+                      PopupMenuItem(
+                        value: s,
+                        height: 40,
+                        child: Text(speedText(s)),
+                      ),
+                  ],
                   child: SizedBox(
                     width: 52,
                     height: 48,
@@ -411,7 +544,11 @@ class _VideoStageState extends State<VideoStage> {
                       child: Text(
                         speed == 1 ? '倍速' : speedText(speed),
                         textScaler: TextScaler.noScaling,
-                        style: TextStyle(color: speed == 1 ? Colors.white : hot, fontSize: 14, fontWeight: FontWeight.w600),
+                        style: TextStyle(
+                          color: speed == 1 ? Colors.white : hot,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),
@@ -419,7 +556,12 @@ class _VideoStageState extends State<VideoStage> {
               IconButton(
                 color: Colors.white,
                 tooltip: widget.full ? '退出全屏（Esc）' : '全屏',
-                icon: Icon(widget.full ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded, size: 27),
+                icon: Icon(
+                  widget.full
+                      ? Icons.fullscreen_exit_rounded
+                      : Icons.fullscreen_rounded,
+                  size: 27,
+                ),
                 onPressed: widget.onFull,
               ),
             ],
@@ -431,7 +573,11 @@ class _VideoStageState extends State<VideoStage> {
             right: 0,
             bottom: 56,
             child: IgnorePointer(
-              child: Text(PlayerKeys.help, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white60, fontSize: 12)),
+              child: Text(
+                PlayerKeys.help,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white60, fontSize: 12),
+              ),
             ),
           ),
       ],
@@ -450,12 +596,22 @@ class _Side extends CustomClipper<Path> {
       p
         ..moveTo(s.width, 0)
         ..lineTo(s.width * 0.30, 0)
-        ..quadraticBezierTo(-s.width * 0.12, s.height / 2, s.width * 0.30, s.height)
+        ..quadraticBezierTo(
+          -s.width * 0.12,
+          s.height / 2,
+          s.width * 0.30,
+          s.height,
+        )
         ..lineTo(s.width, s.height);
     } else {
       p
         ..lineTo(s.width * 0.70, 0)
-        ..quadraticBezierTo(s.width * 1.12, s.height / 2, s.width * 0.70, s.height)
+        ..quadraticBezierTo(
+          s.width * 1.12,
+          s.height / 2,
+          s.width * 0.70,
+          s.height,
+        )
         ..lineTo(0, s.height);
     }
     return p..close();
@@ -481,7 +637,10 @@ class _Badge extends StatelessWidget {
       child: Align(
         alignment: top ? const Alignment(0, -0.72) : const Alignment(0, -0.42),
         child: DecoratedBox(
-          decoration: BoxDecoration(color: const Color(0xCC000000), borderRadius: BorderRadius.circular(16)),
+          decoration: BoxDecoration(
+            color: const Color(0xCC000000),
+            borderRadius: BorderRadius.circular(16),
+          ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
             child: Column(
@@ -490,11 +649,28 @@ class _Badge extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (icon != null) ...[Icon(icon, size: 18, color: Colors.white), const SizedBox(width: 7)],
-                    Text(text, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600)),
+                    if (icon != null) ...[
+                      Icon(icon, size: 18, color: Colors.white),
+                      const SizedBox(width: 7),
+                    ],
+                    Text(
+                      text,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ],
                 ),
-                if (sub.isNotEmpty) Text(sub, style: const TextStyle(color: Colors.white70, fontSize: 11.5)),
+                if (sub.isNotEmpty)
+                  Text(
+                    sub,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 11.5,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -510,7 +686,14 @@ class VideoTool extends StatelessWidget {
   final String label, tooltip;
   final bool on;
   final VoidCallback? onTap;
-  const VideoTool({super.key, required this.icon, required this.label, String? tooltip, this.on = false, this.onTap}) : tooltip = tooltip ?? label;
+  const VideoTool({
+    super.key,
+    required this.icon,
+    required this.label,
+    String? tooltip,
+    this.on = false,
+    this.onTap,
+  }) : tooltip = tooltip ?? label;
 
   @override
   Widget build(BuildContext context) {
@@ -536,10 +719,21 @@ class VideoTool extends StatelessWidget {
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(color: on ? cs.primary : z.edge),
                   ),
-                  child: Icon(icon, size: 22, color: on ? cs.primary : cs.onSurface),
+                  child: Icon(
+                    icon,
+                    size: 22,
+                    color: on ? cs.primary : cs.onSurface,
+                  ),
                 ),
                 const SizedBox(height: 6),
-                Text(label, maxLines: 1, style: TextStyle(fontSize: 12, color: on ? cs.primary : cs.onSurfaceVariant)),
+                Text(
+                  label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: on ? cs.primary : cs.onSurfaceVariant,
+                  ),
+                ),
               ],
             ),
           ),

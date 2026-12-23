@@ -23,7 +23,15 @@ Future<void> showQueueSheet(BuildContext context) => showModalBottomSheet<void>(
           child: Builder(
             builder: (context) => Row(
               children: [
-                Expanded(child: Text('播放列表', style: serifStyle(22, color: Theme.of(context).colorScheme.onSurface))),
+                Expanded(
+                  child: Text(
+                    '播放列表',
+                    style: serifStyle(
+                      22,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                ),
                 const PlayModeButton(),
               ],
             ),
@@ -37,7 +45,10 @@ Future<void> showQueueSheet(BuildContext context) => showModalBottomSheet<void>(
 
 class QueueList extends StatefulWidget {
   final EdgeInsets padding;
-  const QueueList({super.key, this.padding = const EdgeInsets.fromLTRB(12, 0, 12, 24)});
+  const QueueList({
+    super.key,
+    this.padding = const EdgeInsets.fromLTRB(12, 0, 12, 24),
+  });
   @override
   State<QueueList> createState() => _QueueListState();
 }
@@ -59,15 +70,21 @@ class _QueueListState extends State<QueueList> {
       builder: (context, cur, playing) {
         final hub = AudioHub.I;
         if (!hub.active) {
-          return Center(child: Text('没有在放的歌', style: TextStyle(color: cs.onSurfaceVariant)));
+          return Center(
+            child: Text('没有在放的歌', style: TextStyle(color: cs.onSurfaceVariant)),
+          );
         }
         final p = hub.player, q = hub.queue;
         final order = playOrder(p, q.length);
         final at = order.indexOf(p.currentIndex ?? 0);
-        _sc ??= ScrollController(initialScrollOffset: at > 2 ? (at - 1) * row : 0);
+        _sc ??= ScrollController(
+          initialScrollOffset: at > 2 ? (at - 1) * row : 0,
+        );
         return ListView.builder(
           controller: _sc,
-          padding: widget.padding + EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+          padding:
+              widget.padding +
+              EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
           itemExtent: row,
           itemCount: order.length,
           itemBuilder: (context, k) {
@@ -76,7 +93,9 @@ class _QueueListState extends State<QueueList> {
             final on = k == at;
             final past = k < at && Music.I.mode == PlayMode.order;
             return Material(
-              color: on ? cs.primary.withValues(alpha: 0.14) : Colors.transparent,
+              color: on
+                  ? cs.primary.withValues(alpha: 0.14)
+                  : Colors.transparent,
               borderRadius: BorderRadius.circular(16),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
@@ -101,7 +120,9 @@ class _QueueListState extends State<QueueList> {
                                 style: TextStyle(
                                   fontSize: 15,
                                   color: on ? cs.primary : cs.onSurface,
-                                  fontWeight: on ? FontWeight.w600 : FontWeight.w400,
+                                  fontWeight: on
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
                                 ),
                               ),
                               if (e.artist.isNotEmpty)
@@ -109,7 +130,10 @@ class _QueueListState extends State<QueueList> {
                                   e.artist,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: cs.onSurfaceVariant,
+                                  ),
                                 ),
                             ],
                           ),
@@ -120,7 +144,13 @@ class _QueueListState extends State<QueueList> {
                           child: Center(
                             child: on
                                 ? EqBars(playing: playing, color: cs.primary)
-                                : Text('${k + 1}', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+                                : Text(
+                                    '${k + 1}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: cs.onSurfaceVariant,
+                                    ),
+                                  ),
                           ),
                         ),
                       ],
