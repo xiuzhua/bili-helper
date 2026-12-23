@@ -4,6 +4,7 @@ import '../api.dart';
 import '../batch.dart';
 import '../store.dart';
 import '../ui.dart';
+import '../adapt.dart';
 import '../widgets.dart';
 import 'downloads_page.dart';
 import 'plan_page.dart';
@@ -34,6 +35,7 @@ class TasksTab extends StatelessWidget {
         final pad = MediaQuery.paddingOf(context);
         final head = <Widget>[
           BigHeader(
+            flush: true,
             title: '任务',
             sub: b.pending > 0 ? '还有 ${b.pending} 个没做完' : '队列空闲',
             actions: [
@@ -55,30 +57,12 @@ class TasksTab extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          // 计数：日历格子那种小方块
-          GlassCard(
-            radius: 24,
-            padding: const EdgeInsets.fromLTRB(8, 12, 8, 12),
-            child: Row(
-              children: [
-                _count(context, '等待', b.count(JobState.waiting), cs.outline),
-                _count(context, '进行中', b.count(JobState.running), cs.primary),
-                _count(context, '暂停', paused.length, context.tint.indigo),
-                _count(
-                  context,
-                  '完成',
-                  b.count(JobState.done),
-                  const Color(0xFF2E8B57),
-                ),
-                _count(context, '跳过', b.count(JobState.skipped), Colors.orange),
-                _count(context, '失败', b.count(JobState.failed), cs.error),
-              ],
-            ),
-          ),
+          const SizedBox(height: 4),
+          if (jobs.isNotEmpty)
+            _summary(context, b, jobs, ended.length, paused.length),
           if (dlActive > 0)
             Padding(
-              padding: const EdgeInsets.fromLTRB(6, 8, 6, 0),
+              padding: const EdgeInsets.fromLTRB(6, 10, 6, 0),
               child: Text(
                 '同时下 ${Store.I.dlConcurrency} 个 · 每个 ${Store.I.dlConns} 条连接'
                 '${Store.I.dlNotify ? ' · 切到后台也会继续（看通知栏）' : ''}',
@@ -108,125 +92,200 @@ class TasksTab extends StatelessWidget {
               ),
             ),
           const LoginWarnBanner(),
-          const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                if (paused.isNotEmpty)
-                  _act(
-                    context,
-                    Icons.play_arrow_rounded,
-                    '继续 ${paused.length} 个',
-                    b.resumePaused,
-                    main: true,
-                  ),
-                if (dlActive > 0)
-                  _act(context, Icons.pause_rounded, '暂停下载', b.pauseDownloads),
-                if (dlWait > 1)
-                  _act(
-                    context,
-                    Icons.sort_rounded,
-                    '短的先下',
-                    b.sortWaitingShortFirst,
-                  ),
-                _act(
-                  context,
-                  Icons.stop_circle_outlined,
-                  '全部取消',
-                  b.pending == 0 ? null : b.cancelAll,
-                ),
-                _act(
-                  context,
-                  Icons.replay_rounded,
-                  '重试失败',
-                  b.count(JobState.failed) == 0 ? null : b.retryFailed,
-                ),
-                _act(
-                  context,
-                  Icons.restart_alt_rounded,
-                  '失败的全部重下',
-                  b.jobs.any(
-                        (j) => j.kind.isDownload && j.state == JobState.failed,
-                      )
-                      ? b.redownloadFailed
-                      : null,
-                ),
-                _act(
-                  context,
-                  Icons.cleaning_services_outlined,
-                  '清除已结束',
-                  ended.isNotEmpty ? b.clearFinished : null,
-                ),
-              ],
-            ),
-          ),
           const SizedBox(height: 12),
-        ];
-        return Backdrop(
-          color: context.tint.plum,
-          height: 280,
-          child: shown.isEmpty
-              ? ListView(
-                  padding: EdgeInsets.fromLTRB(
-                    14,
-                    pad.top + 4,
-                    14,
-                    pad.bottom + 16,
-                  ),
-                  children: [
-                    ...head,
-                    const SizedBox(height: 40),
-                    Icon(Icons.inbox_outlined, size: 64, color: cs.outline),
-                    const SizedBox(height: 12),
-                    const Text(
-                      '没有任务\n去「UP 主」或「发现」页多选视频',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(height: 1.6),
+          if (jobs.isNotEmpty)
+            SingleChildScrollView(
+              clipBehavior: Clip.none,
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  if (paused.isNotEmpty)
+                    _act(
+                      context,
+                      Icons.play_arrow_rounded,
+                      '继续 ${paused.length} 个',
+                      b.resumePaused,
+                      main: true,
                     ),
-                  ],
-                )
-              : ListView.builder(
-                  padding: EdgeInsets.fromLTRB(
-                    14,
-                    pad.top + 4,
-                    14,
-                    pad.bottom + 16,
+                  if (dlActive > 0)
+                    _act(
+                      context,
+                      Icons.pause_rounded,
+                      '暂停下载',
+                      b.pauseDownloads,
+                    ),
+                  if (dlWait > 1)
+                    _act(
+                      context,
+                      Icons.sort_rounded,
+                      '短的先下',
+                      b.sortWaitingShortFirst,
+                    ),
+                  _act(
+                    context,
+                    Icons.stop_circle_outlined,
+                    '全部取消',
+                    b.pending == 0 ? null : b.cancelAll,
                   ),
-                  itemCount: head.length + shown.length,
-                  itemBuilder: (_, i) => i < head.length
-                      ? head[i]
-                      : Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: _JobTile(shown[i - head.length]),
-                        ),
-                ),
+                  _act(
+                    context,
+                    Icons.replay_rounded,
+                    '重试失败',
+                    b.count(JobState.failed) == 0 ? null : b.retryFailed,
+                  ),
+                  _act(
+                    context,
+                    Icons.restart_alt_rounded,
+                    '失败的全部重下',
+                    b.jobs.any(
+                          (j) =>
+                              j.kind.isDownload && j.state == JobState.failed,
+                        )
+                        ? b.redownloadFailed
+                        : null,
+                  ),
+                  _act(
+                    context,
+                    Icons.cleaning_services_outlined,
+                    '清除已结束',
+                    ended.isNotEmpty ? b.clearFinished : null,
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 4),
+        ];
+        // 分组标题插在任务中间
+        final rows = <Object>[
+          for (final (t, l) in [
+            ('正在做', running),
+            ('排队中', waiting),
+            ('暂停的', paused.reversed.toList()),
+            ('做完的', ended),
+          ])
+            if (l.isNotEmpty) ...['$t  ${l.length}', ...l],
+        ];
+        return Stack(
+          children: [
+            const MzAura(height: 260),
+            shown.isEmpty
+                ? ListView(
+                    padding: EdgeInsets.fromLTRB(
+                      14,
+                      pad.top + 4,
+                      14,
+                      pad.bottom + 16,
+                    ),
+                    children: [
+                      ...head,
+                      const SizedBox(height: 36),
+                      const MzEmpty(
+                        title: '没有任务',
+                        sub: '去「UP 主」或「发现」页多选视频，\n点下载就会排到这里',
+                        icon: Icons.inbox_rounded,
+                        sticker: 'sleep',
+                      ),
+                    ],
+                  )
+                : ListView.builder(
+                    padding: EdgeInsets.fromLTRB(
+                      14,
+                      pad.top + 4,
+                      14,
+                      pad.bottom + 16,
+                    ),
+                    itemCount: head.length + rows.length,
+                    itemBuilder: (_, i) {
+                      if (i < head.length) return head[i];
+                      final r = rows[i - head.length];
+                      if (r is! Job) {
+                        return Padding(
+                          padding: const EdgeInsets.fromLTRB(6, 14, 6, 8),
+                          child: Text('$r', style: Ty.section(context)),
+                        );
+                      }
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: _JobTile(r),
+                      );
+                    },
+                  ),
+          ],
         );
       },
     );
   }
 
-  Widget _count(BuildContext context, String label, int n, Color c) => Expanded(
-    child: Column(
-      children: [
-        Text(
-          '$n',
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.w800,
-            color: n == 0 ? Theme.of(context).colorScheme.outline : c,
+  /// 总览：左边圆环是整个队列做到哪了，右边各种状态有几个
+  Widget _summary(
+    BuildContext context,
+    Batch b,
+    List<Job> jobs,
+    int ended,
+    int paused,
+  ) {
+    final cs = Theme.of(context).colorScheme;
+    final z = context.mz;
+    final part = jobs
+        .where((j) => !j.finished)
+        .fold<double>(0, (a, j) => a + j.progress.clamp(0, 1));
+    final v = (ended + part) / jobs.length;
+    return MzCard(
+      radius: 26,
+      padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
+      child: Row(
+        children: [
+          MzRing(
+            v,
+            size: 84,
+            stroke: 9,
+            child: Text(
+              '${(v * 100).floor()}%',
+              textScaler: TextScaler.noScaling,
+              style: Ty.num(21, color: cs.onSurface),
+            ),
           ),
-        ),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          const SizedBox(width: 18),
+          Expanded(
+            child: Wrap(
+              spacing: 16,
+              runSpacing: 8,
+              children: [
+                for (final (t, n, c) in [
+                  ('进行中', b.count(JobState.running), z.find.base),
+                  ('等待', b.count(JobState.waiting), cs.onSurfaceVariant),
+                  ('暂停', paused, z.ai.base),
+                  ('完成', b.count(JobState.done), z.down.base),
+                  ('跳过', b.count(JobState.skipped), z.data.base),
+                  ('失败', b.count(JobState.failed), cs.error),
+                ])
+                  SizedBox(
+                    width: tallFor(context, 46),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '$n',
+                          style: Ty.num(20, color: n == 0 ? cs.outline : c),
+                        ),
+                        Text(
+                          t,
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 
   Widget _act(
     BuildContext context,
@@ -270,43 +329,43 @@ class _JobTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final dark = isDark(context);
+    final z = context.mz;
     final (icon, color, word, tint) = switch (j.state) {
       JobState.waiting => (
-        Icons.schedule,
-        cs.outline,
+        Icons.schedule_rounded,
+        cs.onSurfaceVariant,
         '等待',
-        context.tint.lavender,
+        z.sunk,
       ),
       JobState.running => (
-        Icons.autorenew,
-        cs.primary,
+        Icons.autorenew_rounded,
+        z.find.base,
         '进行中',
-        context.tint.peach,
+        z.find.soft,
       ),
       JobState.done => (
-        Icons.check_circle,
-        const Color(0xFF2E8B57),
+        Icons.check_circle_rounded,
+        z.down.base,
         '完成',
-        context.tint.mint,
+        z.down.soft,
       ),
       JobState.skipped => (
-        Icons.remove_circle_outline,
-        Colors.orange,
+        Icons.remove_circle_outline_rounded,
+        z.data.base,
         '跳过',
-        context.tint.lemon,
+        z.data.soft,
       ),
       JobState.failed => (
-        Icons.error_outline,
+        Icons.error_outline_rounded,
         cs.error,
         '失败',
-        context.tint.rose,
+        cs.errorContainer.withValues(alpha: 0.6),
       ),
       JobState.paused => (
-        Icons.pause_circle_outline,
-        context.tint.indigo,
+        Icons.pause_circle_outline_rounded,
+        z.ai.base,
         '暂停',
-        context.tint.sky,
+        z.ai.soft,
       ),
     };
     final isFace = j.kind == JobKind.face;
@@ -318,7 +377,7 @@ class _JobTile extends StatelessWidget {
     const stubW = 92.0;
     return Ticket(
       cut: -stubW,
-      stubColor: dark ? Color.lerp(tint, Colors.black, 0.65) : tint,
+      stubColor: tint,
       onTap: hasFiles ? () => _tap(context) : null,
       onLongPress: hasFiles ? () => _menu(context) : null,
       child: Row(
@@ -392,18 +451,15 @@ class _JobTile extends StatelessWidget {
                                 j.state == JobState.paused))
                           Padding(
                             padding: const EdgeInsets.only(top: 6),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(4),
-                              child: LinearProgressIndicator(
-                                minHeight: 5,
-                                color: j.state == JobState.paused
-                                    ? context.tint.indigo
-                                    : null,
-                                value:
-                                    j.progress > 0 || j.state == JobState.paused
-                                    ? j.progress
-                                    : null,
-                              ),
+                            child: MzBar(
+                              j.progress > 0 || j.state == JobState.paused
+                                  ? j.progress
+                                  : null,
+                              gradient: j.state == JobState.paused
+                                  ? LinearGradient(
+                                      colors: [z.ai.soft, z.ai.base],
+                                    )
+                                  : null,
                             ),
                           ),
                         if (hasFiles)

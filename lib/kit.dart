@@ -618,8 +618,8 @@ class MzCoverAura extends StatelessWidget {
           Image.network(
             httpsImg(url, '32w_20h_1c'),
             fit: BoxFit.cover,
-            cacheWidth: 14,
-            filterQuality: FilterQuality.medium,
+            cacheWidth: 10,
+            filterQuality: FilterQuality.high, // 三次插值，放大才没有方块
             gaplessPlayback: true,
             excludeFromSemantics: true,
             errorBuilder: (_, _, _) => fallback,
@@ -1541,6 +1541,9 @@ class MzDock extends StatelessWidget {
   Widget build(BuildContext context) {
     final z = context.mz;
     final n = items.length;
+    // 手机横过来高度很紧：收掉文字，只留图标
+    final low = MediaQuery.sizeOf(context).height < 440;
+    final height = low ? 48.0 : MzDock.height;
     final box = BoxDecoration(
       color: z.card,
       borderRadius: BorderRadius.circular(Rd.pill),
@@ -1552,7 +1555,7 @@ class MzDock extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
+          padding: EdgeInsets.fromLTRB(14, 6, 14, low ? 4 : 10),
           child: Center(
             heightFactor: 1,
             child: ConstrainedBox(
@@ -1576,7 +1579,7 @@ class MzDock extends StatelessWidget {
                                       : Mo.slow,
                                   curve: Mo.spring,
                                   left: w * index + (w - 46) / 2,
-                                  top: 9,
+                                  top: low ? 10 : 9,
                                   width: 46,
                                   height: 28,
                                   child: DecoratedBox(
@@ -1592,7 +1595,7 @@ class MzDock extends StatelessWidget {
                               Row(
                                 children: [
                                   for (var i = 0; i < n; i++)
-                                    Expanded(child: _item(context, i)),
+                                    Expanded(child: _item(context, i, low)),
                                 ],
                               ),
                             ],
@@ -1628,7 +1631,7 @@ class MzDock extends StatelessWidget {
     );
   }
 
-  Widget _item(BuildContext context, int i) {
+  Widget _item(BuildContext context, int i, bool low) {
     final cs = Theme.of(context).colorScheme;
     final it = items[i];
     final on = i == index;
@@ -1644,6 +1647,7 @@ class MzDock extends StatelessWidget {
     return Semantics(
       button: true,
       selected: on,
+      label: low ? it.label : null,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () {
@@ -1652,28 +1656,35 @@ class MzDock extends StatelessWidget {
         },
         child: Column(
           children: [
-            const SizedBox(height: 9),
+            SizedBox(height: low ? 10 : 9),
             SizedBox(
               height: 28,
               child: Center(
                 child: it.badge > 0
-                    ? Badge(label: Text('${it.badge}'), child: ic)
+                    ? Badge(
+                        label: Text('${it.badge}'),
+                        offset: const Offset(9, -5),
+                        backgroundColor: on ? cs.onSurface : null,
+                        textColor: on ? cs.surface : null,
+                        child: ic,
+                      )
                     : ic,
               ),
             ),
-            const SizedBox(height: 2),
-            Text(
-              it.label,
-              maxLines: 1,
-              overflow: TextOverflow.clip,
-              softWrap: false,
-              style: TextStyle(
-                fontSize: 10.5,
-                height: 1.3,
-                color: on ? cs.onSurface : cs.onSurfaceVariant,
-                fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+            if (!low) const SizedBox(height: 2),
+            if (!low)
+              Text(
+                it.label,
+                maxLines: 1,
+                overflow: TextOverflow.clip,
+                softWrap: false,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  height: 1.3,
+                  color: on ? cs.onSurface : cs.onSurfaceVariant,
+                  fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+                ),
               ),
-            ),
           ],
         ),
       ),

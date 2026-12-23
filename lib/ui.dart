@@ -874,12 +874,15 @@ class _FanCarouselState extends State<FanCarousel>
     final dark = isDark(context);
     final w = widget.cardWidth, h = widget.cardHeight;
     final t = context.tint;
-    final back = [
-      (-0.20, t.rose),
-      (0.20, t.sky),
-      (-0.10, t.mint),
-      (0.10, t.lavender),
-    ];
+    final z = context.mz;
+    final back = dark
+        ? [
+            (-0.20, z.music.soft),
+            (0.20, z.study.soft),
+            (-0.10, z.down.soft),
+            (0.10, z.ai.soft),
+          ]
+        : [(-0.20, t.rose), (0.20, t.sky), (-0.10, t.mint), (0.10, t.lavender)];
     return LayoutBuilder(
       builder: (context, c) {
         final pc = _ctl((w + 22) / c.maxWidth.clamp(w + 22, 4000.0));
@@ -907,10 +910,8 @@ class _FanCarouselState extends State<FanCarousel>
                           width: w * 0.94,
                           height: h * 0.96,
                           decoration: BoxDecoration(
-                            color: dark
-                                ? Color.lerp(col, Colors.black, 0.62)
-                                : col,
-                            borderRadius: BorderRadius.circular(22),
+                            color: col,
+                            borderRadius: BorderRadius.circular(26),
                             border: Border.all(
                               color: Colors.white.withValues(
                                 alpha: dark ? 0.08 : 0.85,
@@ -964,14 +965,18 @@ class _FanCarouselState extends State<FanCarousel>
                         return Align(
                           alignment: Alignment.topCenter,
                           child: Transform.translate(
-                            offset: Offset(0, ad * 26 + 40 * (1 - rise)),
+                            // 两边的票往中间收，露出一条彩色边，看得出还能左右翻
+                            offset: Offset(
+                              d.clamp(-1.6, 1.6) * 74,
+                              ad * 20 + 40 * (1 - rise),
+                            ),
                             child: Transform.rotate(
-                              angle: -d * 0.22,
+                              angle: -d * 0.16,
                               alignment: const Alignment(0, 2.4),
                               child: Transform.scale(
                                 scale: (1 - 0.13 * ad) * (0.86 + 0.14 * rise),
                                 child: Opacity(
-                                  opacity: ((1 - 0.5 * ad) * rise).clamp(
+                                  opacity: ((1 - 0.12 * ad) * rise).clamp(
                                     0.0,
                                     1.0,
                                   ),
@@ -1037,11 +1042,15 @@ class BigHeader extends StatelessWidget {
   final String title;
   final String? sub;
   final List<Widget> actions;
+
+  /// 外面的列表已经有左右边距时给 true，标题才会和卡片左边对齐
+  final bool flush;
   const BigHeader({
     super.key,
     required this.title,
     this.sub,
     this.actions = const [],
+    this.flush = false,
   });
 
   @override
@@ -1070,7 +1079,9 @@ class BigHeader extends StatelessWidget {
     );
     if (shell == null) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(20, 10, 16, 10),
+        padding: flush
+            ? const EdgeInsets.fromLTRB(4, 10, 0, 10)
+            : const EdgeInsets.fromLTRB(20, 10, 16, 10),
         child: Row(
           children: [
             Expanded(child: text),
@@ -1083,8 +1094,11 @@ class BigHeader extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        MzTopBar(actions: actions),
-        Padding(padding: const EdgeInsets.fromLTRB(20, 6, 20, 10), child: text),
+        MzTopBar(actions: actions, flush: flush),
+        Padding(
+          padding: EdgeInsets.fromLTRB(flush ? 4 : 20, 6, flush ? 4 : 20, 10),
+          child: text,
+        ),
       ],
     );
   }
@@ -1094,13 +1108,20 @@ class BigHeader extends StatelessWidget {
 class MzTopBar extends StatelessWidget {
   final Widget? middle;
   final List<Widget> actions;
-  const MzTopBar({super.key, this.middle, this.actions = const []});
+  final bool flush;
+  const MzTopBar({
+    super.key,
+    this.middle,
+    this.actions = const [],
+    this.flush = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     final shell = MzShell.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 2, 12, 0),
+      // 菜单图标自己有 11 的留白，往左收一点才和标题对齐
+      padding: EdgeInsets.fromLTRB(flush ? 0 : 8, 2, flush ? 0 : 12, 0),
       child: Row(
         children: [
           if (shell != null)
@@ -1109,8 +1130,10 @@ class MzTopBar extends StatelessWidget {
               tooltip: '菜单',
               onTap: shell.openMenu,
             ),
-          if (middle != null) Flexible(child: middle!),
-          if (middle != null) const Spacer(),
+          if (middle != null)
+            Expanded(
+              child: Align(alignment: Alignment.centerLeft, child: middle!),
+            ),
           if (middle != null)
             for (final a in actions)
               Padding(padding: const EdgeInsets.only(left: 6), child: a)
@@ -1596,7 +1619,9 @@ class ExpRuler extends StatelessWidget {
             v.clamp(0, max.toDouble()).toDouble(),
             max,
             on.withValues(alpha: 0.30),
-            on.withValues(alpha: 0.55),
+            DefaultTextStyle.of(
+              context,
+            ).style.copyWith(color: on.withValues(alpha: 0.6), fontSize: 11),
             needle,
           ),
         ),
@@ -1608,7 +1633,8 @@ class ExpRuler extends StatelessWidget {
 class _RulerPainter extends CustomPainter {
   final double value;
   final int max;
-  final Color tick, label, needle;
+  final Color tick, needle;
+  final TextStyle label;
   _RulerPainter(this.value, this.max, this.tick, this.label, this.needle);
 
   @override
@@ -1625,10 +1651,7 @@ class _RulerPainter extends CustomPainter {
       canvas.drawLine(Offset(x, 0), Offset(x, major ? 12 : 6), p);
       if (major) {
         final tp = TextPainter(
-          text: TextSpan(
-            text: 'LV${i ~/ 5}',
-            style: TextStyle(color: label, fontSize: 11),
-          ),
+          text: TextSpan(text: 'LV${i ~/ 5}', style: label),
           textDirection: TextDirection.ltr,
         )..layout();
         tp.paint(canvas, Offset(x - tp.width / 2, 17));
@@ -1637,9 +1660,10 @@ class _RulerPainter extends CustomPainter {
     final nx = pad + span * value / max;
     final np = Paint()
       ..color = needle
-      ..strokeWidth = 2.2
+      ..strokeWidth = 2.6
       ..strokeCap = StrokeCap.round;
-    canvas.drawLine(Offset(nx, -22), Offset(nx, 15), np);
+    canvas.drawLine(Offset(nx, -16), Offset(nx, 14), np);
+    canvas.drawCircle(Offset(nx, -18), 4.5, np);
   }
 
   @override

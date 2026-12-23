@@ -152,6 +152,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   static const _tasksTab = 3;
 
+  /// v1.8：听歌、学习直接做成标签页；第一次点到才建，省内存
+  static const _musicTab = 4, _studyTab = 5;
+  final _seen = <int>{0, 1, 2, 3};
+  final _scaffold = GlobalKey<ScaffoldState>();
+
+  void _setTab(int i) => setState(() {
+    _tab = i;
+    _seen.add(i);
+  });
+
   /// v1.4：没登录也能进（游客模式）。登录才能用的功能会自己提示要登录
   bool get _inside => _nav?.isLogin == true || Store.I.flag('guestOk');
   bool get _guest => _nav?.isLogin != true;
@@ -580,7 +590,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final logged = _nav?.isLogin == true;
     if (_loading && _nav == null) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(
+        body: Stack(
+          children: [
+            MzAura(height: 420),
+            Center(child: MzShimmer(child: MzPeek(width: 160))),
+          ],
+        ),
+      );
     }
     if (_nav == null || (!logged && !_inside)) {
       return Scaffold(
@@ -591,13 +608,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       );
     }
 
-    void goTasks() => setState(() => _tab = _tasksTab);
+    void goTasks() => _setTab(_tasksTab);
     // v1.4 电脑版：窗口宽于 900 时按 Claude 电脑端排：左边常驻侧栏（对话 + 功能），右边内容
     // v1.3：按宽度排版，平板 / 折叠屏横着也用左边常驻导航
-    _wide = wideLayout(
-      MediaQuery.sizeOf(context),
-      desktop: Plat.desktop,
-    );
+    _wide = wideLayout(MediaQuery.sizeOf(context), desktop: Plat.desktop);
     final page = _mainScaffold(context, goTasks);
     if (!_wide) return page;
     return Scaffold(
@@ -623,122 +637,330 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
+  /// 底栏上的顺序 → 标签页编号
+  static const _dock = [0, 2, _musicTab, _studyTab, _tasksTab];
+
   Widget _mainScaffold(BuildContext context, VoidCallback goTasks) {
-    // Claude 手机端排布：顶栏（汉堡菜单 + 居中衬线标题）+ 左侧抽屉 + 底部圆角输入框
-    return Scaffold(
-      extendBody: true,
-      drawer: _wide
-          ? null
-          : ListenableBuilder(
-              listenable: AiAgent.I,
-              builder: (c, _) => _drawer(c),
-            ),
-      appBar: AppBar(
-        systemOverlayStyle: overlayOf(context),
-        automaticallyImplyLeading: false,
-        leading: _wide
-            ? IconButton(
-                tooltip: _sideOpen ? '收起侧栏' : '展开侧栏',
-                icon: const Icon(Icons.view_sidebar_outlined),
-                onPressed: () => setState(() => _sideOpen = !_sideOpen),
-              )
-            : Builder(
-                builder: (c) => IconButton(
-                  tooltip: '菜单',
-                  icon: const Icon(Icons.menu_rounded),
-                  onPressed: () => Scaffold.of(c).openDrawer(),
-                ),
-              ),
-        // 主页标题点一下切换 普通 / AI 模式（其它页自己有大标题）
-        title: _tab == 0 ? _modeTitle(context) : null,
-        actions: [
-          if (_guest)
-            TextButton.icon(
-              onPressed: _login,
-              icon: const Icon(Icons.qr_code_scanner, size: 18),
-              label: const Text('登录'),
-            ),
-          if (_tab == 0 && _ai)
-            IconButton(
-              tooltip: '新对话',
-              icon: const Icon(Icons.edit_square),
-              onPressed: AiAgent.I.newChat,
-            ),
-          ListenableBuilder(
-            listenable: Batch.I,
-            builder: (context, _) => IconButton(
-              tooltip: '任务',
-              onPressed: goTasks,
-              icon: Badge(
-                isLabelVisible: Batch.I.pending > 0,
-                label: Text('${Batch.I.pending}'),
-                child: const Icon(Icons.receipt_long_outlined),
-              ),
-            ),
-          ),
-          const SizedBox(width: 4),
-        ],
+    final chat = _tab == 0 && _ai; // AI 对话占着主页：用它自己的顶栏和输入框
+    Widget tab(int i, Widget Function() page) => HeroMode(
+      enabled: _tab == i,
+      child: TickerMode(
+        enabled: _tab == i,
+        child: TabReveal(
+          active: _tab == i,
+          child: _seen.contains(i) ? page() : const SizedBox.shrink(),
+        ),
       ),
-      body: IndexedStack(
-        index: _tab,
-        children: [
-          TabReveal(
-            active: _tab == 0,
-            child: _ai
-                ? AiChatView(
-                    uname: _nav!.uname,
-                    onSettings: _openAiSettings,
-                    onPlus: () => _plusMenu(context),
-                    onMode: () => _pickMode(context),
-                  )
-                : StudyFocus.I.on
-                ? FocusHome(
-                    myMid: _nav!.mid,
-                    onSearch: () {
-                      setState(() => _tab = 2);
-                      DiscoverTab.wantSearch.value++;
-                    },
-                  )
-                : HomeDashboard(
-                    nav: _nav!,
-                    stat: _stat,
-                    reward: _reward,
-                    status: _status,
-                    onRefresh: _refreshNav,
-                    onRun: _run,
-                    onSettings: _openSettings,
-                    onTab: (i) => setState(() => _tab = i),
-                    onLogs: () => setState(() {}),
-                  ),
-          ),
-          TabReveal(
-            active: _tab == 1,
-            child: StudyFocus.I.upsHidden
-                ? _focusHidden(context, 'UP 主和动态')
-                : UpsTab(
-                    myMid: _nav!.mid,
-                    onGoTasks: goTasks,
-                    onSettings: _openSettings,
-                  ),
-          ),
-          TabReveal(
-            active: _tab == 2,
-            child: DiscoverTab(myMid: _nav!.mid, onGoTasks: goTasks),
-          ),
-          TabReveal(active: _tab == 3, child: const TasksTab()),
-        ],
-      ),
-      // 输入框只在概览页出现（Claude 首页那样）；别的页有自己的底部操作栏
-      // AI 模式的输入框在对话页里面
-      bottomNavigationBar: _tab == 0 && !_ai
-          ? Composer(
-              onSubmit: _composerSubmit,
-              onPlus: () => _plusMenu(context),
-              tag: '普通模式',
-              onTag: () => _pickMode(context),
-            )
-          : null,
     );
+    return PopScope(
+      canPop: _tab == 0,
+      onPopInvokedWithResult: (did, _) {
+        if (did) return;
+        // 别的标签页按返回：先收侧栏，再回主页，最后才退出
+        final sc = _scaffold.currentState;
+        if (sc != null && sc.isDrawerOpen) {
+          sc.closeDrawer();
+        } else {
+          _setTab(0);
+        }
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: overlayOf(context),
+        child: Scaffold(
+          key: _scaffold,
+          extendBody: true,
+          drawer: _wide
+              ? null
+              : ListenableBuilder(
+                  listenable: AiAgent.I,
+                  builder: (c, _) => _drawer(c),
+                ),
+          appBar: !chat
+              ? null
+              : AppBar(
+                  systemOverlayStyle: overlayOf(context),
+                  automaticallyImplyLeading: false,
+                  leading: IconButton(
+                    tooltip: _wide ? (_sideOpen ? '收起侧栏' : '展开侧栏') : '菜单',
+                    icon: Icon(
+                      _wide ? Icons.view_sidebar_outlined : Icons.menu_rounded,
+                    ),
+                    onPressed: _openMenu,
+                  ),
+                  title: _modeTitle(context),
+                  actions: [
+                    if (_guest) _loginButton(),
+                    IconButton(
+                      tooltip: '新对话',
+                      icon: const Icon(Icons.edit_square),
+                      onPressed: AiAgent.I.newChat,
+                    ),
+                    ListenableBuilder(
+                      listenable: Batch.I,
+                      builder: (context, _) => IconButton(
+                        tooltip: '任务',
+                        onPressed: goTasks,
+                        icon: Badge(
+                          isLabelVisible: Batch.I.pending > 0,
+                          label: Text('${Batch.I.pending}'),
+                          child: const Icon(Icons.receipt_long_outlined),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                  ],
+                ),
+          body: MzShell(
+            openMenu: _openMenu,
+            child: IndexedStack(
+              index: _tab,
+              children: [
+                tab(
+                  0,
+                  () => _ai
+                      ? AiChatView(
+                          uname: _nav!.uname,
+                          onSettings: _openAiSettings,
+                          onPlus: () => _plusMenu(context),
+                          onMode: () => _pickMode(context),
+                        )
+                      : StudyFocus.I.on
+                      ? FocusHome(
+                          myMid: _nav!.mid,
+                          onSearch: () {
+                            _setTab(2);
+                            DiscoverTab.wantSearch.value++;
+                          },
+                        )
+                      : HomeDashboard(
+                          nav: _nav!,
+                          stat: _stat,
+                          reward: _reward,
+                          status: _status,
+                          onRefresh: _refreshNav,
+                          onRun: _run,
+                          onSettings: _openSettings,
+                          onTab: _setTab,
+                          onLogs: () => setState(() {}),
+                          onSearch: _openSearch,
+                          onPaste: _pasteOpen,
+                          middle: _modeTitle(context),
+                          extra: [if (_guest) _loginButton()],
+                        ),
+                ),
+                tab(
+                  1,
+                  () => StudyFocus.I.upsHidden
+                      ? _focusHidden(context, 'UP 主和动态')
+                      : UpsTab(
+                          myMid: _nav!.mid,
+                          onGoTasks: goTasks,
+                          onSettings: _openSettings,
+                        ),
+                ),
+                tab(2, () => DiscoverTab(myMid: _nav!.mid, onGoTasks: goTasks)),
+                tab(3, () => const TasksTab()),
+                tab(_musicTab, () => const MusicHomePage()),
+                tab(_studyTab, () => const NotebooksPage()),
+              ],
+            ),
+          ),
+          bottomNavigationBar: chat ? null : _dockBar(context),
+        ),
+      ),
+    );
+  }
+
+  Widget _loginButton() => TextButton.icon(
+    onPressed: _login,
+    icon: const Icon(Icons.qr_code_scanner, size: 18),
+    label: const Text('登录'),
+  );
+
+  void _openMenu() {
+    if (_wide) {
+      setState(() => _sideOpen = !_sideOpen);
+    } else {
+      _scaffold.currentState?.openDrawer();
+    }
+  }
+
+  /// 底部：正在放歌时先是迷你播放条，下面是悬浮底栏。
+  /// 键盘弹起、多选操作栏出来、宽屏侧栏开着时底栏让位
+  Widget _dockBar(BuildContext context) => ValueListenableBuilder<int>(
+    valueListenable: MzShell.hideDock,
+    builder: (context, hide, _) {
+      final kb = MediaQuery.viewInsetsOf(context).bottom > 0;
+      if (hide > 0 || kb) return const SizedBox.shrink();
+      final side = _wide && _sideOpen;
+      final bg = Theme.of(context).scaffoldBackgroundColor;
+      final bar = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // 听歌页自己有一条
+          if (_tab != _musicTab)
+            side
+                ? const MiniPlayer()
+                : MediaQuery.removePadding(
+                    context: context,
+                    removeBottom: true,
+                    child: const MiniPlayer(),
+                  ),
+          if (!side)
+            ListenableBuilder(
+              listenable: Batch.I,
+              builder: (context, _) => MzDock(
+                index: _dock.indexOf(_tab),
+                onTap: (i) => _setTab(_dock[i]),
+                actionIcon: Icons.search_rounded,
+                actionTip: '搜视频 / 粘贴链接',
+                onAction: _openSearch,
+                items: [
+                  const NavItem(Icons.home_outlined, Icons.home_rounded, '主页'),
+                  const NavItem(
+                    Icons.explore_outlined,
+                    Icons.explore_rounded,
+                    '发现',
+                  ),
+                  const NavItem(
+                    Icons.headphones_outlined,
+                    Icons.headphones_rounded,
+                    '听歌',
+                  ),
+                  const NavItem(
+                    Icons.school_outlined,
+                    Icons.school_rounded,
+                    '学习',
+                  ),
+                  NavItem(
+                    Icons.receipt_long_outlined,
+                    Icons.receipt_long_rounded,
+                    '任务',
+                    badge: Batch.I.pending,
+                  ),
+                ],
+              ),
+            ),
+        ],
+      );
+      // 底下垫一层渐隐，内容滑到底栏后面时不抢眼
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [bg.withValues(alpha: 0), bg.withValues(alpha: 0.94)],
+            stops: const [0, 0.85],
+          ),
+        ),
+        child: bar,
+      );
+    },
+  );
+
+  /// 搜索条 / 底栏圆钮：弹出原来主页底下那个输入框（链接直接打开，别的当关键词搜）
+  Future<void> _openSearch() async {
+    final text = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      builder: (ctx) {
+        void to(String s) => Navigator.pop(ctx, s);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+              child: Text('想找什么？', style: Ty.card(ctx)),
+            ),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(16, 2, 8, 6),
+              child: Row(
+                children: [
+                  for (final (k, i, t, h) in [
+                    (
+                      '\u0000ups',
+                      Icons.people_alt_rounded,
+                      'UP 主',
+                      ctx.mz.music,
+                    ),
+                    (
+                      '\u0000dl',
+                      Icons.folder_special_rounded,
+                      '已下载',
+                      ctx.mz.down,
+                    ),
+                    (
+                      '\u0000assist',
+                      Icons.auto_awesome_rounded,
+                      'AI 工具箱',
+                      ctx.mz.ai,
+                    ),
+                    (
+                      '\u0000focus',
+                      Icons.center_focus_strong_rounded,
+                      '专注',
+                      ctx.mz.study,
+                    ),
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: MzChip(t, icon: i, hue: h, onTap: () => to(k)),
+                    ),
+                ],
+              ),
+            ),
+            Composer(
+              autofocus: true,
+              onSubmit: to,
+              onPlus: () => to('\u0000plus'),
+              tag: '普通模式',
+              onTag: () => to('\u0000mode'),
+            ),
+          ],
+        );
+      },
+    );
+    if (!mounted || text == null) return;
+    switch (text) {
+      case '\u0000ups':
+        _setTab(1);
+      case '\u0000dl':
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const DownloadsPage()),
+        );
+      case '\u0000assist':
+        openAssist(context);
+      case '\u0000focus':
+        await _toggleFocus();
+      case '\u0000plus':
+        await _plusMenu(context);
+      case '\u0000mode':
+        await _pickMode(context);
+      default:
+        _composerSubmit(text);
+    }
+  }
+
+  /// 搜索条右边的粘贴：剪贴板里有字就直接打开 / 搜，空的就把输入框弹出来
+  Future<void> _pasteOpen() async {
+    final d = await Clipboard.getData(Clipboard.kTextPlain);
+    final t = d?.text?.trim() ?? '';
+    if (!mounted) return;
+    if (t.isEmpty) {
+      toast(context, '剪贴板是空的，先去复制一个链接');
+      return;
+    }
+    final link = parseShare(t).isNotEmpty || pgcIdsOf(t) != null;
+    if (link || t.length <= 40) {
+      _composerSubmit(t);
+    } else {
+      await _openSearch();
+    }
   }
 
   /// v1.5：专注模式藏起来的页面
@@ -768,7 +990,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               Text('学完再来看喵～', style: TextStyle(color: cs.onSurfaceVariant)),
               const SizedBox(height: 16),
               FilledButton.tonal(
-                onPressed: () => setState(() => _tab = 0),
+                onPressed: () => _setTab(0),
                 child: const Text('回到学习页'),
               ),
             ],
@@ -1035,7 +1257,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         onSettings: _openSettings,
         onTab: (i) {
           Navigator.pop(context);
-          setState(() => _tab = i);
+          _setTab(i);
         },
         onLogs: () => set(() {}),
       ),
@@ -1044,7 +1266,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   void _go(int tab) {
     _closeDrawer(); // 先收起抽屉
-    setState(() => _tab = tab);
+    _setTab(tab);
   }
 
   void _push(Widget page) {
@@ -1054,6 +1276,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Widget _drawer(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final z = context.mz;
     final nav = _nav!;
     final ups = Store.I.selectedUps;
     Widget item(
@@ -1062,25 +1285,25 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       VoidCallback onTap, {
       bool on = false,
       int badge = 0,
+      Hue? hue,
     }) {
+      final h = hue ?? z.find;
       return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 1),
         child: Material(
-          color: on ? cs.secondaryContainer : Colors.transparent,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
+          color: on ? h.soft : Colors.transparent,
+          borderRadius: BorderRadius.circular(Rd.m),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
               child: Row(
                 children: [
                   Icon(
                     icon,
                     size: 21,
-                    color: on ? cs.onSurface : cs.onSurfaceVariant,
+                    color: on ? h.base : cs.onSurfaceVariant,
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -1088,7 +1311,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 15, color: cs.onSurface),
+                      style: TextStyle(
+                        fontSize: 15,
+                        color: on ? h.ink : cs.onSurface,
+                        fontWeight: on ? FontWeight.w700 : FontWeight.w400,
+                      ),
                     ),
                   ),
                   if (badge > 0) Badge(label: Text('$badge')),
@@ -1106,25 +1333,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return InkWell(
         onTap: () => setState(() => Store.I.setFlag('fold_$key', open)),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 16, 6),
+          padding: const EdgeInsets.fromLTRB(22, 16, 18, 6),
           child: Row(
             children: [
               AnimatedRotation(
                 turns: open ? 0.25 : 0,
-                duration: const Duration(milliseconds: 160),
+                duration: Mo.fast,
                 child: Icon(
-                  Icons.play_arrow_rounded,
+                  Icons.chevron_right_rounded,
                   size: 16,
-                  color: cs.onSurfaceVariant,
+                  color: cs.outline,
                 ),
               ),
               const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  t,
-                  style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
-                ),
-              ),
+              Expanded(child: Text(t, style: Ty.eyebrow(context))),
               ?trailing,
             ],
           ),
@@ -1140,22 +1362,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // 账号卡：戴猫耳的头像 + 等级进度，点进「我的主页」
           Padding(
-            padding: const EdgeInsets.fromLTRB(24, 18, 24, 14),
-            child: Text('喵载', style: serifStyle(24, color: cs.onSurface)),
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+            child: _accountCard(context, nav),
           ),
           // 「新对话」那颗按钮：AI 模式开新对话，普通模式去搜视频
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size.fromHeight(44),
-                alignment: Alignment.centerLeft,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-              ),
-              icon: Icon(Icons.add_circle_outline_rounded, color: cs.primary),
-              label: Text(_ai ? '新对话' : '搜视频'),
-              onPressed: () {
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: MzPress(
+              onTap: () {
                 if (_ai) {
                   AiAgent.I.newChat();
                   _go(0);
@@ -1164,6 +1380,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   DiscoverTab.wantSearch.value++;
                 }
               },
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 46),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  color: z.card,
+                  borderRadius: BorderRadius.circular(Rd.pill),
+                  border: Border.all(color: z.edge),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      _ai ? Icons.edit_square : Icons.search_rounded,
+                      size: 20,
+                      color: cs.primary,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(_ai ? '新对话' : '搜视频', style: Ty.row(context)),
+                  ],
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 10),
@@ -1339,7 +1575,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   item(
                     Icons.library_music_outlined,
                     '听歌区',
-                    () => _push(const MusicHomePage()),
+                    () => _go(_musicTab),
+                    on: _tab == _musicTab,
+                    hue: z.music,
                   ),
                   if (AudioHub.I.active)
                     item(
@@ -1373,6 +1611,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       _toggleFocus();
                     },
                     on: StudyFocus.I.on,
+                    hue: z.study,
                   ),
                   item(
                     Icons.event_available_rounded,
@@ -1392,7 +1631,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   item(
                     Icons.school_outlined,
                     '学习笔记本',
-                    () => _push(const NotebooksPage()),
+                    () => _go(_studyTab),
+                    on: _tab == _studyTab,
+                    hue: z.study,
                   ),
                 ],
                 if (ups.isNotEmpty && !StudyFocus.I.upsHidden)
@@ -1433,50 +1674,48 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ),
           ),
           Divider(height: 1, color: glassEdge(context)),
-          // 底部账号行（Claude 抽屉最下面那条）
-          InkWell(
-            onTap: _guest
-                ? () {
-                    _closeDrawer();
-                    _login();
-                  }
-                : () => _push(MePage(nav: nav, stat: _stat)),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 8, 12),
-              child: Row(
-                children: [
-                  Avatar(nav.face, r: 17),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _guest ? '未登录' : nav.uname,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 14, color: cs.onSurface),
-                        ),
-                        Text(
-                          _guest ? '点这里扫码登录' : 'LV${nav.level}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: cs.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: '设置',
-                    icon: const Icon(Icons.settings_outlined),
-                    onPressed: () {
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(Rd.m),
+                    onTap: () {
                       _closeDrawer();
                       _openSettings();
                     },
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.settings_outlined,
+                            size: 21,
+                            color: cs.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 14),
+                          Text('设置', style: Ty.row(context)),
+                        ],
+                      ),
+                    ),
                   ),
-                ],
-              ),
+                ),
+                IconButton(
+                  tooltip: isDark(context) ? '换成亮色' : '换成暗色',
+                  icon: Icon(
+                    isDark(context)
+                        ? Icons.light_mode_outlined
+                        : Icons.dark_mode_outlined,
+                    size: 21,
+                  ),
+                  onPressed: () => ThemeCtl.I.update(
+                    ThemeCtl.I.prefs.copyWith(
+                      mode: isDark(context) ? ThemeMode.light : ThemeMode.dark,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -1486,6 +1725,79 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     return _wide
         ? Material(color: cs.surfaceContainerLow, child: body)
         : Drawer(child: body);
+  }
+
+  /// 侧栏最上面的账号卡
+  Widget _accountCard(BuildContext context, NavInfo nav) {
+    final full = nav.level >= 6;
+    const w85 = Color(0xD9FFFFFF);
+    return MzCard(
+      gradient: context.mz.candyDeep,
+      radius: 22,
+      padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
+      onTap: _guest
+          ? () {
+              _closeDrawer();
+              _login();
+            }
+          : () => _push(MePage(nav: nav, stat: _stat)),
+      child: Row(
+        children: [
+          SizedBox.square(
+            dimension: 50,
+            child: DecoratedBox(
+              decoration: const ShapeDecoration(
+                shape: EarsBorder(radius: 17, ear: 8),
+                color: Colors.white,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(2.5),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(15),
+                  child: squareFace(context, nav.face),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _guest ? '未登录' : nav.uname,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: serifStyle(19, color: Colors.white),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  _guest
+                      ? '点这里扫码登录'
+                      : full
+                      ? 'LV6 · 已满级'
+                      : 'LV${nav.level} · 还差 ${nav.nextExp - nav.curExp} 经验升级',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12, color: w85),
+                ),
+                if (!_guest) ...[
+                  const SizedBox(height: 8),
+                  MzBar(
+                    full || nav.nextExp <= 0 ? 1 : nav.curExp / nav.nextExp,
+                    height: 5,
+                    track: Colors.white.withValues(alpha: 0.28),
+                    gradient: const LinearGradient(
+                      colors: [Color(0xCCFFFFFF), Colors.white],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _notLogged(BuildContext context) {
@@ -1499,49 +1811,54 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                FanStack(
-                  width: 190,
-                  height: 210,
-                  front: Ticket(
-                    axis: Axis.horizontal,
-                    cut: 132,
-                    radius: 24,
-                    child: Column(
-                      children: [
-                        const SizedBox(height: 22),
-                        Container(
-                          width: 64,
-                          height: 64,
-                          decoration: BoxDecoration(
-                            color: context.tint.terracotta,
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                          child: const Icon(
-                            Icons.smart_display_rounded,
-                            size: 38,
-                            color: Colors.white,
+                // 猫从票后面探头
+                SizedBox(
+                  width: 280,
+                  child: Stack(
+                    alignment: Alignment.topCenter,
+                    children: [
+                      const MzPeek(width: 190),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 104),
+                        child: FanStack(
+                          width: 210,
+                          height: 176,
+                          front: Ticket(
+                            axis: Axis.horizontal,
+                            cut: 112,
+                            radius: 26,
+                            gradient: context.mz.candyDeep,
+                            stubColor: context.mz.card,
+                            child: Column(
+                              children: [
+                                SizedBox(
+                                  height: 112,
+                                  child: Center(
+                                    child: Text(
+                                      '喵载',
+                                      style: serifStyle(
+                                        44,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Center(
+                                    child: Text(
+                                      Plat.desktop
+                                          ? '搜索 · 下载 · 播放'
+                                          : '听歌 · 学习 · 下载',
+                                      style: Ty.sub(context),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 10),
-                        const Text(
-                          '喵载',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 26),
-                        Text(
-                          Plat.desktop ? '搜索 · 下载 · 播放' : '点赞 · 投币 · 下载',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: 28),
@@ -1556,14 +1873,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   ),
                 ),
                 const SizedBox(height: 22),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(230, 52),
-                    shape: const StadiumBorder(),
-                  ),
-                  icon: const Icon(Icons.qr_code_scanner),
-                  label: const Text('扫码登录', style: TextStyle(fontSize: 16)),
-                  onPressed: _login,
+                MzButton(
+                  '扫码登录',
+                  icon: Icons.qr_code_scanner,
+                  height: 54,
+                  onTap: _login,
                 ),
                 const SizedBox(height: 8),
                 TextButton(

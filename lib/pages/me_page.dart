@@ -216,20 +216,11 @@ class _MePageState extends State<MePage> {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              v,
-              style: serifStyle(
-                19,
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-            ),
+            child: Text(v, style: Ty.num(20, color: Colors.white)),
           ),
           Text(
             t,
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              fontSize: 11,
-            ),
+            style: const TextStyle(color: Color(0xD9FFFFFF), fontSize: 11.5),
           ),
         ],
       ),
@@ -238,63 +229,118 @@ class _MePageState extends State<MePage> {
       length: _tabs.length,
       child: Scaffold(
         body: AnnotatedRegion<SystemUiOverlayStyle>(
-          value: overlayOf(context),
+          value: SystemUiOverlayStyle.light.copyWith(
+            statusBarColor: Colors.transparent,
+            systemNavigationBarColor: Theme.of(context).scaffoldBackgroundColor,
+          ),
           child: Backdrop(
             color: context.tint.plum,
             height: 260,
             child: Column(
               children: [
-                SizedBox(height: top + 6),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 16, 0),
-                  child: Row(
+                // 头像糊成一片光当背景
+                ClipRRect(
+                  borderRadius: const BorderRadius.vertical(
+                    bottom: Radius.circular(Rd.xl),
+                  ),
+                  child: Stack(
                     children: [
-                      GlassButton(
-                        icon: Icons.arrow_back_rounded,
-                        tooltip: '返回',
-                        onTap: () => Navigator.maybePop(context),
-                      ),
-                      const SizedBox(width: 12),
-                      Hero(
-                        tag: 'me-face',
-                        child: Container(
-                          padding: const EdgeInsets.all(2),
-                          decoration: BoxDecoration(
-                            color: glassEdge(context),
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(14),
-                            child: SizedBox(
-                              width: 52,
-                              height: 52,
-                              child: squareFace(context, nav.face),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
+                      Positioned.fill(child: MzCoverAura(nav.face, dim: 0.42)),
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(8, top + 6, 20, 16),
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              nav.uname,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: serifStyle(
-                                22,
-                                color: Theme.of(context).colorScheme.onSurface,
-                              ),
+                            Row(
+                              children: [
+                                IconButton(
+                                  tooltip: '返回',
+                                  icon: const Icon(
+                                    Icons.arrow_back_rounded,
+                                    color: Colors.white,
+                                  ),
+                                  onPressed: () => Navigator.maybePop(context),
+                                ),
+                                const SizedBox(width: 6),
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 10),
+                                  child: DecoratedBox(
+                                    decoration: const ShapeDecoration(
+                                      shape: EarsBorder(radius: 21, ear: 10),
+                                      color: Colors.white,
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(3),
+                                      child: Hero(
+                                        tag: 'me-face',
+                                        child: ClipRRect(
+                                          borderRadius: BorderRadius.circular(
+                                            18,
+                                          ),
+                                          child: SizedBox.square(
+                                            dimension: 58,
+                                            child: squareFace(
+                                              context,
+                                              nav.face,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        nav.uname,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: serifStyle(
+                                          26,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        'LV${nav.level} · UID ${nav.mid}',
+                                        maxLines: 1,
+                                        style: const TextStyle(
+                                          color: Color(0xD9FFFFFF),
+                                          fontSize: 12.5,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
-                            Text(
-                              'LV${nav.level} · UID ${nav.mid}',
-                              maxLines: 1,
-                              style: TextStyle(
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurfaceVariant,
-                                fontSize: 12,
+                            const SizedBox(height: 14),
+                            Padding(
+                              padding: const EdgeInsets.only(left: 12),
+                              child: Row(
+                                children: [
+                                  stat(
+                                    s == null ? '-' : wanText(s.follower),
+                                    '粉丝',
+                                  ),
+                                  stat(
+                                    s == null ? '-' : wanText(s.following),
+                                    '关注',
+                                  ),
+                                  stat(
+                                    s == null ? '-' : wanText(s.dynamics),
+                                    '动态',
+                                  ),
+                                  stat(
+                                    nav.money % 1 == 0
+                                        ? nav.money.toStringAsFixed(0)
+                                        : nav.money.toStringAsFixed(1),
+                                    '硬币',
+                                  ),
+                                ],
                               ),
                             ),
                           ],
@@ -303,30 +349,12 @@ class _MePageState extends State<MePage> {
                     ],
                   ),
                 ),
-                StaggerIn(
-                  index: 1,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-                    child: Row(
-                      children: [
-                        stat(s == null ? '-' : wanText(s.follower), '粉丝'),
-                        stat(s == null ? '-' : wanText(s.following), '关注'),
-                        stat(s == null ? '-' : wanText(s.dynamics), '动态'),
-                        stat(
-                          nav.money % 1 == 0
-                              ? nav.money.toStringAsFixed(0)
-                              : nav.money.toStringAsFixed(1),
-                          '硬币',
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+                const SizedBox(height: 4),
                 TabBar(
                   isScrollable: true,
                   tabAlignment: TabAlignment.start,
                   dividerColor: Colors.transparent,
-                  labelColor: Theme.of(context).colorScheme.onSurface,
+                  labelColor: Theme.of(context).colorScheme.surface,
                   unselectedLabelColor: Theme.of(
                     context,
                   ).colorScheme.onSurfaceVariant,
@@ -346,9 +374,8 @@ class _MePageState extends State<MePage> {
                   ),
                   labelPadding: const EdgeInsets.symmetric(horizontal: 14),
                   indicator: BoxDecoration(
-                    color: Theme.of(context).colorScheme.secondaryContainer,
+                    color: Theme.of(context).colorScheme.onSurface,
                     borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: glassEdge(context)),
                   ),
                   tabs: [for (final t in _tabs) Tab(text: t, height: 36)],
                 ),

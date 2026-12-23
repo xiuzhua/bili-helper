@@ -301,6 +301,111 @@ class VideoCard extends StatelessWidget {
   }
 }
 
+/// 列表开头的一张大图：封面铺满，标题压在封面上。点、长按和 [VideoCard] 一样
+class VideoHero extends StatelessWidget {
+  final VideoItem v;
+  final bool selected;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+  const VideoHero(
+    this.v, {
+    super.key,
+    required this.selected,
+    required this.onTap,
+    this.onLongPress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final z = context.mz;
+    return MzPress(
+      scale: 0.98,
+      child: AnimatedContainer(
+        duration: Mo.fast,
+        foregroundDecoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(
+            color: selected ? cs.primary : z.edge,
+            width: selected ? 2.4 : 1,
+          ),
+        ),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(24),
+          boxShadow: z.raised,
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: LimitedAspect(
+            aspectRatio: 16 / 9.4,
+            maxHeight: 340,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (v.cover.isEmpty)
+                  _noCover(context, cs.surfaceContainerHighest)
+                else
+                  Image.network(
+                    httpsImg(v.cover, '672w_420h_1c'),
+                    fit: BoxFit.cover,
+                    cacheWidth: 900,
+                    errorBuilder: (_, _, _) =>
+                        _noCover(context, cs.surfaceContainerHighest),
+                  ),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: [0.25, 1],
+                      colors: [Color(0x00000000), Color(0xD9000000)],
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 16,
+                  right: 16,
+                  bottom: 14,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        v.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: serifStyle(20, height: 1.3, color: Colors.white),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        [
+                          if (v.upName.isNotEmpty) v.upName,
+                          if (v.play.isNotEmpty) '${playText(v.play)}播放',
+                          if (v.duration.isNotEmpty) v.duration,
+                        ].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: Color(0xE6FFFFFF),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Positioned(top: 12, right: 12, child: _Check(selected)),
+                Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(onTap: onTap, onLongPress: onLongPress),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 视频卡片网格的布局，列数和高度见 [CardGridDelegate]
 SliverGridDelegate videoGridDelegate(BuildContext context) =>
     CardGridDelegate(MediaQuery.textScalerOf(context).scale(1));
@@ -413,7 +518,7 @@ class HintBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 4, 8, 4),
+      padding: const EdgeInsets.fromLTRB(20, 2, 8, 2),
       child: Row(
         children: [
           Expanded(

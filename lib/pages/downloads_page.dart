@@ -5,10 +5,10 @@ import 'package:path_provider/path_provider.dart';
 
 import '../dl_tools.dart';
 import '../store.dart';
+import '../ui.dart';
 import '../widgets.dart';
 import 'assist_page.dart';
 import 'recover_ui.dart';
-import '../catfood.dart';
 import '../adapt.dart';
 
 /// 「已下载」：所有下好的视频 / MP3 / 封面 / 头像。
@@ -193,6 +193,32 @@ class _DownloadsPageState extends State<DownloadsPage> {
     setState(() => _missing = {});
   }
 
+  bool _has(String kind) => Store.I.dlHistory.any((r) => r.kind == kind);
+
+  /// 每一类的图标和颜色
+  static (IconData, Hue) _look(BuildContext c, String kind) => switch (kind) {
+    'video' => (Icons.movie_rounded, c.mz.find),
+    'mp3' => (Icons.music_note_rounded, c.mz.music),
+    'subtitle' => (Icons.subtitles_rounded, c.mz.study),
+    'danmaku' => (Icons.notes_rounded, c.mz.ai),
+    'cover' || 'dynImg' => (Icons.image_rounded, c.mz.data),
+    _ => (Icons.person_rounded, c.mz.down),
+  };
+
+  static String _day(int ts) {
+    final d = DateTime.fromMillisecondsSinceEpoch(ts);
+    final n = DateTime.now();
+    final gap = DateTime(
+      n.year,
+      n.month,
+      n.day,
+    ).difference(DateTime(d.year, d.month, d.day)).inDays;
+    if (gap <= 0) return '今天';
+    if (gap == 1) return '昨天';
+    if (gap < 7) return '这一周';
+    return d.year == n.year ? '${d.month} 月' : '${d.year} 年 ${d.month} 月';
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -255,87 +281,92 @@ class _DownloadsPageState extends State<DownloadsPage> {
       body: Column(
         children: [
           SizedBox(
-            height: 56,
+            height: tallFor(context, 52),
             child: ListView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
               children: [
                 for (final e in kinds.entries)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(e.value),
-                      selected: _kind == e.key,
-                      onSelected: (_) => setState(() {
-                        _kind = e.key;
-                        _sel.clear();
-                      }),
+                  if (e.key.isEmpty || _kind == e.key || _has(e.key))
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: Center(
+                        child: MzChip(
+                          e.key.isEmpty
+                              ? '${e.value} ${Store.I.dlHistory.length}'
+                              : e.value,
+                          icon: e.key.isEmpty ? null : _look(context, e.key).$1,
+                          hue: _look(context, e.key).$2,
+                          on: _kind == e.key,
+                          onTap: () => setState(() {
+                            _kind = e.key;
+                            _sel.clear();
+                          }),
+                        ),
+                      ),
                     ),
-                  ),
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                selecting ? '点一下勾选 / 取消' : '点一下打开 · 长按多选后一起分享、改名、转 MP3 或删除',
-                style: Theme.of(context).textTheme.bodySmall,
+          if (list.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 2, 20, 6),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  selecting ? '点一下勾选 / 取消' : '点一下打开 · 长按多选后一起分享、改名、转 MP3 或删除',
+                  style: Ty.sub(context),
+                ),
               ),
             ),
-          ),
-          const Divider(height: 1),
           Expanded(
             child: list.isEmpty
                 ? CenterScroll(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (!CatFood.on) ...[
-                          Icon(
-                            Icons.folder_off_outlined,
-                            size: 64,
-                            color: cs.outline,
-                          ),
-                          const SizedBox(height: 12),
-                        ],
-                        const CatText(
-                          '还没有下载记录\n重装过 App 的话，文件可能还在下载目录里',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(height: 1.6),
-                          sticker: 'download',
-                        ),
-                        const SizedBox(height: 12),
-                        FilledButton.tonalIcon(
-                          onPressed: _recover,
-                          icon: const Icon(Icons.manage_search),
-                          label: const Text('从下载目录找回记录'),
-                        ),
-                      ],
+                    child: MzEmpty(
+                      icon: Icons.folder_off_outlined,
+                      sticker: 'download',
+                      hue: context.mz.down,
+                      title: _kind.isEmpty ? '还没有下载记录' : '这一类还没有',
+                      sub: '重装过 App 的话，文件可能还在下载目录里',
+                      action: '从下载目录找回记录',
+                      actionIcon: Icons.manage_search_rounded,
+                      onAction: _recover,
                     ),
                   )
-                : ListView.separated(
+                : ListView.builder(
                     // 勾选时下面有操作条，它自己会避开导航条
                     padding: selecting
                         ? const EdgeInsets.only(bottom: 16)
                         : padSafe(context, const EdgeInsets.only(bottom: 16)),
                     itemCount: list.length,
-                    separatorBuilder: (_, _) => Divider(
-                      height: 1,
-                      indent: 16,
-                      endIndent: 16,
-                      color: cs.outlineVariant,
-                    ),
-                    itemBuilder: (_, i) => _tile(list[i], cs),
+                    itemBuilder: (_, i) {
+                      final day = _day(list[i].ts);
+                      final head = i == 0 || _day(list[i - 1].ts) != day;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (head)
+                            Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                20,
+                                i == 0 ? 8 : 18,
+                                20,
+                                6,
+                              ),
+                              child: Text(day, style: Ty.section(context)),
+                            ),
+                          _tile(list[i], cs),
+                        ],
+                      );
+                    },
                   ),
           ),
         ],
       ),
       bottomNavigationBar: selecting
           ? Material(
-              color: cs.surfaceContainer,
-              elevation: 6,
+              color: context.mz.card,
+              shape: Border(top: BorderSide(color: context.mz.edge)),
               child: SafeArea(
                 top: false,
                 child: Padding(
@@ -387,83 +418,119 @@ class _DownloadsPageState extends State<DownloadsPage> {
     final when = '${d.month}-${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
     final isFace = r.kind == 'face';
     final thumb = httpsImg(r.cover, isFace ? '160w_160h' : '320w_200h_1c');
-    return InkWell(
-      onTap: () => _tap(r),
-      onLongPress: () =>
-          setState(() => on ? _sel.remove(r.id) : _sel.add(r.id)),
-      child: Container(
-        color: on ? cs.primaryContainer.withValues(alpha: 0.5) : null,
-        padding: const EdgeInsets.fromLTRB(16, 12, 4, 12),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(isFace ? 30 : 8),
-              child: SizedBox(
-                width: isFace ? 60 : 96,
-                height: 60,
-                child: thumb.isEmpty
-                    ? Container(
-                        color: cs.surfaceContainerHighest,
-                        child: const Icon(Icons.image),
-                      )
-                    : Image.network(
-                        thumb,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => Container(
-                          color: cs.surfaceContainerHighest,
-                          child: const Icon(Icons.broken_image_outlined),
+    final (icon, hue) = _look(context, r.kind);
+    final blank = ColoredBox(
+      color: hue.soft,
+      child: Icon(icon, size: 26, color: hue.base),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Material(
+        color: on ? context.mz.find.soft : Colors.transparent,
+        borderRadius: BorderRadius.circular(Rd.l),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _tap(r),
+          onLongPress: () =>
+              setState(() => on ? _sel.remove(r.id) : _sel.add(r.id)),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 2, 8),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 104,
+                  height: 66,
+                  child: Center(
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(isFace ? 33 : 14),
+                          child: SizedBox(
+                            width: isFace ? 66 : 104,
+                            height: 66,
+                            child: Opacity(
+                              opacity: gone ? 0.4 : 1,
+                              child: thumb.isEmpty
+                                  ? blank
+                                  : Image.network(
+                                      thumb,
+                                      fit: BoxFit.cover,
+                                      cacheWidth: 320,
+                                      errorBuilder: (_, _, _) => blank,
+                                    ),
+                            ),
+                          ),
+                        ),
+                        // 类型角标
+                        Positioned(
+                          right: -3,
+                          bottom: -3,
+                          child: Container(
+                            width: 24,
+                            height: 24,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: hue.base,
+                              border: Border.all(
+                                color: Theme.of(
+                                  context,
+                                ).scaffoldBackgroundColor,
+                                width: 2,
+                              ),
+                            ),
+                            child: Icon(icon, size: 12, color: Colors.white),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        r.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Ty.row(context).copyWith(
+                          decoration: gone ? TextDecoration.lineThrough : null,
                         ),
                       ),
-              ),
-            ),
-            if (isFace) const SizedBox(width: 36),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    r.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 14,
-                      height: 1.3,
-                      decoration: gone ? TextDecoration.lineThrough : null,
-                    ),
+                      const SizedBox(height: 4),
+                      Text(
+                        [
+                          r.kindLabel,
+                          if (r.label.isNotEmpty) r.label,
+                          if (r.paths.length > 1) '${r.paths.length} 个文件',
+                          when,
+                          if (gone) '文件已不在',
+                        ].join(' · '),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Ty.sub(context, color: gone ? cs.error : null),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    [
-                      r.kindLabel,
-                      if (r.label.isNotEmpty) r.label,
-                      if (r.paths.length > 1) '${r.paths.length} 个文件',
-                      when,
-                      if (gone) '文件已不在',
-                    ].join(' · '),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: gone ? cs.error : null,
-                      height: 1.4,
-                    ),
+                ),
+                if (_sel.isNotEmpty)
+                  Checkbox(
+                    value: on,
+                    shape: const CircleBorder(),
+                    onChanged: (_) =>
+                        setState(() => on ? _sel.remove(r.id) : _sel.add(r.id)),
+                  )
+                else
+                  IconButton(
+                    tooltip: '更多',
+                    icon: const Icon(Icons.more_vert_rounded),
+                    onPressed: () => _menu(r),
                   ),
-                ],
-              ),
+              ],
             ),
-            if (_sel.isNotEmpty)
-              Checkbox(
-                value: on,
-                onChanged: (_) =>
-                    setState(() => on ? _sel.remove(r.id) : _sel.add(r.id)),
-              )
-            else
-              IconButton(
-                tooltip: '更多',
-                icon: const Icon(Icons.more_vert),
-                onPressed: () => _menu(r),
-              ),
-          ],
+          ),
         ),
       ),
     );

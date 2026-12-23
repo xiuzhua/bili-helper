@@ -102,6 +102,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
 
   @override
   void dispose() {
+    _syncDock(false);
     DiscoverTab.wantSearch.removeListener(_onWantSearch);
     DiscoverTab.searchText.removeListener(_onSearchText);
     StudyFocus.I.removeListener(_onFocus);
@@ -159,6 +160,24 @@ class _DiscoverTabState extends State<DiscoverTab> {
     if (_items.isEmpty) _more();
   }
 
+  static OutlineInputBorder _pill(BuildContext c, bool on) =>
+      OutlineInputBorder(
+        borderRadius: BorderRadius.circular(Rd.pill),
+        borderSide: BorderSide(
+          color: on ? Theme.of(c).colorScheme.primary : glassEdge(c),
+        ),
+      );
+
+  /// 选了视频：底栏让给操作栏
+  bool _dockOff = false;
+  void _syncDock(bool off) {
+    if (_dockOff == off) return;
+    _dockOff = off;
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => MzShell.hideDock.value += off ? 1 : -1,
+    );
+  }
+
   List<VideoItem> get _picked => _sel.values.toList();
 
   Future<void> _act(JobKind kind) async {
@@ -209,229 +228,260 @@ class _DiscoverTabState extends State<DiscoverTab> {
     final shown = _shown;
     final cs = Theme.of(context).colorScheme;
     final selecting = _sel.isNotEmpty;
+    // 切到别的标签页时（动画停着）把底栏还回去
+    _syncDock(selecting && TickerMode.valuesOf(context).enabled);
     final top = MediaQuery.paddingOf(context).top;
     final bottom = MediaQuery.paddingOf(context).bottom; // 磨砂底栏（含多选操作栏）占的高度
-    Widget tab(_Src s, String t, IconData i) {
-      final on = _src == s;
-      return Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: Material(
-          color: on ? cs.onSurface : glassFill(context, 0.9),
-          shape: StadiumBorder(
-            side: BorderSide(color: on ? cs.onSurface : glassEdge(context)),
-          ),
-          child: InkWell(
-            customBorder: const StadiumBorder(),
-            onTap: () => _switch(s),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    i,
-                    size: 16,
-                    color: on ? cs.surface : cs.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    t,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: on ? FontWeight.w700 : FontWeight.w500,
-                      color: on ? cs.surface : cs.onSurface,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
+    final srcs = _focusOn ? const [_Src.search] : _Src.values;
+
+    void pick(VideoItem v) => setState(
+      () => _sel.containsKey(v.aid) ? _sel.remove(v.aid) : _sel[v.aid] = v,
+    );
+    // 推荐、热门开头放一张大图
+    final hero = _src != _Src.search && shown.length > 4;
+    final rest = hero ? shown.sublist(1) : shown;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
       extendBody: true,
-      body: Backdrop(
-        color: context.tint.graphite,
-        height: 260,
-        child: Column(
-          children: [
-            SizedBox(height: top + 8),
-            // 圆角搜索框（PiliPlus 首页那种）
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-              child: TextField(
-                controller: _kw,
-                focusNode: _focus,
-                textInputAction: TextInputAction.search,
-                decoration: InputDecoration(
-                  hintText: _focusOn
-                      ? '搜网课，比如：高中物理 动量守恒'
-                      : '搜视频，比如：抽象 / 鬼畜 / 搞笑',
-                  prefixIcon: const Icon(Icons.search_rounded),
-                  suffixIcon: IconButton(
-                    icon: const Icon(Icons.arrow_forward_rounded),
-                    onPressed: () => _submit(_kw.text),
-                  ),
-                ),
-                onSubmitted: _submit,
-              ),
-            ),
-            SizedBox(
-              height: tallFor(context, 40),
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                children: [
-                  if (!_focusOn) ...[
-                    tab(_Src.rcmd, '推荐', Icons.auto_awesome),
-                    tab(_Src.hot, '热门', Icons.local_fire_department),
-                  ],
-                  tab(
-                    _Src.search,
-                    _keyword.isEmpty ? '搜索' : '搜「$_keyword」',
-                    Icons.search,
-                  ),
-                  // v1.5.0：B站 Toy 小游戏 / 测试，单独一页
-                  if (_focusOn)
-                    Center(
-                      child: Text(
-                        '专注中：推荐、热门先藏起来了',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                    )
-                  else
-                    ActionChip(
-                      avatar: Icon(
-                        Icons.videogame_asset_outlined,
-                        size: 16,
-                        color: cs.primary,
-                      ),
-                      label: const Text('Toy 小游戏'),
-                      shape: StadiumBorder(
-                        side: BorderSide(color: glassEdge(context)),
-                      ),
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const ToyHubPage()),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 6),
-            onDark(
-              context,
-              HintBar(
-                selecting
-                    ? '已选 ${_sel.length} 个（可跨标签页选）'
-                    : _filter.isOn
-                    ? '显示 ${shown.length} / ${_items.length} 个（已筛选）· 长按预览 / 听 / 分享'
-                    : '已加载 ${_items.length} 个 · 点一下选中，长按预览 / 听 / 分享 / 选集',
-                actions: [
-                  if (selecting)
-                    TextButton(
-                      onPressed: () => setState(_sel.clear),
-                      child: const Text('清空'),
-                    )
-                  else
-                    TextButton(
-                      onPressed: shown.isEmpty
-                          ? null
-                          : () => setState(
-                              () => _sel.addAll({
-                                for (final v in shown) v.aid: v,
-                              }),
-                            ),
-                      child: const Text('全选已加载'),
-                    ),
-                  IconButton(
-                    key: const ValueKey('dfButton'),
-                    tooltip: '筛选',
-                    icon: Badge(
-                      isLabelVisible: _filter.isOn,
-                      smallSize: 7,
-                      child: const Icon(Icons.filter_list, size: 20),
-                    ),
-                    onPressed: _openFilter,
-                  ),
-                  IconButton(
-                    tooltip: '换一批',
-                    icon: const Icon(Icons.refresh, size: 20),
-                    onPressed: _loading ? null : () => _more(reset: true),
-                  ),
-                ],
-              ),
-            ),
-            if (_err.isNotEmpty)
+      body: Stack(
+        children: [
+          const MzAura(height: 260),
+          Column(
+            children: [
+              SizedBox(height: top + 6),
               Padding(
-                padding: const EdgeInsets.all(8),
-                child: Text(_err, style: TextStyle(color: cs.error)),
+                padding: const EdgeInsets.fromLTRB(8, 0, 16, 10),
+                child: Row(
+                  children: [
+                    if (MzShell.of(context) case final shell?)
+                      GlassButton(
+                        icon: Icons.menu_rounded,
+                        tooltip: '菜单',
+                        onTap: shell.openMenu,
+                      )
+                    else
+                      const SizedBox(width: 8),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: TextField(
+                        controller: _kw,
+                        focusNode: _focus,
+                        textInputAction: TextInputAction.search,
+                        decoration: InputDecoration(
+                          hintText: _focusOn ? '搜网课，比如：高中物理 动量守恒' : '搜视频、UP、网课',
+                          hintMaxLines: 1,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            vertical: 13,
+                          ),
+                          border: _pill(context, false),
+                          enabledBorder: _pill(context, false),
+                          focusedBorder: _pill(context, true),
+                          prefixIcon: Icon(
+                            Icons.search_rounded,
+                            color: cs.primary,
+                          ),
+                          suffixIcon: IconButton(
+                            tooltip: '搜',
+                            icon: const Icon(Icons.arrow_forward_rounded),
+                            onPressed: () => _submit(_kw.text),
+                          ),
+                        ),
+                        onSubmitted: _submit,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            Expanded(
-              child: shown.isEmpty
-                  ? Center(
-                      child: _loading
-                          ? const CircularProgressIndicator()
-                          : Text(
-                              _items.isNotEmpty
-                                  ? '加载的 ${_items.length} 个都被筛掉了，改改筛选或往下加载'
-                                  : _src == _Src.search
-                                  ? (_focusOn
-                                        ? '专注中，推荐和热门先藏起来了。\n搜你要学的课吧喵'
-                                        : '输入关键词搜一搜')
-                                  : '没有内容，点右边刷新',
-                            ),
-                    )
-                  : RefreshIndicator(
-                      onRefresh: () => _more(reset: true),
-                      child: CustomScrollView(
-                        controller: _scroll,
-                        slivers: [
-                          SliverPadding(
-                            padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-                            sliver: SliverGrid.builder(
-                              gridDelegate: videoGridDelegate(context),
-                              itemCount: shown.length,
-                              itemBuilder: (_, i) {
-                                final v = shown[i];
-                                final on = _sel.containsKey(v.aid);
-                                return VideoCard(
-                                  v,
-                                  showUp: true,
-                                  selected: on,
-                                  onTap: () => setState(
-                                    () => on
-                                        ? _sel.remove(v.aid)
-                                        : _sel[v.aid] = v,
-                                  ),
-                                  onLongPress: () =>
-                                      videoMenu(context, v, widget.myMid),
-                                );
-                              },
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: _focusOn
+                    ? Align(
+                        alignment: Alignment.centerLeft,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Text('专注中：推荐、热门先藏起来了', style: Ty.sub(context)),
+                        ),
+                      )
+                    : Row(
+                        children: [
+                          Expanded(
+                            child: MzSeg(
+                              labels: [
+                                '推荐',
+                                '热门',
+                                _keyword.isEmpty ? '搜索' : '「$_keyword」',
+                              ],
+                              index: srcs.indexOf(_src),
+                              onTap: (i) => _switch(srcs[i]),
                             ),
                           ),
-                          SliverToBoxAdapter(
-                            child: listFooter(
+                          const SizedBox(width: 10),
+                          // v1.5.0：B站 Toy 小游戏 / 测试，单独一页
+                          MzChip(
+                            'Toy 小游戏',
+                            icon: Icons.videogame_asset_outlined,
+                            hue: context.mz.ai,
+                            onTap: () => Navigator.push(
                               context,
-                              loading: _loading,
-                              end: _end[_src]!,
+                              MaterialPageRoute(
+                                builder: (_) => const ToyHubPage(),
+                              ),
                             ),
-                          ),
-                          SliverToBoxAdapter(
-                            child: SizedBox(height: bottom + 16),
                           ),
                         ],
                       ),
+              ),
+              const SizedBox(height: 6),
+              onDark(
+                context,
+                HintBar(
+                  selecting
+                      ? '已选 ${_sel.length} 个（可跨标签页选）'
+                      : _filter.isOn
+                      ? '显示 ${shown.length} / ${_items.length} 个（已筛选）· 长按预览 / 听 / 分享'
+                      : '点一下选中 · 长按看更多',
+                  actions: [
+                    if (selecting)
+                      TextButton(
+                        onPressed: () => setState(_sel.clear),
+                        child: const Text('清空'),
+                      )
+                    else
+                      TextButton(
+                        onPressed: shown.isEmpty
+                            ? null
+                            : () => setState(
+                                () => _sel.addAll({
+                                  for (final v in shown) v.aid: v,
+                                }),
+                              ),
+                        child: const Text('全选已加载'),
+                      ),
+                    IconButton(
+                      key: const ValueKey('dfButton'),
+                      tooltip: '筛选',
+                      icon: Badge(
+                        isLabelVisible: _filter.isOn,
+                        smallSize: 7,
+                        child: const Icon(Icons.filter_list, size: 20),
+                      ),
+                      onPressed: _openFilter,
                     ),
-            ),
-          ],
-        ),
+                    IconButton(
+                      tooltip: '换一批',
+                      icon: const Icon(Icons.refresh, size: 20),
+                      onPressed: _loading ? null : () => _more(reset: true),
+                    ),
+                  ],
+                ),
+              ),
+              if (_err.isNotEmpty && shown.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Text(_err, style: TextStyle(color: cs.error)),
+                ),
+              Expanded(
+                child: shown.isEmpty
+                    ? _loading
+                          ? MzGridSkel(delegate: videoGridDelegate(context))
+                          : CenterScroll(
+                              child: Padding(
+                                padding: EdgeInsets.only(bottom: bottom),
+                                child: _items.isNotEmpty
+                                    ? MzEmpty(
+                                        icon: Icons.filter_alt_outlined,
+                                        sticker: 'search',
+                                        title: '全被筛掉了',
+                                        sub:
+                                            '加载的 ${_items.length} 个都不符合，改改筛选或往下加载',
+                                        action: '改筛选',
+                                        onAction: _openFilter,
+                                      )
+                                    : _src == _Src.search
+                                    ? MzEmpty(
+                                        icon: Icons.search_rounded,
+                                        sticker: 'search',
+                                        title: _focusOn
+                                            ? '搜你要学的课吧'
+                                            : '输入关键词搜一搜',
+                                        sub: _focusOn
+                                            ? '专注中，推荐和热门先藏起来了'
+                                            : 'UP 名字、歌名、知识点都行',
+                                      )
+                                    : MzEmpty(
+                                        icon: Icons.refresh_rounded,
+                                        sticker: 'oops',
+                                        title: '没有内容',
+                                        sub: _err.isEmpty ? '换一批试试' : _err,
+                                        action: '换一批',
+                                        onAction: () => _more(reset: true),
+                                      ),
+                              ),
+                            )
+                    : RefreshIndicator(
+                        onRefresh: () => _more(reset: true),
+                        child: CustomScrollView(
+                          controller: _scroll,
+                          slivers: [
+                            if (hero)
+                              SliverToBoxAdapter(
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    12,
+                                    4,
+                                    12,
+                                    12,
+                                  ),
+                                  child: VideoHero(
+                                    shown.first,
+                                    selected: _sel.containsKey(shown.first.aid),
+                                    onTap: () => pick(shown.first),
+                                    onLongPress: () => videoMenu(
+                                      context,
+                                      shown.first,
+                                      widget.myMid,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            SliverPadding(
+                              padding: const EdgeInsets.fromLTRB(12, 0, 12, 0),
+                              sliver: SliverGrid.builder(
+                                gridDelegate: videoGridDelegate(context),
+                                itemCount: rest.length,
+                                itemBuilder: (_, i) {
+                                  final v = rest[i];
+                                  final on = _sel.containsKey(v.aid);
+                                  return VideoCard(
+                                    v,
+                                    showUp: true,
+                                    selected: on,
+                                    onTap: () => pick(v),
+                                    onLongPress: () =>
+                                        videoMenu(context, v, widget.myMid),
+                                  );
+                                },
+                              ),
+                            ),
+                            SliverToBoxAdapter(
+                              child: listFooter(
+                                context,
+                                loading: _loading,
+                                end: _end[_src]!,
+                              ),
+                            ),
+                            SliverToBoxAdapter(
+                              child: SizedBox(height: bottom + 16),
+                            ),
+                          ],
+                        ),
+                      ),
+              ),
+            ],
+          ),
+        ],
       ),
       bottomNavigationBar: selecting
           ? SelectionBar(
