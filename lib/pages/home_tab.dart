@@ -166,6 +166,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
       padding: const EdgeInsets.symmetric(horizontal: Sp.page),
       child: _sheet(context),
     );
+    final paper = Theme.of(context).scaffoldBackgroundColor;
     return Stack(
       children: [
         const MzAura(height: 420),
@@ -198,10 +199,33 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
+                      // 旁边那张票伸到右栏前淡出，不切一刀
                       child: ClipRect(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: left0,
+                        child: Stack(
+                          children: [
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: left0,
+                            ),
+                            Positioned(
+                              top: 200,
+                              bottom: 0,
+                              right: 0,
+                              width: 64,
+                              child: IgnorePointer(
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: [
+                                        paper.withValues(alpha: 0),
+                                        paper,
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
