@@ -245,7 +245,7 @@ class _LessonPageState extends State<LessonPage> {
                 child: MdView(note, onTime: _jump),
               ),
             ),
-          if (noteBusy) const LinearProgressIndicator(),
+          if (noteBusy) const MzBar(null),
           if (note.isNotEmpty && !noteBusy)
             Align(
               alignment: Alignment.centerLeft,

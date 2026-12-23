@@ -444,7 +444,7 @@ class _ChaptersTabState extends State<_ChaptersTab>
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Text(gerr!, style: TextStyle(color: cs.error)),
           ),
-        if (busy && ai.isEmpty) const LinearProgressIndicator(),
+        if (busy && ai.isEmpty) const MzBar(null),
         for (final c in rows)
           ListTile(
             leading: Text(
@@ -501,7 +501,7 @@ class _MindTabState extends State<_MindTab>
             gerr!,
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
-        if (busy) const LinearProgressIndicator(),
+        if (busy) const MzBar(null),
         Padding(
           padding: const EdgeInsets.all(8),
           child: Text(
@@ -651,30 +651,8 @@ class _AskTabState extends State<_AskTab> with AutomaticKeepAliveClientMixin {
     }
   }
 
-  Widget _bubble(String s, {required bool me}) {
-    final cs = Theme.of(context).colorScheme;
-    return Align(
-      alignment: me ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        margin: EdgeInsets.only(top: me ? 14 : 6, bottom: 4),
-        padding: me
-            ? const EdgeInsets.symmetric(horizontal: 14, vertical: 10)
-            : EdgeInsets.zero,
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * (me ? 0.82 : 1),
-        ),
-        decoration: me
-            ? BoxDecoration(
-                color: cs.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(18),
-              )
-            : null,
-        child: me
-            ? Text(s, style: const TextStyle(fontSize: 15.5, height: 1.5))
-            : MdView(s, onTime: widget.jump),
-      ),
-    );
-  }
+  Widget _bubble(String s, {required bool me}) =>
+      me ? AskBubble(child: Text(s)) : MdView(s, onTime: widget.jump);
 
   @override
   Widget build(BuildContext context) {
@@ -684,7 +662,7 @@ class _AskTabState extends State<_AskTab> with AutomaticKeepAliveClientMixin {
         Expanded(
           child: ListView(
             controller: _sc,
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(18, 8, 18, 16),
             children: [
               if (qa.isEmpty && live == null)
                 Padding(
@@ -715,52 +693,14 @@ class _AskTabState extends State<_AskTab> with AutomaticKeepAliveClientMixin {
             ],
           ),
         ),
-        SizedBox(
-          height: tallFor(context, 44),
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            children: [
-              for (final t in quick)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: ActionChip(label: Text(t), onPressed: () => _ask(t)),
-                ),
-            ],
-          ),
-        ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 8, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _in,
-                    minLines: 1,
-                    maxLines: 4,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: _ask,
-                    decoration: const InputDecoration(
-                      hintText: '问这个视频…',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                live != null
-                    ? IconButton(
-                        onPressed: () => _cancel?.cancel(),
-                        icon: const Icon(Icons.stop_circle_outlined),
-                      )
-                    : IconButton(
-                        onPressed: () => _ask(_in.text),
-                        icon: const Icon(Icons.send),
-                      ),
-              ],
-            ),
-          ),
+        AskBar(
+          controller: _in,
+          hint: '问这个视频…',
+          busy: live != null,
+          onSend: () => _ask(_in.text),
+          onStop: () => _cancel?.cancel(),
+          quick: quick,
+          onQuick: _ask,
         ),
       ],
     );
@@ -924,12 +864,11 @@ ButtonStyle optionStyle(BuildContext context, Color? mark) =>
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
     );
 
-/// 选项前面的 A B C D；选完换成勾和叉（不只靠颜色分对错）
+/// 选项前面的 A B C D，选完填上对 / 错的颜色，字母还在（解析里说「答案是 B」对得上）
 class OptionBadge extends StatelessWidget {
   final String letter;
   final Color? color;
-  final IconData? icon;
-  const OptionBadge(this.letter, {super.key, this.color, this.icon});
+  const OptionBadge(this.letter, {super.key, this.color});
 
   @override
   Widget build(BuildContext context) {
@@ -943,20 +882,33 @@ class OptionBadge extends StatelessWidget {
         shape: BoxShape.circle,
         color: c ?? cs.onSurface.withValues(alpha: 0.06),
       ),
-      child: icon != null
-          ? Icon(icon, size: 18, color: context.mz.card)
-          : Text(
-              letter,
-              textScaler: TextScaler.noScaling,
-              style: TextStyle(
-                fontSize: 13.5,
-                height: 1.1,
-                fontWeight: FontWeight.w600,
-                color: cs.onSurfaceVariant,
-              ),
-            ),
+      child: Text(
+        letter,
+        textScaler: TextScaler.noScaling,
+        style: TextStyle(
+          fontSize: 13.5,
+          height: 1.1,
+          fontWeight: FontWeight.w700,
+          color: c == null ? cs.onSurfaceVariant : context.mz.card,
+        ),
+      ),
     );
   }
+}
+
+/// 选项行尾的勾 / 叉：不只靠颜色分对错
+class OptionMark extends StatelessWidget {
+  final bool good;
+  const OptionMark({super.key, required this.good});
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(left: 8),
+    child: Icon(
+      good ? Icons.check_rounded : Icons.close_rounded,
+      size: 20,
+      color: good ? goodColor(context) : badColor(context),
+    ),
+  );
 }
 
 /// 一道题。[picked] / [onPick] 用的都是选项原来的序号，和显示的顺序无关；
@@ -1041,15 +993,7 @@ class QuizCard extends StatelessWidget {
                   onPressed: p == null ? () => onPick(k) : null,
                   child: Row(
                     children: [
-                      OptionBadge(
-                        'ABCD'[i % 4],
-                        color: mark,
-                        icon: hit
-                            ? Icons.check_rounded
-                            : miss
-                            ? Icons.close_rounded
-                            : null,
-                      ),
+                      OptionBadge('ABCD'[i % 4], color: mark),
                       const SizedBox(width: 12),
                       Expanded(
                         child: TexText(
@@ -1064,6 +1008,7 @@ class QuizCard extends StatelessWidget {
                           ),
                         ),
                       ),
+                      if (mark != null) OptionMark(good: hit),
                     ],
                   ),
                 ),
@@ -1279,7 +1224,7 @@ class _TalkTabState extends State<_TalkTab> with AutomaticKeepAliveClientMixin {
           ),
         ),
         MdView(text),
-        if (busy) const LinearProgressIndicator(),
+        if (busy) const MzBar(null),
       ],
     );
   }

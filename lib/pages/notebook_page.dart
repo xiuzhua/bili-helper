@@ -18,6 +18,7 @@ import 'study_home.dart';
 import 'study_kit.dart';
 import 'study_page.dart';
 import '../adapt.dart';
+import '../tex_view.dart';
 
 export 'study_home.dart' show StudyHubCard;
 
@@ -617,24 +618,8 @@ class _NbAskState extends State<_NbAsk> with AutomaticKeepAliveClientMixin {
     }
   }
 
-  Widget _bubble(String s, bool me) {
-    final cs = Theme.of(context).colorScheme;
-    return Align(
-      alignment: me ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.sizeOf(context).width * 0.88,
-        ),
-        decoration: BoxDecoration(
-          color: me ? cs.primaryContainer : cs.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: me ? Text(s) : MdView(s, onCite: widget.cite, fontSize: 14.5),
-      ),
-    );
-  }
+  Widget _bubble(String s, bool me) =>
+      me ? AskBubble(child: Text(s)) : MdView(s, onCite: widget.cite);
 
   @override
   Widget build(BuildContext context) {
@@ -644,7 +629,7 @@ class _NbAskState extends State<_NbAsk> with AutomaticKeepAliveClientMixin {
         Expanded(
           child: ListView(
             controller: _sc,
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.fromLTRB(18, 8, 18, 16),
             children: [
               if (qa.isEmpty && live == null)
                 Padding(
@@ -668,52 +653,14 @@ class _NbAskState extends State<_NbAsk> with AutomaticKeepAliveClientMixin {
             ],
           ),
         ),
-        SizedBox(
-          height: tallFor(context, 44),
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            children: [
-              for (final t in quick)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: ActionChip(label: Text(t), onPressed: () => _ask(t)),
-                ),
-            ],
-          ),
-        ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 8, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _in,
-                    minLines: 1,
-                    maxLines: 4,
-                    onSubmitted: _ask,
-                    textInputAction: TextInputAction.send,
-                    decoration: const InputDecoration(
-                      hintText: '问这几个视频…',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                live != null
-                    ? IconButton(
-                        onPressed: () => _cancel?.cancel(),
-                        icon: const Icon(Icons.stop_circle_outlined),
-                      )
-                    : IconButton(
-                        onPressed: () => _ask(_in.text),
-                        icon: const Icon(Icons.send),
-                      ),
-              ],
-            ),
-          ),
+        AskBar(
+          controller: _in,
+          hint: '问这几个视频…',
+          busy: live != null,
+          onSend: () => _ask(_in.text),
+          onStop: () => _cancel?.cancel(),
+          quick: quick,
+          onQuick: _ask,
         ),
       ],
     );
@@ -868,7 +815,7 @@ class _NbDocsState extends State<_NbDocs> with AutomaticKeepAliveClientMixin {
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
           MdView(t, onCite: widget.cite),
-          if (busy) const LinearProgressIndicator(),
+          if (busy) const MzBar(null),
         ],
       ],
     );
@@ -945,6 +892,48 @@ class _CardsState extends State<_Cards> with AutomaticKeepAliveClientMixin {
     }
   }
 
+  /// 一面：问题用大字，答案能放公式和长一点的话
+  Widget _face(BuildContext context, FlashCard c, bool rear) => SoftCard(
+    margin: EdgeInsets.zero,
+    radius: Rd.xl,
+    padding: EdgeInsets.zero,
+    child: SizedBox.expand(
+      child: CenterScroll(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SoftTag(
+                rear ? '答案' : '问题',
+                color: rear ? context.mz.down.ink : context.mz.study.ink,
+              ),
+              const SizedBox(height: 16),
+              TexText(
+                rear ? c.a : c.q,
+                style: TextStyle(
+                  fontSize: rear ? 18 : 21,
+                  height: 1.65,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+              if (rear && c.v != null && c.at != null)
+                TextButton(
+                  onPressed: () => widget.cite(c.v!, c.at!),
+                  child: Text('▶ V${c.v} ${mmss(c.at!)}'),
+                ),
+              if (!rear)
+                Padding(
+                  padding: const EdgeInsets.only(top: 18),
+                  child: Text('点一下翻面', style: Ty.sub(context)),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
@@ -977,7 +966,12 @@ class _CardsState extends State<_Cards> with AutomaticKeepAliveClientMixin {
         children: [
           Row(
             children: [
-              Expanded(child: Text('还剩 ${left.length} / ${cards.length} 张')),
+              Expanded(
+                child: Text(
+                  '还剩 ${left.length} / ${cards.length} 张',
+                  style: TextStyle(color: cs.onSurfaceVariant),
+                ),
+              ),
               TextButton(
                 onPressed: () => _gen(fresh: true),
                 child: const Text('换一套'),
@@ -987,37 +981,11 @@ class _CardsState extends State<_Cards> with AutomaticKeepAliveClientMixin {
           Expanded(
             child: GestureDetector(
               onTap: () => setState(() => back = !back),
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 220),
-                child: Card(
-                  key: ValueKey('$k$back'),
-                  color: back ? cs.secondaryContainer : cs.surfaceContainerHigh,
-                  child: CenterScroll(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            back ? '答案' : '问题',
-                            style: TextStyle(color: cs.onSurfaceVariant),
-                          ),
-                          const SizedBox(height: 12),
-                          Text(
-                            back ? c.a : c.q,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(fontSize: 20),
-                          ),
-                          if (back && c.v != null && c.at != null)
-                            TextButton(
-                              onPressed: () => widget.cite(c.v!, c.at!),
-                              child: Text('▶ V${c.v} ${mmss(c.at!)}'),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+              child: FlipFace(
+                key: ValueKey('card$k'),
+                back: back,
+                front: _face(context, c, false),
+                rear: _face(context, c, true),
               ),
             ),
           ),
@@ -1025,22 +993,27 @@ class _CardsState extends State<_Cards> with AutomaticKeepAliveClientMixin {
           Row(
             children: [
               Expanded(
-                child: OutlinedButton(
-                  onPressed: () => setState(() {
+                child: BigChoice(
+                  label: '还没记住',
+                  icon: Icons.replay_rounded,
+                  color: badColor(context),
+                  onTap: () => setState(() {
                     i++;
                     back = false;
                   }),
-                  child: const Text('还没记住'),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: FilledButton(
-                  onPressed: () => setState(() {
+                child: BigChoice(
+                  label: '记住了',
+                  icon: Icons.check_rounded,
+                  color: context.mz.find.base,
+                  solid: true,
+                  onTap: () => setState(() {
                     known.add(k);
                     back = false;
                   }),
-                  child: const Text('记住了'),
                 ),
               ),
             ],

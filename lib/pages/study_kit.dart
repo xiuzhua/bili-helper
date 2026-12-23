@@ -610,3 +610,195 @@ class _BurstPainter extends CustomPainter {
   @override
   bool shouldRepaint(_BurstPainter o) => false;
 }
+
+/// 自己问的那句：靠右一个浅底气泡
+class AskBubble extends StatelessWidget {
+  final Widget child;
+  const AskBubble({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.centerRight,
+    child: Container(
+      margin: const EdgeInsets.only(top: 16, bottom: 8, left: 40),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 11),
+      constraints: const BoxConstraints(maxWidth: 520),
+      decoration: BoxDecoration(
+        color: context.mz.study.soft,
+        borderRadius: const BorderRadius.only(
+          topLeft: Radius.circular(Rd.l),
+          topRight: Radius.circular(Rd.l),
+          bottomLeft: Radius.circular(Rd.l),
+          bottomRight: Radius.circular(6),
+        ),
+      ),
+      child: DefaultTextStyle.merge(
+        style: TextStyle(
+          fontSize: 15.5,
+          height: 1.55,
+          color: Theme.of(context).colorScheme.onSurface,
+        ),
+        child: child,
+      ),
+    ),
+  );
+}
+
+/// 各处「问一句」的输入条：上面一排现成的问法，下面圆角输入框 + 发送 / 停止
+class AskBar extends StatelessWidget {
+  final TextEditingController controller;
+  final String hint;
+  final bool enabled;
+  final bool busy;
+  final VoidCallback onSend;
+
+  /// 不给就没有停止键，忙的时候发送键变灰
+  final VoidCallback? onStop;
+  final List<String> quick;
+  final ValueChanged<String>? onQuick;
+  final bool enterSends;
+  const AskBar({
+    super.key,
+    required this.controller,
+    required this.hint,
+    required this.onSend,
+    this.enabled = true,
+    this.busy = false,
+    this.onStop,
+    this.quick = const [],
+    this.onQuick,
+    this.enterSends = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final z = context.mz;
+    final line = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(Rd.xl),
+      borderSide: BorderSide(color: z.edge),
+    );
+    final stop = busy && onStop != null;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (quick.isNotEmpty)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+            child: Row(
+              children: [
+                for (final q in quick)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: MzChip(q, onTap: () => onQuick?.call(q)),
+                  ),
+              ],
+            ),
+          ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 12, 10),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: controller,
+                    enabled: enabled,
+                    minLines: 1,
+                    maxLines: 4,
+                    textInputAction: enterSends
+                        ? TextInputAction.send
+                        : TextInputAction.newline,
+                    onSubmitted: enterSends ? (_) => onSend() : null,
+                    style: const TextStyle(fontSize: 15.5),
+                    decoration: InputDecoration(
+                      hintText: hint,
+                      filled: true,
+                      fillColor: z.card,
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 13,
+                      ),
+                      border: line,
+                      enabledBorder: line,
+                      disabledBorder: line,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Opacity(
+                  opacity: enabled && (!busy || stop) ? 1 : 0.4,
+                  child: Semantics(
+                    button: true,
+                    label: stop ? '停止' : '发送',
+                    child: MzPress(
+                      onTap: !enabled
+                          ? null
+                          : stop
+                          ? onStop
+                          : busy
+                          ? null
+                          : onSend,
+                      child: Container(
+                        width: 46,
+                        height: 46,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: z.candyDeep,
+                        ),
+                        child: Icon(
+                          stop
+                              ? Icons.stop_rounded
+                              : Icons.arrow_upward_rounded,
+                          color: Colors.white,
+                          size: 22,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 两面的卡片，换 [back] 就翻过去（带一点透视）；减弱动态效果时直接换面
+class FlipFace extends StatelessWidget {
+  final bool back;
+  final Widget front;
+  final Widget rear;
+  const FlipFace({
+    super.key,
+    required this.back,
+    required this.front,
+    required this.rear,
+  });
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(end: back ? 1 : 0),
+    duration: calmMs(context, 360),
+    curve: Curves.easeInOutCubic,
+    builder: (context, v, _) {
+      final r = v > 0.5;
+      return Transform(
+        alignment: Alignment.center,
+        transform: Matrix4.identity()
+          ..setEntry(3, 2, 0.0011)
+          ..rotateY(v * math.pi),
+        child: Transform(
+          alignment: Alignment.center,
+          transform: Matrix4.rotationY(r ? math.pi : 0),
+          child: r ? rear : front,
+        ),
+      );
+    },
+  );
+}

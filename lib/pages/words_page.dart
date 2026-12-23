@@ -13,7 +13,7 @@ import '../widgets.dart';
 import '../ai_learn.dart';
 import '../words.dart';
 import 'study_kit.dart';
-import 'study_page.dart' show OptionBadge, errText, optionStyle;
+import 'study_page.dart' show OptionBadge, OptionMark, errText, optionStyle;
 import '../adapt.dart';
 
 Future<void> openWords(BuildContext context) => Navigator.push<void>(
@@ -337,10 +337,7 @@ class _WordsPageState extends State<WordsPage> {
                     ),
                   ),
                 ],
-                if (_busy) ...[
-                  const SizedBox(height: 12),
-                  const LinearProgressIndicator(),
-                ],
+                if (_busy) ...[const SizedBox(height: 12), const MzBar(null)],
               ],
             ),
           ),
@@ -999,15 +996,7 @@ class _WordSessionPageState extends State<WordSessionPage>
                         },
                   child: Row(
                     children: [
-                      OptionBadge(
-                        'ABCD'[k % 4],
-                        color: mark,
-                        icon: hit
-                            ? Icons.check_rounded
-                            : miss
-                            ? Icons.close_rounded
-                            : null,
-                      ),
+                      OptionBadge('ABCD'[k % 4], color: mark),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
@@ -1022,6 +1011,7 @@ class _WordSessionPageState extends State<WordSessionPage>
                           ),
                         ),
                       ),
+                      if (mark != null) OptionMark(good: hit),
                     ],
                   ),
                 );
