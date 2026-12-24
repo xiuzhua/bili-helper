@@ -2206,8 +2206,17 @@ class AiAgent extends ChangeNotifier {
     return set;
   }
 
-  /// v1.3：全局记忆，每次对话前带进去相关的几条（由 main.dart 接上 AiMemory）
-  String Function(String query)? memoryPrompt;
+  /// v1.8：长记忆（由 main.dart 接上 AiMemory）。[memoryPrompt] 放进系统提示，同一个对话里不换；
+  /// [turnMemory] 是和某一句话有关的几句，跟在那句后面，以后也一直在那儿：
+  /// 前面的聊天和上次发的一模一样，接口才能按缓存价算
+  String Function(String query, [AiChat? c])? memoryPrompt;
+  String Function(AiChat c, AiMsg m)? turnMemory;
+
+  AiMsg _withMemory(AiChat c, AiMsg m) {
+    if (m.role != 'user' || m.name == 'frames') return m;
+    final mem = turnMemory?.call(c, m) ?? '';
+    return mem.isEmpty ? m : AiMsg('user', '${m.text}\n\n$mem', imgs: m.imgs);
+  }
 
   String _system([AiChat? c]) {
     final now = DateTime.now();
@@ -2216,7 +2225,7 @@ class AiAgent extends ChangeNotifier {
             .lastWhere((m) => m.role == 'user', orElse: () => AiMsg('user', ''))
             .text ??
         '';
-    final mem = memoryPrompt?.call(lastUser) ?? '';
+    final mem = memoryPrompt?.call(lastUser, c) ?? '';
     return '''你是「喵载」App 里的 AI 助理，运行在用户手机上，用工具帮用户操作 B站${userName.isEmpty ? '' : '（当前登录账号：$userName）'}。
 规则：
 1. 需要信息就调用工具，不要编造 BV 号、mid、视频内容。用户说 UP 名字时先 find_up；有多个同名候选就选粉丝最像本人的第一个，并在回答里说明。
@@ -2288,6 +2297,7 @@ ${Store.I.flag('aiToolGroups', true) && c != null ? toolCatalog(_groups(c)) : ''
     var l = c.msgs
         .skip(c.cut)
         .where((m) => m.role != 'error' && m.role != 'note')
+        .map((m) => _withMemory(c, m))
         .toList();
     if (l.length > 40) l = l.sublist(l.length - 40);
     while (l.isNotEmpty && l.first.role != 'user') {
