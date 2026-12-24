@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../dl_recover.dart';
+import '../oops.dart';
 import '../plat.dart';
 import '../widgets.dart';
 
@@ -87,7 +88,9 @@ Future<int> recoverDownloads(BuildContext context) async {
         try {
           final r2 = await DlRecover.run();
           added += r2.added;
-        } catch (_) {}
+        } catch (e) {
+          Oops.note('找回记录', '给了权限再找一遍，没成功', e);
+        }
       }
     }
   }

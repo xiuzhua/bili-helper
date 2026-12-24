@@ -13,11 +13,13 @@ import 'ai_usage.dart';
 import 'api.dart';
 import 'batch.dart';
 import 'dsh.dart';
+import 'keep.dart';
 import 'mcp.dart';
 import 'media.dart';
 import 'music.dart';
 import 'notebook.dart';
 import 'native.dart';
+import 'oops.dart';
 import 'plat.dart';
 import 'runner.dart';
 import 'store.dart';
@@ -185,7 +187,9 @@ class AiConfig {
         );
         await st.drop('aiKey');
         done = true;
-      } catch (_) {}
+      } catch (e) {
+        Oops.note('AI', 'Key 加密不了，先按普通方式存', e);
+      }
     }
     if (!done) {
       await st.setStr('aiKey', key);
@@ -2019,11 +2023,12 @@ class AiAgent extends ChangeNotifier {
   }
 
   Future<void> load() async {
-    chats.clear();
-    try {
-      final l = jsonDecode(Store.I.str('aiChats', '[]')) as List;
-      chats.addAll(l.map((e) => AiChat.fromJson(e as Map<String, dynamic>)));
-    } catch (_) {}
+    chats
+      ..clear()
+      ..addAll(
+        // 一个对话坏了不影响别的（以前坏的那个后面的全没了）
+        Keep.list('aiChats', (j) => AiChat.fromJson(j as Map<String, dynamic>)),
+      );
   }
 
   Future<void> _save() async {
@@ -2449,7 +2454,13 @@ ${Store.I.flag('aiToolGroups', true) && c != null ? toolCatalog(_groups(c)) : ''
       notifyListeners();
     }
     // 写记忆放在后台，不挡下一句
-    if (ok && !r.stop) unawaited(onTurnDone?.call(c).catchError((_) {}));
+    if (ok && !r.stop) {
+      unawaited(
+        onTurnDone
+            ?.call(c)
+            .catchError((Object e) => Oops.note('AI', '这轮对话没能写进记忆', e)),
+      );
+    }
   }
 
   // ----------------------------- 工具实现 -----------------------------
@@ -2539,10 +2550,12 @@ ${Store.I.flag('aiToolGroups', true) && c != null ? toolCatalog(_groups(c)) : ''
           try {
             await api.unlike(v.aid);
             ok++;
-          } catch (_) {}
+          } catch (e) {
+            Oops.note('AI', '取消点赞', e);
+          }
           await Future.delayed(const Duration(milliseconds: 1500));
         }
-        return '已取消 $ok 个赞';
+        return '已取消 $ok 个赞${ok < un.length ? '，${un.length - ok} 个没成功' : ''}';
 
       case 'to_view':
         var vs = await _targets(a);
@@ -2555,10 +2568,12 @@ ${Store.I.flag('aiToolGroups', true) && c != null ? toolCatalog(_groups(c)) : ''
           try {
             await api.toViewAdd(v.aid);
             ok++;
-          } catch (_) {}
+          } catch (e) {
+            Oops.note('AI', '加到稍后再看', e);
+          }
           await Future.delayed(const Duration(milliseconds: 800));
         }
-        return '已把 $ok 个视频加到稍后再看';
+        return '已把 $ok 个视频加到稍后再看${ok < tv.length ? '，${tv.length - ok} 个没成功' : ''}';
 
       case 'find_up':
         final name = '${a['name'] ?? ''}'.trim().toLowerCase();

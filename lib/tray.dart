@@ -8,16 +8,28 @@ import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'batch.dart';
+import 'crash_watch.dart';
 import 'ff.dart';
+import 'oops.dart';
 import 'store.dart';
 
 class DeskTray with TrayListener, WindowListener {
   DeskTray._();
   static final I = DeskTray._();
 
-  bool get closeToTray => Store.I.flag('closeToTray', true);
+  bool get closeToTray {
+    try {
+      return Store.I.flag('closeToTray', true);
+    } catch (_) {
+      return false; // v1.8：设置都打不开时，关窗口就是退出，不然关不掉
+    }
+  }
 
+  bool _on = false;
+
+  /// 已经弄好了就不重复来（重复听的话，关一次窗口会当成关两次）
   Future<void> init() async {
+    if (_on) return;
     try {
       await trayManager.setIcon('assets/tray.ico');
       await trayManager.setToolTip('喵载');
@@ -25,7 +37,10 @@ class DeskTray with TrayListener, WindowListener {
       trayManager.addListener(this);
       windowManager.addListener(this);
       await windowManager.setPreventClose(true);
-    } catch (_) {}
+      _on = true;
+    } catch (e) {
+      Oops.note('电脑版', '托盘图标没做出来，关窗口会直接退出', e);
+    }
   }
 
   Future<void> _menu() => trayManager.setContextMenu(
@@ -47,7 +62,12 @@ class DeskTray with TrayListener, WindowListener {
   }
 
   Future<void> quit() async {
-    Batch.I.flush(); // 下载列表先存好
+    CrashWatch.mark(false); // v1.8：自己退出的，不算闪退
+    try {
+      Batch.I.flush(); // 下载列表先存好
+    } catch (e) {
+      Oops.note('电脑版', '退出时下载列表没存好', e);
+    }
     Ff.killAll(); // 别留 ffmpeg.exe 在后台
     await windowManager.setPreventClose(false);
     await trayManager.destroy();
@@ -66,7 +86,9 @@ class DeskTray with TrayListener, WindowListener {
           : await Process.run('reg', ['delete', key, '/v', 'MiaoZai', '/f']);
       if (on && r.exitCode != 0) return;
       await Store.I.setFlag('autoStart', on);
-    } catch (_) {}
+    } catch (e) {
+      Oops.note('电脑版', '开机自动启动没改成', e);
+    }
   }
 
   @override

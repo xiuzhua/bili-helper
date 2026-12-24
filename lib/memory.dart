@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'ai.dart';
+import 'keep.dart';
 import 'store.dart';
 
 class MemItem {
@@ -104,11 +105,11 @@ class AiMemory {
   Future<void> setOn(bool v) => Store.I.setFlag('aiMemOn', v);
 
   void load() {
-    items.clear();
-    try {
-      final l = jsonDecode(Store.I.str('aiMemory', '[]')) as List;
-      items.addAll(l.whereType<Map>().map(MemItem.fromJson));
-    } catch (_) {}
+    items
+      ..clear()
+      ..addAll(
+        Keep.list('aiMemory', (j) => j is Map ? MemItem.fromJson(j) : null),
+      );
   }
 
   Future<void> save() => Store.I.setStr(

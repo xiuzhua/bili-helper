@@ -3,10 +3,13 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'ai_learn.dart' show Diagnosis;
 import 'ai_study.dart';
 import 'gaokao.dart';
+import 'keep.dart';
 import 'lesson.dart';
 import 'notebook.dart';
+import 'study_focus.dart';
 import 'study_plan.dart';
 import 'words.dart';
 
@@ -48,6 +51,26 @@ final _mergers = <String, _Merge>{
   'focusCourseVids': _courseVids,
 };
 
+/// 导入前把这台的学习数据都读一遍：读不出来的，读的时候就会留好原件（keep.dart）
+void readMine() {
+  WordBook.I
+    ..prog
+    ..extra;
+  WrongBook.all();
+  Diagnosis.tags;
+  Notebooks.all();
+  Lessons.all();
+  StudyPlan.exams;
+  StudyPlan.saved;
+  Gaokao.exams;
+  Gaokao.blocks;
+  Gaokao.ticks;
+  StudyFocus.I
+    ..days
+    ..folders
+    ..courseVids;
+}
+
 /// 这台的 [mine]（没有就是 null）和备份里的 [theirs] 合起来。没有新东西就原样返回 [mine]
 Object? mergeStudy(String key, Object? mine, Object theirs) {
   try {
@@ -71,22 +94,12 @@ Object? mergeStudy(String key, Object? mine, Object theirs) {
 
 List<Object?> _list(Object? s) {
   if (s is! String || s.isEmpty) return const [];
-  try {
-    final j = jsonDecode(s);
-    return j is List ? j : const [];
-  } catch (_) {
-    return const [];
-  }
+  return Salvage.list(s).$1; // 断了一截的也把还完整的捡出来
 }
 
 Map<String, Object?> _map(Object? s) {
   if (s is! String || s.isEmpty) return {};
-  try {
-    final j = jsonDecode(s);
-    return j is Map ? {for (final e in j.entries) '${e.key}': e.value} : {};
-  } catch (_) {
-    return {};
-  }
+  return {...Salvage.map(s).$1};
 }
 
 /// 一条条读，坏的那条跳过

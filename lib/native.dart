@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'oops.dart';
 import 'plat.dart';
 import 'win.dart';
 
@@ -15,7 +16,9 @@ class Native {
     if (paths.isEmpty || Plat.desktop) return;
     try {
       await _c.invokeMethod('scan', {'paths': paths});
-    } catch (_) {}
+    } catch (e) {
+      Oops.note('文件', '没能通知相册刷新，新文件可能要等一会儿才看得到', e);
+    }
   }
 
   /// 用系统默认应用打开；返回 null = 成功，否则是错误说明
@@ -49,12 +52,17 @@ class Native {
     if (Plat.desktop) return Win.delete(paths);
     try {
       return await _c.invokeMethod<int>('delete', {'paths': paths}) ?? 0;
-    } catch (_) {
+    } catch (e) {
+      Oops.note('文件', '删文件没成功', e);
       return 0;
     }
   }
 
   static DeviceInfo? _dev;
+
+  /// 测试里换机型用
+  @visibleForTesting
+  static void resetForTest() => _dev = null;
 
   static Future<DeviceInfo> device() async {
     final d = _dev;
@@ -290,7 +298,9 @@ class Native {
         'text': text,
         'path': path,
       });
-    } catch (_) {}
+    } catch (e) {
+      Oops.note('通知', '「$title」没弹出来', e);
+    }
   }
 
   // ---------- 电池优化 ----------
@@ -334,7 +344,8 @@ class Native {
     }
   }
 
-  /// v1.5.0：交给系统打开 B站 链接（装了 B站 App 一般由它接手）。null = 成功，否则是错误说明
+  /// v1.5.0：交给系统打开 B站 链接（装了 B站 App 一般由它接手），v1.8 起也认喵载自己的 GitHub 仓库。
+  /// null = 成功，否则是错误说明
   static Future<String?> openLink(String url) async {
     if (Plat.desktop) return Win.openLink(url);
     try {
@@ -342,6 +353,29 @@ class Native {
       return (r == null || r.isEmpty) ? null : r;
     } catch (e) {
       return '$e';
+    }
+  }
+
+  // ---------- v1.8：上次是不是闪退了 ----------
+  /// 手机开机的时间（毫秒）；电脑和查不到时是 0
+  static Future<int> bootAt() async {
+    if (Plat.desktop) return 0;
+    try {
+      return (await _c.invokeMethod<num>('bootAt'))?.toInt() ?? 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  /// [since] 以后系统记下的闪退、卡死（安卓 11 起才有）
+  static Future<List<Map<String, Object?>>> exits(int since) async {
+    if (Plat.desktop) return const [];
+    try {
+      final l = await _c.invokeListMethod<Map>('exits', {'since': since});
+      return [for (final m in l ?? const <Map>[]) m.cast<String, Object?>()];
+    } catch (e) {
+      Oops.note('闪退', '问系统要闪退记录没成功', e);
+      return const [];
     }
   }
 

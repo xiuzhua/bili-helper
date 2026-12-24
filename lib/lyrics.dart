@@ -10,6 +10,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'api.dart';
+import 'keep.dart';
 import 'media.dart';
 import 'store.dart';
 
@@ -117,15 +118,8 @@ class Lyrics {
   static String _key(AudioEntry e) =>
       sha1.convert(utf8.encode(e.id)).toString().substring(0, 16);
 
-  static Map<String, String> _map() {
-    try {
-      return (jsonDecode(Store.I.str('lrcMap', '{}')) as Map).map(
-        (k, v) => MapEntry('$k', '$v'),
-      );
-    } catch (_) {
-      return {};
-    }
-  }
+  static Map<String, String> _map() =>
+      Keep.map('lrcMap', (j) => j is String ? j : null);
 
   /// 导入一份歌词给这首（复制进 App 目录），返回解析出的句数
   static Future<int> import(AudioEntry e, List<int> bytes, String name) async {

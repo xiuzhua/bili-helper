@@ -148,7 +148,9 @@ class _SummaryViewState extends State<_SummaryView> {
       final f = File('${dir.path}/AI总结_${widget.video.bvid}.txt');
       await f.writeAsString(b.toString());
       if (mounted) await shareFiles(context, [f.path]);
-    } catch (_) {}
+    } catch (e) {
+      if (mounted) toast(context, '分享没成功：${friendly(e)}');
+    }
   }
 
   Widget _retry(bool mineOk, ColorScheme cs) => Wrap(

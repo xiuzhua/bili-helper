@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:cookie_jar/cookie_jar.dart';
 
+import 'oops.dart';
+
 /// 加密的 Cookie 存储：每个文件都用 Android Keystore 里的 AES-256-GCM 密钥加密，
 /// 就算有人把 App 数据目录整个拷走，也拿不到登录态。
 ///
@@ -76,19 +78,55 @@ class SecureFileStorage implements Storage {
   @override
   Future<String?> read(String key) async {
     final f = File('$_cur$key');
-    if (!f.existsSync()) return null;
-    try {
-      final blob = (await f.readAsString()).trim();
-      if (blob.isEmpty) return null;
-      return utf8.decode(base64Decode(await decrypt(blob)));
-    } catch (e) {
-      // 密钥被系统清掉（刷机 / 清除凭据）就解不开了：当作没登录，删掉坏文件
-      onLog?.call('读取加密 Cookie 失败，需要重新登录：$e');
+    final bad = File('$_cur$key$_badExt');
+    String? now;
+    if (f.existsSync()) {
       try {
-        await f.delete();
-      } catch (_) {}
-      return null;
+        try {
+          now = await _open(f);
+        } catch (_) {
+          // 系统密钥库有时只是一时抽风，隔一下再试一次
+          await Future<void>.delayed(retryAfter);
+          now = await _open(f);
+        }
+      } catch (e) {
+        // 密钥被系统清掉（刷机 / 清除凭据）就解不开了：当作没登录。
+        // v1.8：以前直接删掉，现在挪到旁边，下次打开再试
+        onLog?.call('读取加密 Cookie 失败，需要重新登录：${Oops.text(e)}');
+        try {
+          await f.rename(bad.path);
+        } catch (_) {
+          // 挪不动就留在原地，重新登录时会被新的换掉
+        }
+        return null;
+      }
     }
+    if (!bad.existsSync()) return now;
+    // 上次没打开的那份还在。这中间已经重新登录过就用新的，不然试试旧的
+    if (now != null && now.contains('SESSDATA')) {
+      await bad.delete();
+      return now;
+    }
+    try {
+      final old = await _open(bad);
+      if (old == null || (now != null && !old.contains('SESSDATA'))) return now;
+      await bad.rename(f.path);
+      onLog?.call('上次打不开的登录信息，这次打开了');
+      return old;
+    } catch (_) {
+      return now; // 还是打不开，接着留着
+    }
+  }
+
+  static const _badExt = '.bad';
+
+  /// 解不开时隔多久再试一次（测试里改成 0）
+  static Duration retryAfter = const Duration(milliseconds: 400);
+
+  Future<String?> _open(File f) async {
+    final blob = (await f.readAsString()).trim();
+    if (blob.isEmpty) return null;
+    return utf8.decode(base64Decode(await decrypt(blob)));
   }
 
   @override
@@ -103,8 +141,9 @@ class SecureFileStorage implements Storage {
 
   @override
   Future<void> delete(String key) async {
-    final f = File('$_cur$key');
-    if (f.existsSync()) await f.delete();
+    for (final f in [File('$_cur$key'), File('$_cur$key$_badExt')]) {
+      if (f.existsSync()) await f.delete();
+    }
   }
 
   @override

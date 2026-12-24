@@ -102,7 +102,13 @@ class _CommentsPageState extends State<CommentsPage> {
           ..clear()
           ..addAll(got);
       }
-    } catch (_) {}
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('回复没加载出来：${friendly(e)}')));
+      }
+    }
     if (mounted) setState(() => _subLoading.remove(c.rpid));
   }
 

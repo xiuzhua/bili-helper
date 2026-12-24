@@ -35,6 +35,8 @@ class AiCache {
     return '${kind}_${h.substring(0, 20)}.json';
   }
 
+  static int get _now => DateTime.now().millisecondsSinceEpoch;
+
   static Future<File> _file(String n) async => File('${(await dir()).path}/$n');
 
   /// 读缓存；没有或坏了返回 null
@@ -48,7 +50,15 @@ class AiCache {
     try {
       final f = await _file(name(kind, id, model: model, ver: ver));
       if (!await f.exists()) return null;
-      final j = jsonDecode(await f.readAsString());
+      final Object? j;
+      try {
+        j = jsonDecode(await f.readAsString());
+      } on FormatException {
+        // v1.8：里面可能是问答记录，别让下一次保存盖掉：挪到旁边留着
+        final bad = File('${f.path}.bad');
+        await f.rename(await bad.exists() ? '${f.path}.$_now.bad' : bad.path);
+        rethrow;
+      }
       if (j is! Map || j['text'] is! String) return null;
       try {
         await f.setLastModified(DateTime.now());
@@ -70,16 +80,19 @@ class AiCache {
     if (id.isEmpty || text.trim().isEmpty) return;
     try {
       final f = await _file(name(kind, id, model: model, ver: ver));
-      await f.writeAsString(
+      // 先写临时文件再改名，写到一半被关掉也不会剩半截
+      final tmp = File('${f.path}.tmp');
+      await tmp.writeAsString(
         jsonEncode({
           'kind': kind,
           'id': id,
           'model': model,
-          'at': DateTime.now().millisecondsSinceEpoch,
+          'at': _now,
           'text': text,
         }),
         flush: true,
       );
+      await tmp.rename(f.path);
       await _trim();
     } catch (e) {
       DlGuard.warn('AI 缓存 写', e);

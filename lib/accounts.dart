@@ -5,7 +5,9 @@ import 'dart:convert';
 
 import 'api.dart';
 import 'batch.dart';
+import 'keep.dart';
 import 'native.dart';
+import 'oops.dart';
 import 'store.dart';
 
 /// main 里设置：切完账号让主页重新加载
@@ -35,18 +37,8 @@ class SavedAccount {
 class Accounts {
   Accounts._();
 
-  static List<SavedAccount> get all {
-    try {
-      return [
-        for (final m
-            in (jsonDecode(Store.I.str('accounts', '[]')) as List)
-                .whereType<Map>())
-          SavedAccount.fromJson(m),
-      ];
-    } catch (_) {
-      return [];
-    }
-  }
+  static List<SavedAccount> get all =>
+      Keep.list('accounts', (j) => SavedAccount.fromJson(j as Map));
 
   static Future<void> _put(List<SavedAccount> l) =>
       Store.I.setStr('accounts', jsonEncode([for (final a in l) a.toJson()]));
@@ -87,10 +79,21 @@ class Accounts {
     _stopAccountJobs();
     try {
       await saveCurrent();
-    } catch (_) {}
-    final raw = (jsonDecode(await _dec(a.blob)) as List)
-        .map((e) => '$e')
-        .toList();
+    } catch (e) {
+      // v1.8：以前这里不吭声就切走，当前账号没存过的话登录就丢了
+      Oops.note('登录', '切换前没存下当前账号', e);
+      final mid = await BiliApi.I.localMid();
+      if (mid > 0 && !all.any((x) => x.mid == mid)) {
+        throw '当前账号没存下来（可能是网络不好），先不切，免得丢了登录。等会儿再试';
+      }
+    }
+    final List<String> raw;
+    try {
+      raw = (jsonDecode(await _dec(a.blob)) as List).map((e) => '$e').toList();
+    } catch (e) {
+      Oops.note('登录', '「${a.name}」存着的登录信息解不开', e);
+      throw '「${a.name}」存着的登录信息解不开了，要重新扫码登录';
+    }
     await BiliApi.I.restoreCookies(raw);
     await Store.I.addLog('切换到账号「${a.name}」');
     appReboot?.call();

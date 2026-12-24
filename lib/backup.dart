@@ -9,6 +9,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 
 import 'native.dart';
+import 'oops.dart';
 import 'store.dart';
 import 'study_merge.dart';
 import 'version.dart';
@@ -418,6 +419,7 @@ class Backup {
       await Store.I.drop('aiKey');
       await Store.I.drop('aiKeyEnc');
     }
+    readMine(); // v1.8：这台的有读不出来的，先留好原件再合并
     final mine = Store.I.rawAll();
     for (final e in m.entries) {
       final v = _after(e.key, mine[e.key], e.value);
@@ -437,7 +439,9 @@ class Backup {
     if (enc.isNotEmpty) {
       try {
         return utf8.decode(base64.decode(await Native.decrypt(enc)));
-      } catch (_) {}
+      } catch (e) {
+        Oops.note('备份', '存着的 WebDAV 密码解不开了，要重新填', e);
+      }
     }
     return Store.I.str('davPass');
   }
@@ -455,7 +459,9 @@ class Backup {
         );
         await st.drop('davPass');
         return;
-      } catch (_) {}
+      } catch (e) {
+        Oops.note('备份', 'WebDAV 密码加密不了，先按普通方式存', e);
+      }
     }
     await st.setStr('davPass', pass);
     await st.drop('davPassEnc');

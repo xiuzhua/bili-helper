@@ -4,7 +4,7 @@
 //   - bggRGjQaUbCoE/PiliPlus main 分支 lib/http/api.dart
 //   - PiliPlus lib/http/video.dart / download.dart（DASH 高清取流、推荐、搜索、评论）
 import 'dart:convert';
-import 'dart:io' show Cookie, FileSystemException, ZLibDecoder;
+import 'dart:io' show Cookie, Directory, FileSystemException, ZLibDecoder;
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -17,6 +17,7 @@ import 'dl_guard.dart';
 import 'danmaku.dart';
 import 'dl_meta.dart';
 import 'native.dart';
+import 'oops.dart';
 import 'pgc.dart';
 import 'secure_cookie.dart';
 import 'store.dart';
@@ -922,6 +923,10 @@ class BiliApi {
         ),
       );
     } else {
+      // v1.8：以前能加密、这次不能，会显示成没登录。加密的那份还在，下次密钥库好了就回来
+      if (await Directory('${dir.path}/cookies_enc').exists()) {
+        Oops.note('登录', '系统的密钥库这次用不了，之前加密存的登录信息打不开，先当没登录');
+      }
       _jar = PersistCookieJar(storage: FileStorage(plain));
     }
     _dio = Dio(
@@ -1032,7 +1037,9 @@ class BiliApi {
             ..domain = '.bilibili.com'
             ..path = '/',
         );
-      } catch (_) {}
+      } catch (e) {
+        Oops.note('登录', '扫码回来的「$k」存不下，登录可能不完整', e);
+      }
     }
     if (cookies.isNotEmpty) {
       await _jar.saveFromResponse(
@@ -1045,8 +1052,10 @@ class BiliApi {
   /// v1.4：退出登录。[server] 为 true 时先请求 B站 让这份登录在服务器上失效
   /// （拷走的 Cookie 也跟着作废），失败也照样删本机 Cookie。
   /// 切换账号时要留着旧账号的登录，所以传 false。
-  Future<void> logout({bool server = true}) async {
-    if (server) {
+  /// 返回 false = B站 那边没注销成功（没联上网），只删了本机的
+  Future<bool> logout({bool server = true}) async {
+    var done = true;
+    if (server && await localMid() > 0) {
       try {
         final csrf = await _csrf();
         await _dio.post(
@@ -1054,11 +1063,14 @@ class BiliApi {
           data: {'biliCSRF': csrf},
           options: Options(contentType: Headers.formUrlEncodedContentType),
         );
-      } catch (_) {
-        // 没网 / 已经失效：只删本机
+      } catch (e) {
+        // 没网 / 已经失效：只删本机，但要让人知道
+        done = false;
+        Oops.note('登录', '退出时没联上 B站，那边的登录没注销掉', e);
       }
     }
     await _jar.deleteAll();
+    return done;
   }
 
   /// v1.3：多账号切换用。只是把当前登录 Cookie 存一份 / 换回去，不在账号之间做任何操作
@@ -1077,16 +1089,28 @@ class BiliApi {
   }
 
   Future<void> restoreCookies(List<String> raw) async {
-    await _jar.deleteAll();
     final cs = <Cookie>[];
     for (final r in raw) {
       try {
         cs.add(Cookie.fromSetCookieValue(r));
-      } catch (_) {}
+      } catch (e) {
+        Oops.note('登录', '有一条存着的登录信息读不出来，跳过了', e);
+      }
     }
+    // v1.8：先读懂了再换。以前是先删掉现在的登录，读不出来就两头都没了
+    if (raw.isNotEmpty && cs.isEmpty) throw StateError('存着的登录信息读不出来');
+    await _jar.deleteAll();
     if (cs.isNotEmpty) {
       await _jar.saveFromResponse(Uri.parse('https://www.bilibili.com/'), cs);
     }
+  }
+
+  /// 本机登录的是哪个账号（看 Cookie，不联网）；没登录是 0
+  Future<int> localMid() async {
+    for (final c in await _jar.loadForRequest(Uri.parse(_api))) {
+      if (c.name == 'DedeUserID') return int.tryParse(c.value) ?? 0;
+    }
+    return 0;
   }
 
   /// 登录状态体检（v1.4.0）：有没有登录、B站 是不是提示该刷新登录了、登录 Cookie 哪天过期。

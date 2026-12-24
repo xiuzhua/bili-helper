@@ -19,8 +19,10 @@ import '../tray.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../theme_ctl.dart';
+import '../updater.dart';
 import '../version.dart';
 import '../ui.dart';
+import 'trouble_page.dart';
 import 'update_page.dart';
 import '../wipe.dart';
 import '../accounts.dart' show appReboot;
@@ -182,7 +184,45 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
       keys: '帮助 公告 新功能',
       hue: context.mz.music,
     ),
+    _link(
+      Icons.healing_rounded,
+      '出错记录',
+      '闪退、出错都记在这里，可以发给作者看',
+      () => _push(const TroublePage()),
+      keys: '帮助 日志 崩溃 闪退 反馈 bug 原件',
+      key: const ValueKey('trouble'),
+      hue: context.mz.data,
+    ),
+    _repo(),
   ];
+
+  /// 点一下打开仓库，长按复制地址；打不开（没装浏览器）就直接帮忙复制
+  SettingItem _repo() {
+    void copy(String why) {
+      Clipboard.setData(const ClipboardData(text: Updater.repoUrl));
+      _snack('$why仓库地址复制好了');
+    }
+
+    return SettingItem(
+      'GitHub 仓库 源码 开源 代码 地址 项目主页 ${Updater.repoUrl}',
+      ListTile(
+        key: const ValueKey('repo'),
+        leading: MzIcon(Icons.code_rounded, hue: context.mz.ai, size: 38),
+        title: const Text('GitHub 仓库'),
+        subtitle: const Text('github.com/${Updater.repo}'),
+        trailing: Icon(
+          Icons.open_in_new_rounded,
+          size: 18,
+          color: Theme.of(context).colorScheme.outline,
+        ),
+        onTap: () async {
+          final e = await Native.openLink(Updater.repoUrl);
+          if (e != null && mounted) copy('打不开（$e），');
+        },
+        onLongPress: () => copy(''),
+      ),
+    );
+  }
 
   List<Widget> _results() {
     final out = <Widget>[];
@@ -928,8 +968,11 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
       return;
     }
     Batch.I.cancelAll();
-    await BiliApi.I.logout();
+    final done = await BiliApi.I.logout();
     await st.clearAll();
+    if (!done) {
+      _snack('这台设备退出了，但没联上 B站，那边的登录没注销掉。想彻底失效，去 B站 App 的账号安全里退出其他设备');
+    }
     // 回到主页（主页发现没登录会显示扫码页）
     if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
   }

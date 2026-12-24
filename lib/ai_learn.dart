@@ -22,6 +22,7 @@ import 'ai_study.dart';
 import 'api.dart';
 import 'batch.dart';
 import 'ff.dart';
+import 'keep.dart';
 import 'lesson.dart';
 import 'native.dart';
 import 'store.dart';
@@ -375,21 +376,11 @@ class Diagnosis {
       '考点用高考常见的说法，越具体越好但不超过 10 个字（如「牛顿第二定律」「动量守恒」「定语从句」「等差数列」）。'
       '只输出 JSON 数组，不要别的文字：[{"i":题号,"s":"科目","t":"考点"}]';
 
-  static Map<String, TopicTag> get tags {
-    try {
-      final m = jsonDecode(Store.I.str(_key, '{}')) as Map;
-      return {
-        for (final e in m.entries)
-          if (e.value is Map)
-            '${e.key}': TopicTag(
-              '${(e.value as Map)['s'] ?? '其他'}',
-              '${(e.value as Map)['t'] ?? '未分类'}',
-            ),
-      };
-    } catch (_) {
-      return {};
-    }
-  }
+  static Map<String, TopicTag> get tags => Keep.map(
+    _key,
+    (j) =>
+        j is Map ? TopicTag('${j['s'] ?? '其他'}', '${j['t'] ?? '未分类'}') : null,
+  );
 
   static Future<void> _save(Map<String, TopicTag> m) => Store.I.setStr(
     _key,

@@ -81,7 +81,9 @@ class _DlStatsPageState extends State<DlStatsPage> {
       final f = File('${dir.path}/喵载每天用量.csv');
       await f.writeAsString(Usage.csv(Usage.lastDays(90)));
       if (mounted) await shareFiles(context, [f.path]);
-    } catch (_) {}
+    } catch (e) {
+      if (mounted) toast(context, '分享没成功：${friendly(e)}');
+    }
   }
 
   @override

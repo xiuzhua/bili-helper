@@ -11,12 +11,13 @@ import 'ai.dart';
 import 'api.dart';
 import 'batch.dart';
 import 'memory.dart';
+import 'oops.dart';
 import 'store.dart';
 import 'whats_new.dart';
 
 /// 删掉 [dirs] 里的全部内容（目录本身留着）。返回删掉的条目数；单个删不掉的跳过
 Future<int> wipeDirContents(List<Directory> dirs) async {
-  var n = 0;
+  var n = 0, left = 0;
   for (final d in dirs) {
     if (!await d.exists()) continue;
     await for (final e in d.list(followLinks: false)) {
@@ -24,10 +25,11 @@ Future<int> wipeDirContents(List<Directory> dirs) async {
         await e.delete(recursive: true);
         n++;
       } catch (_) {
-        // 正在被占用的文件（比如系统锁着的）下次再说
+        left++; // 正在被占用的文件（比如系统锁着的）下次再说
       }
     }
   }
+  if (left > 0) Oops.note('清空数据', '有 $left 个文件正被占用，这次没删掉');
   return n;
 }
 

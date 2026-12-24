@@ -2,6 +2,8 @@
 // 接口没返回用量时按字数估一个数，界面上标「约」。
 import 'dart:convert';
 
+import 'keep.dart';
+import 'oops.dart';
 import 'store.dart';
 
 class AiUse {
@@ -53,20 +55,12 @@ class AiUsage {
 
   static Map<String, Map<String, AiUse>> load() {
     if (memory != null) return memory!;
-    try {
-      final j = jsonDecode(Store.I.str(_key, '{}'));
-      if (j is! Map) return {};
-      return {
-        for (final e in j.entries)
-          if (e.value is Map)
-            '${e.key}': {
-              for (final m in (e.value as Map).entries)
-                '${m.key}': AiUse.fromJson(m.value),
-            },
-      };
-    } catch (_) {
-      return {};
-    }
+    return Keep.map(
+      _key,
+      (j) => {
+        for (final m in (j as Map).entries) '${m.key}': AiUse.fromJson(m.value),
+      },
+    );
   }
 
   static Future<void> _save(Map<String, Map<String, AiUse>> all) async {
@@ -86,7 +80,9 @@ class AiUsage {
             d.key: {for (final m in d.value.entries) m.key: m.value.toJson()},
         }),
       );
-    } catch (_) {}
+    } catch (e) {
+      Oops.note('AI', '用量没记上', e);
+    }
   }
 
   static Future<void>? _chain;

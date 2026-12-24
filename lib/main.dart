@@ -13,6 +13,7 @@ import 'pages/player_page.dart';
 import 'api.dart';
 import 'app_font.dart';
 import 'batch.dart';
+import 'crash_watch.dart';
 import 'dl_recover.dart';
 import 'pages/assist_page.dart';
 import 'media.dart';
@@ -22,6 +23,7 @@ import 'devtools.dart';
 import 'mcp.dart';
 import 'native.dart';
 import 'net_guard.dart';
+import 'oops.dart';
 import 'ai_more.dart';
 import 'pages/ai_chat_page.dart';
 import 'pages/ai_open.dart';
@@ -36,13 +38,16 @@ import 'pages/pgc_page.dart';
 import 'pages/settings_page.dart';
 import 'pages/share_page.dart';
 import 'pages/tasks_tab.dart';
+import 'pages/trouble_page.dart';
 import 'pages/ups_tab.dart';
 import 'pages/videos_page.dart';
 import 'plat.dart';
 import 'win.dart';
 import 'runner.dart';
 import 'login_watch.dart';
+import 'safe_prefs.dart';
 import 'store.dart';
+import 'store_file.dart';
 import 'study_plan.dart';
 import 'study_focus.dart';
 import 'bedtime.dart';
@@ -73,26 +78,43 @@ Future<void> main() async {
   if (Plat.desktop) await DeskTray.I.init(); // v1.3：托盘图标，关窗口缩到托盘
   await SysBars.init(); // 各代安卓的状态栏、导航条
   CrashLog.install(); // v1.2.0：没接住的错误记下来（开发者选项里看）
-  await Store.I.init();
-  await WhatsNew.prepare(); // v1.7.2：要在别的代码写 Store 之前看是不是刚装好
+  await StoreFile.before(); // v1.8：设置文件坏了先留原件、换上能用的
+  try {
+    await Store.I.init();
+  } catch (e, s) {
+    // 设置都读不出来，后面什么都做不了：给个说明，不要一直白屏
+    await CrashLog.record('设置打不开：${Oops.text(e)}', s);
+    runApp(BootFail(why: Oops.text(e), retry: main));
+    return;
+  }
+  // v1.8：下面每一步单独兜着，一步出错就记下来接着走，不会卡在白屏
+  const step = CrashWatch.step;
+  await step('补回设置', StoreFile.after);
+  await step('新手教程', WhatsNew.prepare); // v1.7.2：要在别的代码写 Store 之前看是不是刚装好
+  await step('看上次闪退没', CrashWatch.collect);
   if (Plat.desktop) await DeskTray.I.init(); // v1.3：托盘图标，关窗口缩到托盘
-  await ThemeCtl.I.load();
-  await AppFont.load(); // v1.2.0：自选字体
-  await AudioHub.initBackground(); // v1.2.0：后台听音频
-  await BiliApi.I.init();
-  await AiConfig.load();
-  await AiAgent.I.load();
-  AiMemory.I.load(); // v1.3：全局记忆
+  await step('主题', ThemeCtl.I.load);
+  await step('字体', AppFont.load); // v1.2.0：自选字体
+  await step('后台播放', AudioHub.initBackground); // v1.2.0：后台听音频
+  await step('登录信息', BiliApi.I.init);
+  await step('AI 设置', AiConfig.load);
+  await step('AI 对话', AiAgent.I.load);
+  await step('AI 记忆', AiMemory.I.load); // v1.3：全局记忆
   AiAgent.I.memoryPrompt = AiMemory.I.prompt;
   AiAgent.I.onTurnDone = AiMemory.I.learn;
   AiMore.openPage = openAiPage; // v1.6：AI 的 open_page
   AiAgent.I.onPlay = (v, start) => appNav.currentState?.push(
     MaterialPageRoute(builder: (_) => PlayerPage.online(v, start: start)),
   );
-  Mcp.load();
-  await Mcp.loadSecrets();
-  await Batch.I.restore(); // 上次没下完的下载恢复成「已暂停」
+  await step('AI 插件', () async {
+    Mcp.load();
+    await Mcp.loadSecrets();
+  });
+  await step('没下完的下载', Batch.I.restore); // 上次没下完的下载恢复成「已暂停」
+  SafePrefs.onSaveFail = _saveFailed;
   runApp(const BiliHelperApp());
+  // v1.8：不忙了再抄一份好好的设置，一天一次
+  unawaited(Future.delayed(const Duration(seconds: 25), StoreFile.snapshot));
   // v1.4-C1：重装后第一次打开，已下载是空的就从下载目录悄悄找回记录（只做一次，不弹权限）
   unawaited(DlRecover.autoOnce());
   // v1.4-C3：今天有该复习的视频就发一条通知
@@ -101,6 +123,55 @@ Future<void> main() async {
   unawaited(StudyPlan.rollOver());
   AudioHub.onPlayed = (e) => unawaited(Music.I.played(Music.idOf(e)));
   unawaited(StudyFocus.I.resume()); // v1.5：上次没结束的专注接着算
+}
+
+DateTime? _failAt;
+
+/// v1.8：存不进去（多半是存储满了）时说一声，十分钟最多一次
+void _saveFailed() {
+  final now = DateTime.now();
+  final t = _failAt;
+  if (t != null && now.difference(t).inMinutes < 10) return;
+  final c = appNav.currentContext;
+  if (c == null || !c.mounted) return;
+  _failAt = now;
+  toast(c, Plat.words('刚才的改动没存上，看看手机里的存储空间是不是满了'));
+}
+
+/// v1.8：设置都打不开时的页面。不用主题、不读设置，什么都坏了它也要能出来
+class BootFail extends StatelessWidget {
+  const BootFail({super.key, required this.why, required this.retry});
+  final String why;
+  final Future<void> Function() retry;
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    home: Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('喵载打不开存着的设置', style: TextStyle(fontSize: 20)),
+                const SizedBox(height: 12),
+                const Text(
+                  '东西都还在，没有动过。先试试重新打开；还是不行就重启一下设备，或者把下面这段截图发给作者。',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                SelectableText(why, style: const TextStyle(fontSize: 12)),
+                const SizedBox(height: 20),
+                FilledButton(onPressed: retry, child: const Text('再试一次')),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// v1.4.0：鼠标侧键「后退」= 返回上一页
@@ -341,6 +412,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
+    CrashWatch.mark(_foreground); // v1.8：下次打开时看是不是正用着就没了
     if (_foreground && !_introHold) {
       _autoRunIfDue();
       _checkClipboard();
@@ -403,7 +475,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   // ---------------- 新手教程 / 更新公告（v1.7.2） ----------------
   /// 教程或公告还没看完：剪贴板、巡检这些弹窗先等着
-  bool _introHold = WhatsNew.pending != Intro.none;
+  bool _introHold = WhatsNew.pending != Intro.none || CrashWatch.shouldAsk;
   bool _introOpen = false;
   bool _introCut = false; // 看到一半被分享进来的链接关掉了，下次再给看
 
@@ -445,6 +517,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _introHold = false;
     } else {
       await _intro(); // 看完再问剪贴板、巡检、检查更新，不叠着弹
+      // v1.8：上次闪退过，问一次要不要把记录发给作者
+      if (mounted && CrashWatch.shouldAsk) await askCrash(context);
       _introHold = false;
       if (!mounted) return;
       _checkClipboard();

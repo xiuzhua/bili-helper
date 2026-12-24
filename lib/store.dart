@@ -1,31 +1,44 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'keep.dart';
 import 'logsafe.dart';
+import 'oops.dart';
+import 'safe_prefs.dart';
 import 'usage.dart';
 
 /// 本地存储：选中的 UP、已处理的视频、设置、统计、日志
 class Store {
   Store._();
   static final Store I = Store._();
-  late SharedPreferences _p;
+  late SafePrefs _p;
 
-  Future<void> init() async => _p = await SharedPreferences.getInstance();
+  Future<void> init() async {
+    _p = SafePrefs(await SharedPreferences.getInstance());
+    _hist = null;
+    Keep.reset();
+    Oops.reset();
+    Oops.sink = (l) => unawaited(addLog(l)); // v1.8：要紧的错误都进日志
+  }
 
   // ---------- 选中的 UP ----------
-  List<UpInfo> get selectedUps => (_p.getStringList('ups') ?? const [])
-      .map((s) => UpInfo.fromJson(jsonDecode(s) as Map<String, dynamic>))
-      .toList();
+  List<UpInfo> get selectedUps =>
+      Keep.strings('ups', (j) => UpInfo.fromJson(j as Map<String, dynamic>));
 
   Future<void> setSelectedUps(List<UpInfo> ups) =>
       _p.setStringList('ups', ups.map((u) => jsonEncode(u.toJson())).toList());
 
   /// 只点赞、不投币的 UP
-  Set<int> get noCoinMids =>
-      (_p.getStringList('noCoin') ?? const []).map(int.parse).toSet();
+  Set<int> get noCoinMids => _ints('noCoin');
+
+  /// 一串编号；不是数字的跳过
+  Set<int> _ints(String k) => {
+    for (final s in _p.getStringList(k) ?? const <String>[]) ?int.tryParse(s),
+  };
 
   Future<void> setNoCoin(int mid, bool noCoin) async {
     final s = noCoinMids;
@@ -34,8 +47,7 @@ class Store {
   }
 
   // ---------- 已处理的视频（避免重复操作） ----------
-  Set<int> get doneAids =>
-      (_p.getStringList('done') ?? const []).map(int.parse).toSet();
+  Set<int> get doneAids => _ints('done');
 
   Future<void> addDone(int aid) async {
     final l = _p.getStringList('done') ?? <String>[];
@@ -65,6 +77,12 @@ class Store {
         await _p.setStringList(k, [for (final e in l) '$e']);
     }
   }
+
+  /// v1.8：留原件用
+  Object? rawGet(String k) => _p.get(k);
+  bool has(String k) => _p.containsKey(k);
+  Iterable<String> keysWith(String prefix) =>
+      _p.getKeys().where((k) => k.startsWith(prefix));
 
   // ---------- 通用读写（AI 设置 / 对话 / 界面状态用） ----------
   String str(String k, [String def = '']) => _p.getString(k) ?? def;
@@ -375,15 +393,8 @@ class Store {
   set clipSeen(String v) => _p.setString('clipSeen', v);
 
   /// 没下完的下载任务（App 被杀 / 重启后可以继续）
-  List<Map<String, dynamic>> get pendingJobs {
-    final out = <Map<String, dynamic>>[];
-    for (final s in _p.getStringList('pendingJobs') ?? const <String>[]) {
-      try {
-        out.add(jsonDecode(s) as Map<String, dynamic>);
-      } catch (_) {}
-    }
-    return out;
-  }
+  List<Map<String, dynamic>> get pendingJobs =>
+      Keep.strings('pendingJobs', (j) => j as Map<String, dynamic>);
 
   Future<void> setPendingJobs(List<Map<String, dynamic>> l) =>
       _p.setStringList('pendingJobs', l.map(jsonEncode).toList());
@@ -400,15 +411,10 @@ class Store {
   /// 用名单 @ 时不再弹确认框（20 条以内）
 
   /// 保存的 @ 名单
-  List<AtList> get atLists {
-    final out = <AtList>[];
-    for (final s in _p.getStringList('atLists') ?? const <String>[]) {
-      try {
-        out.add(AtList.fromJson(jsonDecode(s) as Map<String, dynamic>));
-      } catch (_) {}
-    }
-    return out;
-  }
+  List<AtList> get atLists => Keep.strings(
+    'atLists',
+    (j) => AtList.fromJson(j as Map<String, dynamic>),
+  );
 
   Future<void> setAtLists(List<AtList> l) => _p.setStringList(
     'atLists',
@@ -419,15 +425,10 @@ class Store {
   List<DlRecord>? _hist;
 
   List<DlRecord> get dlHistory {
-    final h = _hist;
-    if (h != null) return h;
-    final out = <DlRecord>[];
-    for (final s in _p.getStringList('dlHist') ?? const <String>[]) {
-      try {
-        out.add(DlRecord.fromJson(jsonDecode(s) as Map<String, dynamic>));
-      } catch (_) {}
-    }
-    return _hist = out;
+    return _hist ??= Keep.strings(
+      'dlHist',
+      (j) => DlRecord.fromJson(j as Map<String, dynamic>),
+    );
   }
 
   Future<void> _saveHist() => _p.setStringList(
@@ -556,7 +557,10 @@ class Store {
   Future<void> clearLogs() => _p.remove('logs');
 
   /// v1.4：清空全部设置和记录（「清空全部数据」用）。下载好的文件不在这里
-  Future<void> wipeAll() => _p.clear();
+  Future<void> wipeAll() {
+    _hist = null; // 内存里的下载记录也要扔，不然下次一保存又写回去了
+    return _p.clear();
+  }
 
   Future<void> clearAll() async {
     for (final k in [

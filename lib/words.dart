@@ -9,6 +9,7 @@ import 'ai.dart';
 import 'ai_study.dart';
 import 'api.dart';
 import 'gaokao.dart';
+import 'keep.dart';
 import 'spaced.dart';
 import 'store.dart';
 import 'study_focus.dart' show dayKey;
@@ -191,14 +192,7 @@ class WordBook {
   // ---------------- 卡片 ----------------
 
   /// AI 出的 / 视频里挑的 / 导入的
-  List<WordCard> get extra {
-    try {
-      final l = jsonDecode(Store.I.str('wordCards', '[]')) as List;
-      return [for (final e in l) ?WordCard.fromJson(e)];
-    } catch (_) {
-      return [];
-    }
-  }
+  List<WordCard> get extra => Keep.list('wordCards', WordCard.fromJson);
 
   Future<void> _saveExtra(List<WordCard> l) =>
       Store.I.setStr('wordCards', jsonEncode([for (final c in l) c.toJson()]));
@@ -236,16 +230,9 @@ class WordBook {
 
   // ---------------- 进度 ----------------
 
-  Map<String, WordProg> get prog {
-    try {
-      final m = jsonDecode(Store.I.str('wordProg', '{}')) as Map;
-      return {
-        for (final e in m.entries) '${e.key}': WordProg.fromJson(e.value),
-      };
-    } catch (_) {
-      return {};
-    }
-  }
+  /// v1.8：一条条读，坏的那条跳过并留下原件；以前坏一条就整份当空的，再背一个词就全盖掉了
+  Map<String, WordProg> get prog =>
+      Keep.map('wordProg', (j) => j is Map ? WordProg.fromJson(j) : null);
 
   Future<void> _saveProg(Map<String, WordProg> m) => Store.I.setStr(
     'wordProg',
@@ -346,12 +333,8 @@ class WordBook {
   // ---------------- 今天的新词 ----------------
 
   Map<String, dynamic> get _todayRaw {
-    try {
-      final m = jsonDecode(Store.I.str('wordToday', '{}'));
-      return m is Map<String, dynamic> ? m : {};
-    } catch (_) {
-      return {};
-    }
+    return Keep.one('wordToday', (j) => j is Map<String, dynamic> ? j : null) ??
+        {};
   }
 
   /// 今天的新词：一天里固定不变（第一次打开时挑好存下）

@@ -6,6 +6,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'oops.dart';
+
 /// 空间不够。不值得自动重试：再试也还是满的
 class NoSpace implements Exception {
   final String message;
@@ -80,9 +82,7 @@ class DlGuard {
 
   /// 下载相关的「可以忽略但要留痕」的错误
   static void warn(String where, Object e) {
-    final s = '$e';
-    final line =
-        '[下载] $where：${s.length > 200 ? '${s.substring(0, 200)}…' : s}';
+    final line = '[下载] $where：${Oops.text(e)}';
     try {
       sink?.call(line);
     } catch (_) {}

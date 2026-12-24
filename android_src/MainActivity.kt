@@ -56,6 +56,7 @@ class MainActivity : AudioServiceActivity() {
     private val main = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        CrashCatcher.install(applicationContext) // v1.8：越早越好，后面哪里崩了都记得到
         super.onCreate(savedInstanceState)
         // 从别的 App 分享进来时冷启动：先存着，等 Dart 准备好了来取
         if (savedInstanceState == null) takeShare(intent)
@@ -196,6 +197,13 @@ class MainActivity : AudioServiceActivity() {
                     "multicastLock" -> {
                         multicast(call.argument<Boolean>("on") ?: false)
                         result.success(null)
+                    }
+
+                    // ---- v1.8：上次是不是闪退了 ----
+                    "bootAt" -> result.success(CrashCatcher.bootAt())
+                    "exits" -> {
+                        val since = call.argument<Number>("since")?.toLong() ?: 0L
+                        bg(result) { CrashCatcher.exits(applicationContext, since) }
                     }
 
                     // ---- 登录信息加密 ----
@@ -407,14 +415,18 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
-    /** v1.5.0：交给系统打开 B站 链接（装了 B站 App 一般由它接手，没装就是浏览器）。空串 = 成功 */
+    /** v1.5.0：交给系统打开 B站 链接（装了 B站 App 一般由它接手，没装就是浏览器）。空串 = 成功。
+     *  v1.8：喵载自己的 GitHub 仓库也放行 */
     private fun openLink(url: String): String {
         val u = Uri.parse(url)
         val scheme = u.scheme ?: ""
         val host = u.host ?: ""
+        val path = u.path ?: ""
+        val repo = "/xiuzhua/bili-helper"
         val ok = scheme == "bilibili" ||
-            (scheme == "https" && (host == "bilibili.com" || host.endsWith(".bilibili.com") || host == "b23.tv"))
-        if (!ok) return "只能打开 B站 的链接"
+            (scheme == "https" && (host == "bilibili.com" || host.endsWith(".bilibili.com") || host == "b23.tv")) ||
+            (scheme == "https" && host == "github.com" && (path == repo || path.startsWith("$repo/")))
+        if (!ok) return "只能打开 B站 和喵载仓库的链接"
         val intent = Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE)
         return try {
             startActivity(intent)

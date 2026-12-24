@@ -57,6 +57,9 @@ class Updater {
 
   static const repo = 'xiuzhua/bili-helper';
 
+  /// 仓库主页。换了仓库的话，android_src/MainActivity.kt 的 openLink 也要跟着改
+  static const repoUrl = 'https://github.com/$repo';
+
   /// 默认的镜像（前缀 + 完整的 GitHub 地址）。都是常见的公共 GitHub 加速站，哪个不通就换下一个
   static const defaultMirrors = [
     'https://ghfast.top/',

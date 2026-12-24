@@ -152,6 +152,7 @@ class DownloadService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
+        CrashCatcher.install(applicationContext) // v1.8：界面没开、只有下载在跑时也记得到
         super.onCreate()
         ensureChannels(this)
         running = goForeground()

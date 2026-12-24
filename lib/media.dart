@@ -12,6 +12,7 @@ import 'third_party/just_audio_bg.dart';
 
 import 'api.dart';
 import 'audio_cache.dart';
+import 'oops.dart';
 import 'plat.dart';
 import 'sleep_timer.dart';
 import 'song_meta.dart';
@@ -251,7 +252,9 @@ class AudioHub {
         _counted = key;
         try {
           onPlayed!(e);
-        } catch (_) {}
+        } catch (e) {
+          Oops.note('听歌', '这次播放没记上', e);
+        }
       }
     });
     return p;

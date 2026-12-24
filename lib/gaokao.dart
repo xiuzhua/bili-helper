@@ -3,6 +3,7 @@
 // 代码是自己写的。
 import 'dart:convert';
 
+import 'keep.dart';
 import 'store.dart';
 import 'study_focus.dart' show dayKey;
 
@@ -72,13 +73,9 @@ class Gaokao {
   ];
 
   static List<Exam> get exams {
-    try {
-      final raw = Store.I.str('gkExams', '');
-      if (raw.isEmpty) return [defaultExam];
-      return [for (final e in jsonDecode(raw) as List) ?Exam.fromJson(e)];
-    } catch (_) {
-      return [defaultExam];
-    }
+    final l = Keep.list('gkExams', Exam.fromJson, ifEmpty: [defaultExam]);
+    // 自己全删光了（存着 []）就是空的；读坏了一条都没剩才用默认的
+    return l.isEmpty && Store.I.str('gkExams') != '[]' ? [defaultExam] : l;
   }
 
   static Future<void> setExams(List<Exam> l) =>
@@ -101,13 +98,12 @@ class Gaokao {
   }
 
   static List<StudyBlock> get blocks {
-    try {
-      final raw = Store.I.str('gkBlocks', '');
-      if (raw.isEmpty) return defaultBlocks;
-      return [for (final e in jsonDecode(raw) as List) ?StudyBlock.fromJson(e)];
-    } catch (_) {
-      return defaultBlocks;
-    }
+    final l = Keep.list(
+      'gkBlocks',
+      StudyBlock.fromJson,
+      ifEmpty: defaultBlocks,
+    );
+    return l.isEmpty && Store.I.str('gkBlocks') != '[]' ? defaultBlocks : l;
   }
 
   static Future<void> setBlocks(List<StudyBlock> l) =>
@@ -116,16 +112,10 @@ class Gaokao {
   // ---------------- 打卡 ----------------
 
   static Map<String, Set<String>> get ticks {
-    try {
-      final m = jsonDecode(Store.I.str('gkTicks', '{}')) as Map;
-      return {
-        for (final e in m.entries)
-          if (e.value is List)
-            '${e.key}': {for (final x in e.value as List) '$x'},
-      };
-    } catch (_) {
-      return {};
-    }
+    return Keep.map(
+      'gkTicks',
+      (j) => j is List ? {for (final x in j) '$x'} : null,
+    );
   }
 
   static Set<String> doneOn(DateTime day) => ticks[dayKey(day)] ?? {};

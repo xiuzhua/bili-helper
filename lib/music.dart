@@ -13,6 +13,7 @@ import 'ai.dart';
 import 'ai_cache.dart';
 import 'api.dart';
 import 'dl_recover.dart';
+import 'keep.dart';
 import 'media.dart';
 import 'song_meta.dart';
 import 'store.dart';
@@ -163,9 +164,7 @@ class Playlist {
         (x) => x.name == j['sort'],
         orElse: () => SongSort.custom,
       ),
-      songs: [
-        for (final s in (j['songs'] as List?) ?? const []) ?Song.fromJson(s),
-      ],
+      songs: Keep.inner(j['songs'], Song.fromJson),
       created: (j['created'] as num?)?.toInt(),
     );
   }
@@ -268,16 +267,8 @@ class Music {
   /// 歌的 id → 最后一次听的时间
   Map<String, int> get lastPlayed => _intMap('musicLast');
 
-  Map<String, int> _intMap(String k) {
-    try {
-      return {
-        for (final e in (jsonDecode(Store.I.str(k, '{}')) as Map).entries)
-          if (e.value is num) '${e.key}': (e.value as num).toInt(),
-      };
-    } catch (_) {
-      return {};
-    }
-  }
+  Map<String, int> _intMap(String k) =>
+      Keep.map(k, (j) => j is num ? j.toInt() : null);
 
   /// 一首听了超过一半或 60 秒就记一次
   Future<void> played(String id, {DateTime? now}) async {
@@ -300,9 +291,7 @@ class Music {
 
   // ------------------------- 喜欢 -------------------------
 
-  List<Song> get liked => [
-    for (final s in _list('musicLiked')) ?Song.fromJson(s),
-  ];
+  List<Song> get liked => Keep.list('musicLiked', Song.fromJson);
   bool isLiked(String id) => liked.any((s) => s.id == id);
 
   Future<bool> toggleLike(Song s) async {
@@ -326,19 +315,9 @@ class Music {
     return !had;
   }
 
-  List<Object?> _list(String k) {
-    try {
-      return jsonDecode(Store.I.str(k, '[]')) as List;
-    } catch (_) {
-      return const [];
-    }
-  }
-
   // ------------------------- 歌单 -------------------------
 
-  List<Playlist> get playlists => [
-    for (final j in _list('playlists')) ?Playlist.fromJson(j),
-  ];
+  List<Playlist> get playlists => Keep.list('playlists', Playlist.fromJson);
 
   Future<void> _savePls(List<Playlist> l) =>
       Store.I.setStr('playlists', jsonEncode([for (final p in l) p.toJson()]));

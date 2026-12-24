@@ -18,6 +18,7 @@ import 'danmaku.dart';
 import 'dl_guard.dart';
 import 'dl_meta.dart';
 import 'ff.dart';
+import 'keep.dart';
 import 'lesson.dart';
 import 'native.dart';
 import 'spaced.dart';
@@ -895,14 +896,7 @@ class WrongBook {
     ]..sort((a, b) => a.dueDay.compareTo(b.dueDay));
   }
 
-  static List<WrongQ> _raw() {
-    try {
-      final j = jsonDecode(Store.I.str(_key, '[]'));
-      return [for (final e in j as List) ?WrongQ.fromJson(e)];
-    } catch (_) {
-      return [];
-    }
-  }
+  static List<WrongQ> _raw() => Keep.list(_key, WrongQ.fromJson);
 
   /// 还在练的错题
   static List<WrongQ> all() => [

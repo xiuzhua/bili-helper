@@ -5,6 +5,7 @@
 import 'dart:convert';
 
 import 'api.dart';
+import 'keep.dart';
 import 'store.dart';
 import 'tex.dart';
 
@@ -104,14 +105,7 @@ class Lessons {
       '## 下节课前想一想\n2 个问题，不给答案。\n'
       '只写视频里讲到的内容，不要编。用简体中文。$texRule。';
 
-  static List<LessonRec> all() {
-    try {
-      final l = jsonDecode(Store.I.str(_key, '[]')) as List;
-      return [for (final e in l) ?LessonRec.fromJson(e)];
-    } catch (_) {
-      return [];
-    }
-  }
+  static List<LessonRec> all() => Keep.list(_key, LessonRec.fromJson);
 
   static Future<void> _save(List<LessonRec> l) => Store.I.setStr(
     _key,
@@ -141,6 +135,7 @@ class Lessons {
       right: old?.right ?? 0,
       total: old?.total ?? 0,
     );
+    if (v.bvid.isEmpty) return r; // 没有 BV 号的存了也读不回来
     l.insert(0, r);
     await _save(l);
     return r;

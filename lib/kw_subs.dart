@@ -3,6 +3,7 @@
 import 'dart:convert';
 
 import 'api.dart';
+import 'keep.dart';
 import 'store.dart';
 
 class KwSub {
@@ -52,18 +53,8 @@ List<VideoItem> kwFresh(List<VideoItem> got, KwSub s, Set<String> hidden) => [
 class KwSubs {
   KwSubs._();
 
-  static List<KwSub> get all {
-    try {
-      return [
-        for (final m
-            in (jsonDecode(Store.I.str('kwSubs', '[]')) as List)
-                .whereType<Map>())
-          KwSub.fromJson(m),
-      ];
-    } catch (_) {
-      return [];
-    }
-  }
+  static List<KwSub> get all =>
+      Keep.list('kwSubs', (j) => KwSub.fromJson(j as Map));
 
   static Future<void> save(List<KwSub> l) =>
       Store.I.setStr('kwSubs', jsonEncode([for (final s in l) s.toJson()]));
@@ -77,18 +68,8 @@ class KwSubs {
     ]);
   }
 
-  static List<KwHit> get found {
-    try {
-      return [
-        for (final m
-            in (jsonDecode(Store.I.str('kwFound', '[]')) as List)
-                .whereType<Map>())
-          KwHit.fromJson(m),
-      ];
-    } catch (_) {
-      return [];
-    }
-  }
+  static List<KwHit> get found =>
+      Keep.list('kwFound', (j) => KwHit.fromJson(j as Map));
 
   static Future<void> setFound(List<KwHit> l) => Store.I.setStr(
     'kwFound',

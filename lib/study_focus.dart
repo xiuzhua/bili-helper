@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import 'api.dart';
+import 'keep.dart';
 import 'store.dart';
 
 /// 「2026-12-20」这样的日期键（本机时间）
@@ -162,15 +163,7 @@ class StudyFocus extends ChangeNotifier {
   // ---------------- 统计 ----------------
 
   Map<String, int> get days {
-    try {
-      final m = jsonDecode(Store.I.str('focusDays', '{}')) as Map;
-      return {
-        for (final e in m.entries)
-          if (e.value is num) '${e.key}': (e.value as num).toInt(),
-      };
-    } catch (_) {
-      return {};
-    }
+    return Keep.map('focusDays', (j) => j is num ? j.toInt() : null);
   }
 
   Future<void> _addMinutes(String day, int mins) async {
@@ -207,14 +200,8 @@ class StudyFocus extends ChangeNotifier {
 
   // ---------------- 网课收藏夹 ----------------
 
-  List<CourseFolder> get folders {
-    try {
-      final l = jsonDecode(Store.I.str('focusFolders', '[]')) as List;
-      return [for (final e in l) ?CourseFolder.fromJson(e)];
-    } catch (_) {
-      return [];
-    }
-  }
+  List<CourseFolder> get folders =>
+      Keep.list('focusFolders', CourseFolder.fromJson);
 
   Future<void> setFolders(List<CourseFolder> l) async {
     await Store.I.setStr(
@@ -227,20 +214,13 @@ class StudyFocus extends ChangeNotifier {
   // ---------------- v1.5：收藏夹整理挑出来的网课 ----------------
 
   /// 科目 → 视频（只存在本机，不改 B站 收藏夹）
-  Map<String, List<VideoItem>> get courseVids {
-    try {
-      final m = jsonDecode(Store.I.str('focusCourseVids', '{}')) as Map;
-      return {
-        for (final e in m.entries)
-          '${e.key}': [
-            for (final v in (e.value as List? ?? const []))
-              if (v is Map) VideoItem.fromJson(Map<String, dynamic>.from(v)),
-          ],
-      }..removeWhere((_, l) => l.isEmpty);
-    } catch (_) {
-      return {};
-    }
-  }
+  Map<String, List<VideoItem>> get courseVids => Keep.map(
+    'focusCourseVids',
+    (j) => [
+      for (final v in j as List)
+        VideoItem.fromJson(Map<String, dynamic>.from(v as Map)),
+    ],
+  )..removeWhere((_, l) => l.isEmpty);
 
   /// 加进来（同一个视频不重复），返回加了几个
   Future<int> addCourseVids(Map<String, List<VideoItem>> add) async {

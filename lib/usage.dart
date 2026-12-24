@@ -2,6 +2,8 @@
 // 只记在本机（Store 里一个 JSON），留最近 120 天；可以导出成表格。
 import 'dart:convert';
 
+import 'keep.dart';
+import 'oops.dart';
 import 'store.dart';
 
 class DayUsage {
@@ -25,17 +27,8 @@ String mbText(int bytes) => bytes >= 1 << 30
 class Usage {
   Usage._();
 
-  static Map<String, DayUsage> _load() {
-    try {
-      final m = jsonDecode(Store.I.str('usageDays', '{}')) as Map;
-      return {
-        for (final e in m.entries)
-          '${e.key}': DayUsage.fromJson(e.value as Map),
-      };
-    } catch (_) {
-      return {};
-    }
-  }
+  static Map<String, DayUsage> _load() =>
+      Keep.map('usageDays', (j) => DayUsage.fromJson(j as Map));
 
   static Future<void> add({
     int bytes = 0,
@@ -60,7 +53,9 @@ class Usage {
         'usageDays',
         jsonEncode({for (final e in all.entries) e.key: e.value.toJson()}),
       );
-    } catch (_) {} // 测试里 Store 没初始化时不记
+    } catch (e) {
+      Oops.note('用量', '今天的用量没记上', e); // 测试里 Store 没初始化时也走这里，不会写
+    }
   }
 
   /// 最近 n 天（含今天），没数据的天填 0；最新的在最后

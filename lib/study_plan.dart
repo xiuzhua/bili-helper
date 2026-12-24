@@ -6,9 +6,11 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'api.dart';
+import 'keep.dart';
 import 'learn_along.dart';
 import 'lesson.dart';
 import 'notebook.dart';
+import 'oops.dart';
 import 'store.dart';
 import 'study_focus.dart';
 
@@ -174,7 +176,7 @@ class WeekPlan {
     if (j is! Map || j['week'] is! String) return null;
     return WeekPlan(
       j['week'] as String,
-      [for (final e in (j['items'] as List?) ?? const []) ?PlanVid.fromJson(e)],
+      Keep.inner(j['items'], PlanVid.fromJson),
       minutes: {
         if (j['min'] is Map)
           for (final e in (j['min'] as Map).entries)
@@ -198,18 +200,16 @@ class StudyPlan {
   // ---------------- 设置：成绩、弱项、每周时间 ----------------
 
   static List<ExamScore> get exams {
-    try {
-      final l = jsonDecode(Store.I.str('planExams', '[]')) as List;
-      return [for (final e in l) ?ExamScore.fromJson(e)]
-        ..sort((a, b) => b.at.compareTo(a.at));
-    } catch (_) {
-      return [];
-    }
+    return Keep.list('planExams', ExamScore.fromJson)
+      ..sort((a, b) => b.at.compareTo(a.at));
   }
 
   static Future<void> _saveExams(List<ExamScore> l) => Store.I.setStr(
     'planExams',
-    jsonEncode([for (final e in l.take(20)) e.toJson()]),
+    jsonEncode([
+      for (final e in l.take(20))
+        if (e.scores.isNotEmpty) e.toJson(), // 一科都没填的存了也读不回来
+    ]),
   );
 
   /// 记一次月考（同名同一天的覆盖）
@@ -366,8 +366,9 @@ class StudyPlan {
           }
           if (!more) break;
         }
-      } catch (_) {
+      } catch (e) {
         // 一个收藏夹读不到不影响别的
+        Oops.note('学习计划', '「${f.title}」这个收藏夹没读到', e);
       }
     }
     return out;
@@ -381,13 +382,7 @@ class StudyPlan {
 
   // ---------------- 这周的计划 ----------------
 
-  static WeekPlan? get saved {
-    try {
-      return WeekPlan.fromJson(jsonDecode(Store.I.str('planWeek', '')));
-    } catch (_) {
-      return null;
-    }
-  }
+  static WeekPlan? get saved => Keep.one('planWeek', WeekPlan.fromJson);
 
   static Future<void> save(WeekPlan p) =>
       Store.I.setStr('planWeek', jsonEncode(p.toJson()));
@@ -443,7 +438,9 @@ class StudyPlan {
     try {
       if (saved == null || current(now: now) != null) return;
       await make(now: now, fetch: false);
-    } catch (_) {}
+    } catch (e) {
+      Oops.note('学习计划', '换了一周，自动排计划没成功', e);
+    }
   }
 
   /// 排（或重排）这周：上周 / 这周没看完的先留着，再按分数补

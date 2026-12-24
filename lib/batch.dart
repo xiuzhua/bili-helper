@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -19,6 +20,7 @@ import 'dl_rules.dart';
 import 'dl_guard.dart';
 import 'fastdl.dart';
 import 'login_watch.dart';
+import 'keep.dart';
 import 'native.dart';
 import 'runner.dart';
 import 'store.dart';
@@ -249,6 +251,7 @@ class Batch extends ChangeNotifier {
         );
       } catch (e) {
         DlGuard.warn('恢复上次没下完的任务', e);
+        Keep.put('pendingJobs', jsonEncode([m])); // 这一条先留着，别跟着丢了
       }
     }
     notifyListeners();

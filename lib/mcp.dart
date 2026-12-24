@@ -6,7 +6,9 @@ import 'ai.dart';
 import 'api.dart';
 import 'backup.dart' show mcpUrlNoSecret, mcpUrlSecret;
 import 'dsh.dart';
+import 'keep.dart';
 import 'native.dart';
+import 'oops.dart';
 import 'store.dart';
 import 'version.dart';
 
@@ -179,12 +181,14 @@ class Mcp {
   );
 
   static void load() {
-    servers.clear();
-    try {
-      for (final e in jsonDecode(Store.I.str('mcpServers', '[]')) as List) {
-        servers.add(McpServer.fromJson(e as Map<String, dynamic>));
-      }
-    } catch (_) {}
+    servers
+      ..clear()
+      ..addAll(
+        Keep.list(
+          'mcpServers',
+          (j) => McpServer.fromJson(j as Map<String, dynamic>),
+        ),
+      );
   }
 
   /// v1.4：插件的 Key（地址里的 ?key= 和请求头里的 Token）单独加密存在 mcpSecrets，
@@ -215,7 +219,9 @@ class Mcp {
     if (await Native.secureOk()) {
       try {
         blob = 'e:${await Native.encrypt(b64)}';
-      } catch (_) {}
+      } catch (e) {
+        Oops.note('AI', '插件的 Key 加密不了，先按普通方式存', e);
+      }
     }
     await Store.I.setStr('mcpSecrets', blob);
   }
@@ -237,8 +243,11 @@ class Mcp {
             (k, v) => MapEntry('$k', '$v'),
           );
         }
-      } catch (_) {
-        // 解不开（换机 / 恢复系统）：插件 Key 要重新填
+      } catch (e) {
+        // 解不开（换机 / 恢复系统）：插件 Key 要重新填。
+        // 也可能只是系统密钥库一时抽风，下面 save() 会把它盖掉，所以先留原件
+        Keep.put('mcpSecrets', blob);
+        Oops.note('AI', '插件的 Key 解不开了，要重新填', e);
       }
     }
     if (!Store.I.flag('mcpSecretsV1')) {

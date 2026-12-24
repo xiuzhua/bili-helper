@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../api.dart' show friendly;
 import '../dl_tools.dart';
 import '../store.dart';
 import '../ui.dart';
@@ -93,7 +94,9 @@ class _DownloadsPageState extends State<DownloadsPage> {
       final f = File('${dir.path}/喵载下载记录.csv');
       await f.writeAsString(dlCsv(Store.I.dlHistory));
       if (mounted) await shareFiles(context, [f.path]);
-    } catch (_) {}
+    } catch (e) {
+      if (mounted) toast(context, '分享没成功：${friendly(e)}');
+    }
   }
 
   Future<void> _shareSel() => shareFiles(context, _pathsOf(_picked));

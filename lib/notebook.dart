@@ -13,6 +13,7 @@ import 'ai_study.dart';
 import 'ai_text.dart';
 import 'api.dart';
 import 'dl_guard.dart';
+import 'keep.dart';
 import 'native.dart';
 import 'store.dart';
 
@@ -142,7 +143,7 @@ class Notebook {
     return Notebook(
       '${j['id'] ?? ''}',
       '${j['name'] ?? '笔记本'}',
-      [for (final s in (j['srcs'] as List?) ?? const []) ?NbSrc.fromJson(s)],
+      Keep.inner(j['srcs'], NbSrc.fromJson),
       created: (j['created'] as num?)?.toInt(),
       learned: m(j['learned']),
       reviewed: m(j['reviewed']),
@@ -158,14 +159,7 @@ class Notebooks {
   /// 一个笔记本最多放多少个视频（再多 AI 也读不过来）
   static const maxSrcs = 50;
 
-  static List<Notebook> all() {
-    try {
-      final j = jsonDecode(Store.I.str(_key, '[]')) as List;
-      return [for (final e in j) ?Notebook.fromJson(e)];
-    } catch (_) {
-      return [];
-    }
-  }
+  static List<Notebook> all() => Keep.list(_key, Notebook.fromJson);
 
   static Future<void> _saveAll(List<Notebook> l) =>
       Store.I.setStr(_key, jsonEncode([for (final n in l) n.toJson()]));

@@ -3,6 +3,7 @@
 import 'dart:convert';
 
 import 'api.dart';
+import 'keep.dart';
 import 'store.dart';
 
 class UpRule {
@@ -46,18 +47,8 @@ class UpRule {
 class UpRules {
   UpRules._();
 
-  static List<UpRule> get all {
-    try {
-      return [
-        for (final m
-            in (jsonDecode(Store.I.str('upRules', '[]')) as List)
-                .whereType<Map>())
-          UpRule.fromJson(m),
-      ];
-    } catch (_) {
-      return [];
-    }
-  }
+  static List<UpRule> get all =>
+      Keep.list('upRules', (j) => UpRule.fromJson(j as Map));
 
   static Future<void> put(UpRule r) =>
       _save([r, ...all.where((x) => !_same(x, r.mid, r.name))]);

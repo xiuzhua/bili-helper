@@ -14,10 +14,12 @@ import 'package:flutter/foundation.dart';
 import 'api.dart';
 import 'batch.dart';
 import 'dl_rules.dart';
+import 'keep.dart';
 import 'runner.dart';
 import 'store.dart';
 import 'kw_subs.dart';
 import 'native.dart';
+import 'oops.dart';
 import 'up_rules.dart';
 
 class Sub {
@@ -132,15 +134,8 @@ class SubWatch extends ChangeNotifier {
   bool running = false;
   String status = '';
 
-  List<Sub> get subs {
-    final out = <Sub>[];
-    for (final s in Store.I.subsRaw) {
-      try {
-        out.add(Sub.fromJson(jsonDecode(s) as Map<String, dynamic>));
-      } catch (_) {}
-    }
-    return out;
-  }
+  List<Sub> get subs =>
+      Keep.strings('subs', (j) => Sub.fromJson(j as Map<String, dynamic>));
 
   void _save(List<Sub> l) {
     Store.I.subsRaw = l.map((e) => jsonEncode(e.toJson())).toList();
@@ -270,8 +265,10 @@ class SubWatch extends ChangeNotifier {
             break; // 被拦了就整轮停下，不换接口、不硬试
           }
           failed++;
-        } catch (_) {
+          Oops.note('订阅', '查「${s.name}」没成功', '${e.message}（${e.code}）');
+        } catch (e) {
           failed++;
+          Oops.note('订阅', '查「${s.name}」没成功', e);
         }
         if (i < todo.length - 1) {
           await Future.delayed(
@@ -294,7 +291,10 @@ class SubWatch extends ChangeNotifier {
           }
         } on ApiError catch (e) {
           if (e.isRiskControl) blocked = true;
-        } catch (_) {}
+          Oops.note('订阅', '关键词订阅没查成', '${e.message}（${e.code}）');
+        } catch (e) {
+          Oops.note('订阅', '关键词订阅没查成', e);
+        }
       }
     } finally {
       running = false;

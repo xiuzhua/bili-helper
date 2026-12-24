@@ -18,6 +18,7 @@ import 'danmaku.dart';
 import 'dl_rules.dart';
 import 'ff.dart';
 import 'native.dart';
+import 'oops.dart';
 import 'store.dart';
 
 /// 一个能读的文件（文件夹里的真实文件，或从系统选择器挑的）
@@ -447,7 +448,9 @@ Future<Map<String, CacheMeta>> readMetas(List<CacheSrc> files) async {
       final j = jsonDecode(await f.readText());
       if (j is! Map<String, dynamic>) continue;
       m[f.rel] = f.name == 'entry.json' ? parseEntryJson(j) : parseVideoInfo(j);
-    } catch (_) {}
+    } catch (e) {
+      Oops.note('合并缓存', '有一份视频信息读不懂，跳过了', e);
+    }
   }
   return m;
 }
