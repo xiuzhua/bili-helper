@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../online.dart';
+import 'net_err.dart';
 import '../api.dart';
 import '../store.dart';
 import '../batch.dart';
@@ -21,7 +23,12 @@ class VideosPage extends StatefulWidget {
   State<VideosPage> createState() => _VideosPageState();
 }
 
-class _VideosPageState extends State<VideosPage> {
+class _VideosPageState extends State<VideosPage> with BackOnline {
+  @override
+  bool get stuck => _err.isNotEmpty;
+  @override
+  void again() => _more();
+
   late final VideoPager _pager = VideoPager(widget.up.mid);
   final Set<int> _sel = {};
 
@@ -120,7 +127,6 @@ class _VideosPageState extends State<VideosPage> {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final total = _pager.total;
     final selecting = _sel.isNotEmpty;
     return Scaffold(
@@ -187,14 +193,13 @@ class _VideosPageState extends State<VideosPage> {
                 Plat.words('· 长按视频可预览 / 分享 / 挑分P'),
             ].join('　'),
           ),
-          if (_err.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.all(8),
-              child: Text(_err, style: TextStyle(color: cs.error)),
-            ),
+          if (_err.isNotEmpty && _items.isNotEmpty)
+            NetErr(_err, slim: true, onAgain: _more),
           Expanded(
             child: _items.isEmpty && _loading
                 ? MzGridSkel(delegate: videoGridDelegate(context))
+                : _items.isEmpty && _err.isNotEmpty
+                ? CenterScroll(child: NetErr(_err, onAgain: _more))
                 : _items.isEmpty
                 ? const CenterScroll(
                     child: MzEmpty(

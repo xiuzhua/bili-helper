@@ -2,6 +2,8 @@
 // 回复：点某条评论的「回复」，自己写好、按「发送」才发出去；一次一条。
 import 'package:flutter/material.dart';
 
+import '../online.dart';
+import 'net_err.dart';
 import '../api.dart';
 import '../store.dart';
 import '../comments.dart';
@@ -16,7 +18,12 @@ class CommentsPage extends StatefulWidget {
   State<CommentsPage> createState() => _CommentsPageState();
 }
 
-class _CommentsPageState extends State<CommentsPage> {
+class _CommentsPageState extends State<CommentsPage> with BackOnline {
+  @override
+  bool get stuck => _err.isNotEmpty;
+  @override
+  void again() => _more();
+
   final _list = <Cmt>[];
   final _sc = ScrollController();
   var _offset = '';
@@ -55,7 +62,10 @@ class _CommentsPageState extends State<CommentsPage> {
 
   Future<void> _more() async {
     if (_loading || _end) return;
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _err = '';
+    });
     try {
       final d = await BiliApi.I.replyMainRaw(
         widget.video.aid,
@@ -73,7 +83,7 @@ class _CommentsPageState extends State<CommentsPage> {
         _offset = next;
       });
     } catch (e) {
-      if (mounted) setState(() => _err = '没读到评论：${friendly(e)}');
+      if (mounted) setState(() => _err = friendly(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -357,15 +367,7 @@ class _CommentsPageState extends State<CommentsPage> {
                 ),
                 ...rows,
                 if (_err.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      children: [
-                        Text(_err, textAlign: TextAlign.center),
-                        TextButton(onPressed: _more, child: const Text('再试一次')),
-                      ],
-                    ),
-                  )
+                  NetErr(_err, slim: _list.isNotEmpty, onAgain: _more)
                 else if (_loading)
                   const Padding(
                     padding: EdgeInsets.all(20),

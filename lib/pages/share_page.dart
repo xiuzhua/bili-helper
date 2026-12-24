@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../online.dart';
+import 'net_err.dart';
 import '../api.dart';
 import '../batch.dart';
 import '../share_parse.dart';
@@ -22,7 +24,12 @@ class SharePage extends StatefulWidget {
   State<SharePage> createState() => _SharePageState();
 }
 
-class _SharePageState extends State<SharePage> {
+class _SharePageState extends State<SharePage> with BackOnline {
+  @override
+  bool get stuck => _off;
+  @override
+  void again() => _reload();
+
   final List<VideoItem> _videos = [];
   final List<UpInfo> _ups = [];
   final Set<int> _sel = {};
@@ -36,6 +43,24 @@ class _SharePageState extends State<SharePage> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  /// 有链接是因为没网才没打开的：别说成「认不出」，网通了自己再来
+  bool _off = false;
+
+  Future<void> _reload() async {
+    if (_loading) return;
+    setState(() {
+      _off = false;
+      _loading = true;
+      _errs.clear();
+    });
+    await _load();
+  }
+
+  void _oops(String what, Object e) {
+    if (isOffline(e)) _off = true;
+    _errs.add('$what：${friendly(e)}');
   }
 
   Future<void> _load() async {
@@ -56,7 +81,7 @@ class _SharePageState extends State<SharePage> {
         if (again.isEmpty && pgcIdsOf(real) == null) _errs.add('短链没认出来：$real');
         expanded.addAll(again);
       } catch (e) {
-        _errs.add('短链打不开：${t.value}（$e）');
+        _oops('短链打不开 ${t.value}', e);
       }
     }
     targets = expanded.toSet().toList();
@@ -74,9 +99,9 @@ class _SharePageState extends State<SharePage> {
             break;
         }
       } on ApiError catch (e) {
-        _errs.add('$t：${e.message}');
+        _errs.add('${t.value}：${e.message}');
       } catch (e) {
-        _errs.add('$t：$e');
+        _oops(t.value, e);
       }
       if (mounted) setState(() {});
     }
@@ -187,7 +212,9 @@ class _SharePageState extends State<SharePage> {
         children: [
           HintBar(widget.text.trim()),
           if (_loading) const MzListSkel(count: 2, thumb: 72),
-          if (empty)
+          if (_off && !_loading)
+            NetErr('有链接因为没网没打开', slim: !empty, onAgain: _reload)
+          else if (empty)
             const Padding(
               padding: EdgeInsets.only(top: 48),
               child: MzEmpty(
@@ -239,7 +266,7 @@ class _SharePageState extends State<SharePage> {
             if (_details[v.aid] case final d? when d.inSeason || d.multiPart)
               _epBar(d),
           ],
-          for (final e in _errs)
+          for (final e in _off && empty ? const <String>[] : _errs)
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
               child: Text(e, style: TextStyle(color: cs.error, fontSize: 12)),

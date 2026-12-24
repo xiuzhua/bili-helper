@@ -2,6 +2,8 @@
 // 付费、DRM、地区限制、试看片段一律不下，列表里标出原因。
 import 'package:flutter/material.dart';
 
+import '../online.dart';
+import 'net_err.dart';
 import '../api.dart';
 import '../batch.dart';
 import '../login_watch.dart';
@@ -21,7 +23,12 @@ class PgcFollowTab extends StatefulWidget {
 }
 
 class _PgcFollowTabState extends State<PgcFollowTab>
-    with AutomaticKeepAliveClientMixin {
+    with AutomaticKeepAliveClientMixin, BackOnline {
+  @override
+  bool get stuck => _err.isNotEmpty;
+  @override
+  void again() => _more();
+
   int _type = 1; // 1 追番 2 追剧
   final List<PgcSeason> _list = [];
   int _pn = 0;
@@ -108,8 +115,10 @@ class _PgcFollowTabState extends State<PgcFollowTab>
                 padding: const EdgeInsets.all(24),
                 child: _loading
                     ? const CatLoading()
+                    : _err.isNotEmpty && widget.mid > 0
+                    ? SingleChildScrollView(child: NetErr(_err, onAgain: _more))
                     : CatText(
-                        sticker: _err.isNotEmpty ? 'oops' : 'box',
+                        sticker: 'box',
                         _err.isNotEmpty
                             ? _err
                             : '还没有追${_type == 1 ? '番' : '剧'}\n也可以点右上角，粘贴番剧页的链接（ep / ss 开头的）',
@@ -276,7 +285,12 @@ class PgcPage extends StatefulWidget {
   State<PgcPage> createState() => _PgcPageState();
 }
 
-class _PgcPageState extends State<PgcPage> {
+class _PgcPageState extends State<PgcPage> with BackOnline {
+  @override
+  bool get stuck => _err.isNotEmpty;
+  @override
+  void again() => _load();
+
   PgcSeason? _s;
   List<PgcEp> _eps = [];
   final Set<int> _sel = {};
@@ -386,15 +400,7 @@ class _PgcPageState extends State<PgcPage> {
       body: _loading
           ? const Center(child: MzLoading())
           : _err.isNotEmpty
-          ? CenterScroll(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(_err, textAlign: TextAlign.center),
-                  TextButton(onPressed: _load, child: const Text('再试一次')),
-                ],
-              ),
-            )
+          ? CenterScroll(child: NetErr(_err, onAgain: _load))
           : ListView.builder(
               padding: padWide(context, const EdgeInsets.only(bottom: 96)),
               itemCount: _eps.length + 1,

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'net_err.dart';
 import '../api.dart';
 import '../batch.dart';
 import '../store.dart';
@@ -104,6 +105,7 @@ class TasksTab extends StatelessWidget {
                 ],
               ),
             ),
+          const OfflineBar(),
           const LoginWarnBanner(),
           const SizedBox(height: 12),
           if (jobs.isNotEmpty)

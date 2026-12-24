@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 
+import '../online.dart';
 import '../api.dart';
 import '../lan_sync.dart';
 import '../ai.dart';
@@ -67,7 +68,12 @@ class PlayerPage extends StatefulWidget {
   State<PlayerPage> createState() => _PlayerPageState();
 }
 
-class _PlayerPageState extends State<PlayerPage> {
+class _PlayerPageState extends State<PlayerPage> with BackOnline {
+  @override
+  bool get stuck => _err.isNotEmpty && widget.video != null;
+  @override
+  void again() => _retry();
+
   VideoPlayerController? _c;
   String _err = '';
   bool _loading = true;
@@ -194,8 +200,8 @@ class _PlayerPageState extends State<PlayerPage> {
     } catch (e) {
       _fail(
         _online
-            ? '放不了：$e\n（登录过期或网络不好时常见，可以先下载再看）'
-            : '放不了：$e\n（可以在「更多」里用其它 App 打开）',
+            ? '放不了：${friendly(e)}\n（先下载好的话，没网也能看）'
+            : '放不了：${friendly(e)}\n（可以在「更多」里用其它 App 打开）',
       );
     }
   }
@@ -372,6 +378,14 @@ class _PlayerPageState extends State<PlayerPage> {
       final n = _cps?.length ?? 0;
       toast(context, n == 0 ? '这个视频没有字幕（或太短），出不了题' : '开了：这节课会停 $n 次，每次两道题');
     }
+  }
+
+  void _retry() {
+    setState(() {
+      _err = '';
+      _loading = true;
+    });
+    _start();
   }
 
   void _fail(String m) {
@@ -737,13 +751,7 @@ class _PlayerPageState extends State<PlayerPage> {
                           ),
                           icon: const Icon(Icons.refresh_rounded, size: 19),
                           label: const Text('再试一次'),
-                          onPressed: () {
-                            setState(() {
-                              _err = '';
-                              _loading = true;
-                            });
-                            _start();
-                          },
+                          onPressed: _retry,
                         ),
                       ],
                     ),
@@ -1113,7 +1121,8 @@ class _PlayerPageState extends State<PlayerPage> {
                         ]);
                         if (context.mounted) openAudioPage(context);
                       } catch (e) {
-                        if (context.mounted) toast(context, '放不了：$e');
+                        if (context.mounted)
+                          toast(context, '放不了：${friendly(e)}');
                       }
                     },
                   ),

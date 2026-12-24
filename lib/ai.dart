@@ -2401,7 +2401,7 @@ ${Store.I.flag('aiToolGroups', true) && c != null ? toolCatalog(_groups(c)) : ''
                   ? '被 B站 风控拦截（${e.code}），请停止批量操作，过一阵再试'
                   : '出错：$e';
             } on DioException catch (e) {
-              out = '网络出错：${e.message ?? e.type.name}';
+              out = friendly(e);
             } catch (e) {
               out = '出错：$e';
             }
@@ -2418,10 +2418,7 @@ ${Store.I.flag('aiToolGroups', true) && c != null ? toolCatalog(_groups(c)) : ''
       }
     } on DioException catch (e) {
       c.msgs.add(
-        AiMsg(
-          'error',
-          e.type == DioExceptionType.cancel ? '已停止' : '网络出错：${e.message}',
-        ),
+        AiMsg('error', e.type == DioExceptionType.cancel ? '已停止' : friendly(e)),
       );
     } on ApiError catch (e) {
       final pic = c.msgs.any((m) => m.imgs.isNotEmpty);

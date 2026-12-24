@@ -38,7 +38,7 @@ class LoginWatch extends ChangeNotifier {
     try {
       final h = await BiliApi.I.loginHealth();
       health = h;
-      _last = now;
+      if (h.asked) _last = now; // 没问到的不算，网好了马上再查
       final w = loginWarning(h, now);
       if (w != _warning) {
         _warning = w;

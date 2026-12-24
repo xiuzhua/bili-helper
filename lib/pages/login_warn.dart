@@ -3,6 +3,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import '../accounts.dart' show appReboot;
 import '../login_watch.dart';
 import 'login_page.dart';
 
@@ -78,9 +79,10 @@ class LoginWarnBanner extends StatelessWidget {
 
 /// 不退出当前账号，直接再扫一次码（新登录信息会盖掉旧的）
 Future<void> relogin(BuildContext context) async {
-  await Navigator.push(
+  final ok = await Navigator.push<bool>(
     context,
     MaterialPageRoute(builder: (_) => const LoginPage()),
   );
   await LoginWatch.I.relogged();
+  if (ok == true) appReboot?.call(); // 主页也换成登着的样子
 }

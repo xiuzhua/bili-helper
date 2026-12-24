@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../api.dart';
 import '../dsh.dart';
 import '../mcp.dart';
 import '../ui.dart';
@@ -42,7 +43,7 @@ class _DshHubPageState extends State<DshHubPage> {
     try {
       _all = await Dsh.catalog(refresh: refresh);
     } catch (e) {
-      _err = '$e';
+      _err = friendly(e);
     }
     if (mounted) setState(() => _loading = false);
   }

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../online.dart';
+import 'net_err.dart';
 import '../api.dart';
 import '../batch.dart';
 import '../discover_filter.dart';
@@ -31,7 +33,12 @@ class DiscoverTab extends StatefulWidget {
 
 enum _Src { rcmd, hot, search }
 
-class _DiscoverTabState extends State<DiscoverTab> {
+class _DiscoverTabState extends State<DiscoverTab> with BackOnline {
+  @override
+  bool get stuck => _err.isNotEmpty;
+  @override
+  void again() => _more();
+
   _Src _src = _Src.rcmd;
   final Map<_Src, List<VideoItem>> _lists = {
     for (final s in _Src.values) s: [],
@@ -387,10 +394,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
                 ),
               ),
               if (_err.isNotEmpty && shown.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Text(_err, style: TextStyle(color: cs.error)),
-                ),
+                NetErr(_err, slim: true, onAgain: _more),
               Expanded(
                 child: shown.isEmpty
                     ? _loading
@@ -408,6 +412,8 @@ class _DiscoverTabState extends State<DiscoverTab> {
                                         action: '改筛选',
                                         onAction: _openFilter,
                                       )
+                                    : _err.isNotEmpty
+                                    ? NetErr(_err, onAgain: _more)
                                     : _src == _Src.search
                                     ? MzEmpty(
                                         icon: Icons.search_rounded,
@@ -423,7 +429,7 @@ class _DiscoverTabState extends State<DiscoverTab> {
                                         icon: Icons.refresh_rounded,
                                         sticker: 'oops',
                                         title: '没有内容',
-                                        sub: _err.isEmpty ? '换一批试试' : _err,
+                                        sub: '换一批试试',
                                         action: '换一批',
                                         onAction: () => _more(reset: true),
                                       ),

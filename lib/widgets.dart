@@ -1594,7 +1594,7 @@ Future<void> openFile(
       ], start: list.indexOf(path));
       if (context.mounted) openAudioPage(context);
     } catch (e) {
-      if (context.mounted) toast(context, '放不了：$e');
+      if (context.mounted) toast(context, '放不了：${friendly(e)}');
     }
     return;
   }

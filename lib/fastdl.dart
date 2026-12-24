@@ -19,6 +19,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 
 import 'dl_guard.dart';
+import 'online.dart';
 
 const kMinChunk = 1 << 20; // 每段至少 1MB
 const kSlowBytesPerSec = 150 * 1024;
@@ -26,7 +27,20 @@ const kSlowBytesPerSec = 150 * 1024;
 class DlError implements Exception {
   final int code; // HTTP 状态码，没有就是 -1
   final String message;
-  DlError(this.code, this.message);
+
+  /// 是网不通造成的（不是服务器说不行）
+  final bool net;
+  DlError(this.code, this.message, {this.net = false});
+
+  factory DlError.of(String what, Object? e, [int code = -1]) => DlError(
+    code,
+    '$what：${isOffline(e)
+        ? '网断了'
+        : e is DioException
+        ? (e.message ?? e.type.name)
+        : e}',
+    net: isOffline(e),
+  );
   @override
   String toString() => message;
 }
@@ -381,10 +395,7 @@ class FastDownloader {
       }
     }
     if (last is DlError) throw last;
-    throw DlError(
-      -1,
-      '连不上下载地址：${last is DioException ? (last.message ?? last.type.name) : last}',
-    );
+    throw DlError.of('连不上下载地址', last);
   }
 
   static Future<void> _drain(Response<ResponseBody> r, CancelToken tok) async {
@@ -568,12 +579,7 @@ class FastDownloader {
           _errors++;
           w.urlIdx++;
           if (_errors >= maxErrors) {
-            _fatal = e is DlError
-                ? e
-                : DlError(
-                    code,
-                    '下载出错：${e is DioException ? (e.message ?? e.type.name) : e}',
-                  );
+            _fatal = e is DlError ? e : DlError.of('下载出错', e, code);
             _stop = true;
             break;
           }
@@ -662,7 +668,7 @@ class FastDownloader {
       }
     }
     if (_stop && !s.done) throw DlError(-1, '已停止');
-    if (!s.done) throw DlError(-1, '连接提前断了');
+    if (!s.done) throw DlError(-1, '连接提前断了', net: true);
   }
 
   /// 不支持分段：普通单连接下载，地址挨个试
@@ -697,8 +703,7 @@ class FastDownloader {
         last = e;
       }
     }
-    if (last is DioException)
-      throw DlError(-1, '下载出错：${last.message ?? last.type.name}');
+    if (last is DioException) throw DlError.of('下载出错', last);
     throw last ?? DlError(-1, '没有可用的下载地址');
   }
 }

@@ -391,6 +391,6 @@ Future<void> listenOnline(BuildContext context, VideoItem v) async {
   } on ApiError catch (e) {
     if (context.mounted) toast(context, '放不了：${e.message}');
   } catch (e) {
-    if (context.mounted) toast(context, '放不了：$e');
+    if (context.mounted) toast(context, '放不了：${friendly(e)}');
   }
 }

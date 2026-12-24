@@ -87,7 +87,7 @@ class _SubsPageState extends State<SubsPage> {
     } on ApiError catch (e) {
       _toast('查不到这个 UP：${e.message}');
     } catch (e) {
-      _toast('查不到这个 UP：$e');
+      _toast('查不到这个 UP：${friendly(e)}');
     }
   }
 
@@ -101,7 +101,7 @@ class _SubsPageState extends State<SubsPage> {
       }
       all = await BiliApi.I.followings(me.mid);
     } catch (e) {
-      _toast('拉不到关注列表：$e');
+      _toast('没拿到关注列表：${friendly(e)}');
       return;
     }
     if (!mounted) return;

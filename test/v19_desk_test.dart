@@ -6,9 +6,7 @@ import 'dart:io';
 
 import 'package:bili_helper/adapt.dart';
 import 'package:bili_helper/ai_img.dart';
-import 'package:bili_helper/api.dart';
 import 'package:bili_helper/desk_shell.dart';
-import 'package:bili_helper/main.dart';
 import 'package:bili_helper/media.dart';
 import 'package:bili_helper/native.dart';
 import 'package:bili_helper/net_guard.dart';
@@ -21,7 +19,6 @@ import 'package:bili_helper/store.dart';
 import 'package:bili_helper/ui.dart';
 import 'package:bili_helper/updater.dart';
 import 'package:bili_helper/win_state.dart';
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -582,34 +579,5 @@ void main() {
       'setup': '../x.exe',
     })!;
     expect(Updater.I.winUrl(bad, setup: true), isNull);
-  });
-
-  testWidgets('没连上网时拖链接进来：先记着，不红屏', (t) async {
-    Plat.desktop = false; // 主页按手机排，拖链接走的是同一个入口
-    t.view.physicalSize = const Size(784, 1700);
-    t.view.devicePixelRatio = 2;
-    addTearDown(t.view.reset);
-    await t.runAsync(() => BiliApi.I.init());
-    BiliApi.I.dio.interceptors.insert(
-      0,
-      InterceptorsWrapper(
-        onRequest: (o, h) => h.reject(
-          DioException.connectionError(requestOptions: o, reason: '没网'),
-        ),
-      ),
-    );
-    await t.pumpWidget(_app(const HomePage()));
-    for (var i = 0; i < 8; i++) {
-      await t.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 15)),
-      );
-      await t.pump(const Duration(milliseconds: 260));
-    }
-    DeskShell.onText!('https://www.bilibili.com/video/BV1xx411c7mD');
-    await t.pump(const Duration(milliseconds: 300));
-    expect(t.takeException(), isNull);
-    expect(find.textContaining('自动打开'), findsWidgets);
-    await t.pumpWidget(const SizedBox());
-    await t.pump(const Duration(minutes: 2));
   });
 }

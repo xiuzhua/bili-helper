@@ -1,6 +1,7 @@
 // v1.3：多账号切换（只切换，不在账号之间做任何操作）
 import 'package:flutter/material.dart';
 
+import '../api.dart';
 import '../accounts.dart';
 import '../adapt.dart';
 
@@ -22,7 +23,7 @@ class _AccountsPageState extends State<AccountsPage> {
       await f();
       if (home) nav.popUntil((r) => r.isFirst);
     } catch (e) {
-      m.showSnackBar(SnackBar(content: Text('没成功：$e')));
+      m.showSnackBar(SnackBar(content: Text('没成功：${friendly(e)}')));
     }
     if (mounted) setState(() => _busy = false);
   }

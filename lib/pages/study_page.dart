@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../online.dart';
 import '../catfood.dart';
 import '../ui.dart';
 import '../ai.dart';
@@ -37,7 +38,12 @@ class StudyPage extends StatefulWidget {
   State<StudyPage> createState() => _StudyPageState();
 }
 
-class _StudyPageState extends State<StudyPage> {
+class _StudyPageState extends State<StudyPage> with BackOnline {
+  @override
+  bool get stuck => err != null && src == null && _net;
+  @override
+  void again() => _load();
+
   StudySrc? src;
   String status = '在读字幕…';
   String? err;
@@ -76,9 +82,12 @@ class _StudyPageState extends State<StudyPage> {
       );
       if (mounted) setState(() => src = s);
     } catch (e) {
+      _net = isOffline(e);
       if (mounted && !c.isCancelled) setState(() => err = errText(e));
     }
   }
+
+  bool _net = false; // 是没网才没读到的
 
   void jump(int sec) {
     final s = src;
@@ -202,8 +211,7 @@ class _StudyPageState extends State<StudyPage> {
 String errText(Object e) {
   if (e is StateError) return e.message;
   if (e is ApiError) return e.message;
-  if (e is DioException) return '网络出错：${e.message ?? e.type.name}';
-  return '$e';
+  return friendly(e); // 没网、超时都说人话
 }
 
 Widget busyView(String s) => Center(

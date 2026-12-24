@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
+import '../api.dart';
 import '../ai.dart';
 import '../ai_assist.dart';
 import '../md_view.dart';
@@ -578,7 +579,7 @@ Future<bool> digestIfDue({DateTime? now}) async {
     }
     return true;
   } catch (e) {
-    await Store.I.addLog('关注更新摘要没做成：$e');
+    await Store.I.addLog('关注更新摘要没做成：${friendly(e)}');
     return false;
   }
 }

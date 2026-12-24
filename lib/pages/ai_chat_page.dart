@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../api.dart';
 import '../ai.dart';
 import '../memory.dart';
 import 'memory_page.dart';
@@ -1159,7 +1160,7 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
       ).chat('你是测试助手，只回复「连接成功」四个字。', [AiMsg('user', '测试')], const []);
       _msg = '✓ 通了：${t.isEmpty ? '（模型返回空）' : t}';
     } catch (e) {
-      _msg = '✗ $e';
+      _msg = '✗ ${friendly(e)}';
     }
     if (mounted) setState(() => _testing = false);
   }
@@ -1447,7 +1448,7 @@ class _McpPageState extends State<McpPage> {
     try {
       await Mcp.refresh(s);
     } catch (e) {
-      _err[s.id] = '$e';
+      _err[s.id] = friendly(e);
     }
     if (mounted) setState(() => _busy.remove(s.id));
   }

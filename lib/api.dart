@@ -17,6 +17,7 @@ import 'dl_guard.dart';
 import 'danmaku.dart';
 import 'dl_meta.dart';
 import 'native.dart';
+import 'online.dart';
 import 'oops.dart';
 import 'pgc.dart';
 import 'secure_cookie.dart';
@@ -668,6 +669,7 @@ class VideoPager {
         hasMore = list.isNotEmpty && items.length < count;
         return list;
       } catch (e) {
+        if (isOffline(e)) rethrow; // 没网，换哪个接口都一样
         if (_pn > 1) rethrow; // 翻到一半才出错，就别换方式了，免得重复
         if (e is ApiError && e.isRiskControl)
           api.spaceBlocked = true; // 本次运行不再试空间接口
@@ -706,8 +708,12 @@ class LoginHealth {
   final bool needRefresh; // B站 说该刷新登录了（再不管过几天就掉）
   final DateTime? expires; // 登录 Cookie 的过期时间（拿不到为 null）
   final bool vip;
+
+  /// 这次有没有真问到 B站。没网时问不到，只能看本机存的过期时间
+  final bool asked;
   const LoginHealth({
     required this.loggedIn,
+    this.asked = true,
     this.needRefresh = false,
     this.expires,
     this.vip = false,
@@ -739,6 +745,35 @@ class NavInfo {
   });
 
   bool get isVip => vipStatus == 1;
+
+  /// 没登录的样子
+  static NavInfo get guest => NavInfo(false, 0, '', 0);
+
+  Map<String, Object> toJson() => {
+    'in': isLogin,
+    'mid': mid,
+    'name': uname,
+    'money': money,
+    'face': face,
+    'lv': level,
+    'exp': curExp,
+    'next': nextExp,
+    'vip': vipStatus,
+    'vipL': vipLabel,
+  };
+
+  static NavInfo fromJson(Map<String, dynamic> j) => NavInfo(
+    j['in'] == true,
+    toInt(j['mid']),
+    '${j['name'] ?? ''}',
+    j['money'] is num ? (j['money'] as num).toDouble() : 0,
+    face: '${j['face'] ?? ''}',
+    level: toInt(j['lv']),
+    curExp: toInt(j['exp']),
+    nextExp: toInt(j['next']),
+    vipStatus: toInt(j['vip']),
+    vipLabel: '${j['vipL'] ?? ''}',
+  );
 }
 
 /// 每日经验任务完成情况（/x/member/web/exp/reward）
@@ -944,6 +979,7 @@ class BiliApi {
       ),
     );
     _dio.interceptors.add(CookieManager(_jar));
+    _dio.interceptors.add(Online.watcher); // 看有没有网
     _inited = true;
   }
 
@@ -959,7 +995,15 @@ class BiliApi {
 
   Map<String, dynamic> _json(dynamic data) {
     if (data is Map<String, dynamic>) return data;
-    if (data is String) return jsonDecode(data) as Map<String, dynamic>;
+    if (data is String) {
+      try {
+        final j = jsonDecode(data);
+        if (j is Map<String, dynamic>) return j;
+      } on FormatException {
+        // 是个网页：B站 出故障了，或者这个 Wi-Fi 要先登录
+        throw ApiError(-1, 'B站 没正经回话，可能是这个网要先登录才能用');
+      }
+    }
     throw ApiError(-1, '返回格式异常');
   }
 
@@ -1070,6 +1114,7 @@ class BiliApi {
       }
     }
     await _jar.deleteAll();
+    await LastLogin.clear();
     return done;
   }
 
@@ -1113,6 +1158,22 @@ class BiliApi {
     return 0;
   }
 
+  /// 本机存着登录没有（只看 Cookie，不联网）：没有 = 0，有但认不出编号 = -1，不然是账号编号。
+  /// 登录 Cookie 自己到期了的不算
+  Future<int> savedLogin() async {
+    var has = false;
+    var mid = 0;
+    for (final c in await _jar.loadForRequest(Uri.parse(_api))) {
+      if (c.name == 'SESSDATA' && c.value.isNotEmpty) has = true;
+      if (c.name == 'DedeUserID') mid = int.tryParse(c.value) ?? 0;
+    }
+    return !has
+        ? 0
+        : mid > 0
+        ? mid
+        : -1;
+  }
+
   /// 登录状态体检（v1.4.0）：有没有登录、B站 是不是提示该刷新登录了、登录 Cookie 哪天过期。
   /// 只读两个接口，不改任何东西；网络不好时拿到多少算多少
   Future<LoginHealth> loginHealth() async {
@@ -1130,11 +1191,14 @@ class BiliApi {
     if (!hasSess) return const LoginHealth(loggedIn: false);
     var loggedIn = true;
     var vip = false;
+    var asked = true;
     try {
       final n = await nav();
       loggedIn = n.isLogin;
       vip = n.isVip;
-    } catch (_) {}
+    } catch (_) {
+      asked = false; // 没问到不等于登录掉了
+    }
     var refresh = false;
     if (loggedIn && csrf.isNotEmpty) {
       try {
@@ -1150,6 +1214,7 @@ class BiliApi {
     }
     return LoginHealth(
       loggedIn: loggedIn,
+      asked: asked,
       needRefresh: refresh,
       expires: expires,
       vip: vip,
@@ -1158,7 +1223,14 @@ class BiliApi {
 
   Future<NavInfo> nav() async {
     final d = await _get('$_api/x/web-interface/nav');
+    // 只有这两种才是 B站 在说登没登录：0 登着，-101 没登。
+    // 被风控、出故障时也会回话，以前那也当成没登录，害人白扫一次码
+    final code = toInt(d['code']);
+    if (d['code'] == null || (code != 0 && code != -101)) {
+      throw ApiError(code == 0 ? -1 : code, '${d['message'] ?? 'B站 没说清登录状态'}');
+    }
     final data = (d['data'] as Map<String, dynamic>?) ?? {};
+    if (data['isLogin'] is! bool) throw ApiError(-1, 'B站 没说清登录状态');
     final money = data['money'];
     final lv = (data['level_info'] as Map?) ?? const {};
     final level = toInt(lv['current_level']);
@@ -2934,10 +3006,13 @@ String friendly(Object e) {
       DioExceptionType.sendTimeout => '网络超时了',
       DioExceptionType.connectionError => '连不上网络',
       DioExceptionType.cancel => '已取消',
-      DioExceptionType.badResponse => '服务器返回 ${e.response?.statusCode ?? '错误'}',
-      _ => '网络出错了',
+      DioExceptionType.badResponse =>
+        '对方服务器出错了（${e.response?.statusCode ?? '没说原因'}），等会儿再试',
+      DioExceptionType.badCertificate => '这个网不对劲，可能要先登录 Wi-Fi',
+      _ => isOffline(e) ? '连不上网络' : '网络出错了',
     };
   }
+  if (isOffline(e)) return '连不上网络';
   final s = '$e';
   return s.length > 120 ? '${s.substring(0, 120)}…' : s;
 }

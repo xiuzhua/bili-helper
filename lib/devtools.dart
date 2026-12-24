@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'keep.dart';
 import 'logsafe.dart';
 import 'native.dart';
+import 'online.dart';
 import 'oops.dart';
 import 'store.dart';
 import 'version.dart';
@@ -32,6 +33,12 @@ class CrashLog {
   static void install() {
     final prev = FlutterError.onError;
     FlutterError.onError = (d) {
+      // 没网时图片下不来不是毛病，记下来只会把真的出错挤掉
+      if (d.exception is NetworkImageLoadException ||
+          (d.library == 'image resource service' && isOffline(d.exception))) {
+        prev?.call(d);
+        return;
+      }
       final where = d.context == null ? '' : '（${d.context}）';
       record(
         d.exception is FormatException

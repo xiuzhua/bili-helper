@@ -72,6 +72,7 @@ import 'sys_bars.dart';
 import 'desk_keys.dart';
 import 'zh_text.dart';
 import 'desk_shell.dart';
+import 'online.dart';
 
 Future<void> main([List<String> args = const []]) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -291,6 +292,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool get _inside => _nav?.isLogin == true || Store.I.flag('guestOk');
   bool get _guest => _nav?.isLogin != true;
 
+  /// 登着，而且眼下连得上 B站。自动跑的事（巡检、查订阅）都要这样才做：
+  /// 没网时登录是照上次的样子显示的，跑了也是白跑一趟
+  bool get _live => _nav?.isLogin == true && _asked && Online.I.ok.value;
+  bool _asked = false; // 这次打开以后问到过 B站 没有
+
   /// v1.4 电脑版：窗口够宽时侧栏常驻（像 Claude 电脑端），可以收起
   bool _wide = false;
   bool _sideOpen = true;
@@ -335,7 +341,24 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // v1.5：用流量时「先问我」
     NetGuard.I.onAsk = _askCellular;
     NetGuard.I.start();
+    Online.I.start(_refreshNav, awake: () => _foreground);
+    Online.I.back.addListener(_onBack);
     _boot();
+  }
+
+  /// 网又通了：不用重开，把该联网做的补上
+  Future<void> _onBack() async {
+    Batch.I.netBack();
+    await _refreshNav(); // 正在问的话就等那一次，不多问
+    if (mounted && !_introHold) await _online();
+  }
+
+  /// 要连得上 B站 才做的事
+  Future<void> _online() async {
+    if (!_live) return;
+    await _autoRunIfDue();
+    LoginWatch.I.check();
+    SubWatch.I.checkIfDue();
   }
 
   Future<bool> _askCellular() async {
@@ -415,6 +438,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _schedTimer?.cancel();
     _subsTimer?.cancel();
     StudyFocus.I.removeListener(_onFocus);
+    Online.I.back.removeListener(_onBack);
+    Online.I.stop();
+    _again?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -424,12 +450,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _foreground = state == AppLifecycleState.resumed;
     CrashWatch.mark(_foreground); // v1.8：下次打开时看是不是正用着就没了
     if (_foreground && !_introHold) {
-      _autoRunIfDue();
       _checkClipboard();
-      if (_nav?.isLogin == true) {
-        LoginWatch.I.check(); // v1.4.0：隔 6 小时以上才真查
-        SubWatch.I.checkIfDue();
-      }
+      Online.I.poke(); // 刚才断着的话马上试一次，通了走 _onBack
+      _asked ? _online() : _askAgain(); // v1.4.0：体检隔 6 小时以上才真查
     }
   }
 
@@ -512,8 +535,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _boot();
       if (mounted) setState(() {});
     };
-    await BiliApi.I.warmUp();
-    await _refreshNav();
+    // 先照本机存的样子进去，单词、下载好的东西马上能用；联网的事在后面慢慢来。
+    // 以前要等 B站 回话才进得去：没网停在登录页，网慢要干等半分钟
+    await _localNav();
+    if (!mounted) return;
+    final net = _connect();
     _setupPoll();
     AiAgent.I.onSettingsChanged = () {
       _setupPoll();
@@ -534,11 +560,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (!mounted) return;
       _checkClipboard();
     }
-    await _autoRunIfDue();
-    if (_nav?.isLogin == true) {
-      LoginWatch.I.check();
-      SubWatch.I.checkIfDue();
-    }
+    await net;
+    if (!mounted) return;
+    await _online();
     // v1.5：一天一次悄悄看有没有新版（走镜像），有才弹
     unawaited(
       Future.delayed(const Duration(seconds: 6), () {
@@ -547,7 +571,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       }),
     );
     _subsTimer ??= Timer.periodic(const Duration(minutes: 30), (_) {
-      if (_foreground && _nav?.isLogin == true) SubWatch.I.checkIfDue();
+      if (_foreground && _live) SubWatch.I.checkIfDue();
     });
   }
 
@@ -561,11 +585,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final nav = _nav;
     if (!_inside || nav == null) {
       _pendingShare = text; // 先登录，登录完再打开。没连上网时也先记着
-      setState(
-        () => _status = _inside
-            ? '还没连上网。连上以后点「先不登录」或扫码，会自动打开这个链接'
-            : '先扫码登录（或点「先不登录」），之后会自动打开分享的链接',
-      );
+      setState(() => _status = '先扫码登录（或点「先不登录」），之后会自动打开分享的链接');
       return;
     }
     if (_introOpen) _introCut = true;
@@ -584,7 +604,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _schedTimer ??= Timer.periodic(const Duration(minutes: 1), (_) {
       _schedIfDue();
       // v1.5：专注时不推关注摘要
-      if (_foreground && _nav?.isLogin == true && !StudyFocus.I.on) {
+      if (_foreground && _live && !StudyFocus.I.on) {
         digestIfDue();
       }
       _bedCheck();
@@ -597,35 +617,159 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (m <= 0) return;
     _poll = Timer.periodic(Duration(minutes: m), (_) {
       if (_introHold) return;
-      if (!_foreground || _nav?.isLogin != true || Store.I.selectedUps.isEmpty)
-        return;
+      if (!_foreground || !_live || Store.I.selectedUps.isEmpty) return;
       _run();
     });
   }
 
-  Future<void> _refreshNav() async {
+  /// 不联网，看本机存着谁的登录，照上次的样子先进去
+  Future<void> _localNav() async {
+    final my = ++_navSeq;
+    var mid = 0;
+    try {
+      mid = await BiliApi.I.savedLogin();
+    } catch (e) {
+      Oops.note('登录', '本机存的登录信息读不出来，先当没登录', e);
+    }
+    if (!mounted || my != _navSeq) return;
+    final j = LastLogin.read();
+    final last = j == null ? null : NavInfo.fromJson(j);
+    final NavInfo now;
+    if (mid == 0) {
+      now = NavInfo.guest;
+      // 上次还登着，这次登录信息自己到期了
+      if (last != null && last.isLogin) _status = _expired;
+    } else if (last != null && last.mid == mid) {
+      now = last;
+      if (!last.isLogin) _status = _expired;
+    } else {
+      // 刚升级上来，或者刚切了账号：还没存过样子，名字先从账号列表里找
+      final a = Accounts.all.where((a) => a.mid == mid).firstOrNull;
+      now = NavInfo(
+        true,
+        mid > 0 ? mid : 0,
+        a?.name ?? (mid > 0 ? 'UID $mid' : 'B站 用户'),
+        0,
+        face: a?.face ?? '',
+      );
+    }
+    _asked = false;
+    if (now.mid != _nav?.mid || !now.isLogin) {
+      _stat = null;
+      _reward = null;
+    }
+    _setNav(now);
+    if (mounted) setState(() => _loading = false);
+  }
+
+  static const _unsure = '没问到登录状态';
+  static const _expired = '登录过期了，重新扫一次码就好，东西都还在';
+
+  void _setNav(NavInfo n) {
+    _nav = n;
+    AiAgent.I
+      ..userName = n.uname
+      ..userMid = n.mid;
+  }
+
+  /// 刚打开：先拿 B站 的基础 Cookie，再问登录
+  Future<void> _connect() async {
+    await BiliApi.I.warmUp();
+    if (mounted) await _refreshNav();
+  }
+
+  int _navSeq = 0; // 问到一半切了账号、退出了登录，旧的回话就不要了
+  Future<void>? _refreshing;
+
+  Future<void> _refreshNav() => _refreshing ??= () async {
+    try {
+      while (mounted && !await _askNav()) {} // false = 中途换了人，重新问
+    } finally {
+      _refreshing = null;
+    }
+  }();
+
+  Future<bool> _askNav() async {
+    // 先看本机：登录信息已经删了（刚退出），没网也要马上显示成没登录
+    try {
+      final mid = await BiliApi.I.savedLogin();
+      if (!mounted) return true;
+      final now = _nav;
+      if (now == null ||
+          now.isLogin != (mid != 0) ||
+          (mid > 0 && now.mid > 0 && now.mid != mid)) {
+        await _localNav();
+      }
+    } catch (_) {} // 读不出来 _localNav 那边已经记过了
+    if (!mounted) return true;
+    final my = _navSeq;
     setState(() => _loading = true);
     try {
-      _nav = await BiliApi.I.nav();
-      AiAgent.I
-        ..userName = _nav!.uname
-        ..userMid = _nav!.mid;
-      if (_nav!.isLogin) {
+      final n = await BiliApi.I.nav();
+      final mid = await BiliApi.I.savedLogin();
+      if (!mounted) return true;
+      if (my != _navSeq) return false;
+      _asked = true;
+      _fails = 0;
+      _again?.cancel();
+      _setNav(n);
+      if (_status == _expired || _status.startsWith(_unsure)) _status = '';
+      if (n.isLogin) {
+        await LastLogin.write(n.toJson());
+        DailyReward? r;
+        NavStat? s = _stat;
         try {
-          _reward = await BiliApi.I.dailyReward();
-        } catch (_) {
-          _reward = null;
-        }
+          r = await BiliApi.I.dailyReward();
+        } catch (_) {}
         try {
-          _stat = await BiliApi.I.navStat();
+          s = await BiliApi.I.navStat();
         } catch (_) {
           // 拿不到粉丝 / 关注数不影响别的
         }
+        if (!mounted) return true;
+        if (my != _navSeq) return false;
+        _reward = r;
+        _stat = s;
+      } else {
+        _stat = null;
+        _reward = null;
+        if (mid != 0) {
+          // 本机还存着登录，B站 说不认了：这才是真过期。记下来，下次没网时别又当成登着
+          _status = _expired;
+          final old = NavInfo(false, mid > 0 ? mid : 0, '', 0);
+          await LastLogin.write(old.toJson());
+          unawaited(LoginWatch.I.check(force: true));
+        }
       }
     } catch (e) {
-      _status = friendly(e);
+      if (!mounted) return true;
+      if (my != _navSeq) return false;
+      // 没问到不等于登录过期：该是谁还是谁。
+      // 没网的话 Online 会接着试；B站 自己出故障、嫌太频繁的，过一会儿再问
+      if (!isOffline(e)) {
+        _status = '$_unsure：${friendly(e)}';
+        if (!_asked) _askLater(e is ApiError && e.isRiskControl);
+      }
     }
     if (mounted) setState(() => _loading = false);
+    return true;
+  }
+
+  Timer? _again;
+  int _fails = 0;
+
+  void _askLater(bool risk) {
+    _again?.cancel();
+    final s = risk ? 600 : (30 << _fails.clamp(0, 4)); // 半分钟到八分钟
+    _fails++;
+    _again = Timer(Duration(seconds: s), () {
+      if (_foreground) _askAgain(); // 在后台就等切回来那次
+    });
+  }
+
+  Future<void> _askAgain() async {
+    await _refreshNav();
+    if (_asked && mounted && !_introHold) await _online();
   }
 
   Timer? _schedTimer;
@@ -633,8 +777,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// v1.3：到了设定的时刻就巡检一次（当天只跑一次；错过了就等下次打开 App 补上）
   Future<void> _schedIfDue() async {
     if (_introHold) return;
-    if (!_foreground || _nav?.isLogin != true || Store.I.selectedUps.isEmpty)
-      return;
+    if (!_foreground || !_live || Store.I.selectedUps.isEmpty) return;
     final now = DateTime.now();
     if (!PatrolSchedule.load().due(now, Store.I.str('pollAtLast', ''))) return;
     await Store.I.setStr('pollAtLast', PatrolSchedule.dayKey(now));
@@ -643,7 +786,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Future<void> _autoRunIfDue() async {
     await _schedIfDue();
-    if (_nav?.isLogin != true || Store.I.selectedUps.isEmpty) return;
+    if (!_live || Store.I.selectedUps.isEmpty) return;
     final gapMin = Store.I.autoGapMin;
     if (gapMin <= 0) return; // 0 = 关闭自动巡检
     final gap = DateTime.now().millisecondsSinceEpoch - Store.I.lastRunMs;
@@ -714,7 +857,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// 不登录先进去看看；以后打开也直接进
   Future<void> _enterGuest() async {
     await Store.I.setFlag('guestOk', true);
-    if (_nav == null) await _refreshNav(); // 刚才没连上网就再试一次
+    if (_nav == null) await _localNav();
+    unawaited(_refreshNav()); // 刚才没连上网就再试一次，不等它
     if (!mounted) return;
     setState(() {});
     final s = _pendingShare;
@@ -2062,11 +2206,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     ),
                     child: const Text('新手教程'),
                   ),
-                  if (_status.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 16),
-                      child: Text(_status, textAlign: TextAlign.center),
-                    ),
+                  ValueListenableBuilder<bool>(
+                    valueListenable: Online.I.ok,
+                    builder: (context, ok, _) {
+                      final s = [
+                        if (_status.isNotEmpty) _status,
+                        if (!ok) '没连上网，现在扫不了码。点「先不登录」一样能进去，单词、打卡、下载好的都在',
+                      ].join('\n');
+                      if (s.isEmpty) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 16),
+                        child: Text(s, textAlign: TextAlign.center),
+                      );
+                    },
+                  ),
                 ],
               ),
             ),

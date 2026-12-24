@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../online.dart';
 import '../ui.dart';
 import '../ai.dart';
 import '../ai_img.dart';
@@ -1636,7 +1637,12 @@ class FavSortPage extends StatefulWidget {
   State<FavSortPage> createState() => _FavSortPageState();
 }
 
-class _FavSortPageState extends State<FavSortPage> {
+class _FavSortPageState extends State<FavSortPage> with BackOnline {
+  @override
+  bool get stuck => _folders == null && _err.isNotEmpty;
+  @override
+  void again() => _loadFolders();
+
   List<FavFolder>? _folders;
   FavFolder? _folder;
   Map<String, List<SortedVid>> _groups = const {};
@@ -1655,6 +1661,7 @@ class _FavSortPageState extends State<FavSortPage> {
   }
 
   Future<void> _loadFolders() async {
+    _err = '';
     try {
       if (_mid <= 0) {
         final n = await BiliApi.I.nav();

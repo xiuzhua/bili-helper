@@ -3,6 +3,8 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../online.dart';
+import 'net_err.dart';
 import '../api.dart';
 import '../batch.dart';
 import '../dl_rules.dart';
@@ -174,7 +176,12 @@ class MePage extends StatefulWidget {
   State<MePage> createState() => _MePageState();
 }
 
-class _MePageState extends State<MePage> {
+class _MePageState extends State<MePage> with BackOnline {
+  @override
+  bool get stuck => _stat == null;
+  @override
+  void again() => _loadStat();
+
   late NavStat? _stat = widget.stat;
   late final int mid = widget.nav.mid;
   late final Feed _history = HistoryFeed();
@@ -198,12 +205,12 @@ class _MePageState extends State<MePage> {
   @override
   void initState() {
     super.initState();
-    if (_stat == null) {
-      BiliApi.I.navStat().then((s) {
-        if (mounted) setState(() => _stat = s);
-      }, onError: (_) {});
-    }
+    if (_stat == null) _loadStat();
   }
+
+  void _loadStat() => BiliApi.I.navStat().then((s) {
+    if (mounted) setState(() => _stat = s);
+  }, onError: (_) {});
 
   @override
   Widget build(BuildContext context) {
@@ -471,7 +478,12 @@ class FeedView extends StatefulWidget {
 }
 
 class _FeedViewState extends State<FeedView>
-    with AutomaticKeepAliveClientMixin {
+    with AutomaticKeepAliveClientMixin, BackOnline {
+  @override
+  bool get stuck => _err.isNotEmpty;
+  @override
+  void again() => _more();
+
   final Set<int> _sel = {};
   final _scroll = ScrollController();
   bool _loading = false;
@@ -607,16 +619,16 @@ class _FeedViewState extends State<FeedView>
         onRefresh: _reload,
         child: ListView(
           children: [
-            const SizedBox(height: 120),
+            SizedBox(height: _err.isNotEmpty ? 40 : 120),
             Center(
-              child: CatText(
-                sticker: _err.isNotEmpty ? 'oops' : 'box',
-                _err.isNotEmpty ? _err : widget.empty,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: _err.isNotEmpty ? cs.error : cs.onSurfaceVariant,
-                ),
-              ),
+              child: _err.isNotEmpty
+                  ? NetErr(_err, onAgain: _more)
+                  : CatText(
+                      sticker: 'box',
+                      widget.empty,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: cs.onSurfaceVariant),
+                    ),
             ),
           ],
         ),
@@ -686,10 +698,7 @@ class _FeedViewState extends State<FeedView>
             ),
             if (_err.isNotEmpty)
               SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Text(_err, style: TextStyle(color: cs.error)),
-                ),
+                child: NetErr(_err, slim: true, onAgain: _more),
               ),
             SliverToBoxAdapter(
               child: listFooter(
@@ -784,7 +793,12 @@ class FolderTab extends StatefulWidget {
 }
 
 class _FolderTabState extends State<FolderTab>
-    with AutomaticKeepAliveClientMixin {
+    with AutomaticKeepAliveClientMixin, BackOnline {
+  @override
+  bool get stuck => _err.isNotEmpty;
+  @override
+  void again() => _load();
+
   final List<FavFolder> _list = [];
   bool _loading = false;
   bool _more = true;
@@ -886,8 +900,8 @@ class _FolderTabState extends State<FolderTab>
             if (i == _list.length) {
               if (_err.isNotEmpty) {
                 return Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Text(_err, style: TextStyle(color: cs.error)),
+                  padding: EdgeInsets.only(top: _list.isEmpty ? 40 : 0),
+                  child: NetErr(_err, slim: _list.isNotEmpty, onAgain: _load),
                 );
               }
               if (_list.isEmpty && !_loading) {

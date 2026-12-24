@@ -312,7 +312,8 @@ class SubWatch extends ChangeNotifier {
       await st.addLog('订阅检查被 B站 风控，歇 ${wait.inHours} 小时');
     } else {
       st.subsStrikes = 0;
-      st.subsLastMs = now;
+      // 一位都没查到（多半是网断了）不算查过，不然要白等好几个小时
+      if (todo.isEmpty || failed < todo.length) st.subsLastMs = now;
       final kwNote = kwHits > 0 ? '；关键词新发现 $kwHits 个' : '';
       status = added > 0
           ? '查完了：$added 个新视频已加进下载$kwNote'

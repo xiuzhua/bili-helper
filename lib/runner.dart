@@ -197,7 +197,7 @@ class Runner {
       await log(msg);
       return msg;
     } catch (e) {
-      await log('网络或未知错误：$e');
+      await log('巡检没跑成：${friendly(e)}');
       return '出错了';
     } finally {
       st.lastRunMs = DateTime.now().millisecondsSinceEpoch;

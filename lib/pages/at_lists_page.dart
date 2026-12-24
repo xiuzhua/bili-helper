@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../online.dart';
 import '../api.dart';
 import '../batch.dart';
 import '../store.dart';
@@ -246,7 +247,12 @@ class AtListEditPage extends StatefulWidget {
   State<AtListEditPage> createState() => _AtListEditPageState();
 }
 
-class _AtListEditPageState extends State<AtListEditPage> {
+class _AtListEditPageState extends State<AtListEditPage> with BackOnline {
+  @override
+  bool get stuck => _err.isNotEmpty;
+  @override
+  void again() => _load();
+
   late final _name = TextEditingController(text: widget.initial?.name ?? '');
   late final _text = TextEditingController(
     text: widget.initial?.text ?? (widget.forSend ? Store.I.atTemplate : ''),
@@ -300,7 +306,7 @@ class _AtListEditPageState extends State<AtListEditPage> {
         if (f != null) _picked[mid] = f;
       }
     } catch (e) {
-      _err = '拉关注列表失败：$e';
+      _err = '没拿到关注列表，先列出已经选的：${friendly(e)}';
       _all = Store.I.selectedUps;
     }
     if (mounted) setState(() => _loading = false);

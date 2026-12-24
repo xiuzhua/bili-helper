@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../online.dart';
 import '../adapt.dart';
 import '../api.dart';
 import '../ui.dart';
@@ -14,7 +15,12 @@ class LoginPage extends StatefulWidget {
   State<LoginPage> createState() => _LoginPageState();
 }
 
-class _LoginPageState extends State<LoginPage> {
+class _LoginPageState extends State<LoginPage> with BackOnline {
+  @override
+  bool get stuck => _url == null;
+  @override
+  void again() => _newQr();
+
   String? _url;
   String _key = '';
   String _tip = '正在获取二维码…';
@@ -42,13 +48,19 @@ class _LoginPageState extends State<LoginPage> {
     try {
       final (url, key) = await BiliApi.I.qrGenerate();
       _key = key;
+      if (!mounted) return;
       setState(() {
         _url = url;
         _tip = '用小号的 B站 App 扫码';
       });
       _timer = Timer.periodic(const Duration(seconds: 2), (_) => _poll());
     } catch (e) {
-      setState(() => _tip = '获取失败：$e');
+      if (!mounted) return;
+      setState(
+        () => _tip = isOffline(e)
+            ? '没连上网，拿不到二维码。连上会自己再来'
+            : '没拿到二维码：${friendly(e)}',
+      );
     }
   }
 
@@ -76,7 +88,11 @@ class _LoginPageState extends State<LoginPage> {
           break;
       }
     } catch (e) {
-      if (mounted) setState(() => _tip = '轮询出错：$e');
+      if (mounted)
+        setState(
+          () =>
+              _tip = isOffline(e) ? '网断了一下，连上接着等你扫' : '没问到扫码结果：${friendly(e)}',
+        );
     } finally {
       _polling = false;
     }

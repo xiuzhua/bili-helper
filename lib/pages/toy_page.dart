@@ -2,6 +2,8 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import '../online.dart';
+import 'net_err.dart';
 import '../api.dart';
 import '../native.dart';
 import '../plat.dart';
@@ -34,7 +36,12 @@ const _tabs = <(String, String, IconData)>[
   ('search', '搜索', Icons.search),
 ];
 
-class _ToyHubPageState extends State<ToyHubPage> {
+class _ToyHubPageState extends State<ToyHubPage> with BackOnline {
+  @override
+  bool get stuck => _err.isNotEmpty;
+  @override
+  void again() => _more();
+
   String _tab = 'weekly';
   final Map<String, List<ToyWork>> _lists = {};
   final Map<String, int> _page = {};
@@ -244,16 +251,15 @@ class _ToyHubPageState extends State<ToyHubPage> {
           ),
           const SizedBox(height: 6),
           HintBar(_tab == 'search' && _keyword.isEmpty ? '输入关键词搜作品' : hint),
-          if (_err.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.all(8),
-              child: Text(_err, style: TextStyle(color: cs.error)),
-            ),
+          if (_err.isNotEmpty && _items.isNotEmpty)
+            NetErr(_err, slim: true, onAgain: _more),
           Expanded(
             child: _items.isEmpty
                 ? Center(
                     child: _loading
                         ? const MzLoading()
+                        : _err.isNotEmpty
+                        ? NetErr(_err, onAgain: _more)
                         : MzEmpty(
                             title: _tab == 'search' ? '输入关键词搜一搜' : '没有内容',
                             sub: _tab == 'search' ? null : '点右上角刷新',

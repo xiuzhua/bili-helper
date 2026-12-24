@@ -2,6 +2,8 @@
 // 没买的、要会员的一律不碰。
 import 'package:flutter/material.dart';
 
+import '../online.dart';
+import 'net_err.dart';
 import '../api.dart';
 import '../batch.dart';
 import '../transcode.dart';
@@ -18,7 +20,12 @@ class CoursesTab extends StatefulWidget {
 }
 
 class _CoursesTabState extends State<CoursesTab>
-    with AutomaticKeepAliveClientMixin {
+    with AutomaticKeepAliveClientMixin, BackOnline {
+  @override
+  bool get stuck => _err.isNotEmpty;
+  @override
+  void again() => _more();
+
   final List<Course> _list = [];
   int _pn = 0;
   bool _end = false;
@@ -68,9 +75,11 @@ class _CoursesTabState extends State<CoursesTab>
           padding: const EdgeInsets.all(24),
           child: _loading
               ? const CatLoading()
+              : _err.isNotEmpty
+              ? SingleChildScrollView(child: NetErr(_err, onAgain: _more))
               : CatText(
-                  sticker: _err.isNotEmpty ? 'oops' : 'box',
-                  _err.isNotEmpty ? _err : '还没有买过课程\n（这里只显示你这个账号买过的 B站 课堂课程）',
+                  sticker: 'box',
+                  '还没有买过课程\n（这里只显示你这个账号买过的 B站 课堂课程）',
                   textAlign: TextAlign.center,
                 ),
         ),
@@ -150,7 +159,12 @@ class CoursePage extends StatefulWidget {
   State<CoursePage> createState() => _CoursePageState();
 }
 
-class _CoursePageState extends State<CoursePage> {
+class _CoursePageState extends State<CoursePage> with BackOnline {
+  @override
+  bool get stuck => _err.isNotEmpty;
+  @override
+  void again() => _load();
+
   Course? _c;
   List<CourseEp> _eps = [];
   final Set<int> _sel = {};
@@ -245,15 +259,7 @@ class _CoursePageState extends State<CoursePage> {
       body: _loading
           ? const Center(child: MzLoading())
           : _err.isNotEmpty
-          ? CenterScroll(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(_err, textAlign: TextAlign.center),
-                  TextButton(onPressed: _load, child: const Text('再试一次')),
-                ],
-              ),
-            )
+          ? CenterScroll(child: NetErr(_err, onAgain: _load))
           : ListView.builder(
               padding: padWide(context, const EdgeInsets.only(bottom: 96)),
               itemCount: _eps.length,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'net_err.dart';
 import '../ai_study.dart' show WrongBook;
 import '../api.dart';
 import '../gaokao.dart';
@@ -157,6 +158,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     );
     final left0 = [
       hello,
+      const OfflineBar(margin: EdgeInsets.fromLTRB(16, 12, 16, 0)),
       const LoginWarnBanner(margin: EdgeInsets.fromLTRB(16, 12, 16, 0)),
       if (widget.onSearch != null) _searchPill(context),
       const SizedBox(height: 6),

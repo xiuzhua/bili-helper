@@ -22,6 +22,7 @@ import 'fastdl.dart';
 import 'login_watch.dart';
 import 'keep.dart';
 import 'native.dart';
+import 'online.dart';
 import 'runner.dart';
 import 'store.dart';
 import 'subs_bilingual.dart';
@@ -95,6 +96,7 @@ class Job {
   int tries = 0; // 已经自动重试了几次
   bool mergeRedl = false; // v1.5.2：因为合并失败已经整个重下过一次了
   DateTime? retryAt; // 等到这个时间再自动重试
+  bool waitNet = false; // 没网才停下的：网一通自己接着下
 
   /// 在等自动重试（还没到点）
   bool get backingOff =>
@@ -304,6 +306,30 @@ class Batch extends ChangeNotifier {
         j.retryAt = null;
         n++;
       }
+    }
+    if (n == 0) return;
+    notifyListeners();
+    _kick();
+  }
+
+  /// 网又通了：没网停下的接着下，正等着重试的也不用等了
+  void netBack() {
+    var n = 0;
+    for (final j in jobs) {
+      if (!j.kind.isDownload) continue;
+      if (j.state == JobState.paused && j.waitNet) {
+        j.state = JobState.waiting;
+        j.msg = '';
+        j.stop = false;
+        j.pause = false;
+        j.tries = 0;
+        j.retryAt = null;
+        n++;
+      } else if (j.backingOff) {
+        j.retryAt = null;
+        n++;
+      }
+      j.waitNet = false;
     }
     if (n == 0) return;
     notifyListeners();
@@ -1255,6 +1281,7 @@ class Batch extends ChangeNotifier {
         j.stop = false;
         j.pause = false;
         j.retryAt = null;
+        j.waitNet = false;
         notifyListeners();
         Object? err;
         try {
@@ -1294,7 +1321,7 @@ class Batch extends ChangeNotifier {
               ? '已取消'
               : DlGuard.isNoSpace(e)
               ? DlGuard.noSpaceMidway().message
-              : '下载出错：${e.message ?? e.type.name}';
+              : '下载出错：${friendly(e)}';
         } on ApiError catch (e) {
           err = e;
           j.state = j.stop ? JobState.skipped : JobState.failed;
@@ -1307,9 +1334,7 @@ class Batch extends ChangeNotifier {
           err = e;
           j.state = j.stop ? JobState.skipped : JobState.failed;
           // v1.4-B：写盘出错（空间满、没权限）说人话，不显示一串英文
-          j.msg = j.stop
-              ? '已取消'
-              : (e is FileSystemException ? friendly(e) : '出错：$e');
+          j.msg = j.stop ? '已取消' : '出错：${friendly(e)}';
         } finally {
           j.cancel = null;
           j.ffSession = null;
@@ -1317,7 +1342,17 @@ class Batch extends ChangeNotifier {
           j.dl = null;
         }
         final maxTries = Store.I.dlRetry.clamp(0, 10);
-        if (j.state == JobState.failed &&
+        final net =
+            j.state == JobState.failed &&
+            !j.stop &&
+            (isOffline(err) || (err is DlError && err.net));
+        if (net) Online.I.doubt(); // 是整个断网了，还是只有这台服务器连不上
+        if (net && !Online.I.ok.value) {
+          // 真没网：不算失败，也不白白耗掉重试次数。半成品留着等网
+          j.state = JobState.paused;
+          j.waitNet = true;
+          j.msg = '没网，连上会自己接着下 · ${(j.progress * 100).round()}%';
+        } else if (j.state == JobState.failed &&
             !j.stop &&
             err != null &&
             j.tries < maxTries &&

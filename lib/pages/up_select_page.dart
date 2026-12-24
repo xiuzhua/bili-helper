@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../online.dart';
+import 'net_err.dart';
 import '../api.dart';
 import '../store.dart';
 import '../ui.dart';
@@ -12,7 +14,12 @@ class UpSelectPage extends StatefulWidget {
   State<UpSelectPage> createState() => _UpSelectPageState();
 }
 
-class _UpSelectPageState extends State<UpSelectPage> {
+class _UpSelectPageState extends State<UpSelectPage> with BackOnline {
+  @override
+  bool get stuck => _err.isNotEmpty;
+  @override
+  void again() => _load();
+
   List<UpInfo> _all = [];
   final Set<int> _picked = {};
   final Set<int> _noCoin = {};
@@ -36,7 +43,7 @@ class _UpSelectPageState extends State<UpSelectPage> {
     try {
       _all = await BiliApi.I.followings(widget.myMid);
     } catch (e) {
-      _err = '拉取关注列表失败：$e';
+      _err = '没拿到关注列表，先列出已经选的：${friendly(e)}';
       // 拉取失败时至少展示已选的
       _all = Store.I.selectedUps;
     }
@@ -84,11 +91,7 @@ class _UpSelectPageState extends State<UpSelectPage> {
               onChanged: (v) => setState(() => _filter = v.trim()),
             ),
           ),
-          if (_err.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.all(8),
-              child: Text(_err, style: const TextStyle(color: Colors.red)),
-            ),
+          if (_err.isNotEmpty) NetErr(_err, slim: true, onAgain: _load),
           Expanded(
             child: _loading
                 ? const MzListSkel(count: 8, thumb: 48)
