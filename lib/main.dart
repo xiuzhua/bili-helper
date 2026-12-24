@@ -109,6 +109,7 @@ Future<void> main([List<String> args = const []]) async {
   await step('AI 对话', AiAgent.I.load);
   await step('AI 记忆', AiMemory.I.load); // v1.3：全局记忆
   AiAgent.I.memoryPrompt = AiMemory.I.prompt;
+  AiAgent.I.turnMemory = AiMemory.I.turn;
   AiAgent.I.onTurnDone = AiMemory.I.learn;
   AiMore.openPage = openAiPage; // v1.6：AI 的 open_page
   AiAgent.I.onPlay = (v, start) => appNav.currentState?.push(
@@ -129,6 +130,8 @@ Future<void> main([List<String> args = const []]) async {
   unawaited(Future.delayed(const Duration(seconds: 8), Review.remindOnce));
   // v1.7：换了一周，学习计划按上周没看完的 + 本地网课自动排一份（不联网；点进计划页会再读收藏夹）
   unawaited(StudyPlan.rollOver());
+  // v1.8：上次聊完还没来得及写进长记忆的，过一会儿补上（没有就什么都不做）
+  unawaited(Future.delayed(const Duration(seconds: 20), AiMemory.I.flush));
   if (Plat.desktop) unawaited(DeskTray.I.refreshAutoStart());
   AudioHub.onPlayed = (e) => unawaited(Music.I.played(Music.idOf(e)));
   unawaited(StudyFocus.I.resume()); // v1.5：上次没结束的专注接着算
@@ -449,6 +452,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
     CrashWatch.mark(_foreground); // v1.8：下次打开时看是不是正用着就没了
+    // v1.8：切到后台以后计时器不一定走得完，攒着的聊天现在就写进长记忆
+    if (state == AppLifecycleState.paused) unawaited(AiMemory.I.flush());
     if (_foreground && !_introHold) {
       _checkClipboard();
       Online.I.poke(); // 刚才断着的话马上试一次，通了走 _onBack

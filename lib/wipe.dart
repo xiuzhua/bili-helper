@@ -39,7 +39,7 @@ Future<void> wipeAllData() async {
   await BiliApi.I.logout(); // 先注销服务器上的登录，再删本机 Cookie
   await Store.I.wipeAll();
   await WhatsNew.markFresh(); // v1.7.2：和刚装好一样，再给一次新手教程
-  AiMemory.I.items.clear();
+  AiMemory.I.forget();
   AiConfig.current = AiConfig(); // 内存里的 Key 也扔掉
   final dirs = <Directory>[];
   try {

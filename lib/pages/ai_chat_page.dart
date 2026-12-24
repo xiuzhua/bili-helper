@@ -1766,8 +1766,8 @@ class _AiExtraTilesState extends State<AiExtraTiles> {
             !AiMemory.I.on
                 ? '已关闭'
                 : AiMemory.I.items.isEmpty
-                ? '自动记住你的喜好和习惯，只存在本机'
-                : '记着 ${AiMemory.I.items.length} 条',
+                ? '聊着聊着自己写，能写几千字；只存在本机'
+                : '写了 ${AiMemory.I.length} 字，随时能看、能改',
           ),
           trailing: Icon(
             Icons.chevron_right_rounded,
