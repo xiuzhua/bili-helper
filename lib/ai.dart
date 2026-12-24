@@ -216,6 +216,8 @@ class AiCall {
 
 /// role：user / assistant / tool / error（error 只给人看，不发给模型）
 class AiMsg {
+  /// [name] 是这个的用户消息：看着屏幕问的（陪刷），长记忆不看这一轮
+  static const look = 'look';
   final String role;
   String text;
   final List<AiCall> calls;

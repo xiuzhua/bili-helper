@@ -57,10 +57,14 @@ class MemTurn {
   /// 一个对话拆成一轮一轮
   static List<(String, String)> split(AiChat c) {
     final out = <(String, String)>[];
+    var skip = false;
     for (final m in c.msgs) {
       if (m.role == 'user' && m.name != 'frames') {
-        out.add((m.text, ''));
+        // 陪刷时看着屏幕聊的那几轮不记：屏幕上可能有别人的聊天、账号
+        skip = m.name == AiMsg.look;
+        if (!skip) out.add((m.text, ''));
       } else if (m.role == 'assistant' &&
+          !skip &&
           m.text.trim().isNotEmpty &&
           out.isNotEmpty) {
         final (u, a) = out.last;

@@ -72,6 +72,12 @@ import 'sys_bars.dart';
 import 'desk_keys.dart';
 import 'zh_text.dart';
 import 'desk_shell.dart';
+import 'pages/talk_page.dart';
+import 'talk_cfg.dart';
+import 'talk_host.dart';
+// 悬浮窗那个引擎的入口在这里面：不引进来，编译时会被当成没用的删掉
+// ignore: unused_import
+import 'float_main.dart';
 import 'online.dart';
 
 Future<void> main([List<String> args = const []]) async {
@@ -115,6 +121,10 @@ Future<void> main([List<String> args = const []]) async {
   AiAgent.I.onPlay = (v, start) => appNav.currentState?.push(
     MaterialPageRoute(builder: (_) => PlayerPage.online(v, start: start)),
   );
+  await step('陪刷', () async {
+    TalkCtl.onTile = _tileTalk;
+    await TalkCtl.init();
+  });
   await step('AI 插件', () async {
     Mcp.load();
     await Mcp.loadSecrets();
@@ -135,6 +145,23 @@ Future<void> main([List<String> args = const []]) async {
   if (Plat.desktop) unawaited(DeskTray.I.refreshAutoStart());
   AudioHub.onPlayed = (e) => unawaited(Music.I.played(Music.idOf(e)));
   unawaited(StudyFocus.I.resume()); // v1.5：上次没结束的专注接着算
+}
+
+/// 从下拉通知栏的开关点进来：开好陪刷就退到后面，露出原来在看的东西。
+/// 还差权限、差模型就停在开关页，让人看见差什么
+Future<void> _tileTalk() async {
+  final st = await TalkCtl.state();
+  if (st.overlay && (AiConfig.current.ready || TalkCfg.live)) {
+    if ((await TalkCtl.open()).isEmpty) {
+      await TalkCtl.back();
+      return;
+    }
+  }
+  WidgetsBinding.instance.addPostFrameCallback(
+    (_) => appNav.currentState?.push(
+      MaterialPageRoute(builder: (_) => const TalkPage()),
+    ),
+  );
 }
 
 DateTime? _failAt;

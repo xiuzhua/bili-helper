@@ -78,7 +78,7 @@ class ScreenEye(private val ctx: Context, private val onGone: () -> Unit) {
             while (true) {
                 val o = ByteArrayOutputStream(256 * 1024)
                 b.compress(Bitmap.CompressFormat.JPEG, q, o)
-                if (max <= 0 || o.size() <= max || (q <= 50 && minOf(b.width, b.height) <= 360)) {
+                if (max <= 0 || o.size() <= max || (q <= 50 && minOf(b.width, b.height) <= 240)) {
                     if (b !== src) b.recycle()
                     return o.toByteArray()
                 }

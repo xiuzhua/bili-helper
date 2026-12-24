@@ -43,6 +43,8 @@ import 'music_page.dart';
 import 'notebook_page.dart';
 import '../adapt.dart';
 import '../desk_keys.dart';
+import '../talk_host.dart';
+import 'talk_page.dart';
 
 // v1.6.0：设置从一长页拆成「设置中心」：顶上搜索框 + 7 个分类，各分类一页。
 // 结构参考 Seal（设置首页按类别分组，点进二级页）。侧栏、主页都没动。
@@ -1097,6 +1099,16 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
             : '未配置：填上 OpenAI 兼容 / Azure / Anthropic 的地址和 Key 就能用对话操控',
         () => _push(const AiSettingsPage()),
         keys: 'Key 密钥 DeepSeek Claude OpenAI Dsh 插件库',
+      ),
+      _link(
+        Icons.picture_in_picture_alt_outlined,
+        '陪刷悬浮窗',
+        TalkCtl.on.value
+            ? '正在旁边陪着'
+            : '刷 B站 时浮在旁边：打字、说话都能聊，点一下看一眼屏幕',
+        () => _push(const TalkPage()),
+        keys: '悬浮窗 小窗 陪刷 识屏 截屏 看屏幕 语音 说话 听写 实时 小球',
+        key: const ValueKey('talkEntry'),
       ),
       _switch(
         '主页用 AI 对话模式',

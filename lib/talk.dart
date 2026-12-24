@@ -114,6 +114,9 @@ class TalkVm {
   final String cant;
   final bool cat, fish;
 
+  /// 这台机器能不能念出来、能不能免提（电脑上没有回声消除，会听见它自己）
+  final bool canSay, canFree;
+
   /// 面板换肤用
   final Map<String, Object?> skin;
   const TalkVm({
@@ -131,6 +134,8 @@ class TalkVm {
     this.cant = '',
     this.cat = false,
     this.fish = false,
+    this.canSay = true,
+    this.canFree = true,
     this.skin = const {},
   });
 
@@ -159,6 +164,8 @@ class TalkVm {
     cant: cant,
     cat: cat,
     fish: fish,
+    canSay: canSay,
+    canFree: canFree,
     skin: skin,
   );
 
@@ -177,6 +184,8 @@ class TalkVm {
     'cant': cant,
     'cat': cat,
     'fish': fish,
+    'csay': canSay,
+    'cfree': canFree,
     'skin': skin,
   };
 
@@ -198,6 +207,8 @@ class TalkVm {
     cant: '${j['cant'] ?? ''}',
     cat: j['cat'] == true,
     fish: j['fish'] == true,
+    canSay: j['csay'] != false,
+    canFree: j['cfree'] != false,
     skin: (j['skin'] as Map?)?.cast<String, Object?>() ?? const {},
   );
 }
@@ -225,8 +236,8 @@ class TalkShot {
 
 /// 这台机器能做的事。安卓、电脑各有一份，测试里用假的
 abstract class TalkHost {
-  /// 看一眼。[side] 是短边缩到多少像素；看不了抛 [TalkFail]
-  Future<TalkShot> look(int side);
+  /// 看一眼。[side] 是短边缩到多少像素，[max] 是图最多多少字节（0 = 不管）；看不了抛 [TalkFail]
+  Future<TalkShot> look(int side, {int max = 0});
 
   /// 把看屏幕的许可还回去
   Future<void> unlook() async {}
@@ -243,8 +254,10 @@ abstract class TalkHost {
 
   /// 手机自带的听写能不能用
   Future<bool> canHear() async => false;
-  Future<String> hear(void Function(String half) onHalf) =>
-      throw const TalkFail('这台机器没有自带的听写');
+  Future<String> hear(
+    void Function(String half) onHalf,
+    void Function(double v) onLevel,
+  ) => throw const TalkFail('这台机器没有自带的听写');
   Future<void> hearStop({bool cancel = false}) async {}
 
   // ---- 出声 ----
@@ -258,6 +271,9 @@ abstract class TalkHost {
   Future<void> say(String text) async {}
   Future<void> sayStop() async {}
   bool get canSay => false;
+
+  /// 能一直开着麦克风聊（有回声消除）
+  bool get canFree => false;
 
   // ---- 面板 ----
   void show(TalkVm vm);
@@ -293,7 +309,7 @@ class Talk extends ChangeNotifier {
   AiClient Function(AiConfig c) client = AiClient.new;
 
   /// 一轮说完了：写长记忆、存记录。main 里接上
-  Future<void> Function(AiChat turn)? onLearn;
+  Future<void> Function(String chat, String me, String ai)? onLearn;
   Future<void> Function(AiChat chat)? onKeep;
   String Function(String q)? memory;
 
@@ -307,6 +323,10 @@ class Talk extends ChangeNotifier {
   DateTime _shotAt = DateTime(0);
   static const shotLife = Duration(minutes: 3);
   Timer? _shotTimer;
+
+  /// 这么久没再看，就把看屏幕的许可还给系统（安卓 14+ 那个小图标也跟着灭）
+  static const permitLife = Duration(minutes: 10);
+  Timer? _permitTimer;
   static DateTime Function() clock = DateTime.now;
 
   /// 面板上最多留多少行
@@ -339,6 +359,8 @@ class Talk extends ChangeNotifier {
         : '${AiConfig.notReadyWhy}。打开喵载 → 设置 → AI 助手 → AI 模型',
     cat: CatFood.on,
     fish: CatFood.on && !CatFood.cat,
+    canSay: host?.canSay ?? true,
+    canFree: host?.canFree ?? true,
     skin: skin(),
   );
 
@@ -392,11 +414,19 @@ class Talk extends ChangeNotifier {
     _push(now: true);
   }
 
+  /// 麦克风半路没了（来电话、别的 App 抢走）
+  void micLost() {
+    if (phase != TalkPhase.hearing && !(_live?.talking ?? false)) return;
+    unawaited(halt());
+    _err('麦克风被别的 App 拿走了，等它用完再说');
+  }
+
   /// 关窗口：麦克风、语音连接、没说完的话、刚才那一眼，全部停掉、忘掉
   Future<void> stop() async {
     final h = host;
     _halt();
     _forget();
+    _permitTimer?.cancel();
     draft = '';
     await _live?.close();
     _live = null;
@@ -479,7 +509,11 @@ class Talk extends ChangeNotifier {
     if (h == null) return null;
     _to(TalkPhase.looking);
     try {
-      final s = await h.look(TalkCfg.side);
+      // 语音模型那边一张图最多收 190 KB
+      final s = await h.look(
+        TalkCfg.side,
+        max: TalkCfg.live ? 185 * 1024 : 900 * 1024,
+      );
       if (run != _run) return null;
       if (s.black) {
         throw const TalkFail(
@@ -489,6 +523,11 @@ class Talk extends ChangeNotifier {
       _forget();
       _shot = s;
       _shotAt = clock();
+      _permitTimer?.cancel();
+      _permitTimer = Timer(
+        permitLife,
+        () => unawaited(_quiet(host?.unlook() ?? Future.value())),
+      );
       _shotTimer = Timer(shotLife, () {
         _forget();
         _push(now: true);
@@ -672,7 +711,7 @@ class Talk extends ChangeNotifier {
           e.code != 401 &&
           e.code != 429) {
         return '「${c.label}」多半看不了图。在 设置 → AI 助手 → 陪刷悬浮窗 里给「看图」换一个能看图的模型，'
-            '比如通义 qwen3-vl-plus、智谱 glm-4v、Kimi 视觉版。\n接口原话（${e.code}）：${e.message}';
+            '比如通义的 qwen3-vl-plus。\n接口原话（${e.code}）：${e.message}';
       }
       if (e.code == 401 || e.code == 403) {
         return '接口不认这个 Key（${e.code}），看看是不是填错了或者没钱了';
@@ -685,29 +724,32 @@ class Talk extends ChangeNotifier {
 
   /// 存进「AI 对话」；没看屏幕的才拿去写长记忆（死规矩 2）
   Future<void> _keep(TalkLine me, TalkLine ai, {required bool look}) async {
-    final u = AiMsg('user', look ? '👁 看了一眼屏幕：${me.text}' : me.text);
-    final a = AiMsg('assistant', ai.text);
-    if (TalkCfg.keep) {
-      final now = clock();
+    final now = clock();
+    var id = 'float';
+    if (TalkCfg.keep && onKeep != null) {
       final c = _chat ??= AiChat(
-        'talk-${now.microsecondsSinceEpoch}',
+        '${now.microsecondsSinceEpoch}',
         title: '陪刷 ${now.month}月${now.day}日',
       );
-      c.msgs.addAll([u, a]);
+      id = c.id;
+      c.msgs.addAll([
+        // 打上记号：以后在「AI 对话」里接着聊，长记忆也会跳过这一轮
+        AiMsg('user', me.text, name: look ? AiMsg.look : ''),
+        AiMsg('assistant', ai.text),
+      ]);
       c.ts = now.millisecondsSinceEpoch;
       try {
-        await onKeep?.call(c);
+        await onKeep!(c);
       } catch (e) {
         Oops.note('陪刷', '聊天记录没存上', e);
       }
     }
-    if (!look && TalkCfg.learn) {
-      unawaited(
-        onLearn
-            ?.call(AiChat('talk', msgs: [u, a]))
-            .catchError((Object e) => Oops.note('陪刷', '没能写进记忆', e)),
-      );
-    }
+    if (look || !TalkCfg.learn) return;
+    unawaited(
+      onLearn
+          ?.call(id, me.text, ai.text)
+          .catchError((Object e) => Oops.note('陪刷', '没能写进记忆', e)),
+    );
   }
 
   // ---------------- 说话 ----------------

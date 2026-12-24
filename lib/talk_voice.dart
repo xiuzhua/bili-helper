@@ -127,7 +127,7 @@ class SystemEar extends Ear {
     required void Function(double v) onLevel,
     required void Function() onQuiet,
     required void Function() onAsr,
-  }) => h.hear(onHalf);
+  }) => h.hear(onHalf, onLevel);
 
   @override
   Future<void> finish() => h.hearStop();

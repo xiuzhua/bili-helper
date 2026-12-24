@@ -509,14 +509,14 @@ class _TalkPanelState extends State<TalkPanel>
           on: v.live,
           onTap: () => widget.onAct('live', true),
         ),
-        if (v.live)
+        if (v.live && v.canFree)
           MzChip(
             '免提',
             icon: Icons.hearing_rounded,
             on: v.hands,
             onTap: () => widget.onAct('hands', !v.hands),
           )
-        else
+        else if (!v.live && v.canSay)
           MzChip(
             '念出来',
             icon: Icons.volume_up_rounded,

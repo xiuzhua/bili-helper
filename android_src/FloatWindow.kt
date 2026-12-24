@@ -403,8 +403,8 @@ class FloatWindow(
                         }
                     } else if (drag) {
                         // 面板拖到哪边，收起来小球就在哪边
-                        left = px + lp.width / 2 < sw / 2
-                        bx = if (left) dp(4) else sw - dp(BALL) - dp(4)
+                        this@FloatWindow.left = px + lp.width / 2 < sw / 2
+                        bx = if (this@FloatWindow.left) dp(4) else sw - dp(BALL) - dp(4)
                         by = py + dp(20)
                     }
                 }

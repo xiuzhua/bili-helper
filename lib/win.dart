@@ -87,6 +87,34 @@ class Win {
     }
   }
 
+  /// 陪刷：缩成右下角一块竖着的置顶小窗，用 [miniExit] 变回去
+  static Future<bool> talkEnter() async {
+    WinWatch.I.paused = true;
+    try {
+      _beforeMax = await windowManager.isMaximized();
+      if (_beforeMax) await windowManager.unmaximize();
+      final b = await windowManager.getBounds();
+      _before = _WinRect(b.left, b.top, b.width, b.height);
+      await windowManager.setMinimumSize(const Size(280, 320));
+      await windowManager.setAlwaysOnTop(true);
+      await windowManager.setSize(const Size(360, 520));
+      await windowManager.setAlignment(Alignment.bottomRight);
+      return true;
+    } catch (_) {
+      WinWatch.I.paused = false;
+      return false;
+    }
+  }
+
+  /// 拍屏幕的一瞬间自己先变透明，免得挡着
+  static Future<void> ghost(bool on) async {
+    try {
+      await windowManager.setOpacity(on ? 0 : 1);
+    } catch (_) {
+      // 老显卡驱动不支持就算了，拍到自己也没关系
+    }
+  }
+
   static Future<void> miniExit() async {
     try {
       await windowManager.setAlwaysOnTop(false);

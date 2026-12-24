@@ -51,8 +51,12 @@ object FloatHub {
     private var waitEye: ((String?) -> Unit)? = null
     private var waitOpen: MethodChannel.Result? = null
 
-    fun attach(ctx: Context, m: BinaryMessenger) {
+    /** 主界面，只用来退到后面 */
+    private var act = java.lang.ref.WeakReference<android.app.Activity>(null)
+
+    fun attach(ctx: android.app.Activity, m: BinaryMessenger) {
         app = ctx.applicationContext
+        act = java.lang.ref.WeakReference(ctx)
         main = MethodChannel(m, CH).apply { setMethodCallHandler(::onMain) }
     }
 
@@ -93,6 +97,7 @@ object FloatHub {
                     if (i != null) c.startActivity(i)
                     r.success(i != null)
                 }
+                "back" -> r.success(act.get()?.moveTaskToBack(true) ?: false)
                 "takeStart" -> {
                     r.success(wantStart)
                     wantStart = false
