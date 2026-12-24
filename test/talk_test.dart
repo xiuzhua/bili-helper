@@ -198,6 +198,19 @@ Future<void> until(bool Function() f, [String why = '']) async {
 }
 
 void main() {
+  test('公式进小条、念出来都不露符号', () {
+    expect(plainMath(r'像 $x^3$ 在 0 那儿'), '像 x³ 在 0 那儿');
+    expect(plainMath(r"$f'(x)=3x^2-6x$"), "f'(x)=3x²-6x");
+    expect(plainMath(r'$\frac{a+b}{2}\ge\sqrt{ab}$'), '(a+b)/2≥√(ab)');
+    expect(plainMath(r'\(x_1 \ne x_2\)，\[e^{2x}\]'), 'x1 ≠ x2，e^(2x)');
+    expect(plainMath(r'$\frac{\sqrt{3}}{2}$'), '√3/2');
+    expect(speakable(r'$x^2$ 和 $\frac{1}{2}$'), 'x的平方 和 2分之1');
+    expect(speakable(r'$\sqrt{2}$'), '根号2');
+    // 写到一半的先藏着；钱不是公式
+    expect(plainMath(r'先求 $\frac{1}{'), '先求 ');
+    expect(plainMath(r'卖 $5 一个'), r'卖 $5 一个');
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   late FakeApi api;
   late Fake h;

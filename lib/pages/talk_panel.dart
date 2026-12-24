@@ -181,10 +181,9 @@ String talkPeek(TalkVm v) {
   if (v.lines.isEmpty) return '';
   final l = v.lines.last;
   if (l.who == 'me') return v.busy ? '${v.phase.label}…' : '';
-  return l.text
-      .replaceAll(CatFood.tagRe, '')
-      .replaceAll(RegExp(r'[*`#>]+'), '')
-      .trim();
+  return plainMath(
+    l.text,
+  ).replaceAll(CatFood.tagRe, '').replaceAll(RegExp(r'[*`#>]+'), '').trim();
 }
 
 class TalkStrip extends StatelessWidget {

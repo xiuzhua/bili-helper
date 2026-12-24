@@ -1026,8 +1026,78 @@ class _Reader {
   }
 }
 
+const _tex = {
+  'times': '×', 'cdot': '·', 'div': '÷', 'pm': '±', 'le': '≤', 'leq': '≤', //
+  'ge': '≥', 'geq': '≥', 'ne': '≠', 'neq': '≠', 'approx': '≈', 'infty': '∞',
+  'pi': 'π', 'alpha': 'α', 'beta': 'β', 'theta': 'θ', 'omega': 'ω',
+  'lambda': 'λ', 'mu': 'μ', 'rho': 'ρ', 'Delta': 'Δ', 'delta': 'δ',
+  'to': '→', 'rightarrow': '→', 'Rightarrow': '⇒', 'in': '∈', 'cup': '∪',
+  'cap': '∩', 'angle': '∠', 'triangle': '△', 'degree': '°', 'circ': '°',
+  'left': '', 'right': '', 'displaystyle': '', 'text': '', 'mathrm': '',
+  'quad': ' ', 'qquad': ' ', 'ldots': '…', 'cdots': '…', 'dots': '…',
+};
+const _up = {
+  '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', //
+  '7': '⁷', '8': '⁸', '9': '⁹', '-': '⁻', '+': '⁺', 'n': 'ⁿ',
+};
+
+String _mathText(String m, bool say) {
+  var t = m;
+  // 一层层往外拆，最里面的先换
+  for (var i = 0; i < 4; i++) {
+    t = t
+        .replaceAllMapped(
+          RegExp(r'\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}'),
+          (x) {
+            if (say) return '${x[2]}分之${x[1]}';
+            String w(String v) =>
+                RegExp(r'[+\-\s=]').hasMatch(v.trim()) ? '($v)' : v;
+            return '${w(x[1]!)}/${w(x[2]!)}';
+          },
+        )
+        .replaceAllMapped(
+          RegExp(r'\\sqrt\s*\{([^{}]*)\}'),
+          (x) =>
+              say ? '根号${x[1]}' : '√${x[1]!.length > 1 ? '(${x[1]})' : x[1]}',
+        );
+  }
+  t = t.replaceAllMapped(RegExp(r'\^\s*(?:\{([^{}]*)\}|(\\?\w))'), (x) {
+    final e = (x[1] ?? x[2]!).trim();
+    if (say) {
+      return e == '2'
+          ? '的平方'
+          : e == r'\circ'
+          ? '度'
+          : '的$e次方';
+    }
+    if (e.isNotEmpty && e.split('').every(_up.containsKey)) {
+      return e.split('').map((c) => _up[c]).join();
+    }
+    return e.length > 1 && !e.startsWith(r'\') ? '^($e)' : '^$e';
+  });
+  return t
+      .replaceAll(RegExp(r'\\[,;:! ]'), ' ')
+      .replaceAllMapped(RegExp(r'\\([A-Za-z]+)'), (x) => _tex[x[1]] ?? x[1]!)
+      .replaceAll(RegExp(r'[{}_\\]'), '');
+}
+
+/// 小条和念出来都不会排公式：把 `$x^2$` 换成 x²（念的时候是「x的平方」）
+String plainMath(String s, {bool say = false}) {
+  if (!s.contains(r'$') && !s.contains(r'\')) return s;
+  var t = s.replaceAllMapped(
+    RegExp(
+      r'\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$([^$\n]+?)\$',
+    ),
+    (x) => _mathText(x[1] ?? x[2] ?? x[3] ?? x[4]!, say),
+  );
+  // 公式正写到一半：先别露出半截，等它写完
+  final cut = RegExp(r'(?:\$|\\\(|\\\[)[^$\n]*[\\^_{][^$\n]*$').firstMatch(t);
+  if (cut != null) t = t.substring(0, cut.start);
+  return t;
+}
+
 /// 念出来之前去掉表情标记、Markdown 符号和颜文字
-String speakable(String s) => s
+String speakable(String s) => plainMath(s, say: true)
     .replaceAll(CatFood.tagRe, '')
     .replaceAll(RegExp(r'```[\s\S]*?```'), '')
     .replaceAll(RegExp(r'[*_`#>|~]+'), '')
