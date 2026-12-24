@@ -69,7 +69,29 @@ object FloatHub {
         tell("start")
     }
 
-    fun overlayOk(c: Context) = Settings.canDrawOverlays(c)
+    /** 安卓 8 有个老毛病：刚给完权限，系统还说没给，要过一阵才改口。真放一个看不见的试试 */
+    fun overlayOk(c: Context): Boolean {
+        if (Settings.canDrawOverlays(c)) return true
+        if (Build.VERSION.SDK_INT !in 26..27) return false
+        val wm = c.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager
+        val v = android.view.View(c)
+        return try {
+            wm.addView(
+                v,
+                android.view.WindowManager.LayoutParams(
+                    0, 0, FloatWindow.type(),
+                    android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                        android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                    android.graphics.PixelFormat.TRANSPARENT,
+                ),
+            )
+            wm.removeViewImmediate(v)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     fun micOk(c: Context) =
         c.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
@@ -536,7 +558,10 @@ class FloatService : Service(), FloatWindow.Callback {
         engine = null
         if (FloatHub.svc === this) FloatHub.svc = null
         FloatHub.closed()
-        com.ryanheise.audioservice.AudioServicePlugin.holdEngine(false)
+        // 主引擎再留一小会儿，让它把聊天记录和记忆存完。这中间又开了就不放
+        FloatHub.post(1500) {
+            if (!FloatHub.on) com.ryanheise.audioservice.AudioServicePlugin.holdEngine(false)
+        }
     }
 
     override fun onConfigurationChanged(c: Configuration) {

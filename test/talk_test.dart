@@ -773,6 +773,22 @@ void main() {
       await TalkCfg.saveModels();
     });
 
+    test('清空全部数据以后，单独填的 Key 和用量都没了', () async {
+      TalkCfg.earSet = SideModel(
+        same: false,
+        base: 'b',
+        model: 'm',
+        key: 'sk-9',
+      );
+      await TalkCfg.saveModels();
+      TalkCost.addRaw(5, 5);
+      await Store.I.wipeAll();
+      await TalkCfg.load();
+      expect(TalkCfg.earSet.key, '');
+      expect(TalkCfg.earSet.model, '');
+      expect(TalkCost.today, 0);
+    });
+
     test('存档坏了也打得开', () async {
       await Store.I.setStr('talkCfg', '{"say":true,"eye":{"m":');
       await TalkCfg.load();

@@ -118,8 +118,10 @@ class TalkCtl {
         on.value = false;
         if (Talk.I.on) await Talk.I.stop();
       case 'start':
-        await ch.invokeMethod<bool>('takeStart');
-        await onTile?.call();
+        // 冷启动时 init 可能已经取过了，别开两遍
+        if (await ch.invokeMethod<bool>('takeStart') == true) {
+          await onTile?.call();
+        }
     }
   }
 
@@ -173,6 +175,7 @@ class TalkCtl {
   }
 
   static Future<void> close() async {
+    if (!on.value && !Talk.I.on) return;
     if (Plat.desktop) {
       await Talk.I.stop();
       on.value = false;

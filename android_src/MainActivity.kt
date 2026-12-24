@@ -67,7 +67,8 @@ class MainActivity : AudioServiceActivity() {
         // 从别的 App 分享进来时冷启动：先存着，等 Dart 准备好了来取
         if (savedInstanceState == null) {
             takeShare(intent)
-            if (intent?.getBooleanExtra(FLOAT, false) == true) FloatHub.wantStart = true
+            // 界面被划掉过、引擎还在的话 Dart 早就启动完了，不会再来取，所以也推一下
+            if (intent?.getBooleanExtra(FLOAT, false) == true) FloatHub.pushStart()
         }
     }
 

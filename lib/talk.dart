@@ -18,6 +18,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import 'ai.dart';
+import 'ai_usage.dart';
 import 'api.dart' show ApiError, friendly;
 import 'catfood.dart';
 import 'oops.dart';
@@ -852,7 +853,12 @@ class Talk extends ChangeNotifier {
         if (identical(_live, l) && host != null) _to(p);
       },
       onTurn: (look) => _liveTurn(look),
-      onUse: (i, o) => TalkCost.addRaw(i, o),
+      onUse: (i, o) {
+        TalkCost.addRaw(i, o);
+        if (i + o > 0) {
+          unawaited(AiUsage.add(c.model, inTok: i, outTok: o));
+        }
+      },
       onEnd: (why) {
         if (!identical(_live, l)) return;
         _live = null;
