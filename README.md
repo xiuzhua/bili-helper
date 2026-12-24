@@ -131,6 +131,8 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 
 部分代码移植 / 改写自 GPL-3.0 项目 link-downloader，因此整个项目同样使用 GPL-3.0：你可以自由使用、修改、再分发，但分发修改版时需要同样以 GPL-3.0 开源并保留版权与致谢信息。
 
+`assets/bigfish/` 里的图例外：它们按 **CC BY-NC-SA 4.0** 授权（署名、非商业、相同方式共享），不属于 GPL-3.0，见 [assets/bigfish/LICENSE.txt](assets/bigfish/LICENSE.txt)。
+
 ## 致谢
 
 字体：`fonts/` 下的 Noto Serif（Noto Project Authors）和思源宋体子集（Adobe）均为 SIL OFL 1.1，见 `fonts/OFL.txt`。
@@ -144,6 +146,7 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 | [nilaoda/BBDown](https://github.com/nilaoda/BBDown)、[yt-dlp](https://github.com/yt-dlp/yt-dlp) | 下载选项设计参考 |
 | [FFmpegKit](https://github.com/arthenica/ffmpeg-kit)（`ffmpeg_kit_flutter_new_audio`） | 音视频合并、转 MP3 |
 | [dart-fsrs](https://github.com/open-spaced-repetition/dart-fsrs)（MIT） | 错题和单词的复习间隔（`lib/spaced.dart`） |
+| [LLM-chan-stickers](https://github.com/ChengAoShen/LLM-chan-stickers)（CC BY-NC-SA 4.0，CatVinci Studio；角色原型 上善无形「溟月」，女仆鲸鱼娘造型 ZipZipPipe） | 大肥鱼模式的 Q 版图（`assets/bigfish/`，加了圆底和小图标）。同人形象，与 DeepSeek 官方无关 |
 | [flutter_math_fork](https://pub.dev/packages/flutter_math_fork)（Apache 2.0） | 显示数学公式（`lib/tex_view.dart`） |
 
 本工具仅调用 B站 网页公开接口，仅供个人学习使用；请遵守 B站 用户协议，不要用于刷量、骚扰他人或传播他人作品。

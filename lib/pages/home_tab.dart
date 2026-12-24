@@ -8,6 +8,7 @@ import '../gaokao.dart';
 import '../learn_along.dart' show LiveQuiz;
 import '../study_plan.dart';
 import '../batch.dart';
+import '../catfood.dart';
 import '../plat.dart';
 import '../logsafe.dart';
 import '../media.dart';
@@ -122,8 +123,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
   ];
 
   void _poke() {
-    _line = (_line + 1) % _says.length;
-    toast(context, _says[_line]);
+    final says = CatFood.pokes ?? _says;
+    _line = (_line + 1) % says.length;
+    toast(context, says[_line]);
   }
 
   @override

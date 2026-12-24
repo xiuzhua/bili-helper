@@ -34,6 +34,7 @@ import 'guide_page.dart';
 import 'dev_page.dart';
 import 'subs_page.dart';
 import 'theme_page.dart';
+import '../bigfish.dart';
 import '../catfood.dart';
 import '../audio_cache.dart';
 import '../dl_recover.dart';
@@ -1017,15 +1018,46 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         key: const ValueKey('themeEntry'),
       ),
     ]),
-    SettingGroup('猫粮模式', [
+    SettingGroup('看板娘', [
       _switch(
         '猫粮模式',
         '界面换成猫娘贴纸和口吻，AI 也会发表情包',
-        CatFood.on,
-        (v) => CatFood.on = v,
+        CatFood.cat,
+        (v) => CatFood.cat = v,
         icon: Icons.pets_rounded,
         keys: '猫娘 表情包 贴纸 看板娘',
       ),
+      _switch(
+        '大肥鱼模式',
+        'Q 版鲸鱼娘来陪你，AI 也换成她的口气。和猫粮模式只能开一个',
+        BigFish.on,
+        (v) => BigFish.on = v,
+        icon: Icons.water_drop_outlined,
+        keys: '鲸鱼娘 DS 娘 DeepSeek 拟人 表情包 贴纸 看板娘',
+      ),
+      if (BigFish.on)
+        _link(
+          Icons.brush_outlined,
+          '大肥鱼是谁画的',
+          '作者、出处和授权',
+          () => showDialog<void>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              scrollable: true,
+              icon: const CatSticker('hi', size: 88),
+              title: const Text('大肥鱼是谁画的'),
+              content: const SelectableText(BigFish.credits),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('知道了'),
+                ),
+              ],
+            ),
+          ),
+          keys: '画师 署名 授权 CC 大肥鱼',
+          key: const ValueKey('fishCredits'),
+        ),
     ]),
     // v1.2.0：自定义字体（字体文件只留在这台手机上）
     SettingGroup('字体', [

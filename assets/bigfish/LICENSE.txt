@@ -1,0 +1,21 @@
+这个文件夹里的图不属于喵载的 GPL-3.0，单独按 CC BY-NC-SA 4.0 授权：
+署名、非商业使用、相同方式共享。
+全文：https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.zh-hans
+
+角色和画图的人
+- 角色原型：上善无形（原创角色「溟月」）
+- 女仆鲸鱼娘造型：ZipZipPipe（https://space.bilibili.com/4168597）
+- 这套 Q 版图：CatVinci Studio，出自 LLM-chan-stickers
+  （https://github.com/ChengAoShen/LLM-chan-stickers，提交 beedc78，用 ChatGPT 的图像模型重绘）
+
+喵载改了什么
+- 加了浅蓝圆底、泡泡，和播放、音符、下载、放大镜、对勾、爱心、星星、饭碗、白板这些小图标
+- 抹掉了本子封面上几笔糊掉的字，缩放、裁剪成圆形，转成 WebP
+- peek.webp 是从半身照里裁出来的
+改过的图同样按 CC BY-NC-SA 4.0 授权。
+
+要注意
+- 只能用在不赚钱的地方。喵载要是收费、接广告，得先换掉这套图或者问过作者。
+- 这是爱好者做的同人形象，跟 DeepSeek（深度求索）官方没有关系，也没有得到它的认可。
+
+不想带这套图：删掉这个文件夹和 pubspec.yaml 里的 assets/bigfish/ 那一行就行，喵载照样能编译。

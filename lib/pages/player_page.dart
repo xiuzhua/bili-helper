@@ -1104,7 +1104,7 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
                       minimumSize: const Size(0, 48),
                     ),
                     icon: const Icon(Icons.headphones_rounded, size: 20),
-                    label: Text(CatFood.on ? '只听声音喵' : '只听声音'),
+                    label: Text(CatFood.cat ? '只听声音喵' : '只听声音'),
                     onPressed: () async {
                       await _c?.pause();
                       final v = widget.video!;

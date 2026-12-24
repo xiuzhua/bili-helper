@@ -53,6 +53,7 @@ flutter:
   assets:
     - assets/tray.ico
     - assets/catfood/
+    - assets/bigfish/
     - assets/miao/
     - assets/certs/
   fonts:

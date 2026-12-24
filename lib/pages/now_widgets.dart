@@ -539,7 +539,7 @@ class NowCover extends StatelessWidget {
     final p = coverProvider(cover);
     final empty = CatFood.on
         ? ColoredBox(
-            color: const Color(0xFFFEFAF6),
+            color: CatFood.paper,
             child: Image.asset(CatFood.asset('audio'), fit: BoxFit.contain),
           )
         : CustomPaint(

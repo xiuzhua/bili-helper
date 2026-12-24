@@ -400,7 +400,7 @@ class EarsBorder extends ShapeBorder {
       EarsBorder(radius: radius * t, ear: ear * t, side: side.scale(t));
 }
 
-/// 从卡片边上探头的橘猫（App 图标里那只）。点一下会弹一下，[onTap] 可以让它说句话
+/// 从卡片边上探头的橘猫（App 图标里那只；大肥鱼模式换成鲸鱼娘）。点一下会弹一下，[onTap] 可以让它说句话
 class MzPeek extends StatefulWidget {
   final double width;
   final VoidCallback? onTap;
@@ -445,15 +445,18 @@ class _MzPeekState extends State<MzPeek> with SingleTickerProviderStateMixin {
           height: h,
           child: AnimatedBuilder(
             animation: _c,
-            child: Image.asset(
-              'assets/miao/peek.webp',
-              width: widget.width,
-              cacheWidth: 468,
-              fit: BoxFit.fitWidth,
-              alignment: Alignment.topCenter,
-              filterQuality: FilterQuality.medium,
-              excludeFromSemantics: true,
-              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+            child: ListenableBuilder(
+              listenable: CatFood.any,
+              builder: (_, _) => Image.asset(
+                CatFood.peek,
+                width: widget.width,
+                cacheWidth: 468,
+                fit: BoxFit.fitWidth,
+                alignment: Alignment.topCenter,
+                filterQuality: FilterQuality.medium,
+                excludeFromSemantics: true,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
             ),
             builder: (_, child) => FractionalTranslation(
               translation: Offset(
@@ -1388,15 +1391,15 @@ class MzEmpty extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final h = hue ?? context.mz.find;
-    return ValueListenableBuilder<bool>(
-      valueListenable: CatFood.mode,
-      builder: (context, cat, _) => Padding(
+    return ListenableBuilder(
+      listenable: CatFood.any,
+      builder: (context, _) => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             StaggerIn(
-              child: cat
+              child: CatFood.on
                   ? ClipRRect(
                       borderRadius: BorderRadius.circular(Rd.xl),
                       child: CatSticker(sticker, size: 148),
@@ -1420,7 +1423,7 @@ class MzEmpty extends StatelessWidget {
             StaggerIn(
               index: 1,
               child: Text(
-                cat ? CatFood.say(title) : title,
+                CatFood.say(title),
                 textAlign: TextAlign.center,
                 style: Ty.card(context),
               ),

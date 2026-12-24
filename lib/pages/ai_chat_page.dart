@@ -46,7 +46,7 @@ class _AiChatViewState extends State<AiChatView> {
 
   /// 往上翻了多远才出「回到最新」
   bool _away = false;
-  final String _hello = aiGreeting();
+  final String _hello = CatFood.hello ?? aiGreeting();
 
   @override
   void initState() {
@@ -1016,7 +1016,7 @@ class _AiChatViewState extends State<AiChatView> {
 }
 
 /// 极简 Markdown：标题 / 列表 / **粗体** / `代码`，够看就行（不引第三方包）
-/// v1.4 猫粮模式：AI 回复里的 [喵:开心] 换成贴纸；模式关着就把标记去掉
+/// v1.4 猫粮模式：AI 回复里的 [喵:开心]（大肥鱼是 [鱼:开心]）换成贴纸；模式关着就把标记去掉
 Widget _catMd(String text) {
   if (!CatFood.tagRe.hasMatch(text)) return MdView(text);
   if (!CatFood.on) return MdView(CatFood.strip(text));
