@@ -1,13 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../batch.dart';
 import '../devtools.dart';
+import '../gesture/gesture_ctl.dart';
 import '../logsafe.dart';
 import '../native.dart';
 import '../store.dart';
 import '../widgets.dart';
 import '../adapt.dart';
+import 'gesture_page.dart';
 
 /// v1.2.0：开发者选项（设置 → 本机与账号 → 版本号点 7 次打开）
 /// 只放排查问题用的东西：日志、崩溃记录、缓存。不能改接口地址之类会出事的东西。
@@ -134,6 +138,25 @@ class _DevPageState extends State<DevPage> {
             dense: true,
             title: Text('排查问题用。导出 / 复制的内容会把 Cookie、签名、令牌这类登录信息换成 ***。'),
           ),
+          _sec('试验中的功能', [
+            ListTile(
+              leading: const Icon(Icons.waving_hand_outlined),
+              title: const Text('隔空手势'),
+              subtitle: Text(
+                GestureCtl.I.enabled
+                    ? '开着：放歌、放视频时认手势'
+                    : '关着。对着摄像头比手势，暂停、切歌、调音量',
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(builder: (_) => const GesturePage()),
+                );
+                if (mounted) setState(() {});
+              },
+            ),
+          ]),
           _sec('日志', [
             ListTile(
               leading: const Icon(Icons.article_outlined),
@@ -208,6 +231,8 @@ class _DevPageState extends State<DevPage> {
               title: const Text('关闭开发者选项'),
               subtitle: const Text('想再打开：版本号再点 7 次'),
               onTap: () {
+                // 开关跟着藏起来了，摄像头也要跟着停
+                unawaited(GestureCtl.I.turn(false));
                 Store.I.devMode = false;
                 Navigator.pop(context);
               },

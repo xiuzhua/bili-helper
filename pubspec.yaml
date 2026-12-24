@@ -38,6 +38,11 @@ dependencies:
   # v1.7.3：错题和单词的复习间隔（MIT）、公式显示（Apache 2.0）
   fsrs: ^2.0.1
   flutter_math_fork: ^0.7.4
+  # 隔空手势（开发者选项里，默认关）：认手的 LiteRT（谷歌，Apache 2.0），
+  # 开手机摄像头（Flutter 官方，BSD），开电脑摄像头（MIT，只有 Windows 用）
+  flutter_litert: ^4.5.0
+  camera: ^0.12.2
+  camera_desktop: ^3.0.0
 # v1.7.1：用仓库里改过的 audio_service（third_party/audio_service，MIT）：
 # 安卓 9 及以下（比如小米 6）系统媒体通知没有进度条，改成自己画的带进度条的通知
 dependency_overrides:
@@ -55,6 +60,8 @@ flutter:
     - assets/catfood/
     - assets/miao/
     - assets/certs/
+    # 隔空手势的四个模型（Google MediaPipe，Apache 2.0），来源在里面的 README.txt
+    - assets/hand/
   fonts:
     - family: BiliSerif
       fonts:

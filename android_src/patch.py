@@ -42,8 +42,20 @@ for p in [
     'ACCESS_WIFI_STATE',  # v1.3.0：投屏找设备
     'CHANGE_WIFI_MULTICAST_STATE',  # v1.3.0：投屏找设备（SSDP 多播）
     'REQUEST_INSTALL_PACKAGES',  # v1.5：检查更新后打开系统安装界面（还是要用户自己点安装）
+    'CAMERA',  # 隔空手势：默认关，拨开关时才向用户要
 ]:
     s = add_perm(s, p)
+
+# camera 插件自己也写了「写存储」权限，上限是 28，和喵载的 29 对不上，不说清楚听谁的就编不过
+s = re.sub(
+    r'(<uses-permission android:name="android\.permission\.WRITE_EXTERNAL_STORAGE"[^>]*?)\s*/>',
+    lambda m: m.group(0)
+    if 'tools:replace' in m.group(0)
+    else m.group(1) + ' tools:replace="android:maxSdkVersion"/>',
+    s,
+)
+if 'xmlns:tools' not in s:
+    s = s.replace('<manifest ', '<manifest xmlns:tools="http://schemas.android.com/tools" ', 1)
 
 if 'BiliFileProvider' not in s:
     provider = (
@@ -159,6 +171,12 @@ xml_dir.mkdir(parents=True, exist_ok=True)
     encoding='utf-8',
 )
 print('bili_file_paths.xml written')
+
+# 隔空手势：认手只用处理器算，显卡那块用不上，不打进包里（省 3 MB 多）
+gp = pathlib.Path('android/gradle.properties')
+t = gp.read_text(encoding='utf-8')
+if 'flutterLitert.bundleGpuAccelerator' not in t:
+    gp.write_text(t.rstrip() + '\nflutterLitert.bundleGpuAccelerator=false\n', encoding='utf-8')
 
 # 4. androidx.core
 g = app / 'build.gradle.kts'

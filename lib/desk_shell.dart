@@ -266,12 +266,19 @@ class DeskMedia {
   VideoPlayerController? _video;
   Map<String, Object> _videoInfo = const {};
 
+  /// 正在看的视频，手机上也记（隔空手势要管它）。[nextVideo] 有下一集时才有
+  static VideoPlayerController? nowVideo;
+  static VoidCallback? nextVideo;
+
   void video(
     VideoPlayerController c, {
     required String title,
     String up = '',
     String cover = '',
+    VoidCallback? next,
   }) {
+    nowVideo = c;
+    nextVideo = next;
     if (!Plat.desktop) return;
     _video?.removeListener(later);
     _video = c..addListener(later);
@@ -280,6 +287,7 @@ class DeskMedia {
   }
 
   void videoGone(VideoPlayerController? c) {
+    if (c != null && identical(nowVideo, c)) nowVideo = nextVideo = null;
     if (c == null || !identical(_video, c)) return;
     c.removeListener(later);
     _video = null;

@@ -145,5 +145,8 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 | [FFmpegKit](https://github.com/arthenica/ffmpeg-kit)（`ffmpeg_kit_flutter_new_audio`） | 音视频合并、转 MP3 |
 | [dart-fsrs](https://github.com/open-spaced-repetition/dart-fsrs)（MIT） | 错题和单词的复习间隔（`lib/spaced.dart`） |
 | [flutter_math_fork](https://pub.dev/packages/flutter_math_fork)（Apache 2.0） | 显示数学公式（`lib/tex_view.dart`） |
+| [Google MediaPipe](https://github.com/google-ai-edge/mediapipe)（Apache 2.0） | 隔空手势：四个认手模型（`assets/hand/`），怎么接模型是照它的源码写的（`lib/gesture/hand_net.dart`） |
+| [flutter_litert](https://github.com/google-ai-edge/flutter_litert)（Apache 2.0） | 在本机跑上面的模型 |
+| [camera](https://pub.dev/packages/camera)（BSD）、[camera_desktop](https://github.com/hugocornellier/camera_desktop)（MIT） | 隔空手势：开手机 / 电脑的摄像头 |
 
 本工具仅调用 B站 网页公开接口，仅供个人学习使用；请遵守 B站 用户协议，不要用于刷量、骚扰他人或传播他人作品。

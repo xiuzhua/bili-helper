@@ -56,6 +56,7 @@ import 'sleep_timer.dart';
 import 'pages/bedtime_page.dart';
 import 'pages/focus_page.dart';
 import 'pages/gaokao_page.dart';
+import 'pages/gesture_page.dart';
 import 'pages/guide_page.dart';
 import 'pages/lesson_page.dart';
 import 'pages/notebook_page.dart';
@@ -73,6 +74,8 @@ import 'desk_keys.dart';
 import 'zh_text.dart';
 import 'desk_shell.dart';
 import 'online.dart';
+import 'gesture/gesture_ctl.dart';
+import 'gesture/gesture_veil.dart';
 
 Future<void> main([List<String> args = const []]) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -132,6 +135,7 @@ Future<void> main([List<String> args = const []]) async {
   if (Plat.desktop) unawaited(DeskTray.I.refreshAutoStart());
   AudioHub.onPlayed = (e) => unawaited(Music.I.played(Music.idOf(e)));
   unawaited(StudyFocus.I.resume()); // v1.5：上次没结束的专注接着算
+  GestureCtl.I.start(); // 隔空手势：没开就什么都不做
 }
 
 DateTime? _failAt;
@@ -209,7 +213,10 @@ class BiliHelperApp extends StatelessWidget {
             child: AnnotatedRegion<SystemUiOverlayStyle>(
               value: overlayOf(context),
               child: DropVeil(
-                child: SideInset(child: child ?? const SizedBox.shrink()),
+                child: GestureVeil(
+                  onTap: () => GesturePage.show(appNav.currentState),
+                  child: SideInset(child: child ?? const SizedBox.shrink()),
+                ),
               ),
             ),
           ),
