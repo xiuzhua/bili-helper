@@ -139,6 +139,21 @@ void main() {
     LoginWatch.I.hide();
   });
 
+  testWidgets('上次闪退过：进主页问一次，下次打开不再问（v1.8）', (t) async {
+    await Store.I.setInteger('crashTodo', 2);
+    await _boot(t);
+    expect(find.text('上次喵载突然关掉了'), findsOneWidget);
+    expect(_dock(t), isNotNull, reason: '主页照常在后面');
+    await t.tap(find.text('不用了'));
+    await _settle(t);
+    expect(find.text('上次喵载突然关掉了'), findsNothing);
+    await _close(t);
+    await _boot(t);
+    expect(find.text('上次喵载突然关掉了'), findsNothing);
+    expect(t.takeException(), isNull);
+    await _close(t);
+  });
+
   testWidgets('底栏五个标签都能去，返回键先回主页', (t) async {
     await _boot(t);
     expect(_dock(t).index, 0);
