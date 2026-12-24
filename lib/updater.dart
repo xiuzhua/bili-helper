@@ -21,8 +21,8 @@ class UpdateInfo {
   final String apk;
   final String sha256;
 
-  /// 电脑版压缩包名字（可能没有）
-  final String win;
+  /// 电脑版压缩包、安装包的名字（可能没有）
+  final String win, setup;
   const UpdateInfo({
     required this.tag,
     required this.version,
@@ -30,6 +30,7 @@ class UpdateInfo {
     this.apk = '',
     this.sha256 = '',
     this.win = '',
+    this.setup = '',
   });
 
   static UpdateInfo? fromJson(Object? j) {
@@ -47,6 +48,7 @@ class UpdateInfo {
       apk: safe('${j['apk'] ?? ''}'),
       sha256: RegExp(r'^[0-9a-f]{64}$').hasMatch(sha) ? sha : '',
       win: safe('${j['win'] ?? ''}'),
+      setup: safe('${j['setup'] ?? ''}'),
     );
   }
 }
@@ -215,10 +217,19 @@ class Updater {
   static Future<String> sha256Of(String path) async =>
       (await sha256.bind(File(path).openRead()).first).toString();
 
-  /// 电脑版：用浏览器打开压缩包的镜像下载地址
-  String? winUrl(UpdateInfo info) {
-    if (!Plat.desktop || info.win.isEmpty) return null;
-    return assetUrl(Store.I.str('updVia', mirrors.first), info.tag, info.win);
+  /// 是用安装包装的，还是压缩包解开就用的（旁边有没有卸载程序）
+  static bool get installed => File(
+    '${File(Platform.resolvedExecutable).parent.path}/uninstall.exe',
+  ).existsSync();
+
+  /// 电脑版：用浏览器打开的镜像下载地址。装的给安装包，解压的给压缩包
+  String? winUrl(UpdateInfo info, {bool? setup}) {
+    if (!Plat.desktop) return null;
+    final name = (setup ?? installed) && info.setup.isNotEmpty
+        ? info.setup
+        : info.win;
+    if (name.isEmpty) return null;
+    return assetUrl(Store.I.str('updVia', mirrors.first), info.tag, name);
   }
 
   static Object? _decode(String s) {

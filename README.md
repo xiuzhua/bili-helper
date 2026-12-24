@@ -8,7 +8,7 @@ B站 视频下载、听歌和学习工具，有安卓版和 Windows 测试版。
 
 到 [Releases](../../releases) 下载最新的 `bili-helper-vX.Y.Z.apk`。各版本签名相同，可以直接覆盖安装。
 
-**电脑版（测试，v1.2.0 起）**：Windows 10 / 11（64 位）。打了版本标签的在 Releases 里下 `bili-helper-vX.Y.Z-windows-x64.zip`；测试包在 Actions 最新一次运行的 `bili-helper-windows-…` 里，解压后双击 `bili_helper.exe`。不登录也能用；不支持 Windows 7 / 8（Flutter 3.20 起不再支持）。
+**电脑版（测试，v1.2.0 起）**：Windows 10 / 11（64 位）。有安装包和压缩包两种，存档通用。安装包：Releases 里的 `miaozai-vX.Y.Z-setup.exe`，或 Actions 里的 `miaozai-setup-…`，只装给自己用，不要管理员权限；没买签名证书，Windows 第一次会拦一下，点「更多信息」→「仍要运行」。压缩包：Releases 里的 `bili-helper-vX.Y.Z-windows-x64.zip`，或 Actions 里的 `bili-helper-windows-…`，解压后双击 `bili_helper.exe`。不登录也能用；不支持 Windows 7 / 8（Flutter 3.20 起不再支持）。
 
 ## 使用说明
 
@@ -138,7 +138,8 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 | 项目 | 用到的地方 |
 |:--|:--|
 | [MoyerZhang-Claude/link-downloader](https://github.com/MoyerZhang-Claude/link-downloader)（GPL-3.0） | 多连接分段下载 / 测速选 CDN / 续传（`lib/fastdl.dart`）、日志打码（`lib/logsafe.dart`）、前台下载服务（`DownloadService.kt`）、Keystore 加密（`SecureStore.kt`）、解码能力检测（`MediaCaps.kt`）、分享入口和电池优化引导的做法 |
-| [bggRGjQaUbCoE/PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus) | B站 接口写法参考：DASH 取流、wbi 签名、推荐 / 搜索、@ 评论 |
+| [bggRGjQaUbCoE/PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus) | B站 接口写法参考：DASH 取流、wbi 签名、推荐 / 搜索、@ 评论；电脑版只开一个、关 Impeller 的思路 |
+| [namidaco/namida](https://github.com/namidaco/namida) | 电脑版播放键和播放卡片、任务栏进度、拖文件进窗口、安装包的思路（代码是自己写的，在 `windows_src/`） |
 | [SocialSisterYi/bilibili-API-collect](https://github.com/SocialSisterYi/bilibili-API-collect) | 接口文档、wbi 签名测试向量 |
 | [nilaoda/BBDown](https://github.com/nilaoda/BBDown)、[yt-dlp](https://github.com/yt-dlp/yt-dlp) | 下载选项设计参考 |
 | [FFmpegKit](https://github.com/arthenica/ffmpeg-kit)（`ffmpeg_kit_flutter_new_audio`） | 音视频合并、转 MP3 |
