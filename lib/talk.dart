@@ -1021,7 +1021,8 @@ class _Reader {
 }
 
 /// 念出来之前去掉表情标记、Markdown 符号和颜文字
-String speakable(String s) => CatFood.strip(s)
+String speakable(String s) => s
+    .replaceAll(CatFood.tagRe, '')
     .replaceAll(RegExp(r'```[\s\S]*?```'), '')
     .replaceAll(RegExp(r'[*_`#>|~]+'), '')
     .replaceAll(RegExp(r'\[(.*?)\]\(.*?\)'), r'$1')

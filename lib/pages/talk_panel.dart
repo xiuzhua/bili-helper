@@ -181,7 +181,10 @@ String talkPeek(TalkVm v) {
   if (v.lines.isEmpty) return '';
   final l = v.lines.last;
   if (l.who == 'me') return v.busy ? '${v.phase.label}…' : '';
-  return CatFood.strip(l.text).replaceAll(RegExp(r'[*`#>]+'), '').trim();
+  return l.text
+      .replaceAll(CatFood.tagRe, '')
+      .replaceAll(RegExp(r'[*`#>]+'), '')
+      .trim();
 }
 
 class TalkStrip extends StatelessWidget {
@@ -674,7 +677,11 @@ class _TalkPanelState extends State<TalkPanel>
           if (p.sticker != null && CatFood.on)
             CatSticker(p.sticker!, size: 72)
           else if ((p.text ?? '').trim().isNotEmpty)
-            MdView(p.text!.trim(), fontSize: 14.5),
+            // 模型偶尔会自己编一个没有的表情，别把方括号露出来
+            MdView(
+              p.text!.replaceAll(CatFood.tagRe, '').trim(),
+              fontSize: 14.5,
+            ),
       ],
     );
   }

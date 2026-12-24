@@ -146,6 +146,8 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 | [nilaoda/BBDown](https://github.com/nilaoda/BBDown)、[yt-dlp](https://github.com/yt-dlp/yt-dlp) | 下载选项设计参考 |
 | [FFmpegKit](https://github.com/arthenica/ffmpeg-kit)（`ffmpeg_kit_flutter_new_audio`） | 音视频合并、转 MP3 |
 | [dart-fsrs](https://github.com/open-spaced-repetition/dart-fsrs)（MIT） | 错题和单词的复习间隔（`lib/spaced.dart`） |
+| [EverTranslator](https://github.com/firemaples/EverTranslator)（GPL-3.0）、[flutter_overlay_window](https://github.com/X-SLAYER/flutter_overlay_window)（MIT） | 陪刷悬浮窗：小球吸边、截屏许可反复用、另开一个引擎画悬浮窗的思路（代码是自己写的，在 `FloatWindow.kt`、`ScreenEye.kt`、`FloatService.kt`） |
+| [RokidAIAssistant](https://github.com/zero2005x/RokidAIAssistant)、[opendroid](https://github.com/yashab-cyber/opendroid)、[xiaozhi-android-client](https://github.com/TOM88812/xiaozhi-android-client)（都是 Apache-2.0），[RikkaHub](https://github.com/rikkahub/rikkahub)（AGPL-3.0，只看思路） | 陪刷的录音、听写和语音模型怎么开、怎么停（代码是自己写的，在 `FloatEar.kt`、`lib/talk_voice.dart`） |
 | [LLM-chan-stickers](https://github.com/ChengAoShen/LLM-chan-stickers)（CC BY-NC-SA 4.0，CatVinci Studio；角色原型 上善无形「溟月」，女仆鲸鱼娘造型 ZipZipPipe） | 大肥鱼模式的 Q 版图（`assets/bigfish/`，加了圆底和小图标）。同人形象，与 DeepSeek 官方无关 |
 | [flutter_math_fork](https://pub.dev/packages/flutter_math_fork)（Apache 2.0） | 显示数学公式（`lib/tex_view.dart`） |
 

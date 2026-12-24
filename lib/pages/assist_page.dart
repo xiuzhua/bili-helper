@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
+import 'talk_page.dart';
 import '../api.dart';
 import '../ai.dart';
 import '../ai_assist.dart';
@@ -65,6 +66,13 @@ class AssistHubPage extends StatelessWidget {
                 '深度调研',
                 '一个题目 → 搜 B站 → 读字幕 → 带出处的调研报告',
                 const ResearchPage(),
+              ),
+              tile(
+                Icons.picture_in_picture_alt_rounded,
+                z.music,
+                '陪刷悬浮窗',
+                '刷 B站 时浮在旁边，打字、说话都能聊，点一下看一眼屏幕',
+                const TalkPage(),
               ),
               tile(
                 Icons.manage_search_rounded,
