@@ -59,6 +59,9 @@ class GestureJudge {
   /// 大拇指一直竖着：隔这么久再调一格
   static const repeat = 500;
 
+  /// 举一次最多加这么多格，还要就放下再举。万一认错了，也不会一路冲到最响
+  static const most = 5;
+
   /// 手放下多久以后，同一个手势能再认一次
   static const rest = 600;
 
@@ -69,7 +72,7 @@ class GestureJudge {
   /// 刚做过的，手还没放下
   Sign _spent = Sign.none;
   int _spentSeen = 0;
-  int _nextRepeat = 0;
+  int _nextRepeat = 0, _steps = 0;
 
   /// 正在比的手势撑到几成了，0~1。界面上的圈靠它
   double progress = 0;
@@ -119,7 +122,9 @@ class GestureJudge {
       // 音量可以一直竖着一直调，别的做一次就够了
       if (act != GestureAct.louder && act != GestureAct.softer) return null;
       if (ms < _nextRepeat) return null;
+      if (act == GestureAct.louder && _steps >= most) return null;
       _nextRepeat = ms + repeat;
+      _steps++;
       return act;
     }
     final need = holdOf(act);
@@ -128,6 +133,7 @@ class GestureJudge {
     _spent = g.sign;
     _spentSeen = ms;
     _nextRepeat = ms + repeat;
+    _steps = 1;
     return act;
   }
 

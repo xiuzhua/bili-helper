@@ -221,6 +221,54 @@ void main() {
       expect(did.length, inInclusiveRange(4, 5));
     });
 
+    test('认错了也不会一路冲到最响：举一次最多加五格，放下再举才接着加', () {
+      final j = GestureJudge();
+      expect(
+        _run(j, 0, 20000, (_) => _g(Sign.up)),
+        List.filled(GestureJudge.most, GestureAct.louder),
+      );
+      expect(_run(j, 20000, 21000, (_) => null), isEmpty);
+      expect(_run(j, 21000, 22000, (_) => _g(Sign.up)), isNotEmpty);
+      // 往下没这个限制
+      expect(
+        _run(GestureJudge(), 0, 20000, (_) => _g(Sign.down)).length,
+        greaterThan(20),
+      );
+    });
+
+    test('大拇指得真的翘着：手自然垂着、大拇指贴着腿的不算', () {
+      // 手腕在 0，中指根在 9；大拇指尖是 4，别的指尖是 8 12 16 20
+      List<double> hand(
+        double wrist,
+        double thumb,
+        double knuckle,
+        double tips,
+      ) {
+        final p = List.filled(63, 0.0);
+        for (var i = 0; i < 21; i++) {
+          p[i * 3] = i == 0 ? 0 : 40;
+          p[i * 3 + 1] = switch (i) {
+            0 => wrist,
+            4 => thumb,
+            1 || 2 || 3 => (wrist + thumb) / 2,
+            8 || 12 || 16 || 20 => tips,
+            _ => knuckle,
+          };
+        }
+        return p;
+      }
+
+      final hang = hand(0, 70, 80, 150); // 手腕在上，手指朝下
+      final up = hand(60, -40, 20, 40), down = hand(-60, 90, -20, 10);
+      expect(HandNet.thumbOut(Sign.up, up), isTrue);
+      expect(HandNet.thumbOut(Sign.down, down), isTrue);
+      expect(HandNet.thumbOut(Sign.up, hang), isFalse);
+      expect(HandNet.thumbOut(Sign.down, hang), isFalse);
+      expect(HandNet.thumbOut(Sign.up, down), isFalse);
+      expect(HandNet.thumbOut(Sign.down, up), isFalse);
+      expect(HandNet.thumbOut(Sign.palm, hang), isTrue);
+    });
+
     test('竖食指、我爱你这些不管', () {
       final j = GestureJudge();
       expect(_run(j, 0, 3000, (_) => _g(Sign.point)), isEmpty);

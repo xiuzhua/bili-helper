@@ -282,6 +282,7 @@ class HandNet {
     for (var i = 1; i < 8; i++) {
       if (p[i] > p[best]) best = i;
     }
+    if (!thumbOut(Sign.values[best], px)) best = 0;
     final pts = Float32List(42);
     for (var i = 0; i < 21; i++) {
       pts[i * 2] = px[i * 3] / f.w;
@@ -302,6 +303,24 @@ class HandNet {
       y: (px[1] + px[16] + px[52]) / 3 / unit,
       next: _follow(px),
     );
+  }
+
+  /// 大拇指朝上，指尖得是整只手最高的一处；朝下就得是最低的。
+  /// 手自然垂着、大拇指贴着腿，模型有时也说「朝上」，音量就自己往上爬了，这里拦住。
+  /// [px] 是 21 个关节，x y z 挨着放，y 往下变大。别的手势一律放行
+  static bool thumbOut(Sign s, List<double> px) {
+    if (s != Sign.up && s != Sign.down) return true;
+    final dir = s == Sign.up ? -1 : 1;
+    final long = math.sqrt(
+      math.pow(px[27] - px[0], 2) + math.pow(px[28] - px[1], 2),
+    );
+    final tip = px[13] * dir - long * .1;
+    for (var i = 0; i < 21; i++) {
+      // 1 到 4 是大拇指自己
+      if (i >= 1 && i <= 4) continue;
+      if (px[i * 3 + 1] * dir > tip) return false;
+    }
+    return true;
   }
 
   /// 挪到手腕是原点、最长的一边是 1。远近、在哪都不影响认手势

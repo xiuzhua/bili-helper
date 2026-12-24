@@ -150,7 +150,7 @@ class _GesturePageState extends State<GesturePage> {
                     '离镜头两米以内最稳，三米开外常常看不见。',
                     '太暗、背对着窗户都会认不出来。',
                     Plat.words('要停在喵载里，锁屏或者切到别的 App 就不认了。'),
-                    '大拇指一直竖着，音量会一格一格接着变。',
+                    '大拇指一直竖着，音量会一格一格接着变。往上一次最多五格，还要就放下再举。',
                   ])
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 4),
