@@ -240,6 +240,16 @@ class Native {
     }
   }
 
+  /// 媒体音量加 / 减一格，返回现在是百分之几。电脑版、调不了时返回 null
+  static Future<int?> volumeStep(bool up) async {
+    if (Plat.desktop) return null;
+    try {
+      return await _c.invokeMethod<int>('volumeStep', {'up': up});
+    } catch (_) {
+      return null; // 原生没接上就让喵载自己调
+    }
+  }
+
   // ---------- v1.3.0：投屏找设备要临时打开多播 ----------
   static Future<void> multicastLock(bool on) async {
     try {

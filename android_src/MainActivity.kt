@@ -14,6 +14,7 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -204,6 +205,8 @@ class MainActivity : AudioServiceActivity() {
                         if (f == null) null else android.os.StatFs(f.path).availableBytes
                     }
                     "metered" -> result.success(metered())
+                    // 隔空手势：大拇指调音量，和按音量键一样
+                    "volumeStep" -> result.success(volumeStep(call.argument<Boolean>("up") ?: true))
                     "multicastLock" -> {
                         multicast(call.argument<Boolean>("on") ?: false)
                         result.success(null)
@@ -260,6 +263,18 @@ class MainActivity : AudioServiceActivity() {
                 result.error("ERR", e.message ?: e.toString(), null)
             }
         }
+    }
+
+    /** 媒体音量加 / 减一格，返回现在百分之几 */
+    private fun volumeStep(up: Boolean): Int {
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val s = AudioManager.STREAM_MUSIC
+        am.adjustStreamVolume(
+            s,
+            if (up) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
+            AudioManager.FLAG_SHOW_UI,
+        )
+        return am.getStreamVolume(s) * 100 / maxOf(1, am.getStreamMaxVolume(s))
     }
 
     // ---------------- v1.3.0：画中画 ----------------

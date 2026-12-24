@@ -150,5 +150,8 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 | [RokidAIAssistant](https://github.com/zero2005x/RokidAIAssistant)、[opendroid](https://github.com/yashab-cyber/opendroid)、[xiaozhi-android-client](https://github.com/TOM88812/xiaozhi-android-client)（都是 Apache-2.0），[RikkaHub](https://github.com/rikkahub/rikkahub)（AGPL-3.0，只看思路） | 陪刷的录音、听写和语音模型怎么开、怎么停（代码是自己写的，在 `FloatEar.kt`、`lib/talk_voice.dart`） |
 | [LLM-chan-stickers](https://github.com/ChengAoShen/LLM-chan-stickers)（CC BY-NC-SA 4.0，CatVinci Studio；角色原型 上善无形「溟月」，女仆鲸鱼娘造型 ZipZipPipe） | 大肥鱼模式的 Q 版图（`assets/bigfish/`，加了圆底和小图标）。同人形象，与 DeepSeek 官方无关 |
 | [flutter_math_fork](https://pub.dev/packages/flutter_math_fork)（Apache 2.0） | 显示数学公式（`lib/tex_view.dart`） |
+| [Google MediaPipe](https://github.com/google-ai-edge/mediapipe)（Apache 2.0） | 隔空手势：四个认手模型（`assets/hand/`），怎么接模型是照它的源码写的（`lib/gesture/hand_net.dart`） |
+| [flutter_litert](https://github.com/google-ai-edge/flutter_litert)（Apache 2.0） | 在本机跑上面的模型 |
+| [camera](https://pub.dev/packages/camera)（BSD）、[camera_desktop](https://github.com/hugocornellier/camera_desktop)（MIT） | 隔空手势：开手机 / 电脑的摄像头 |
 
 本工具仅调用 B站 网页公开接口，仅供个人学习使用；请遵守 B站 用户协议，不要用于刷量、骚扰他人或传播他人作品。

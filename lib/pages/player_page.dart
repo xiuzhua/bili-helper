@@ -233,8 +233,18 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
       title: _title,
       up: widget.video?.upName ?? '',
       cover: widget.video?.cover ?? '',
+      next: _nextPart(),
     );
     await old?.dispose();
+  }
+
+  /// 有下一P 时，去下一P（隔空手势用）
+  VoidCallback? _nextPart() {
+    final i = _pages.indexWhere((p) => p.cid == _cid);
+    if (i < 0 || i + 1 >= _pages.length) return null;
+    return () {
+      if (mounted && !_loading) _reload(cid: _pages[i + 1].cid);
+    };
   }
 
   // v1.5：边看边问

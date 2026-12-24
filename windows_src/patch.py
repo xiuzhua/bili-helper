@@ -100,6 +100,14 @@ edit(
         + 'set_source_files_properties("miao_desk.cpp" "miao_media.cpp" PROPERTIES COMPILE_OPTIONS "/WX-")\n',
     ),
 )
+# 隔空手势认手只用处理器算：显卡那几个大文件（四十多兆）不下载、不打包
+edit(
+    '../CMakeLists.txt',
+    (
+        'include(flutter/generated_plugins.cmake)\n',
+        'set(FLUTTER_LITERT_BUNDLE_DESKTOP_RUNTIME OFF)\ninclude(flutter/generated_plugins.cmake)\n',
+    ),
+)
 # 任务管理器里显示「喵载」。只能改 FileDescription：ProductName 和 CompanyName 是存档文件夹的名字，
 # 改了就找不到以前的数据
 edit('Runner.rc', ('VALUE "FileDescription", "bili_helper"', 'VALUE "FileDescription", "喵载"'))
