@@ -182,73 +182,77 @@ class _DlStatsPageState extends State<DlStatsPage> {
           ),
         ],
       ),
-      body: ListView(
-        padding: padWide(context, const EdgeInsets.all(16)),
-        children: [
-          MzCard(
-            padding: const EdgeInsets.fromLTRB(10, 18, 10, 16),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                num4(mbText(bytes), '流量', z.down),
-                num4('$files', '下载', z.find),
-                num4('$coins', '投币', z.study),
-                num4('$likes', '点赞', z.music),
-              ],
-            ),
-          ),
-          const MzSection('最近 14 天', sub: '条是流量；只在本机记，右上角能导出 90 天的表格'),
-          group([
-            for (final (k, d) in days) ...[
-              bar(
-                k.substring(5),
-                d.bytes,
-                maxB,
-                hue: z.down,
-                right: mbText(d.bytes),
-                lead: 48,
+      body: WideSplit(
+        padding: const EdgeInsets.all(16),
+        parts: [
+          WidePart.left([
+            MzCard(
+              padding: const EdgeInsets.fromLTRB(10, 18, 10, 16),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  num4(mbText(bytes), '流量', z.down),
+                  num4('$files', '下载', z.find),
+                  num4('$coins', '投币', z.study),
+                  num4('$likes', '点赞', z.music),
+                ],
               ),
-              if (d.files + d.coins + d.likes > 0)
-                Padding(
-                  padding: const EdgeInsets.only(left: 58, bottom: 4),
+            ),
+            const MzSection('最近 14 天', sub: '条是流量；只在本机记，右上角能导出 90 天的表格'),
+            group([
+              for (final (k, d) in days) ...[
+                bar(
+                  k.substring(5),
+                  d.bytes,
+                  maxB,
+                  hue: z.down,
+                  right: mbText(d.bytes),
+                  lead: 48,
+                ),
+                if (d.files + d.coins + d.likes > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 58, bottom: 4),
+                    child: Text(
+                      '下载 ${d.files} · 投币 ${d.coins} · 点赞 ${d.likes}',
+                      style: muted.copyWith(fontSize: 12),
+                    ),
+                  ),
+              ],
+            ]),
+          ]),
+          WidePart.right([
+            const MzSection('最常看的 UP 主'),
+            if (w == null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton(
+                  onPressed: _watchErr == '加载中…' ? null : _loadWatched,
                   child: Text(
-                    '下载 ${d.files} · 投币 ${d.coins} · 点赞 ${d.likes}',
-                    style: muted.copyWith(fontSize: 12),
+                    _watchErr.isEmpty ? '按观看历史算一下（最近 100 条）' : _watchErr,
                   ),
                 ),
+              )
+            else if (w.isEmpty)
+              const Text('观看历史里没东西')
+            else
+              group([
+                for (final u in w) bar(u.$1, u.$2, w.first.$2, hue: z.find),
+              ]),
+            MzSection('下载记录', sub: '一共 ${hist.length} 条'),
+            if (hist.isNotEmpty) ...[
+              group([
+                Text('最近 6 个月', style: muted),
+                const SizedBox(height: 4),
+                for (final m in months) bar(m.$1, m.$2, maxM, hue: z.down),
+              ]),
+              const SizedBox(height: Sp.m),
+              group([
+                Text('下得最多的 UP 主', style: muted),
+                const SizedBox(height: 4),
+                for (final u in ups) bar(u.$1, u.$2, maxU, hue: z.find),
+              ]),
             ],
           ]),
-          const MzSection('最常看的 UP 主'),
-          if (w == null)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: OutlinedButton(
-                onPressed: _watchErr == '加载中…' ? null : _loadWatched,
-                child: Text(
-                  _watchErr.isEmpty ? '按观看历史算一下（最近 100 条）' : _watchErr,
-                ),
-              ),
-            )
-          else if (w.isEmpty)
-            const Text('观看历史里没东西')
-          else
-            group([
-              for (final u in w) bar(u.$1, u.$2, w.first.$2, hue: z.find),
-            ]),
-          MzSection('下载记录', sub: '一共 ${hist.length} 条'),
-          if (hist.isNotEmpty) ...[
-            group([
-              Text('最近 6 个月', style: muted),
-              const SizedBox(height: 4),
-              for (final m in months) bar(m.$1, m.$2, maxM, hue: z.down),
-            ]),
-            const SizedBox(height: Sp.m),
-            group([
-              Text('下得最多的 UP 主', style: muted),
-              const SizedBox(height: 4),
-              for (final u in ups) bar(u.$1, u.$2, maxU, hue: z.find),
-            ]),
-          ],
         ],
       ),
     );

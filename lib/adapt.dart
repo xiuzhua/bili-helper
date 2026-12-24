@@ -163,3 +163,62 @@ class CardGridDelegate extends SliverGridDelegate {
 /// 里头高度是定死的小块（底部操作条、卡片）：字最多放大到 [max] 倍，再大就被切掉了
 Widget capText(Widget child, {double max = 1.3}) =>
     MediaQuery.withClampedTextScaling(maxScaleFactor: max, child: child);
+
+/// 列表页在大窗口里排几列：每列大约 [each] 宽，最多 3 列。字调大了列就少
+int wideCols(BuildContext context, double each, {double max = 1720}) {
+  final w = math.min(MediaQuery.sizeOf(context).width, max);
+  return (w / tallFor(context, each)).floor().clamp(1, 3);
+}
+
+/// 一页里的一段：大窗口时放左边还是右边
+class WidePart {
+  final bool left;
+  final List<Widget> children;
+  const WidePart.left(this.children) : left = true;
+  const WidePart.right(this.children) : left = false;
+}
+
+/// 大窗口（1080 以上）分左右两栏，把两边空地用起来；窄了就按写的顺序上下排
+class WideSplit extends StatelessWidget {
+  final EdgeInsets padding;
+  final List<WidePart> parts;
+  final int leftFlex, rightFlex;
+  const WideSplit({
+    super.key,
+    required this.padding,
+    required this.parts,
+    this.leftFlex = 1,
+    this.rightFlex = 1,
+  });
+
+  static bool on(BuildContext context) =>
+      MediaQuery.sizeOf(context).width >= tallFor(context, 1080);
+
+  @override
+  Widget build(BuildContext context) {
+    if (!on(context)) {
+      return ListView(
+        padding: padWide(context, padding),
+        children: [for (final p in parts) ...p.children],
+      );
+    }
+    Widget col(bool left) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final p in parts)
+          if (p.left == left) ...p.children,
+      ],
+    );
+    return SingleChildScrollView(
+      padding: padWide(context, padding, max: 1400),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(flex: leftFlex, child: col(true)),
+          const SizedBox(width: 24),
+          Expanded(flex: rightFlex, child: col(false)),
+        ],
+      ),
+    );
+  }
+}

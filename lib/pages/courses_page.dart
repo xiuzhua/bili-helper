@@ -54,7 +54,7 @@ class _CoursesTabState extends State<CoursesTab>
     } on ApiError catch (e) {
       _err = e.isRiskControl ? '被 B站风控了（${e.code}），过一会儿再试' : '拿不到课程：$e';
     } catch (e) {
-      _err = '网络错误：$e';
+      _err = friendly(e);
     }
     if (mounted) setState(() => _loading = false);
   }
@@ -175,7 +175,7 @@ class _CoursePageState extends State<CoursePage> {
     } on ApiError catch (e) {
       _err = e.isRiskControl ? '被 B站风控了（${e.code}），过一会儿再试' : '打不开这门课：$e';
     } catch (e) {
-      _err = '网络错误：$e';
+      _err = friendly(e);
     }
     if (mounted) setState(() => _loading = false);
   }

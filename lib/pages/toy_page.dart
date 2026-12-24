@@ -113,7 +113,7 @@ class _ToyHubPageState extends State<ToyHubPage> {
     } on ApiError catch (e) {
       _err = e.isRiskControl ? '被 B站风控了（${e.code}），过一会儿再试' : '加载失败：$e';
     } catch (e) {
-      _err = '网络错误：$e';
+      _err = friendly(e);
     }
     if (!mounted) return;
     setState(() => _loading = false);

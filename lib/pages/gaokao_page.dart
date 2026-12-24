@@ -62,132 +62,136 @@ class _GaokaoPageState extends State<GaokaoPage> {
           ),
         ],
       ),
-      body: ListView(
-        padding: padWide(context, const EdgeInsets.fromLTRB(16, 4, 16, 40)),
-        children: [
-          // ---- 倒计时 ----
-          MzCard(
-            gradient: context.mz.study.fill,
-            radius: Rd.xl,
-            padding: const EdgeInsets.fromLTRB(20, 18, 16, 18),
-            onTap: _editExams,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        e == null ? '还没设考试' : '距离${e.name}',
-                        style: const TextStyle(color: Colors.white),
-                      ),
-                      const SizedBox(height: 4),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.baseline,
-                          textBaseline: TextBaseline.alphabetic,
-                          children: [
-                            Text(
-                              e == null ? '-' : (days < 0 ? '已经考完' : '$days'),
-                              style: days < 0
-                                  ? serifStyle(28, color: Colors.white)
-                                  : Ty.num(58, color: Colors.white),
-                            ),
-                            if (e != null && days >= 0)
-                              const Text(
-                                ' 天',
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  color: Colors.white,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      if (e != null) ...[
-                        const SizedBox(height: 4),
+      body: WideSplit(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
+        parts: [
+          WidePart.left([
+            // ---- 倒计时 ----
+            MzCard(
+              gradient: context.mz.study.fill,
+              radius: Rd.xl,
+              padding: const EdgeInsets.fromLTRB(20, 18, 16, 18),
+              onTap: _editExams,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          '${e.at.year} 年 ${e.at.month} 月 ${e.at.day} 日'
-                          '${days > 0 ? ' · 约 ${(days / 7).floor()} 周' : ''}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
+                          e == null ? '还没设考试' : '距离${e.name}',
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                        const SizedBox(height: 4),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              Text(
+                                e == null ? '-' : (days < 0 ? '已经考完' : '$days'),
+                                style: days < 0
+                                    ? serifStyle(28, color: Colors.white)
+                                    : Ty.num(58, color: Colors.white),
+                              ),
+                              if (e != null && days >= 0)
+                                const Text(
+                                  ' 天',
+                                  style: TextStyle(
+                                    fontSize: 18,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
+                        if (e != null) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            '${e.at.year} 年 ${e.at.month} 月 ${e.at.day} 日'
+                            '${days > 0 ? ' · 约 ${(days / 7).floor()} 周' : ''}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
-                  ),
-                ),
-                const Icon(Icons.edit_calendar_rounded, color: Colors.white),
-              ],
-            ),
-          ),
-          // ---- 今天 ----
-          MzSection(
-            doneN == blocks.length && blocks.isNotEmpty
-                ? '今天全部打卡 ✓'
-                : '今天 $doneN / ${blocks.length}',
-            sub: focusMin > 0 ? '今天专注 ${StudyFocus.minText(focusMin)}' : null,
-          ),
-          SoftCard(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Column(
-              children: [
-                if (blocks.isEmpty)
-                  ListTile(
-                    title: const Text('还没有每天的小块'),
-                    trailing: TextButton(
-                      onPressed: _editBlocks,
-                      child: const Text('去加'),
                     ),
                   ),
-                for (final (i, b) in blocks.indexed) ...[
-                  if (i > 0) const RowLine(indent: 58),
-                  _BlockRow(
-                    b,
-                    done: done.contains(b.id),
-                    sub: b.link != 'words'
-                        ? null
-                        : wordsToday
-                        ? '今天的单词卡背完了'
-                        : '背完今天的单词卡会自动勾上',
-                    onGo: b.link == 'words' && !done.contains(b.id)
-                        ? () async {
-                            await openWords(context);
-                            if (mounted) setState(() {});
-                          }
-                        : null,
-                    onTick: (v) async {
-                      await Gaokao.tick(b.id, v);
-                      if (mounted) setState(() {});
-                    },
-                  ),
+                  const Icon(Icons.edit_calendar_rounded, color: Colors.white),
                 ],
-              ],
-            ),
-          ),
-          // ---- 连续 + 格子 ----
-          MzSection(
-            streak > 0 ? '连续全部打卡 $streak 天' : '最近 8 周',
-            sub: streak > 0 ? '最近 8 周' : '全部打完一天就开始算连续天数',
-          ),
-          SoftCard(
-            padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
-            child: _Heat(now: now, blocks: blocks),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Text(
-              Plat.words('颜色越深，那天打的卡越多。高考打卡、单词卡、专注时间都只存在这台手机上。'),
-              style: TextStyle(
-                color: cs.onSurfaceVariant,
-                fontSize: 12,
-                height: 1.6,
               ),
             ),
-          ),
+            // ---- 今天 ----
+            MzSection(
+              doneN == blocks.length && blocks.isNotEmpty
+                  ? '今天全部打卡 ✓'
+                  : '今天 $doneN / ${blocks.length}',
+              sub: focusMin > 0 ? '今天专注 ${StudyFocus.minText(focusMin)}' : null,
+            ),
+            SoftCard(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(
+                children: [
+                  if (blocks.isEmpty)
+                    ListTile(
+                      title: const Text('还没有每天的小块'),
+                      trailing: TextButton(
+                        onPressed: _editBlocks,
+                        child: const Text('去加'),
+                      ),
+                    ),
+                  for (final (i, b) in blocks.indexed) ...[
+                    if (i > 0) const RowLine(indent: 58),
+                    _BlockRow(
+                      b,
+                      done: done.contains(b.id),
+                      sub: b.link != 'words'
+                          ? null
+                          : wordsToday
+                          ? '今天的单词卡背完了'
+                          : '背完今天的单词卡会自动勾上',
+                      onGo: b.link == 'words' && !done.contains(b.id)
+                          ? () async {
+                              await openWords(context);
+                              if (mounted) setState(() {});
+                            }
+                          : null,
+                      onTick: (v) async {
+                        await Gaokao.tick(b.id, v);
+                        if (mounted) setState(() {});
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ]),
+          WidePart.right([
+            // ---- 连续 + 格子 ----
+            MzSection(
+              streak > 0 ? '连续全部打卡 $streak 天' : '最近 8 周',
+              sub: streak > 0 ? '最近 8 周' : '全部打完一天就开始算连续天数',
+            ),
+            SoftCard(
+              padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+              child: _Heat(now: now, blocks: blocks),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Text(
+                Plat.words('颜色越深，那天打的卡越多。高考打卡、单词卡、专注时间都只存在这台手机上。'),
+                style: TextStyle(
+                  color: cs.onSurfaceVariant,
+                  fontSize: 12,
+                  height: 1.6,
+                ),
+              ),
+            ),
+          ]),
         ],
       ),
     );
@@ -287,7 +291,7 @@ class _Heat extends StatelessWidget {
     const wk = ['一', '二', '三', '四', '五', '六', '日'];
     return LayoutBuilder(
       builder: (context, box) {
-        final cell = ((box.maxWidth - 24) / 8 - 4).clamp(10.0, 34.0);
+        final cell = ((box.maxWidth - 24) / 8 - 4).clamp(10.0, 44.0);
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

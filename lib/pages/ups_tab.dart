@@ -56,7 +56,7 @@ class _UpsTabState extends State<UpsTab> {
       }
       return;
     } catch (e) {
-      if (mounted) toast(context, '网络错误：$e');
+      if (mounted) toast(context, friendly(e));
       return;
     }
     if (!mounted) return;
@@ -127,7 +127,8 @@ class _UpsTabState extends State<UpsTab> {
   Widget build(BuildContext context) {
     final st = Store.I;
     final ups = st.selectedUps;
-    final noCoin = st.noCoinMids;
+    final cols = wideCols(context, 460, max: 1560);
+    final side = wideSide(context, cols > 1 ? 1560 : 1080);
     final cs = Theme.of(context).colorScheme;
     final pad = MediaQuery.paddingOf(context);
     return ListenableBuilder(
@@ -140,9 +141,9 @@ class _UpsTabState extends State<UpsTab> {
             const MzAura(height: 260),
             ListView(
               padding: EdgeInsets.fromLTRB(
-                14 + wideSide(context, 1080),
+                14 + side,
                 pad.top + 4,
-                14 + wideSide(context, 1080),
+                14 + side,
                 pad.bottom + 16,
               ),
               children: [
@@ -280,72 +281,20 @@ class _UpsTabState extends State<UpsTab> {
                     sub: '点进去多选视频，右边「…」单独处理',
                     padding: EdgeInsets.fromLTRB(6, 4, 6, 10),
                   ),
-                  for (final u in ups)
+                  for (var i = 0; i < ups.length; i += cols)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 10),
-                      child: Ticket(
-                        cut: -58,
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                VideosPage(up: u, myMid: widget.myMid),
-                          ),
-                        ),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 76),
-                          child: IntrinsicHeight(
-                            child: Row(
-                              children: [
-                                const SizedBox(width: 14),
-                                Avatar(u.face, r: 24),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        u.name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      noCoin.contains(u.mid)
-                                          ? Pill(
-                                              '只点赞',
-                                              color: cs.outline,
-                                              icon: Icons.thumb_up_alt_outlined,
-                                            )
-                                          : Pill(
-                                              '点赞 + 投币',
-                                              color: context.tint.terracotta,
-                                              icon: Icons
-                                                  .monetization_on_outlined,
-                                            ),
-                                    ],
-                                  ),
-                                ),
-                                SizedBox(
-                                  width: 58,
-                                  child: IconButton(
-                                    tooltip: '一键处理',
-                                    icon: const Icon(Icons.more_horiz),
-                                    onPressed: busy
-                                        ? null
-                                        : () =>
-                                              _askKind([u], '「${u.name}」的全部视频'),
-                                  ),
-                                ),
-                              ],
+                      child: Row(
+                        children: [
+                          for (var k = i; k < i + cols; k++) ...[
+                            if (k > i) const SizedBox(width: 12),
+                            Expanded(
+                              child: k < ups.length
+                                  ? _upTicket(ups[k], busy)
+                                  : const SizedBox.shrink(),
                             ),
-                          ),
-                        ),
+                          ],
+                        ],
                       ),
                     ),
                 ],
@@ -354,6 +303,71 @@ class _UpsTabState extends State<UpsTab> {
           ],
         );
       },
+    );
+  }
+
+  Widget _upTicket(UpInfo u, bool busy) {
+    final noCoin = Store.I.noCoinMids;
+    final cs = Theme.of(context).colorScheme;
+    return Ticket(
+      cut: -58,
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => VideosPage(up: u, myMid: widget.myMid),
+        ),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 76),
+        child: IntrinsicHeight(
+          child: Row(
+            children: [
+              const SizedBox(width: 14),
+              Avatar(u.face, r: 24),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      u.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    noCoin.contains(u.mid)
+                        ? Pill(
+                            '只点赞',
+                            color: cs.outline,
+                            icon: Icons.thumb_up_alt_outlined,
+                          )
+                        : Pill(
+                            '点赞 + 投币',
+                            color: context.tint.terracotta,
+                            icon: Icons.monetization_on_outlined,
+                          ),
+                  ],
+                ),
+              ),
+              SizedBox(
+                width: 58,
+                child: IconButton(
+                  tooltip: '一键处理',
+                  icon: const Icon(Icons.more_horiz),
+                  onPressed: busy
+                      ? null
+                      : () => _askKind([u], '「${u.name}」的全部视频'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

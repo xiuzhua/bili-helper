@@ -1514,7 +1514,7 @@ Future<int?> dynImgFlow(BuildContext context, UpInfo up) async {
     }
     return null;
   } catch (e) {
-    if (context.mounted) toast(context, '网络错误：$e');
+    if (context.mounted) toast(context, friendly(e));
     return null;
   }
   if (!context.mounted) return null;

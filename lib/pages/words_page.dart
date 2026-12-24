@@ -226,151 +226,156 @@ class _WordsPageState extends State<WordsPage> {
           ),
         ],
       ),
-      body: ListView(
-        padding: padWide(context, const EdgeInsets.fromLTRB(16, 4, 16, 40)),
-        children: [
-          SoftCard(
-            padding: const EdgeInsets.all(18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Ring(
-                      value: today.isEmpty ? 0 : doneN / today.length,
-                      size: 78,
-                      stroke: 8,
-                      color: wb.todayDone ? goodColor(context) : null,
-                      child: Icon(
-                        wb.todayDone
-                            ? Icons.check_rounded
-                            : Icons.style_outlined,
-                        size: 28,
-                        color: wb.todayDone ? goodColor(context) : cs.primary,
-                      ),
-                    ),
-                    const SizedBox(width: 18),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            wb.todayDone
-                                ? '今天的 ${today.length} 个背完啦 ✓'
-                                : '今天的新词：$doneN / ${today.length}',
-                            style: serifStyle(20, color: cs.onSurface),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '学过 ${wb.learned} 个 · 记牢 ${wb.mastered} 个 · 词库 ${wb.all.length} 个',
-                            style: TextStyle(
-                              color: cs.onSurfaceVariant,
-                              fontSize: 13,
-                              height: 1.5,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                MzButton(
-                  left.isEmpty ? '今天的新词再过一遍' : '翻卡背新词（还剩 ${left.length} 个）',
-                  icon: Icons.play_arrow_rounded,
-                  wide: true,
-                  height: 52,
-                  onTap: today.isEmpty
-                      ? null
-                      : () => _session(
-                          left.isEmpty ? today : left,
-                          false,
-                          '今天的新词',
-                        ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(46),
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                        ),
-                        onPressed: review.isEmpty
-                            ? null
-                            : () => _session(review, false, '复习'),
-                        child: Text(
-                          review.isEmpty ? '没有要复习的' : '复习 ${review.length} 个',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(46),
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                        ),
-                        onPressed: today.isEmpty && review.isEmpty
-                            ? null
-                            : () => _session([...today, ...review], true, '自测'),
-                        child: const Text(
-                          '四选一自测',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                if (Gaokao.blocks.any((b) => b.link == 'words')) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    '背完今天的会自动在高考打卡里勾上',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: cs.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-                if (_busy) ...[const SizedBox(height: 12), const MzBar(null)],
-              ],
-            ),
-          ),
-          SectionHead(
-            '今天的词',
-            action: TextButton(
-              onPressed: () => setState(() => _hideMeaning = !_hideMeaning),
-              child: Text(_hideMeaning ? '显示意思' : '遮住意思'),
-            ),
-          ),
-          if (today.isEmpty)
+      body: WideSplit(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
+        parts: [
+          WidePart.left([
             SoftCard(
-              child: Text(
-                '词库里的词都背过了！右上角可以让 AI 再出一批，或者在英文视频的菜单里「挑生词做单词卡」。',
-                style: TextStyle(height: 1.6, color: cs.onSurfaceVariant),
-              ),
-            )
-          else
-            SoftCard(
-              padding: const EdgeInsets.symmetric(vertical: 4),
+              padding: const EdgeInsets.all(18),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final (i, c) in today.indexed) ...[
-                    if (i > 0) const RowLine(indent: 50),
-                    _WordRow(
-                      c,
-                      done: graded.contains(c.key),
-                      hide: _hideMeaning,
+                  Row(
+                    children: [
+                      Ring(
+                        value: today.isEmpty ? 0 : doneN / today.length,
+                        size: 78,
+                        stroke: 8,
+                        color: wb.todayDone ? goodColor(context) : null,
+                        child: Icon(
+                          wb.todayDone
+                              ? Icons.check_rounded
+                              : Icons.style_outlined,
+                          size: 28,
+                          color: wb.todayDone ? goodColor(context) : cs.primary,
+                        ),
+                      ),
+                      const SizedBox(width: 18),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              wb.todayDone
+                                  ? '今天的 ${today.length} 个背完啦 ✓'
+                                  : '今天的新词：$doneN / ${today.length}',
+                              style: serifStyle(20, color: cs.onSurface),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '学过 ${wb.learned} 个 · 记牢 ${wb.mastered} 个 · 词库 ${wb.all.length} 个',
+                              style: TextStyle(
+                                color: cs.onSurfaceVariant,
+                                fontSize: 13,
+                                height: 1.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  MzButton(
+                    left.isEmpty ? '今天的新词再过一遍' : '翻卡背新词（还剩 ${left.length} 个）',
+                    icon: Icons.play_arrow_rounded,
+                    wide: true,
+                    height: 52,
+                    onTap: today.isEmpty
+                        ? null
+                        : () => _session(
+                            left.isEmpty ? today : left,
+                            false,
+                            '今天的新词',
+                          ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(46),
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                          onPressed: review.isEmpty
+                              ? null
+                              : () => _session(review, false, '复习'),
+                          child: Text(
+                            review.isEmpty ? '没有要复习的' : '复习 ${review.length} 个',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(46),
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                          onPressed: today.isEmpty && review.isEmpty
+                              ? null
+                              : () =>
+                                    _session([...today, ...review], true, '自测'),
+                          child: const Text(
+                            '四选一自测',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (Gaokao.blocks.any((b) => b.link == 'words')) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      '背完今天的会自动在高考打卡里勾上',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: cs.onSurfaceVariant,
+                      ),
                     ),
                   ],
+                  if (_busy) ...[const SizedBox(height: 12), const MzBar(null)],
                 ],
               ),
             ),
+          ]),
+          WidePart.right([
+            SectionHead(
+              '今天的词',
+              action: TextButton(
+                onPressed: () => setState(() => _hideMeaning = !_hideMeaning),
+                child: Text(_hideMeaning ? '显示意思' : '遮住意思'),
+              ),
+            ),
+            if (today.isEmpty)
+              SoftCard(
+                child: Text(
+                  '词库里的词都背过了！右上角可以让 AI 再出一批，或者在英文视频的菜单里「挑生词做单词卡」。',
+                  style: TextStyle(height: 1.6, color: cs.onSurfaceVariant),
+                ),
+              )
+            else
+              SoftCard(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Column(
+                  children: [
+                    for (final (i, c) in today.indexed) ...[
+                      if (i > 0) const RowLine(indent: 50),
+                      _WordRow(
+                        c,
+                        done: graded.contains(c.key),
+                        hide: _hideMeaning,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+          ]),
         ],
       ),
     );

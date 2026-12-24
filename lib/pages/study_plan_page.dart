@@ -140,251 +140,259 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
           ),
         ],
       ),
-      body: ListView(
-        padding: padWide(context, const EdgeInsets.fromLTRB(16, 4, 16, 40)),
-        children: [
-          // ---- 这周进度 ----
-          SoftCard(
-            radius: Rd.xl,
-            padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Ring(
-                      value: total == 0 ? 0 : done / total,
-                      size: 82,
-                      child: p == null
-                          ? Icon(
-                              Icons.event_note_rounded,
-                              size: 28,
-                              color: context.mz.study.base,
-                            )
-                          : Text(
-                              '$done/$total',
-                              textScaler: TextScaler.noScaling,
-                              style: Ty.num(21, color: cs.onSurface),
+      body: WideSplit(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
+        parts: [
+          WidePart.left([
+            // ---- 这周进度 ----
+            SoftCard(
+              radius: Rd.xl,
+              padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Ring(
+                        value: total == 0 ? 0 : done / total,
+                        size: 82,
+                        child: p == null
+                            ? Icon(
+                                Icons.event_note_rounded,
+                                size: 28,
+                                color: context.mz.study.base,
+                              )
+                            : Text(
+                                '$done/$total',
+                                textScaler: TextScaler.noScaling,
+                                style: Ty.num(21, color: cs.onSurface),
+                              ),
+                      ),
+                      const SizedBox(width: 18),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              p == null ? '这周还没排' : '这周（${weekRange(p.week)}）',
+                              style: Ty.sub(context),
                             ),
-                    ),
-                    const SizedBox(width: 18),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                            const SizedBox(height: 2),
+                            Text(
+                              p == null ? '录入成绩就能排' : '看完 $done / $total 节',
+                              style: Ty.card(context),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (subs.isNotEmpty) const SizedBox(height: 14),
+                  for (final e in subs.entries)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 9),
+                      child: Row(
                         children: [
-                          Text(
-                            p == null ? '这周还没排' : '这周（${weekRange(p.week)}）',
-                            style: Ty.sub(context),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minWidth: 44),
+                            child: Text(e.key, style: Ty.row(context)),
                           ),
-                          const SizedBox(height: 2),
+                          Expanded(
+                            child: MzBar(
+                              e.value.$2 == 0 ? 0 : e.value.$1 / e.value.$2,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
                           Text(
-                            p == null ? '录入成绩就能排' : '看完 $done / $total 节',
-                            style: Ty.card(context),
+                            '${e.value.$1}/${e.value.$2}',
+                            style: Ty.sub(context).copyWith(fontFeatures: kTab),
                           ),
                         ],
                       ),
                     ),
-                  ],
-                ),
-                if (subs.isNotEmpty) const SizedBox(height: 14),
-                for (final e in subs.entries)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 9),
-                    child: Row(
-                      children: [
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(minWidth: 44),
-                          child: Text(e.key, style: Ty.row(context)),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '每周 ${minText(StudyPlan.weekMin)}',
+                          style: TextStyle(color: cs.onSurfaceVariant),
                         ),
-                        Expanded(
-                          child: MzBar(
-                            e.value.$2 == 0 ? 0 : e.value.$1 / e.value.$2,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Text(
-                          '${e.value.$1}/${e.value.$2}',
-                          style: Ty.sub(context).copyWith(fontFeatures: kTab),
-                        ),
-                      ],
-                    ),
+                      ),
+                      TextButton(
+                        onPressed: _busy ? null : _editWeekMin,
+                        child: const Text('改'),
+                      ),
+                    ],
                   ),
-                Row(
-                  children: [
-                    Expanded(
+                  if (_busy) ...[
+                    const MzBar(null),
+                    const SizedBox(height: 6),
+                    Text(_status, style: Ty.sub(context)),
+                    const SizedBox(height: 6),
+                  ],
+                  if (_err.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
                       child: Text(
-                        '每周 ${minText(StudyPlan.weekMin)}',
-                        style: TextStyle(color: cs.onSurfaceVariant),
+                        _err,
+                        style: TextStyle(color: badColor(context), height: 1.5),
                       ),
                     ),
-                    TextButton(
-                      onPressed: _busy ? null : _editWeekMin,
-                      child: const Text('改'),
-                    ),
-                  ],
-                ),
-                if (_busy) ...[
-                  const MzBar(null),
-                  const SizedBox(height: 6),
-                  Text(_status, style: Ty.sub(context)),
-                  const SizedBox(height: 6),
                 ],
-                if (_err.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(
-                      _err,
-                      style: TextStyle(color: badColor(context), height: 1.5),
+              ),
+            ),
+          ]),
+          WidePart.right([
+            // ---- 错题复习 ----
+            MzGroup(
+              children: [
+                MzRow(
+                  icon: Icons.replay_rounded,
+                  hue: context.mz.music,
+                  title: due == 0 ? '今天没有该复习的错题' : '今天要复习 $due 道错题',
+                  sub: '做错的题第二天推给你，做对了隔得越来越久',
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const WrongBookPage(today: true),
                     ),
+                  ).then((_) => setState(() {})),
+                ),
+              ],
+            ),
+            // ---- 月考成绩 ----
+            MzSection(
+              '月考成绩',
+              sub: exam == null
+                  ? null
+                  : '${exam.name} · ${DateTime.fromMillisecondsSinceEpoch(exam.at).month}月${DateTime.fromMillisecondsSinceEpoch(exam.at).day}日',
+              trailing: TextButton(
+                onPressed: _busy ? null : () => _editExam(),
+                child: Text(exam == null ? '录入' : '录一次新的'),
+              ),
+            ),
+            SoftCard(
+              child: exam == null
+                  ? Text(
+                      '录入最近一次月考的各科分数，分数低的科目这周多分时间。没考的科目空着就行。',
+                      style: TextStyle(height: 1.6, color: cs.onSurfaceVariant),
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // 分数低的不标红，只是条短一点，旁边写着这周多分了多少时间
+                        for (final s in gaokaoSubjects)
+                          if (exam.scores[s] case final v?)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 5),
+                              child: Row(
+                                children: [
+                                  ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      minWidth: 44,
+                                    ),
+                                    child: Text(s, style: Ty.row(context)),
+                                  ),
+                                  Expanded(
+                                    child: MzBar(
+                                      exam.ratio(s).clamp(0.0, 1.0),
+                                      height: 8,
+                                      gradient: LinearGradient(
+                                        colors: [
+                                          context.mz.study.base.withValues(
+                                            alpha: 0.6,
+                                          ),
+                                          context.mz.study.base,
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Text(
+                                    '$v/${exam.fullOf(s)}',
+                                    style: Ty.sub(
+                                      context,
+                                    ).copyWith(fontFeatures: kTab),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        if (p != null && p.minutes.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            '这周时间：${p.minutes.entries.map((e) => '${e.key} ${e.value} 分钟').join(' · ')}',
+                            style: Ty.sub(context),
+                          ),
+                        ],
+                      ],
+                    ),
+            ),
+            // ---- 弱项 ----
+            const MzSection('弱项（多分时间）'),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final s in gaokaoSubjects)
+                  FilterChip(
+                    showCheckmark: false,
+                    label: Text(s),
+                    selected: weak.contains(s),
+                    onSelected: _busy
+                        ? null
+                        : (on) async {
+                            final w = {...weak};
+                            on ? w.add(s) : w.remove(s);
+                            await StudyPlan.setWeak(w);
+                            setState(() {});
+                          },
                   ),
               ],
             ),
-          ),
-          // ---- 错题复习 ----
-          MzGroup(
-            children: [
-              MzRow(
-                icon: Icons.replay_rounded,
-                hue: context.mz.music,
-                title: due == 0 ? '今天没有该复习的错题' : '今天要复习 $due 道错题',
-                sub: '做错的题第二天推给你，做对了隔得越来越久',
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const WrongBookPage(today: true),
-                  ),
-                ).then((_) => setState(() {})),
+            if (weak.isNotEmpty || exam != null)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: _busy ? null : _make,
+                  child: const Text('按这个重新排'),
+                ),
               ),
-            ],
-          ),
-          // ---- 月考成绩 ----
-          MzSection(
-            '月考成绩',
-            sub: exam == null
-                ? null
-                : '${exam.name} · ${DateTime.fromMillisecondsSinceEpoch(exam.at).month}月${DateTime.fromMillisecondsSinceEpoch(exam.at).day}日',
-            trailing: TextButton(
-              onPressed: _busy ? null : () => _editExam(),
-              child: Text(exam == null ? '录入' : '录一次新的'),
-            ),
-          ),
-          SoftCard(
-            child: exam == null
-                ? Text(
-                    '录入最近一次月考的各科分数，分数低的科目这周多分时间。没考的科目空着就行。',
-                    style: TextStyle(height: 1.6, color: cs.onSurfaceVariant),
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+          ]),
+          WidePart.left([
+            // ---- 这周要看的 ----
+            if (p != null) ...[
+              const MzSection('这周要看'),
+              if (p.items.isEmpty)
+                const Text(
+                  '没挑到视频。先在专注主页「挑收藏夹」选放网课的收藏夹 / 合集，或者建个学习笔记本，再点右上角重新排。',
+                ),
+              for (final g in p.gaps)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text(
+                    '$g：收藏里没找到$g网课，可以去「发现」搜一搜，收藏到网课收藏夹里再重新排。',
+                    style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
+                  ),
+                ),
+              if (p.items.isNotEmpty)
+                SoftCard(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Column(
                     children: [
-                      // 分数低的不标红，只是条短一点，旁边写着这周多分了多少时间
-                      for (final s in gaokaoSubjects)
-                        if (exam.scores[s] case final v?)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 5),
-                            child: Row(
-                              children: [
-                                ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    minWidth: 44,
-                                  ),
-                                  child: Text(s, style: Ty.row(context)),
-                                ),
-                                Expanded(
-                                  child: MzBar(
-                                    exam.ratio(s).clamp(0.0, 1.0),
-                                    height: 8,
-                                    gradient: LinearGradient(
-                                      colors: [
-                                        context.mz.study.base.withValues(
-                                          alpha: 0.6,
-                                        ),
-                                        context.mz.study.base,
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Text(
-                                  '$v/${exam.fullOf(s)}',
-                                  style: Ty.sub(
-                                    context,
-                                  ).copyWith(fontFeatures: kTab),
-                                ),
-                              ],
-                            ),
-                          ),
-                      if (p != null && p.minutes.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        Text(
-                          '这周时间：${p.minutes.entries.map((e) => '${e.key} ${e.value} 分钟').join(' · ')}',
-                          style: Ty.sub(context),
-                        ),
+                      for (final (i, v) in p.items.indexed) ...[
+                        if (i > 0) const RowLine(indent: 54),
+                        _planRow(p, v, lessons),
                       ],
                     ],
                   ),
-          ),
-          // ---- 弱项 ----
-          const MzSection('弱项（多分时间）'),
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            children: [
-              for (final s in gaokaoSubjects)
-                FilterChip(
-                  showCheckmark: false,
-                  label: Text(s),
-                  selected: weak.contains(s),
-                  onSelected: _busy
-                      ? null
-                      : (on) async {
-                          final w = {...weak};
-                          on ? w.add(s) : w.remove(s);
-                          await StudyPlan.setWeak(w);
-                          setState(() {});
-                        },
                 ),
+              const SizedBox(height: 6),
+              Text(
+                '看到九成、出了课后小结就自动算看完；在别处看的可以自己勾。没看完的下周接着排。',
+                style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+              ),
             ],
-          ),
-          if (weak.isNotEmpty || exam != null)
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: _busy ? null : _make,
-                child: const Text('按这个重新排'),
-              ),
-            ),
-          // ---- 这周要看的 ----
-          if (p != null) ...[
-            const MzSection('这周要看'),
-            if (p.items.isEmpty)
-              const Text('没挑到视频。先在专注主页「挑收藏夹」选放网课的收藏夹 / 合集，或者建个学习笔记本，再点右上角重新排。'),
-            for (final g in p.gaps)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Text(
-                  '$g：收藏里没找到$g网课，可以去「发现」搜一搜，收藏到网课收藏夹里再重新排。',
-                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
-                ),
-              ),
-            if (p.items.isNotEmpty)
-              SoftCard(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Column(
-                  children: [
-                    for (final (i, v) in p.items.indexed) ...[
-                      if (i > 0) const RowLine(indent: 54),
-                      _planRow(p, v, lessons),
-                    ],
-                  ],
-                ),
-              ),
-            const SizedBox(height: 6),
-            Text(
-              '看到九成、出了课后小结就自动算看完；在别处看的可以自己勾。没看完的下周接着排。',
-              style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
-            ),
-          ],
+          ]),
         ],
       ),
     );

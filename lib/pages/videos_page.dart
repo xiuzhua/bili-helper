@@ -64,7 +64,7 @@ class _VideosPageState extends State<VideosPage> {
     } on ApiError catch (e) {
       _err = e.isRiskControl ? '被 B站风控了（${e.code}），过一会儿再下拉试试' : '加载失败：$e';
     } catch (e) {
-      _err = '网络错误：$e';
+      _err = friendly(e);
     }
     if (mounted) setState(() => _loading = false);
   }

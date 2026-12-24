@@ -66,7 +66,7 @@ class _PgcFollowTabState extends State<PgcFollowTab>
     } on ApiError catch (e) {
       _err = e.isRiskControl ? '被 B站风控了（${e.code}），过一会儿再试' : '拿不到追番列表：$e';
     } catch (e) {
-      _err = '网络错误：$e';
+      _err = friendly(e);
     }
     if (mounted) setState(() => _loading = false);
   }
@@ -311,7 +311,7 @@ class _PgcPageState extends State<PgcPage> {
     } on ApiError catch (e) {
       _err = e.isRiskControl ? '被 B站风控了（${e.code}），过一会儿再试' : '打不开这部番：$e';
     } catch (e) {
-      _err = '网络错误：$e';
+      _err = friendly(e);
     }
     if (mounted) setState(() => _loading = false);
   }

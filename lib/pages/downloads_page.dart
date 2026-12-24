@@ -239,7 +239,21 @@ class _DownloadsPageState extends State<DownloadsPage> {
       'face': '头像',
       'dynImg': '动态图',
     };
-    final side = wideSide(context, 1040); // 电脑大窗口两边留白
+    // 电脑大窗口：排成两三列，两边留一点白
+    final cols = wideCols(context, 560);
+    // 一行一行切好：换了一天就另起一行，那行带上日期
+    final rows = <(String, List<DlRecord>)>[];
+    var last = '';
+    for (final r in list) {
+      final day = _day(r.ts);
+      if (rows.isNotEmpty && day == last && rows.last.$2.length < cols) {
+        rows.last.$2.add(r);
+      } else {
+        rows.add((day == last ? '' : day, [r]));
+      }
+      last = day;
+    }
+    final side = wideSide(context, cols > 1 ? 1720 : 1040);
     return Scaffold(
       appBar: AppBar(
         title: Text(selecting ? '已选 ${_sel.length} 个' : '已下载'),
@@ -353,16 +367,15 @@ class _DownloadsPageState extends State<DownloadsPage> {
                         : padWide(
                             context,
                             const EdgeInsets.only(bottom: 16),
-                            max: 1040,
+                            max: cols > 1 ? 1720 : 1040,
                           ),
-                    itemCount: list.length,
+                    itemCount: rows.length,
                     itemBuilder: (_, i) {
-                      final day = _day(list[i].ts);
-                      final head = i == 0 || _day(list[i - 1].ts) != day;
+                      final (day, items) = rows[i];
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (head)
+                          if (day.isNotEmpty)
                             Padding(
                               padding: EdgeInsets.fromLTRB(
                                 20,
@@ -372,7 +385,20 @@ class _DownloadsPageState extends State<DownloadsPage> {
                               ),
                               child: Text(day, style: Ty.section(context)),
                             ),
-                          _tile(list[i], cs),
+                          if (cols == 1)
+                            _tile(items.first, cs)
+                          else
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                for (var k = 0; k < cols; k++)
+                                  Expanded(
+                                    child: k < items.length
+                                        ? _tile(items[k], cs)
+                                        : const SizedBox.shrink(),
+                                  ),
+                              ],
+                            ),
                         ],
                       );
                     },

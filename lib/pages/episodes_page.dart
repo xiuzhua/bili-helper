@@ -29,7 +29,7 @@ Future<void> openEpisodes(BuildContext context, VideoItem v, int myMid) async {
   } on ApiError catch (e) {
     err = e.isRiskControl ? '被 B站风控了（${e.code}），过一会儿再试' : '读取失败：${e.message}';
   } catch (e) {
-    err = '网络错误：$e';
+    err = friendly(e);
   }
   root.pop(); // 关掉转圈
   final got = d;

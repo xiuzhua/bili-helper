@@ -160,7 +160,7 @@ String _errText(Object e) {
     if (e.isRiskControl) return '被 B站风控了（${e.code}），过一会儿再下拉试试';
     return '加载失败：$e';
   }
-  return '网络错误：$e';
+  return friendly(e);
 }
 
 // ======================= 我的主页 =======================

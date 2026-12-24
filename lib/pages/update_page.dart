@@ -69,7 +69,7 @@ Future<void> showUpdateDialog(BuildContext context, UpdateInfo info) async {
   if (Plat.desktop) {
     final u = Updater.I.winUrl(info);
     if (u == null) {
-      toast(context, '这个版本没有电脑版压缩包');
+      toast(context, '这个版本没有电脑版');
       return;
     }
     final e = await Native.openLink(u);
