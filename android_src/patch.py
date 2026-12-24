@@ -41,6 +41,11 @@ for p in [
     'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
     'ACCESS_WIFI_STATE',  # v1.3.0：投屏找设备
     'CHANGE_WIFI_MULTICAST_STATE',  # v1.3.0：投屏找设备（SSDP 多播）
+    'SYSTEM_ALERT_WINDOW',  # 陪刷悬浮窗：要用户自己去系统设置里打开
+    'RECORD_AUDIO',  # 陪刷说话：第一次点麦克风才问
+    'FOREGROUND_SERVICE_SPECIAL_USE',  # 安卓 14+：悬浮窗开着时的前台服务
+    'FOREGROUND_SERVICE_MICROPHONE',
+    'FOREGROUND_SERVICE_MEDIA_PROJECTION',
     'REQUEST_INSTALL_PACKAGES',  # v1.5：检查更新后打开系统安装界面（还是要用户自己点安装）
 ]:
     s = add_perm(s, p)
@@ -69,6 +74,50 @@ if '.DownloadService' not in s:
     )
     i = s.rindex('</application>')
     s = s[:i] + service + s[i:]
+
+# 陪刷：悬浮窗的前台服务、问权限用的透明界面、下拉通知栏的开关
+if '.FloatService' not in s:
+    talk = (
+        '\n        <service\n'
+        '            android:name=".FloatService"\n'
+        '            android:exported="false"\n'
+        '            android:stopWithTask="false"\n'
+        '            android:foregroundServiceType="specialUse|microphone|mediaProjection">\n'
+        '            <property\n'
+        '                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"\n'
+        '                android:value="floating chat window opened by the user"/>\n'
+        '        </service>\n'
+        '        <activity\n'
+        '            android:name=".FloatAskActivity"\n'
+        '            android:exported="false"\n'
+        '            android:excludeFromRecents="true"\n'
+        '            android:launchMode="singleTask"\n'
+        '            android:taskAffinity="com.xiuzhu.bili_helper.ask"\n'
+        '            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density|fontScale"\n'
+        '            android:theme="@android:style/Theme.Translucent.NoTitleBar"/>\n'
+        '        <service\n'
+        '            android:name=".FloatTile"\n'
+        '            android:exported="true"\n'
+        '            android:icon="@android:drawable/ic_menu_view"\n'
+        '            android:label="喵载陪刷"\n'
+        '            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">\n'
+        '            <intent-filter>\n'
+        '                <action android:name="android.service.quicksettings.action.QS_TILE"/>\n'
+        '            </intent-filter>\n'
+        '        </service>\n    '
+    )
+    i = s.rindex('</application>')
+    s = s[:i] + talk + s[i:]
+
+# 没有麦克风的平板也要装得上
+if 'android.hardware.microphone' not in s:
+    s = re.sub(
+        r'(<manifest[^>]*>)',
+        lambda m: m.group(1)
+        + '\n    <uses-feature android:name="android.hardware.microphone" android:required="false"/>',
+        s,
+        count=1,
+    )
 
 # v1.2.0：后台听音频（audio_service / just_audio_background）
 if 'com.ryanheise.audioservice.AudioService' not in s:
@@ -124,6 +173,13 @@ if 'android.intent.action.TTS_SERVICE' not in s:
         '        <intent>\n'
         '            <action android:name="android.intent.action.TTS_SERVICE"/>\n'
         '        </intent>\n'
+        # 陪刷：找手机自带的听写；开好以后跳去 B站
+        '        <intent>\n'
+        '            <action android:name="android.speech.RecognitionService"/>\n'
+        '        </intent>\n'
+        '        <package android:name="tv.danmaku.bili"/>\n'
+        '        <package android:name="com.bilibili.app.in"/>\n'
+        '        <package android:name="tv.danmaku.bilibilihd"/>\n'
         '    </queries>\n'
     )
     i = s.rindex('</manifest>')

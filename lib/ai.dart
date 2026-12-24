@@ -225,6 +225,9 @@ class AiMsg {
   /// v1.3：用户发的图片（本机文件路径）
   final List<String> imgs;
 
+  /// 陪刷看的那一眼（JPEG）：只在内存里过一下，不写进文件，也不进 [toJson]
+  final List<Uint8List> shots;
+
   /// v1.3：模型的思考过程（只给人看）
   String think;
 
@@ -237,6 +240,7 @@ class AiMsg {
     this.callId = '',
     this.name = '',
     this.imgs = const [],
+    this.shots = const [],
     this.think = '',
     this.raw = const [],
   });
@@ -672,8 +676,9 @@ class AiClient {
   }
 
   /// v1.3：图片转成 base64（读不到的跳过）
-  static List<(String mime, String b64)> _imgData(List<String> paths) => [
-    for (final p in paths)
+  static List<(String mime, String b64)> _imgData(AiMsg m) => [
+    for (final b in m.shots) ('image/jpeg', base64Encode(b)),
+    for (final p in m.imgs)
       if (File(p).existsSync())
         (
           p.toLowerCase().endsWith('.png')
@@ -719,11 +724,11 @@ class AiClient {
                   },
               ],
           },
-          _ when m.imgs.isNotEmpty => {
+          _ when m.imgs.isNotEmpty || m.shots.isNotEmpty => {
             'role': 'user',
             'content': [
               {'type': 'text', 'text': m.text},
-              for (final (mime, b64) in _imgData(m.imgs))
+              for (final (mime, b64) in _imgData(m))
                 {
                   'type': 'image_url',
                   'image_url': {'url': 'data:$mime;base64,$b64'},
@@ -806,7 +811,7 @@ class AiClient {
           ]);
         default:
           push('user', [
-            for (final (mime, b64) in _imgData(m.imgs))
+            for (final (mime, b64) in _imgData(m))
               {
                 'type': 'image',
                 'source': {'type': 'base64', 'media_type': mime, 'data': b64},
@@ -2040,6 +2045,13 @@ class AiAgent extends ChangeNotifier {
       'aiChats',
       jsonEncode(chats.map((e) => e.toJson()).toList()),
     );
+  }
+
+  /// 陪刷悬浮窗的聊天也放进列表里，和别的对话一样能翻、能接着聊、能删
+  Future<void> keepChat(AiChat c) async {
+    if (!chats.contains(c)) chats.add(c);
+    await _save();
+    notifyListeners();
   }
 
   void newChat() {

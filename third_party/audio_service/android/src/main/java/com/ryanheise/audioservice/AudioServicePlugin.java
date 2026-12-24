@@ -113,7 +113,24 @@ public class AudioServicePlugin implements FlutterPlugin, ActivityAware {
         return flutterEngine;
     }
 
+    // 喵载改的：陪刷悬浮窗开着时，主界面划掉了也要留着这个引擎（聊天在它里面跑）。
+    // 等悬浮窗关了，再把当时该做没做的收尾补上
+    private static boolean engineHeld = false;
+    private static boolean engineOwed = false;
+
+    public static synchronized void holdEngine(boolean hold) {
+        engineHeld = hold;
+        if (!hold && engineOwed) {
+            engineOwed = false;
+            disposeFlutterEngine();
+        }
+    }
+
     public static synchronized void disposeFlutterEngine() {
+        if (engineHeld) {
+            engineOwed = true;
+            return;
+        }
         for (ClientInterface clientInterface : clientInterfaces) {
             if (clientInterface.activity != null) {
                 // Don't destroy the engine if a new activity started and

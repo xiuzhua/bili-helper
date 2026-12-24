@@ -48,6 +48,11 @@ fun mimeOfPath(path: String): String {
 
 // v1.2.0：继承 AudioServiceActivity（它本身就是 FlutterActivity），App 内听音频才能在后台和通知栏里控制
 class MainActivity : AudioServiceActivity() {
+    companion object {
+        /** 从下拉开关点进来的：开好陪刷就退到后面去 */
+        const val FLOAT = "mz_float"
+    }
+
     private var channel: MethodChannel? = null
     private var pendingShare: String? = null
     private val worker = Executors.newSingleThreadExecutor()
@@ -59,13 +64,17 @@ class MainActivity : AudioServiceActivity() {
         CrashCatcher.install(applicationContext) // v1.8：越早越好，后面哪里崩了都记得到
         super.onCreate(savedInstanceState)
         // 从别的 App 分享进来时冷启动：先存着，等 Dart 准备好了来取
-        if (savedInstanceState == null) takeShare(intent)
+        if (savedInstanceState == null) {
+            takeShare(intent)
+            if (intent?.getBooleanExtra(FLOAT, false) == true) FloatHub.wantStart = true
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         takeShare(intent)
+        if (intent.getBooleanExtra(FLOAT, false)) FloatHub.pushStart()
         // App 已经开着：直接推给 Dart
         val s = pendingShare ?: return
         channel?.let {
@@ -111,6 +120,7 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        FloatHub.attach(this, flutterEngine.dartExecutor.binaryMessenger)
         val ch = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "bili_helper/files")
         channel = ch
         ch.setMethodCallHandler { call, result ->
@@ -309,7 +319,7 @@ class MainActivity : AudioServiceActivity() {
         channel = null
         worker.shutdown() // v1.4-B2：后台线程池跟着关
         ttsWorker.shutdown()
-        SysTts.shutdown()
+        if (!FloatHub.on) SysTts.shutdown() // 陪刷还开着就留给它念
         super.onDestroy()
     }
 

@@ -91,6 +91,34 @@ object SysTts {
         return ok[0] && f.exists() && f.length() > 44
     }
 
+    private val saying = java.util.concurrent.Executors.newSingleThreadExecutor()
+    @Volatile private var round = 0
+
+    /** 陪刷：直接念出来，一句接一句 */
+    fun say(ctx: Context, text: String) {
+        if (text.isBlank()) return
+        val app = ctx.applicationContext
+        val r = round
+        saying.execute {
+            val t = engine(app) ?: return@execute
+            if (r != round) return@execute // 等引擎的工夫已经喊停了
+            try {
+                if (t.isLanguageAvailable(Locale.SIMPLIFIED_CHINESE) >= TextToSpeech.LANG_AVAILABLE) {
+                    t.setLanguage(Locale.SIMPLIFIED_CHINESE)
+                }
+                t.setSpeechRate(1.05f)
+                t.setPitch(1f)
+                t.speak(text, TextToSpeech.QUEUE_ADD, Bundle(), "say_" + System.nanoTime())
+            } catch (_: Throwable) {}
+        }
+    }
+
+    /** 别念了 */
+    fun hush() {
+        round++
+        try { tts?.stop() } catch (_: Throwable) {}
+    }
+
     fun shutdown() {
         try { tts?.shutdown() } catch (_: Throwable) {}
         tts = null

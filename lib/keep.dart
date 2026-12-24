@@ -191,6 +191,9 @@ class Keep {
     'aiMemory': 'AI 记忆',
     'aiChats': 'AI 对话',
     'aiUsage': 'AI 用量',
+    'talkCfg': '陪刷设置',
+    'talkKeys': '陪刷单独填的 Key',
+    'talkUse': '陪刷用量',
     'mcpServers': 'AI 插件',
     'mcpSecrets': 'AI 插件的 Key',
     'musicLiked': '喜欢的歌',
@@ -211,7 +214,7 @@ class Keep {
   };
 
   /// 里面有登录信息 / Key 的
-  static const secret = {'accounts', 'mcpSecrets', 'mcpServers'};
+  static const secret = {'accounts', 'mcpSecrets', 'mcpServers', 'talkKeys'};
 
   static String labelOf(String key) => names[key] ?? key;
 
