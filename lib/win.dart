@@ -12,7 +12,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart' show Alignment;
 import 'package:window_manager/window_manager.dart';
 
+import 'desk_shell.dart';
 import 'plat.dart';
+import 'win_state.dart';
 
 class Win {
   Win._();
@@ -20,22 +22,35 @@ class Win {
   // ---------------- 窗口 ----------------
   static const minSize = Size(400, 520);
 
-  /// main() 里调一次：标题、最小尺寸、默认大小
-  static Future<void> initWindow() async {
+  /// main() 里调一次：标题、最小尺寸，照上次的大小和位置摆好。
+  /// [hidden]：开机自动启动，先不露面
+  static Future<void> initWindow({bool hidden = false}) async {
     await windowManager.ensureInitialized();
+    final last = await WinState.load();
+    final at = WinState.fit(last.rect, await WinState.screens());
     await windowManager.waitUntilReadyToShow(
-      const WindowOptions(
-        title: '喵载',
-        size: Size(1180, 760),
-        minimumSize: minSize,
-        center: true,
-      ),
+      const WindowOptions(title: '喵载', minimumSize: minSize),
       () async {
-        await windowManager.show();
-        await windowManager.focus();
+        await windowManager.setBounds(at);
         await _resizable(); // v1.3：确保能拖边框缩放、能最大化
+        if (hidden) {
+          if (last.max) await DeskShell.maxLater();
+        } else {
+          await show(max: last.max);
+        }
+        WinWatch.I.start(WinState(at, last.max));
       },
     );
+  }
+
+  /// 从托盘里、从提醒里把窗口叫出来
+  static Future<void> show({bool max = false}) async {
+    if (await DeskShell.show(max: max)) return;
+    // 原生那头没接上（自己 flutter run 时），用插件的
+    if (await windowManager.isMinimized()) await windowManager.restore();
+    await windowManager.show();
+    await windowManager.focus();
+    if (max) await windowManager.maximize();
   }
 
   /// v1.3：有的电脑上窗口拖不动边框（尤其是退出全屏 / 小窗以后），每次都明确打开一次
@@ -52,6 +67,7 @@ class Win {
 
   /// 「小窗播放」：记下原来的位置大小，缩到右下角置顶
   static Future<bool> miniEnter(int w, int h) async {
+    WinWatch.I.paused = true; // 小窗的大小不记
     try {
       _beforeMax = await windowManager.isMaximized();
       if (_beforeMax) await windowManager.unmaximize();
@@ -66,6 +82,7 @@ class Win {
       await windowManager.setAlignment(Alignment.bottomRight);
       return true;
     } catch (_) {
+      WinWatch.I.paused = false;
       return false;
     }
   }
@@ -84,6 +101,7 @@ class Win {
       }
       if (_beforeMax) await windowManager.maximize();
     } catch (_) {}
+    WinWatch.I.paused = false;
     await _resizable();
   }
 

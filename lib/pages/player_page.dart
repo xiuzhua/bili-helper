@@ -37,6 +37,7 @@ import '../catfood.dart';
 import '../adapt.dart';
 import '../sys_bars.dart';
 import '../desk_keys.dart';
+import '../desk_shell.dart';
 
 /// v1.2.0：App 内看视频。两种来源：
 ///  - 本地文件（下载好的 MP4 / MKV）
@@ -142,6 +143,7 @@ class _PlayerPageState extends State<PlayerPage> {
     SleepTimer.I.unregister('video');
     if (_armed) Native.pipArm(false);
     if (Native.inPip.value) Native.pipExit(); // 电脑版：关掉播放页时窗口还原
+    DeskMedia.I.videoGone(_c);
     _c?.dispose();
     SystemChrome.setPreferredOrientations([]);
     SysBars.show();
@@ -219,6 +221,13 @@ class _PlayerPageState extends State<PlayerPage> {
       _loading = false;
       _err = '';
     });
+    // 电脑版：键盘播放键管这个视频
+    DeskMedia.I.video(
+      c,
+      title: _title,
+      up: widget.video?.upName ?? '',
+      cover: widget.video?.cover ?? '',
+    );
     await old?.dispose();
   }
 
@@ -475,6 +484,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (cid != null) {
       final old = _c;
       _c = null;
+      DeskMedia.I.videoGone(old);
       await old?.dispose();
     }
     await _start();

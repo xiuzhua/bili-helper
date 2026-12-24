@@ -1510,7 +1510,7 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         if (Plat.desktop)
           _switch(
             '开机自动启动',
-            '登录 Windows 后自动打开喵载',
+            '登录 Windows 后自动打开，安静待在右下角「^」里',
             st.flag('autoStart', false),
             (v) => DeskTray.I.setAutoStart(v),
           ),
@@ -1690,7 +1690,9 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
     SettingGroup('通知', [
       _switch(
         '下载完发通知',
-        '全部下完弹一条通知，只下了一个时点通知能直接打开',
+        Plat.desktop
+            ? '全部下完弹一条提醒，只下了一个时点一下就打开；下的时候任务栏图标上有进度'
+            : '全部下完弹一条通知，只下了一个时点通知能直接打开',
         st.dlNotify,
         (v) => st.dlNotify = v,
       ),

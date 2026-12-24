@@ -33,6 +33,8 @@ dependencies:
   ffi: ^2.2.0
   image: ^4.13.1
   tray_manager: ^0.5.0
+  # window_manager 本来就带着它；记窗口位置时要问有几块屏幕
+  screen_retriever: ^0.2.0
   # v1.7.3：错题和单词的复习间隔（MIT）、公式显示（Apache 2.0）
   fsrs: ^2.0.1
   flutter_math_fork: ^0.7.4

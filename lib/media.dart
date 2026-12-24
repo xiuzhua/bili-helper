@@ -17,6 +17,7 @@ import 'plat.dart';
 import 'sleep_timer.dart';
 import 'song_meta.dart';
 import 'store.dart';
+import 'desk_shell.dart';
 
 const _videoExt = {'mp4', 'mkv', 'flv', 'webm', 'mov', '3gp', 'm4v'};
 const _audioExt = {'mp3', 'm4a', 'aac', 'flac', 'ogg', 'opus', 'wav', 'm4s'};
@@ -221,6 +222,7 @@ class AudioHub {
     // v1.4：安卓上让 ExoPlayer 自己带请求头。默认走 127.0.0.1 的本机代理，
     // 安卓 9+ 没开明文流量会被拦，报「(0) Source error」。电脑版没这个限制，照旧
     final p = AudioPlayer(useProxyForRequestHeaders: Plat.desktop);
+    DeskMedia.I.attach(p); // 电脑版：键盘播放键、系统的播放卡片
     SleepTimer.I.register('audio', () async => p.pause());
     SleepTimer.I.registerVolume('audio', (v) => p.setVolume(v)); // v1.5：淡出
     p.positionDiscontinuityStream.listen((e) async {
@@ -443,6 +445,7 @@ class AudioHub {
   Future<void> stop() async {
     await _p?.stop();
     queue = const [];
+    DeskMedia.I.later();
   }
 }
 

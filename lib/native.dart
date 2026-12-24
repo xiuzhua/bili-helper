@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -6,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'oops.dart';
 import 'plat.dart';
 import 'win.dart';
+import 'desk_shell.dart';
 
 /// 和安卓原生代码（android_src/MainActivity.kt）打交道：打开 / 分享 / 删除文件、读系统信息
 class Native {
@@ -258,6 +260,7 @@ class Native {
   // ---------- 前台服务（后台下载不被杀） ----------
   /// 返回 null = 启动成功，否则是原因（比如 App 在后台、没通知权限也会照常跑但看不到进度）
   static Future<String?> svcStart(String title, String text) async {
+    if (Plat.desktop) return null; // 电脑上不用前台服务，开着就一直下
     try {
       final r = await _c.invokeMethod<String>('svcStart', {
         'title': title,
@@ -271,6 +274,7 @@ class Native {
 
   /// pct：0~100，-1 = 不确定进度
   static Future<void> svcUpdate(String title, String text, int pct) async {
+    if (Plat.desktop) return DeskShell.progress(pct); // 任务栏图标上的进度
     try {
       await _c.invokeMethod('svcUpdate', {
         'title': title,
@@ -281,6 +285,7 @@ class Native {
   }
 
   static Future<void> svcStop() async {
+    if (Plat.desktop) return DeskShell.progress(null);
     try {
       await _c.invokeMethod('svcStop');
     } catch (_) {}
@@ -292,6 +297,15 @@ class Native {
     String text, [
     String path = '',
   ]) async {
+    if (Plat.desktop) {
+      await DeskShell.notify(
+        title,
+        text,
+        quiet: true,
+        onTap: path.isEmpty ? null : () => unawaited(Win.open(path)),
+      );
+      return;
+    }
     try {
       await _c.invokeMethod('notifyResult', {
         'title': title,

@@ -37,34 +37,40 @@ class AiImages {
 
   /// 选图（可多选）→ 处理好放进 [pending]；返回出错说明，null = 好了
   static Future<String?> pick() async {
-    final left = max - pending.value.length;
-    if (left <= 0) return '一次最多带 $max 张图';
+    if (pending.value.length >= max) return '一次最多带 $max 张图';
     final files = await FilePicker.pickFiles(
       type: FileType.image,
       dialogTitle: '选要发给 AI 的图片',
     );
+    return add([for (final f in files) () => f.xFile.readAsBytes()]);
+  }
+
+  /// 把这几张处理好放进 [pending]（选的、拖进窗口的都走这里）
+  static Future<String?> add(List<Future<Uint8List> Function()> files) async {
+    final left = max - pending.value.length;
+    if (left <= 0) return '一次最多带 $max 张图';
     if (files.isEmpty) return null;
     final dir = Directory(
       '${(await getApplicationSupportDirectory()).path}/ai_img',
     );
     await dir.create(recursive: true);
-    final add = <String>[];
+    final done = <String>[];
     var bad = 0;
     for (final f in files.take(left)) {
       Uint8List? out;
       try {
-        out = await compute(shrink, await f.xFile.readAsBytes());
+        out = await compute(shrink, await f());
       } catch (_) {}
       if (out == null) {
         bad++;
         continue;
       }
       final p =
-          '${dir.path}/${DateTime.now().microsecondsSinceEpoch}_${add.length}.jpg';
+          '${dir.path}/${DateTime.now().microsecondsSinceEpoch}_${done.length}.jpg';
       await File(p).writeAsBytes(out);
-      add.add(p);
+      done.add(p);
     }
-    pending.value = [...pending.value, ...add];
+    pending.value = [...pending.value, ...done];
     if (bad > 0) return '有 $bad 张图读不出来，跳过了';
     if (files.length > left) return '一次最多带 $max 张，多的没加';
     return null;

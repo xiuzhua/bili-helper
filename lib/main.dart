@@ -71,10 +71,17 @@ import 'adapt.dart';
 import 'sys_bars.dart';
 import 'desk_keys.dart';
 import 'zh_text.dart';
+import 'desk_shell.dart';
 
-Future<void> main() async {
+Future<void> main([List<String> args = const []]) async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (Plat.desktop) await Win.initWindow(); // v1.4：电脑版窗口标题、大小
+  if (Plat.desktop) {
+    DeskShell.init(appNav); // 提醒、拖文件、播放键
+    DeskShell.onEnd = DeskTray.I.wrapUp; // 关机时先存好
+    DeskShell.onQuit = DeskTray.I.quit;
+    // v1.4：电脑版窗口标题、大小；开机自动启动的带 --tray，先不露面
+    await Win.initWindow(hidden: args.contains('--tray'));
+  }
   if (Plat.desktop) await DeskTray.I.init(); // v1.3：托盘图标，关窗口缩到托盘
   await SysBars.init(); // 各代安卓的状态栏、导航条
   CrashLog.install(); // v1.2.0：没接住的错误记下来（开发者选项里看）
@@ -121,6 +128,7 @@ Future<void> main() async {
   unawaited(Future.delayed(const Duration(seconds: 8), Review.remindOnce));
   // v1.7：换了一周，学习计划按上周没看完的 + 本地网课自动排一份（不联网；点进计划页会再读收藏夹）
   unawaited(StudyPlan.rollOver());
+  if (Plat.desktop) unawaited(DeskTray.I.refreshAutoStart());
   AudioHub.onPlayed = (e) => unawaited(Music.I.played(Music.idOf(e)));
   unawaited(StudyFocus.I.resume()); // v1.5：上次没结束的专注接着算
 }
@@ -199,7 +207,9 @@ class BiliHelperApp extends StatelessWidget {
             // 没自己写系统栏颜色的页面，统一用这一份
             child: AnnotatedRegion<SystemUiOverlayStyle>(
               value: overlayOf(context),
-              child: SideInset(child: child ?? const SizedBox.shrink()),
+              child: DropVeil(
+                child: SideInset(child: child ?? const SizedBox.shrink()),
+              ),
             ),
           ),
         ),
@@ -511,6 +521,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     };
     // 分享进来的链接：冷启动时取一次；App 开着时原生会直接推过来
     Native.listenShared(_openShare);
+    DeskShell.onText = _openShare; // 电脑版：拖进窗口的链接
     final s = await Native.sharedText();
     if (s != null) {
       _openShare(s); // 先办正事，教程 / 公告留到下次打开
@@ -547,9 +558,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final key = clipKey(text);
     if (key.isNotEmpty) Store.I.clipSeen = key; // 已经打开过了，剪贴板里同样的链接就不再问
 
-    if (!_inside) {
-      _pendingShare = text; // 先登录，登录完再打开
-      setState(() => _status = '先扫码登录（或点「先不登录」），之后会自动打开分享的链接');
+    final nav = _nav;
+    if (!_inside || nav == null) {
+      _pendingShare = text; // 先登录，登录完再打开。没连上网时也先记着
+      setState(
+        () => _status = _inside
+            ? '还没连上网。连上以后点「先不登录」或扫码，会自动打开这个链接'
+            : '先扫码登录（或点「先不登录」），之后会自动打开分享的链接',
+      );
       return;
     }
     if (_introOpen) _introCut = true;
@@ -557,7 +573,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => SharePage(text: text, myMid: _nav!.mid),
+        builder: (_) => SharePage(text: text, myMid: nav.mid),
       ),
     );
   }
@@ -607,7 +623,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         }
       }
     } catch (e) {
-      _status = '网络错误：$e';
+      _status = friendly(e);
     }
     if (mounted) setState(() => _loading = false);
   }

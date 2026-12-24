@@ -344,13 +344,15 @@ class Batch extends ChangeNotifier {
     _sessOk = 0;
     _sessFail = 0;
     _sessLast = '';
-    if (Plat.desktop) return; // 电脑版没有通知栏进度和前台服务，窗口开着就一直下
-    try {
-      // 安卓 13+ 发通知要权限；不给也能下载，只是看不到通知栏进度
-      if (await Permission.notification.isDenied)
-        await Permission.notification.request();
-    } catch (e) {
-      DlGuard.warn('请求通知权限', e);
+    // 电脑版：任务栏图标上显示进度，全下完弹提醒，不用要权限
+    if (!Plat.desktop) {
+      try {
+        // 安卓 13+ 发通知要权限；不给也能下载，只是看不到通知栏进度
+        if (await Permission.notification.isDenied)
+          await Permission.notification.request();
+      } catch (e) {
+        DlGuard.warn('请求通知权限', e);
+      }
     }
     if (!_svcOn) return;
     final err = await Native.svcStart('喵载', '准备中…');
@@ -972,7 +974,7 @@ class Batch extends ChangeNotifier {
           }
         } catch (e) {
           j.state = JobState.failed;
-          j.msg = '网络错误：$e';
+          j.msg = friendly(e);
         }
         notifyListeners();
         final next = _nextOf(false);
