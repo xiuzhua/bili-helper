@@ -7,6 +7,9 @@ import pathlib
 import shutil
 import sys
 
+# GitHub 的 Windows 机器默认不是 UTF-8，直接打印中文会报错停下
+sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+
 here = pathlib.Path(__file__).resolve().parent
 run = pathlib.Path('windows/runner')
 media = '--no-media' not in sys.argv
