@@ -90,7 +90,7 @@ void main() {
       await t.pump(const Duration(milliseconds: 120));
     }
     expect(find.byType(app.HomePage), findsOneWidget);
-    expect(find.text('扫码登录'), findsNothing);
+    expect(find.text('登录 B站'), findsNothing);
     expect(find.textContaining('秀猪'), findsWidgets);
     expect(asked, isEmpty, reason: '进主页之前不该联网');
     expect(t.takeException(), isNull);

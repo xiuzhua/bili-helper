@@ -44,6 +44,7 @@ import 'pages/videos_page.dart';
 import 'plat.dart';
 import 'win.dart';
 import 'runner.dart';
+import 'login_wait.dart';
 import 'login_watch.dart';
 import 'safe_prefs.dart';
 import 'store.dart';
@@ -576,6 +577,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     };
     // 先照本机存的样子进去，单词、下载好的东西马上能用；联网的事在后面慢慢来。
     // 以前要等 B站 回话才进得去：没网停在登录页，网慢要干等半分钟
+    // 上次跳去 B站 点确认、回来前喵载被系统关掉了的，把登录领回来（平时这里不联网）
+    if (await LoginWait.claim()) {
+      await Store.I.addLog('接上了刚才在 B站 点的确认，登录好了');
+    }
     await _localNav();
     if (!mounted) return;
     final net = _connect();
@@ -624,7 +629,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final nav = _nav;
     if (!_inside || nav == null) {
       _pendingShare = text; // 先登录，登录完再打开。没连上网时也先记着
-      setState(() => _status = '先扫码登录（或点「先不登录」），之后会自动打开分享的链接');
+      setState(() => _status = '先登录（或点「先不登录」），之后会自动打开分享的链接');
       return;
     }
     if (_introOpen) _introCut = true;
@@ -2125,7 +2130,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 const SizedBox(height: 3),
                 Text(
                   _guest
-                      ? '点这里扫码登录'
+                      ? '点这里登录'
                       : full
                       ? 'LV6 · 已满级'
                       : 'LV${nav.level} · 还差 ${nav.nextExp - nav.curExp} 经验升级',
@@ -2218,8 +2223,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   const SizedBox(height: 28),
                   Text(
                     Plat.desktop
-                        ? '视频下载 · 搜索 · AI 助手\n不登录也能先逛逛，登录用手机 B站 扫码'
-                        : '自动点赞投币 · 批量处理 · 视频下载\n建议用小号扫码登录',
+                        ? '视频下载 · 搜索 · AI 助手\n不登录也能先逛逛'
+                        : '自动点赞投币 · 批量处理 · 视频下载\n建议用小号登录',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       height: 1.6,
@@ -2228,8 +2233,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   ),
                   const SizedBox(height: 22),
                   MzButton(
-                    '扫码登录',
-                    icon: Icons.qr_code_scanner,
+                    '登录 B站',
+                    icon: Icons.login_rounded,
                     height: 54,
                     onTap: _login,
                   ),
@@ -2250,7 +2255,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     builder: (context, ok, _) {
                       final s = [
                         if (_status.isNotEmpty) _status,
-                        if (!ok) '没连上网，现在扫不了码。点「先不登录」一样能进去，单词、打卡、下载好的都在',
+                        if (!ok) '没连上网，现在登不了。点「先不登录」一样能进去，单词、打卡、下载好的都在',
                       ].join('\n');
                       if (s.isEmpty) return const SizedBox.shrink();
                       return Padding(

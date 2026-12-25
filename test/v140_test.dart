@@ -66,14 +66,14 @@ void main() {
 
   group('登录提醒', () {
     final now = DateTime(2026, 12, 12);
-    test('没登录 / B站 说要刷新 / 已过期 / 快过期 / 没事', () {
+    test('没登录 / B站 说要刷新（不提醒）/ 已过期 / 快过期 / 没事', () {
       expect(
         loginWarning(const LoginHealth(loggedIn: false), now),
         contains('失效'),
       );
       expect(
         loginWarning(const LoginHealth(loggedIn: true, needRefresh: true), now),
-        contains('快过期'),
+        isNull, // 那是「该换新 Cookie 了」，登一个月就会来，离到期还远
       );
       expect(
         loginWarning(

@@ -380,6 +380,49 @@ class Native {
     }
   }
 
+  // ---------- 登录 ----------
+
+  /// 把扫码登录那条链接交给 B站 App 打开，它会直接出「确认登录」。只交给 B站 自己的 App：
+  /// 随便哪个 App 都能说自己认识 bilibili:// 开头的链接，而这条链接里有登录用的钥匙。
+  /// 返回 true = 跳过去了；false = 没装，或者系统不让跳
+  static Future<bool> openBili(String url) async {
+    if (Plat.desktop) return false;
+    try {
+      return await _c.invokeMethod<bool>('biliConfirm', {'url': url}) ?? false;
+    } catch (e) {
+      Oops.note('登录', '没能跳到 B站 App', e);
+      return false;
+    }
+  }
+
+  /// 打开后这个窗口截不了屏、录不了屏（截出来是黑的）
+  static Future<void> secureScreen(bool on) async {
+    if (Plat.desktop) return;
+    try {
+      await _c.invokeMethod('secureScreen', {'on': on});
+    } catch (e) {
+      if (on) Oops.note('登录', '没能挡住截屏', e);
+    }
+  }
+
+  /// 系统网页控件里存着的 B站 登录 Cookie（「名字=值; 名字=值」）。没有就是空串
+  static Future<String> webLogin() async {
+    if (Plat.desktop) return '';
+    try {
+      return await _c.invokeMethod<String>('webLogin') ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  /// 把网页控件里的 B站 登录擦掉，不留第二份
+  static Future<void> webLogout() async {
+    if (Plat.desktop) return;
+    try {
+      await _c.invokeMethod('webLogout');
+    } catch (_) {}
+  }
+
   // ---------- v1.8：上次是不是闪退了 ----------
   /// 手机开机的时间（毫秒）；电脑和查不到时是 0
   static Future<int> bootAt() async {

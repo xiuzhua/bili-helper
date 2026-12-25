@@ -1966,21 +1966,24 @@ class Batch extends ChangeNotifier {
               hiRes: st.dlHiRes,
             );
       label = pick.label;
-      // v1.4.0：画质比想要的低时说清楚为什么；像是登录掉了就提醒重新扫码
+      // v1.4.0：画质比想要的低时说清楚为什么；像是登录掉了就先问 B站 一句，真掉了才提醒
+      final odd = looksLoggedOut(
+        want: wantQn,
+        got: pick.qn,
+        accept: pick.acceptQn,
+      );
+      if (odd && qNote.isEmpty) await LoginWatch.I.lowQualitySeen();
       final h = LoginWatch.I.health;
       final note = qualityNote(
         want: wantQn,
         got: pick.qn,
         accept: pick.acceptQn,
-        loggedIn: h?.loggedIn,
+        loggedIn: h?.asked == false ? null : h?.loggedIn,
         vip: h?.vip ?? false,
       );
       if (note != null && qNote.isEmpty) {
         qNote = ' · $note';
-        if (looksLoggedOut(want: wantQn, got: pick.qn, accept: pick.acceptQn)) {
-          await st.addLog('⚠「${j.v.title}」只拿到 ${qnLabel(pick.qn)}，登录可能过期了');
-          LoginWatch.I.lowQualitySeen();
-        }
+        if (odd) await st.addLog('「${j.v.title}」$note');
       }
       final out = '$tmp${cid}_out.$ext';
       final tmps = <String>[];

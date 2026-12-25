@@ -42,7 +42,7 @@ class Runner {
     try {
       final nav = await api.nav();
       if (!nav.isLogin) {
-        await log('未登录或登录已失效，请重新扫码');
+        await log('未登录或登录已失效，请重新登录');
         return '未登录';
       }
       final ups = st.selectedUps;

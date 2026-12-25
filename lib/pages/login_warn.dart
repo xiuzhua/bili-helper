@@ -36,7 +36,7 @@ class LoginWarnBanner extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Icon(
-                    Icons.qr_code_scanner,
+                    Icons.login_rounded,
                     color: cs.onErrorContainer,
                     size: 20,
                   ),
@@ -65,7 +65,7 @@ class LoginWarnBanner extends StatelessWidget {
                   ),
                   FilledButton(
                     onPressed: () => relogin(context),
-                    child: const Text('重新扫码'),
+                    child: const Text('重新登录'),
                   ),
                 ],
               ),
@@ -77,7 +77,7 @@ class LoginWarnBanner extends StatelessWidget {
   }
 }
 
-/// 不退出当前账号，直接再扫一次码（新登录信息会盖掉旧的）
+/// 不退出当前账号，直接再登一次（新登录信息会盖掉旧的）
 Future<void> relogin(BuildContext context) async {
   final ok = await Navigator.push<bool>(
     context,

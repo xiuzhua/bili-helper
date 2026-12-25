@@ -188,6 +188,17 @@ class MainActivity : AudioServiceActivity() {
                     "appSettings" -> result.success(appSettings())
                     "launchManager" -> result.success(launchManager())
                     "openLink" -> result.success(openLink(call.argument<String>("url") ?: ""))
+                    // ---- 登录：跳到 B站 App 点确认、挡截屏、B站 自己的登录页 ----
+                    "biliConfirm" -> result.success(BiliLogin.confirm(this, call.argument<String>("url") ?: ""))
+                    "secureScreen" -> {
+                        BiliLogin.secure(this, call.argument<Boolean>("on") ?: false)
+                        result.success(null)
+                    }
+                    "webLogin" -> result.success(BiliLogin.webLogin())
+                    "webLogout" -> {
+                        BiliLogin.webLogout()
+                        result.success(null)
+                    }
                     // v1.3.0：画中画 / 投屏找设备
                     "pipSupported" -> result.success(pipSupported())
                     "pipEnter" -> result.success(

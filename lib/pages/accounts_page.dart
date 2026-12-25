@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../accounts.dart';
 import '../adapt.dart';
+import '../login_renew.dart';
 
 class AccountsPage extends StatefulWidget {
   const AccountsPage({super.key});
@@ -64,6 +65,7 @@ class _AccountsPageState extends State<AccountsPage> {
           ),
           const SizedBox(height: 12),
           if (_busy) const LinearProgressIndicator(),
+          const _LoginLife(),
           for (final a in list)
             ListTile(
               leading: CircleAvatar(
@@ -108,7 +110,7 @@ class _AccountsPageState extends State<AccountsPage> {
           ListTile(
             leading: const Icon(Icons.person_add_alt),
             title: const Text('登录另一个账号'),
-            subtitle: const Text('先存好当前账号，再回主页扫码登录新的'),
+            subtitle: const Text('先存好当前账号，再回主页登录新的'),
             onTap: _busy
                 ? null
                 : () async {
@@ -121,4 +123,36 @@ class _AccountsPageState extends State<AccountsPage> {
       ),
     );
   }
+}
+
+/// 现在这份登录能用到哪天、会不会自己续。只看本机存的，不联网
+class _LoginLife extends StatefulWidget {
+  const _LoginLife();
+  @override
+  State<_LoginLife> createState() => _LoginLifeState();
+}
+
+class _LoginLifeState extends State<_LoginLife> {
+  late final _f = () async {
+    final s = (await BiliApi.I.loginCookies())['SESSDATA'];
+    return (s == null ? null : sessExpiry(s), await LoginRenew.I.ready());
+  }();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _f,
+    builder: (context, s) {
+      final (till, renew) = s.data ?? (null, false);
+      if (till == null) return const SizedBox.shrink();
+      return ListTile(
+        leading: const Icon(Icons.autorenew_rounded),
+        title: Text('现在的登录能用到 ${till.year} 年 ${till.month} 月 ${till.day} 日'),
+        subtitle: Text(
+          renew
+              ? '到时候喵载会自己续，不用重新登录'
+              : '这份登录是旧版登的，或者是用 B站 登录页登的，不会自己续。重新登录一次就会了',
+        ),
+      );
+    },
+  );
 }
