@@ -78,6 +78,8 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     await Store.I.init();
+    // 答完另外去要的那三句（ai_next.dart）不在这儿测，免得混进来数错
+    await Store.I.setFlag('aiNext', false);
     AiUsage.memory = {};
     AiClient.retries = 0;
     AiAgent.I.chats.clear();
