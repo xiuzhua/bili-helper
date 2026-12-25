@@ -3,7 +3,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../adapt.dart';
 import '../ai.dart';
+import '../ai_next.dart';
 import '../ui.dart';
 import 'study_kit.dart';
 
@@ -352,3 +354,101 @@ Widget chatSheet(BuildContext context, {required Widget child, Color? line}) =>
       clipBehavior: Clip.antiAlias,
       child: child,
     );
+
+/// 答完以后下面冒出来的三句：点一下当成你说的发出去，长按放进输入框改改再发。
+/// 还没想好时先占着一样高的位置，出来的时候上面的字不会跳
+class FollowUps extends StatelessWidget {
+  final List<String> items;
+
+  /// 正在想
+  final bool waiting;
+  final ValueChanged<String> onTap;
+  final ValueChanged<String>? onEdit;
+  const FollowUps({
+    super.key,
+    required this.items,
+    this.waiting = false,
+    required this.onTap,
+    this.onEdit,
+  });
+
+  static const rowH = 42.0, _gap = 8.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final z = context.mz;
+    final h = tallFor(context, rowH);
+    if (items.isEmpty && !waiting) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < AiNext.count; i++)
+            if (waiting && items.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: _gap),
+                child: MzShimmer(
+                  child: MzSkel(
+                    width: const [196.0, 232.0, 168.0][i],
+                    height: h,
+                    radius: h / 2,
+                  ),
+                ),
+              )
+            else if (i < items.length)
+              Padding(
+                padding: const EdgeInsets.only(bottom: _gap),
+                child: StaggerIn(
+                  index: i,
+                  child: MzPress(
+                    child: Material(
+                      color: z.ai.soft,
+                      borderRadius: BorderRadius.circular(rowH / 2),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          onTap(items[i]);
+                        },
+                        onLongPress: onEdit == null
+                            ? null
+                            : () => onEdit!(items[i]),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(minHeight: h),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 15,
+                              vertical: 6,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    items[i],
+                                    maxLines: 2, // 字号调大、手机窄的时候一行放不下
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Ty.row(context, color: z.ai.ink),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Icon(
+                                  Icons.arrow_upward_rounded,
+                                  size: 15,
+                                  color: z.ai.ink,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+}

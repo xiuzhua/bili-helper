@@ -8,6 +8,7 @@
 //
 // 三条死规矩（都有测试守着）：
 //  1. 只有用户点了「看一眼」才截屏，一次点只看一张；截图只在内存里，不写进文件、不进聊天记录
+//     （唯一的例外是开发者选项里的「自动看屏陪聊」：要自己去打开、自己点开始，见 talk_watch.dart）
 //  2. 看过屏幕的那几句不拿去写长记忆（屏幕上可能有别人的聊天、账号）
 //  3. 只聊、只看，不给任何工具：不点赞、不评论、不替人按别的 App
 import 'dart:async';
@@ -18,6 +19,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import 'ai.dart';
+import 'ai_next.dart';
 import 'ai_usage.dart';
 import 'api.dart' show ApiError, friendly;
 import 'catfood.dart';
@@ -26,6 +28,7 @@ import 'plat.dart';
 import 'store.dart';
 import 'talk_cfg.dart';
 import 'talk_voice.dart';
+import 'talk_watch.dart';
 
 /// 现在在干什么
 enum TalkPhase {
@@ -55,12 +58,16 @@ class TalkLine {
 
   /// 这句是说出来的
   final bool voice;
+
+  /// 自动看屏时它自己说的，没人问
+  final bool auto;
   TalkLine(
     this.id,
     this.who,
     this.text, {
     this.look = false,
     this.voice = false,
+    this.auto = false,
   });
 
   Map<String, dynamic> toJson() => {
@@ -69,6 +76,7 @@ class TalkLine {
     't': text,
     if (look) 'l': 1,
     if (voice) 'v': 1,
+    if (auto) 'a': 1,
   };
   factory TalkLine.fromJson(Map j) => TalkLine(
     (j['i'] as num?)?.toInt() ?? 0,
@@ -76,6 +84,7 @@ class TalkLine {
     '${j['t'] ?? ''}',
     look: j['l'] == 1,
     voice: j['v'] == 1,
+    auto: j['a'] == 1,
   );
 }
 
@@ -118,6 +127,15 @@ class TalkVm {
   /// 这台机器能不能念出来、能不能免提（电脑上没有回声消除，会听见它自己）
   final bool canSay, canFree;
 
+  /// 自动看屏：开发者选项里打开了 / 正开着 / 正把图发出去 / 面板上那行字
+  final bool autoOk, auto, autoBusy;
+  final String autoTxt;
+
+  /// 答完以后能点的三句（[nextId] 是哪句回答的）；[nextOn] = 设置里开着
+  final List<String> next;
+  final int nextId;
+  final bool nextOn;
+
   /// 面板换肤用
   final Map<String, Object?> skin;
   const TalkVm({
@@ -137,6 +155,13 @@ class TalkVm {
     this.fish = false,
     this.canSay = true,
     this.canFree = true,
+    this.autoOk = false,
+    this.auto = false,
+    this.autoBusy = false,
+    this.autoTxt = '',
+    this.next = const [],
+    this.nextId = 0,
+    this.nextOn = false,
     this.skin = const {},
   });
 
@@ -167,6 +192,13 @@ class TalkVm {
     fish: fish,
     canSay: canSay,
     canFree: canFree,
+    autoOk: autoOk,
+    auto: auto,
+    autoBusy: autoBusy,
+    autoTxt: autoTxt,
+    next: next,
+    nextId: nextId,
+    nextOn: nextOn,
     skin: skin,
   );
 
@@ -187,6 +219,13 @@ class TalkVm {
     'fish': fish,
     'csay': canSay,
     'cfree': canFree,
+    if (autoOk) 'ak': true,
+    if (auto) 'at': true,
+    if (autoBusy) 'ab': true,
+    if (autoTxt.isNotEmpty) 'ax': autoTxt,
+    if (next.isNotEmpty) 'nx': next,
+    if (nextId > 0) 'ni': nextId,
+    if (nextOn) 'no': true,
     'skin': skin,
   };
 
@@ -210,6 +249,13 @@ class TalkVm {
     fish: j['fish'] == true,
     canSay: j['csay'] != false,
     canFree: j['cfree'] != false,
+    autoOk: j['ak'] == true,
+    auto: j['at'] == true,
+    autoBusy: j['ab'] == true,
+    autoTxt: '${j['ax'] ?? ''}',
+    next: [for (final x in (j['nx'] as List?) ?? const []) '$x'],
+    nextId: (j['ni'] as num?)?.toInt() ?? 0,
+    nextOn: j['no'] == true,
     skin: (j['skin'] as Map?)?.cast<String, Object?>() ?? const {},
   );
 }
@@ -242,6 +288,27 @@ abstract class TalkHost {
 
   /// 把看屏幕的许可还回去
   Future<void> unlook() async {}
+
+  // ---- 一直看着（自动看屏，talk_watch.dart）----
+  bool get canWatch => false;
+
+  /// 开始每秒看一眼，结果从 [onSeen] 来，图留在那头。[only] = 只在 B站 里看。
+  /// 自己断了（锁屏、系统收回许可、通知里点了停）叫一次 [onEnd]；开不了抛 [TalkFail]
+  Future<void> watchOn({
+    required int side,
+    required bool only,
+    required void Function(WatchSeen s) onSeen,
+    required void Function(String why) onEnd,
+  }) => throw const TalkFail('这台机器还不能自动看屏幕');
+
+  /// 把刚才那一眼留一张小的（最多留两张，再多丢最早的）
+  Future<void> watchKeep() async {}
+
+  /// 取走：留着的小图在前，现在这张在最后
+  Future<List<TalkShot>> watchTake(int max) async => const [];
+
+  /// 停下，图全扔掉，许可也还给系统
+  Future<void> watchOff() async {}
 
   // ---- 麦克风 ----
   /// 开麦克风，声音从 [onPcm] 一小段一小段来（16 位单声道）
@@ -330,6 +397,9 @@ class Talk extends ChangeNotifier {
   Timer? _permitTimer;
   static DateTime Function() clock = DateTime.now;
 
+  /// 自动看屏陪聊
+  late final watch = Watch(this);
+
   /// 面板上最多留多少行
   static const maxLines = 60;
 
@@ -362,6 +432,13 @@ class Talk extends ChangeNotifier {
     fish: CatFood.on && !CatFood.cat,
     canSay: host?.canSay ?? true,
     canFree: host?.canFree ?? true,
+    autoOk: (host?.canWatch ?? false) && TalkCfg.auto,
+    auto: watch.on || watch.opening,
+    autoBusy: watch.sending,
+    autoTxt: watch.status,
+    next: _next,
+    nextId: _nextId,
+    nextOn: AiNext.on,
     skin: skin(),
   );
 
@@ -395,8 +472,14 @@ class Talk extends ChangeNotifier {
     _push(now: true);
   }
 
-  TalkLine _add(String who, String text, {bool look = false, bool v = false}) {
-    final l = TalkLine(++_seq, who, text, look: look, voice: v);
+  TalkLine _add(
+    String who,
+    String text, {
+    bool look = false,
+    bool v = false,
+    bool auto = false,
+  }) {
+    final l = TalkLine(++_seq, who, text, look: look, voice: v, auto: auto);
     lines.add(l);
     while (lines.length > maxLines) {
       lines.removeAt(0);
@@ -407,6 +490,54 @@ class Talk extends ChangeNotifier {
 
   void note(String s) => _add('note', s);
   void _err(String s) => _add('err', s);
+  void fail(String s) => _err(s);
+
+  /// 自动看屏时它自己接的一句。不进聊天记录、不写长记忆
+  void chime(String text) {
+    _add('ai', text, look: true, auto: true);
+    final h = host;
+    if (h == null || !TalkCfg.say || !h.canSay) return;
+    final s = speakable(text);
+    if (s.isNotEmpty) unawaited(_quiet(h.say(s)));
+  }
+
+  /// 那一眼不要了（不多说）
+  void forgetShot() => _forget();
+
+  // ---------------- 答完以后那三句 ----------------
+
+  List<String> _next = const [];
+  int _nextId = 0;
+  CancelToken? _nextC;
+
+  void _dropNext() {
+    _nextC?.cancel();
+    _nextC = null;
+    _next = const [];
+    _nextId = 0;
+  }
+
+  /// 面板开着、看见答完了才来要：收成小球时没人看，不白花这个钱
+  Future<void> _wantNext(int id) async {
+    final at = lines.lastIndexWhere((l) => l.id == id);
+    if (at < 0 || at != lines.length - 1 || !AiNext.on || id == _nextId) return;
+    final a = lines[at];
+    final cfg = AiConfig.current.light;
+    if (a.who != 'ai' || a.auto || a.voice || phase != TalkPhase.idle) return;
+    if (!cfg.ready) return;
+    _nextC?.cancel();
+    final cancel = _nextC = CancelToken();
+    _next = const [];
+    _nextId = id;
+    final me = lines
+        .take(at)
+        .lastWhere((l) => l.who == 'me', orElse: () => TalkLine(0, 'me', ''));
+    final l = await AiNext.make(client(cfg), me.text, a.text, cancel: cancel);
+    if (!identical(_nextC, cancel)) return;
+    _nextC = null;
+    _next = l;
+    _push(now: true);
+  }
 
   // ---------------- 开、关 ----------------
 
@@ -425,6 +556,7 @@ class Talk extends ChangeNotifier {
   /// 关窗口：麦克风、语音连接、没说完的话、刚才那一眼，全部停掉、忘掉
   Future<void> stop() async {
     final h = host;
+    await watch.stop('', true);
     _halt();
     _forget();
     _permitTimer?.cancel();
@@ -454,6 +586,7 @@ class Talk extends ChangeNotifier {
 
   /// 清掉面板上的话，从头聊
   void clear() {
+    watch.yield_();
     _halt();
     lines.clear();
     _chat = null;
@@ -463,6 +596,7 @@ class Talk extends ChangeNotifier {
   }
 
   void _halt() {
+    _dropNext();
     _run++;
     _cancel?.cancel();
     _cancel = null;
@@ -473,6 +607,7 @@ class Talk extends ChangeNotifier {
   Future<void> halt() async {
     final h = host;
     final was = phase;
+    watch.yield_();
     _halt();
     _live?.cancel();
     if (h != null) {
@@ -501,6 +636,7 @@ class Talk extends ChangeNotifier {
     _forget();
     _live?.dropImage();
     final h = host;
+    if (watch.on) return _push(now: true);
     if (h != null) await _quiet(h.unlook());
     note('刚才那一眼忘掉了，看屏幕的许可也还给系统了');
   }
@@ -527,7 +663,10 @@ class Talk extends ChangeNotifier {
       _permitTimer?.cancel();
       _permitTimer = Timer(
         permitLife,
-        () => unawaited(_quiet(host?.unlook() ?? Future.value())),
+        // 自动看着的时候许可还在用，不能还
+        () => watch.on
+            ? null
+            : unawaited(_quiet(host?.unlook() ?? Future.value())),
       );
       _shotTimer = Timer(shotLife, () {
         _forget();
@@ -567,14 +706,23 @@ class Talk extends ChangeNotifier {
 
   Future<void> _begin() async {
     if (phase != TalkPhase.idle) await halt();
+    watch.yield_();
+    _dropNext();
     _run++;
   }
 
+  /// 自动看着的时候，你说话它也跟着看一眼，不用再点眼睛。看不成照样回你
+  Future<bool> _glance(int run) async =>
+      watch.on && !watch.away && !watch.dark && await _look(run) != null;
+
   Future<void> send(String text, {bool voice = false}) async {
     final t = text.trim();
-    if (t.isEmpty || host == null) return;
+    if (t.isEmpty || host == null || watch.obey(t)) return;
     await _begin();
-    await _say(t, _run, voice: voice);
+    final run = _run;
+    final seen = await _glance(run);
+    if (run != _run) return;
+    await _say(t, run, voice: voice, fresh: seen);
   }
 
   /// 给模型的话。看过的图只在还记着的时候带最近那一张
@@ -593,8 +741,17 @@ class Talk extends ChangeNotifier {
           l.look && l.who == 'me' ? '（当时给你看了一眼屏幕）${l.text}' : l.text,
         ),
     ];
+    // 它自己接的那几句前面没有人问，有的接口不收：补一句是怎么回事，连着的并成一条
+    if (take.isNotEmpty && take.first.auto) {
+      out.insert(0, AiMsg('user', '（你在旁边看着我的屏幕，随口跟我聊）'));
+    }
     while (out.isNotEmpty && out.first.role != 'user') {
       out.removeAt(0);
+    }
+    for (var i = out.length - 1; i > 0; i--) {
+      if (out[i].role != out[i - 1].role) continue;
+      out[i - 1] = AiMsg(out[i].role, '${out[i - 1].text}\n${out[i].text}');
+      out.removeAt(i);
     }
     return [
       ...out,
@@ -605,7 +762,7 @@ class Talk extends ChangeNotifier {
   String system(String q) {
     final now = clock();
     return '''$_persona
-现在是 ${now.month} 月 ${now.day} 日 ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}。${memory?.call(q) ?? ''}${CatFood.on ? CatFood.aiPersona : ''}''';
+${watch.on ? '（TA 开着「自动看屏」：TA 每次说话你都会收到当时的屏幕。）\n' : ''}现在是 ${now.month} 月 ${now.day} 日 ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}。${memory?.call(q) ?? ''}${CatFood.on ? CatFood.aiPersona : ''}''';
   }
 
   static String get _persona =>
@@ -682,7 +839,7 @@ class Talk extends ChangeNotifier {
       if (ai != null && ai!.text.trim().isEmpty) lines.remove(ai);
       _to(TalkPhase.idle);
       if (e is DioException && e.type == DioExceptionType.cancel) return;
-      _err(_why(e, cfg, pic != null));
+      _err(why(e, cfg, pic != null));
     }
   }
 
@@ -703,7 +860,7 @@ class Talk extends ChangeNotifier {
     }
   }
 
-  static String _why(Object e, AiConfig c, bool pic) {
+  static String why(Object e, AiConfig c, bool pic) {
     if (e is TalkFail) return e.why;
     if (e is ApiError) {
       if (pic &&
@@ -810,8 +967,11 @@ class Talk extends ChangeNotifier {
         note('没听清，再说一遍？');
         return;
       }
+      if (watch.obey(t)) return _to(TalkPhase.idle);
+      final seen = await _glance(run);
+      if (run != _run) return;
       // 先变成字给人看，再去问（用户要的就是这个顺序）
-      await _say(t, run, voice: true);
+      await _say(t, run, voice: true, fresh: seen);
     } catch (e) {
       if (run != _run) return;
       _ear = null;
@@ -959,6 +1119,12 @@ class Talk extends ChangeNotifier {
         await send('${arg ?? ''}');
       case 'look':
         await look('${arg ?? ''}');
+      case 'hold': // 长按小球：平时是看一眼；自动看着的时候是马上停
+        watch.on || watch.opening ? await watch.stop() : await look();
+      case 'auto':
+        await watch.toggle();
+      case 'next':
+        await _wantNext((arg as num).toInt());
       case 'mic':
         await mic();
       case 'halt':
@@ -1143,12 +1309,17 @@ class TalkCost {
 
   static void add(int i, int o, List<AiMsg> msgs, String out) {
     if (i + o > 0) return addRaw(i, o);
-    // 接口没报用量：按字数估，图按一眼的价估
+    final (a, b) = guess(msgs, out);
+    addRaw(a, b);
+  }
+
+  /// 接口没报用量：按字数估，图按一眼的价估
+  static (int, int) guess(List<AiMsg> msgs, String out) {
     var n = 0;
     for (final m in msgs) {
       n += (m.text.length * 1.2).ceil() + m.shots.length * 1200;
     }
-    addRaw(n, (out.length * 1.2).ceil());
+    return (n, (out.length * 1.2).ceil());
   }
 
   /// 看一眼多少 token。通义：每 32×32 像素 1 个，再加 2 个（官方文档的公式）；

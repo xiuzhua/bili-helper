@@ -57,6 +57,16 @@ object FloatAsk {
         ),
     )
 
+    /** 「使用情况访问」：自动看屏靠它知道现在是不是在 B站 */
+    fun usagePage(c: Context) = first(
+        c,
+        listOf(
+            Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:${c.packageName}")),
+            Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS),
+            details(c),
+        ),
+    )
+
     /** 小米的「后台弹出界面」在它自己的权限页里；别家没有这一项，去应用详情 */
     fun popupPage(c: Context) = first(
         c,

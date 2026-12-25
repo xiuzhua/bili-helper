@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 
 import 'ai_assist.dart';
 import 'ai_more.dart';
+import 'ai_next.dart';
 import 'ai_img.dart';
 import 'ai_usage.dart';
 import 'api.dart';
@@ -235,6 +236,9 @@ class AiMsg {
 
   /// v1.3：Anthropic 的思考块（带签名，工具调用时要原样发回去）
   final List<Map<String, dynamic>> raw;
+
+  /// 答完以后下面那三句能点的话（ai_next.dart）；只有最新那条回答有，不发给模型
+  List<String> next = const [];
   AiMsg(
     this.role,
     this.text, {
@@ -256,6 +260,7 @@ class AiMsg {
     if (imgs.isNotEmpty) 'img': imgs,
     if (think.isNotEmpty) 'th': think,
     if (raw.isNotEmpty) 'raw': raw,
+    if (next.isNotEmpty) 'nx': next,
   };
   factory AiMsg.fromJson(Map<String, dynamic> j) => AiMsg(
     '${j['r']}',
@@ -272,7 +277,7 @@ class AiMsg {
       for (final e in (j['raw'] as List?) ?? const [])
         if (e is Map) e.cast<String, dynamic>(),
     ],
-  );
+  )..next = [for (final e in (j['nx'] as List?) ?? const []) '$e'];
 }
 
 /// v1.3：模型一轮的完整回答
@@ -2005,6 +2010,41 @@ class AiAgent extends ChangeNotifier {
   /// 回复写完时调用（v1.3 全局记忆用）
   Future<void> Function(AiChat c)? onTurnDone;
 
+  /// 正在想那三句「接着聊」的回答；想好了或者你先开口了就拿掉
+  final Map<AiMsg, CancelToken> _nexting = {};
+  bool nexting(AiMsg m) => _nexting.containsKey(m);
+
+  /// 换成假的客户端（测试）
+  AiClient Function(AiConfig c) client = AiClient.new;
+
+  void _dropNext(AiChat c) {
+    for (final m in c.msgs) {
+      _nexting.remove(m)?.cancel();
+      if (m.next.isNotEmpty) m.next = const [];
+    }
+  }
+
+  /// 答完了，想三句接下来能说的。放在后台，不挡你打字
+  Future<void> _next(AiChat c, AiMsg m, CancelToken cancel) async {
+    final at = c.msgs.lastIndexWhere((x) => x.role == 'user');
+    final l = await AiNext.make(
+      client(AiConfig.current.light),
+      at < 0 ? '' : c.msgs[at].text,
+      m.text,
+      tools: [
+        for (final x in c.msgs.skip(at < 0 ? 0 : at))
+          for (final k in x.calls) k.name,
+      ],
+      cancel: cancel,
+    );
+    // 等的时候你已经接着说了、删了这个对话：不要了
+    if (!identical(_nexting[m], cancel)) return;
+    _nexting.remove(m);
+    m.next = l;
+    await _save();
+    notifyListeners();
+  }
+
   /// 流式输出时节流刷新界面
   DateTime _lastPaint = DateTime(0);
   final _rand = Random();
@@ -2020,6 +2060,7 @@ class AiAgent extends ChangeNotifier {
       _stopRun(r);
     }
     runs.clear();
+    chats.forEach(_dropNext);
     chats.clear();
     cur = null;
     _vids.clear();
@@ -2069,6 +2110,7 @@ class AiAgent extends ChangeNotifier {
   Future<void> remove(AiChat c) async {
     final r = runs[c];
     if (r != null) _stopRun(r);
+    _dropNext(c);
     chats.remove(c);
     AiImages.deleteAll(c.msgs.expand((m) => m.imgs));
     if (cur == c) cur = null;
@@ -2352,6 +2394,7 @@ ${Store.I.flag('aiToolGroups', true) && c != null ? toolCatalog(_groups(c)) : ''
     if (!chats.contains(c)) chats.insert(0, c);
     if (c.title.isEmpty) c.title = t.length > 20 ? '${t.substring(0, 20)}…' : t;
     c.ts = DateTime.now().millisecondsSinceEpoch;
+    _dropNext(c);
     final imgs = AiImages.pending.value;
     AiImages.pending.value = const [];
     c.msgs.add(AiMsg('user', t, imgs: imgs));
@@ -2471,6 +2514,12 @@ ${Store.I.flag('aiToolGroups', true) && c != null ? toolCatalog(_groups(c)) : ''
       final a = r.ask;
       if (a != null && !a.done.isCompleted) a.done.complete(false);
       runs.remove(c);
+      // 先占好位置再刷新，三句话出来时上面的字不会跳
+      if (ok && !r.stop && AiNext.on && c.msgs.last.text.trim().isNotEmpty) {
+        final m = c.msgs.last, k = CancelToken();
+        _nexting[m] = k;
+        unawaited(_next(c, m, k));
+      }
       await _save();
       notifyListeners();
     }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -7,8 +8,10 @@ import '../api.dart';
 import '../ai.dart';
 import '../memory.dart';
 import 'memory_page.dart';
+import '../ai_daily.dart';
 import '../ai_home.dart';
 import '../ai_img.dart';
+import '../ai_next.dart';
 import '../batch.dart';
 import '../mcp.dart';
 import 'image_viewer.dart';
@@ -20,6 +23,7 @@ import 'dsh_page.dart';
 import '../catfood.dart';
 import '../adapt.dart';
 import 'chat_parts.dart';
+import 'daily_sheet.dart';
 import 'study_kit.dart';
 import '../desk_keys.dart';
 
@@ -41,7 +45,7 @@ class AiChatView extends StatefulWidget {
   State<AiChatView> createState() => _AiChatViewState();
 }
 
-class _AiChatViewState extends State<AiChatView> {
+class _AiChatViewState extends State<AiChatView> with WidgetsBindingObserver {
   final _scroll = ScrollController();
 
   /// 往上翻了多远才出「回到最新」
@@ -52,13 +56,82 @@ class _AiChatViewState extends State<AiChatView> {
   void initState() {
     super.initState();
     _scroll.addListener(_onScroll);
+    WidgetsBinding.instance.addObserver(this);
     AiIdeas.I.ensure();
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 别的标签页盖着的时候是关着的
+    final on = TickerMode.valuesOf(context).enabled;
+    if (on == _shown) return;
+    _shown = on;
+    if (on) unawaited(_daily());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    _front = s == AppLifecycleState.resumed;
+    if (_front) unawaited(_daily());
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _scroll.dispose();
     super.dispose();
+  }
+
+  // ---------------- 隔天推荐 ----------------
+
+  bool _shown = false, _front = true, _dailyBusy = false;
+
+  /// 这次进来以后已经自己开口了：有正事，不弹
+  bool _spoke = false;
+
+  bool get _calm =>
+      _shown &&
+      _front &&
+      !AiAgent.I.busy &&
+      ModalRoute.of(context)?.isCurrent != false &&
+      !_typing;
+
+  /// 光标在哪个输入框里
+  bool get _typing {
+    final c = FocusManager.instance.primaryFocus?.context;
+    return c != null &&
+        (c.widget is EditableText ||
+            c.findAncestorWidgetOfExactType<EditableText>() != null);
+  }
+
+  Future<void> _daily() async {
+    final d = AiDaily.I;
+    if (!_shown || !_front) return;
+    d.enter();
+    if (_dailyBusy || !d.due) return;
+    _dailyBusy = true;
+    _spoke = false;
+    try {
+      if (!d.ready && !await d.prepare()) return; // 没网，下次进来再试
+      // 教程、剪贴板那些框先让它们走完；你在打字也先等着
+      for (var i = 0; ; i++) {
+        if (!mounted || _spoke || !d.due || i > 60) return;
+        if (_calm) break;
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      }
+      d.shown();
+      await _openDaily();
+    } finally {
+      _dailyBusy = false;
+    }
+  }
+
+  Future<void> _openDaily() async {
+    final p = await showDaily(context);
+    if (p == null || !mounted) return;
+    AiAgent.I.newChat();
+    _send(p.ask);
   }
 
   // v1.3：列表倒着排（最新的在最下面、偏移 0），打开对话就停在最新一条；
@@ -77,6 +150,12 @@ class _AiChatViewState extends State<AiChatView> {
     );
   }
 
+  void _send(String t) {
+    _spoke = true;
+    AiAgent.I.send(t);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _toLatest());
+  }
+
   Future<void> _pickImg() async {
     final err = await AiImages.pick();
     if (err != null && mounted) {
@@ -92,8 +171,24 @@ class _AiChatViewState extends State<AiChatView> {
       builder: (context, _) {
         final c = ag.cur;
         final msgs = c?.msgs ?? const <AiMsg>[];
+        final tail = msgs.isEmpty ? null : msgs.last;
         final items = <Widget>[
           ..._flow(context, msgs, ag.busy),
+          // 答完了：下面三句能点的
+          if (!ag.busy &&
+              tail != null &&
+              tail.role == 'assistant' &&
+              AiNext.on &&
+              (tail.next.isNotEmpty || ag.nexting(tail)))
+            KeyedSubtree(
+              key: ValueKey('next-${msgs.length}'),
+              child: FollowUps(
+                items: tail.next,
+                waiting: ag.nexting(tail),
+                onTap: _send,
+                onEdit: (s) => Composer.fill.value = s,
+              ),
+            ),
           if (ag.ask != null)
             KeyedSubtree(
               key: const ValueKey('ask'),
@@ -166,12 +261,7 @@ class _AiChatViewState extends State<AiChatView> {
                 busy: ag.busy,
                 onStop: ag.stop,
                 sendAction: TextInputAction.newline,
-                onSubmit: (t) {
-                  ag.send(t);
-                  WidgetsBinding.instance.addPostFrameCallback(
-                    (_) => _toLatest(),
-                  );
-                },
+                onSubmit: _send,
               ),
             ),
           ],
@@ -462,6 +552,28 @@ class _AiChatViewState extends State<AiChatView> {
               ),
             ),
             const SizedBox(height: 26),
+            ListenableBuilder(
+              listenable: AiDaily.I,
+              builder: (context, _) => !AiDaily.I.ready
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(bottom: 14),
+                      child: MzGroup(
+                        children: [
+                          MzRow(
+                            key: const ValueKey('dailyAgain'),
+                            icon: Icons.wb_sunny_rounded,
+                            hue: context.mz.ai,
+                            title: '今天给你挑的三个视频',
+                            sub: AiDaily.I.picks
+                                .map((p) => p.v.title)
+                                .join('、'),
+                            onTap: _openDaily,
+                          ),
+                        ],
+                      ),
+                    ),
+            ),
             ListenableBuilder(
               listenable: AiIdeas.I,
               builder: (context, _) => _ideas(context, AiIdeas.I),

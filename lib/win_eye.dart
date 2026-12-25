@@ -1,5 +1,5 @@
 // 陪刷在电脑上「看一眼」：用 Windows 自带的 GDI 把小窗所在的那块屏幕拍下来，缩小，压成 JPEG。
-// 不写文件。只在点了眼睛的时候拍一张。
+// 不写文件。点了眼睛拍一张；开发者选项里的自动看屏开着时，一秒拍一张留在内存里比。
 import 'dart:ffi';
 
 import 'package:ffi/ffi.dart';
@@ -36,8 +36,143 @@ final class _BmpHead extends Struct {
   external int used, important;
 }
 
+/// 自动看屏在电脑上的一眼：原样留在内存里，要发才压
+class WinFrame {
+  final Uint8List bgra;
+  final int w, h;
+  const WinFrame(this.bgra, this.w, this.h);
+
+  bool get black => WinEye.isBlack(bgra);
+
+  /// 自己的小窗涂成这个灰，指纹里算 0（不比）
+  static const veil = 0x7F;
+
+  /// 缩成 [cols]×[rows] 个灰点。每格抽 16 个像素平均，够看出换没换画面
+  Uint8List sig(int cols, int rows) {
+    final out = Uint8List(cols * rows);
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
+        var sum = 0, n = 0;
+        for (var i = 0; i < 16; i++) {
+          final x = ((c + (i % 4 + 0.5) / 4) * w / cols).floor();
+          final y = ((r + (i ~/ 4 + 0.5) / 4) * h / rows).floor();
+          final p = (y * w + x) * 4;
+          if (bgra[p + 3] == 0xFE) continue; // 涂掉的那块
+          sum += (bgra[p] * 29 + bgra[p + 1] * 150 + bgra[p + 2] * 77) >> 8;
+          n++;
+        }
+        // 有一半以上被挡住就不算；0 留给「不比」
+        out[r * cols + c] = n < 8 ? 0 : (sum ~/ n).clamp(1, 255);
+      }
+    }
+    return out;
+  }
+
+  /// 把 [l],[t],[r],[b] 这块涂灰，第四个字节记成 0xFE 当记号
+  static void cover(Uint8List d, int w, int h, int l, int t, int r, int b) {
+    for (var y = t.clamp(0, h); y < b.clamp(0, h); y++) {
+      for (var x = l.clamp(0, w); x < r.clamp(0, w); x++) {
+        final p = (y * w + x) * 4;
+        d[p] = d[p + 1] = d[p + 2] = veil;
+        d[p + 3] = 0xFE;
+      }
+    }
+  }
+}
+
 class WinEye {
   WinEye._();
+
+  /// 最前面是哪个窗口：标题，和是不是喵载自己
+  static ({String title, bool own}) front() {
+    final u = DynamicLibrary.open('user32.dll');
+    final fg = u.lookupFunction<IntPtr Function(), int Function()>(
+      'GetForegroundWindow',
+    )();
+    final own = u.lookupFunction<IntPtr Function(), int Function()>(
+      'GetActiveWindow',
+    )();
+    if (fg == 0) return (title: '', own: false);
+    final text = u
+        .lookupFunction<
+          Int32 Function(IntPtr, Pointer<Utf16>, Int32),
+          int Function(int, Pointer<Utf16>, int)
+        >('GetWindowTextW');
+    return using((a) {
+      final b = a<Uint16>(512).cast<Utf16>();
+      final n = text(fg, b, 512);
+      return (title: n <= 0 ? '' : b.toDartString(length: n), own: fg == own);
+    });
+  }
+
+  /// 浏览器标签、B站 客户端的窗口标题里都带着这几个字
+  static bool isBili(String title) =>
+      RegExp('哔哩哔哩|bilibili', caseSensitive: false).hasMatch(title) &&
+      !RegExp('消息中心|私信|支付|收银台|登录').hasMatch(title);
+
+  /// 记住自己是哪个窗口：点「自动看」那一下它正在最前面，切走以后系统就不告诉我们了
+  static void remember() {
+    final own = DynamicLibrary.open(
+      'user32.dll',
+    ).lookupFunction<IntPtr Function(), int Function()>('GetActiveWindow')();
+    if (own != 0) _self = own;
+  }
+
+  /// 拍一张，自己的小窗涂掉
+  static WinFrame frame(int side) {
+    final (d, w, h) = shoot(side);
+    final u = DynamicLibrary.open('user32.dll');
+    final own = u.lookupFunction<IntPtr Function(), int Function()>(
+      'GetActiveWindow',
+    )();
+    final win = own != 0 ? own : _self;
+    if (own != 0) _self = own;
+    if (win == 0) return WinFrame(d, w, h);
+    using((a) {
+      final r = a<_Rect>();
+      final get = u
+          .lookupFunction<
+            Int32 Function(IntPtr, Pointer<_Rect>),
+            int Function(int, Pointer<_Rect>)
+          >('GetWindowRect');
+      if (get(win, r) == 0) return;
+      final (ox, oy, sw, sh) = _lastMon;
+      int fx(int v) => ((v - ox) * w / sw).round();
+      int fy(int v) => ((v - oy) * h / sh).round();
+      WinFrame.cover(
+        d,
+        w,
+        h,
+        fx(r.ref.l),
+        fy(r.ref.t),
+        fx(r.ref.r),
+        fy(r.ref.b),
+      );
+    });
+    return WinFrame(d, w, h);
+  }
+
+  static int _self = 0;
+  static (int, int, int, int) _lastMon = (0, 0, 1, 1);
+
+  /// 压成 JPEG；[small] = 边长减半（给模型看个大概就行的旧画面）
+  static Uint8List pack((Uint8List, int, int, int, bool) a) {
+    final (raw, w, h, max, small) = a;
+    if (!small) return encode((raw, w, h, max));
+    final m = img.copyResize(
+      img.Image.fromBytes(
+        width: w,
+        height: h,
+        bytes: raw.buffer,
+        bytesOffset: raw.offsetInBytes,
+        numChannels: 4,
+        order: img.ChannelOrder.bgra,
+      ).convert(numChannels: 3),
+      width: w ~/ 2,
+      interpolation: img.Interpolation.average,
+    );
+    return img.encodeJpg(m, quality: 74);
+  }
 
   static Future<TalkShot> grab(int side, int max) async {
     final (rgba, w, h) = shoot(side);
@@ -144,6 +279,7 @@ class WinEye {
       }
       final r = mi.ref.mon;
       final sw = r.r - r.l, sh = r.b - r.t;
+      _lastMon = (r.l, r.t, sw, sh);
       final s = sw < sh ? sw : sh;
       final k = s <= side ? 1.0 : side / s;
       final w = (sw * k).floor() ~/ 2 * 2, h = (sh * k).floor() ~/ 2 * 2;
@@ -187,7 +323,6 @@ class WinEye {
   }
 
   /// 压到 [max] 字节以内：先降画质，还不行再缩小
-  @visibleForTesting
   static Uint8List encode((Uint8List, int, int, int) a) {
     final (raw, w, h, max) = a;
     var m = img.Image.fromBytes(

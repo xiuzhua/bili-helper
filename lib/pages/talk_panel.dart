@@ -47,11 +47,13 @@ class TalkFeed extends ChangeNotifier {
   }
 }
 
-/// 现在的颜色：开着麦克风是红的，在看屏幕是绿的，其余跟主题
+/// 现在的颜色：开着麦克风是红的，在看屏幕是绿的（自动看着就一直绿），其余跟主题
 Color? talkAlarm(BuildContext c, TalkVm v) => v.phase == TalkPhase.looking
     ? c.mz.down.base
     : v.mic
     ? c.mz.music.base
+    : v.auto
+    ? c.mz.down.base
     : null;
 
 String talkState(TalkVm v) => v.phase == TalkPhase.idle
@@ -59,6 +61,8 @@ String talkState(TalkVm v) => v.phase == TalkPhase.idle
           ? '麦克风开着'
           : v.linked
           ? '语音接通着'
+          : v.auto
+          ? '自动看着屏幕'
           : v.shot
           ? '还记着刚才那一眼'
           : '点眼睛我才看屏幕'
@@ -88,7 +92,12 @@ class TalkBall extends StatelessWidget {
           child: CustomPaint(
             foregroundPainter: _HaloPainter(
               color: alarm ?? z.candy.colors.last,
-              level: v.mic ? v.level : 0,
+              // 自动看：平时一圈绿，真把图发出去的那一会儿变粗
+              level: v.mic
+                  ? v.level
+                  : v.auto && v.autoBusy
+                  ? 1
+                  : 0,
               on: alarm != null || v.busy,
             ),
             child: Padding(
@@ -281,6 +290,10 @@ class _TalkPanelState extends State<TalkPanel>
     _text.addListener(_redraw);
     _node.addListener(_onNode);
     _flash = widget.feed.flash;
+    // 收成小球时答完的那句，点开面板再去要
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _askNext(widget.feed.vm);
+    });
   }
 
   @override
@@ -327,6 +340,7 @@ class _TalkPanelState extends State<TalkPanel>
       if (_scroll.hasClients) _scroll.jumpTo(0);
     }
     _lastId = id;
+    _askNext(widget.feed.vm);
     setState(() {});
   }
 
@@ -397,9 +411,10 @@ class _TalkPanelState extends State<TalkPanel>
         child: Column(
           children: [
             _head(context, v),
+            if (v.auto) _autoBar(context, v),
             if (_more) _switches(context, v),
             Expanded(child: _body(context, v)),
-            if (v.shot) _shotBar(context),
+            if (v.shot && !v.auto) _shotBar(context),
             _foot(context, v),
           ],
         ),
@@ -525,6 +540,16 @@ class _TalkPanelState extends State<TalkPanel>
             on: v.say,
             onTap: () => widget.onAct('say', !v.say),
           ),
+        if (v.autoOk && !v.auto)
+          MzChip(
+            '自动看',
+            icon: Icons.remove_red_eye_rounded,
+            hue: context.mz.down,
+            onTap: () {
+              setState(() => _more = false);
+              widget.onAct('auto');
+            },
+          ),
         MzChip(
           '重新聊',
           icon: Icons.cleaning_services_rounded,
@@ -534,7 +559,81 @@ class _TalkPanelState extends State<TalkPanel>
     ),
   );
 
+  /// 自动看着的时候一直在最上面：看了多少、花了多少，点「停」马上停
+  Widget _autoBar(BuildContext context, TalkVm v) {
+    final z = context.mz;
+    return Container(
+      color: z.down.soft,
+      padding: const EdgeInsets.fromLTRB(12, 0, 6, 0),
+      child: Row(
+        children: [
+          Icon(Icons.remove_red_eye_rounded, size: 15, color: z.down.ink),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              v.autoTxt,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Ty.sub(
+                context,
+                color: z.down.ink,
+              ).copyWith(fontSize: 11.5),
+            ),
+          ),
+          InkWell(
+            key: const ValueKey('autoStop'),
+            borderRadius: BorderRadius.circular(Rd.s),
+            onTap: () {
+              HapticFeedback.lightImpact();
+              widget.onAct('auto');
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Text(
+                '停',
+                style: Ty.sub(
+                  context,
+                  color: z.down.ink,
+                ).copyWith(fontSize: 13, fontWeight: FontWeight.w800),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   // ---------------- 中间 ----------------
+
+  /// 答完以后那三句：打开着面板、看见答完了，才去要
+  int _wanted = 0;
+  void _askNext(TalkVm v) {
+    if (!v.nextOn || v.phase != TalkPhase.idle || v.lines.isEmpty) return;
+    final l = v.lines.last;
+    if (l.who != 'ai' || l.auto || l.voice || l.id == _wanted) return;
+    _wanted = l.id;
+    if (v.nextId != l.id) widget.onAct('next', l.id);
+  }
+
+  Widget _nexts(BuildContext context, TalkVm v) => Padding(
+    key: ValueKey('next-${v.nextId}'),
+    padding: const EdgeInsets.fromLTRB(2, 2, 0, 6),
+    child: Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final s in v.next)
+          MzChip(
+            s,
+            hue: context.mz.ai,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              widget.onAct('send', s);
+            },
+          ),
+      ],
+    ),
+  );
 
   static const starts = [
     ('看一眼，聊两句', Icons.visibility_rounded, ''),
@@ -555,6 +654,7 @@ class _TalkPanelState extends State<TalkPanel>
       physics: const ClampingScrollPhysics(),
       children: [
         if (waiting) const _Dots(key: ValueKey('dots')),
+        if (v.next.isNotEmpty && v.nextId == last.id) _nexts(context, v),
         for (final l in v.lines.reversed) _line(context, l),
       ],
     );
@@ -575,7 +675,11 @@ class _TalkPanelState extends State<TalkPanel>
             ),
             const SizedBox(height: 4),
             Text(
-              v.cant.isEmpty ? '打字、说话都行。你点了眼睛，我才看一眼屏幕，看完不留图。' : v.cant,
+              v.cant.isNotEmpty
+                  ? v.cant
+                  : v.auto
+                  ? '我自己看着呢，画面变了就跟你聊两句。你也可以打字、说话。'
+                  : '打字、说话都行。你点了眼睛，我才看一眼屏幕，看完不留图。',
               style: Ty.sub(context),
             ),
             if (v.cant.isEmpty) ...[
@@ -644,7 +748,23 @@ class _TalkPanelState extends State<TalkPanel>
         return Padding(
           key: ValueKey(l.id),
           padding: const EdgeInsets.fromLTRB(2, 4, 16, 6),
-          child: _aiText(l.text),
+          child: !l.auto
+              ? _aiText(l.text)
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4, right: 6),
+                      child: Icon(
+                        Icons.remove_red_eye_rounded,
+                        size: 14,
+                        color: z.down.base,
+                        semanticLabel: '它自己看着说的',
+                      ),
+                    ),
+                    Expanded(child: _aiText(l.text)),
+                  ],
+                ),
         );
       default:
         final err = l.who == 'err';

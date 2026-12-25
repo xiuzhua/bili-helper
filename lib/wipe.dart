@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 
 import 'ai.dart';
+import 'ai_daily.dart';
 import 'api.dart';
 import 'batch.dart';
 import 'memory.dart';
@@ -15,6 +16,7 @@ import 'oops.dart';
 import 'store.dart';
 import 'talk_cfg.dart';
 import 'talk_host.dart';
+import 'talk_watch.dart';
 import 'whats_new.dart';
 
 /// 删掉 [dirs] 里的全部内容（目录本身留着）。返回删掉的条目数；单个删不掉的跳过
@@ -43,6 +45,8 @@ Future<void> wipeAllData() async {
   await Store.I.wipeAll();
   await WhatsNew.markFresh(); // v1.7.2：和刚装好一样，再给一次新手教程
   AiMemory.I.forget();
+  AiDaily.I.forget(); // 今天挑好的三个视频
+  WatchUse.reset(); // 自动看屏花了多少的数
   AiConfig.current = AiConfig(); // 内存里的 Key 也扔掉
   await TalkCfg.load(); // 存档已经空了，读一遍就是全忘掉
   final dirs = <Directory>[];

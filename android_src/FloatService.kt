@@ -13,8 +13,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.content.res.Configuration
@@ -109,10 +111,12 @@ object FloatHub {
                         "on" to on,
                         "hear" to android.speech.SpeechRecognizer.isRecognitionAvailable(c),
                         "bili" to (biliIntent(c) != null),
+                        "usage" to FrontApp.ok(c),
                     )
                 )
                 "overlay" -> r.success(FloatAsk.overlayPage(c))
                 "popup" -> r.success(FloatAsk.popupPage(c))
+                "usage" -> r.success(FloatAsk.usagePage(c))
                 "askMic" -> askMic(c) { r.success(it) }
                 "bili" -> {
                     val i = biliIntent(c)
@@ -156,6 +160,28 @@ object FloatHub {
                 }
                 "unlook" -> {
                     s?.unlook()
+                    r.success(null)
+                }
+                "watchOn" -> {
+                    if (s == null) return r.error("off", "陪刷没开着", null)
+                    s.watch(
+                        call.argument<Int>("side") ?: 540,
+                        call.argument<Boolean>("only") != false,
+                        call.argument<Int>("cols") ?: 18,
+                        call.argument<Int>("rows") ?: 32,
+                        r,
+                    )
+                }
+                "watchKeep" -> {
+                    s?.keep()
+                    r.success(null)
+                }
+                "watchTake" -> {
+                    if (s == null) return r.success(emptyList<Any>())
+                    s.take(call.arguments as? Int ?: 0, r)
+                }
+                "watchOff" -> {
+                    s?.unwatch(null)
                     r.success(null)
                 }
                 "micOpen" -> {
@@ -284,6 +310,7 @@ class FloatService : Service(), FloatWindow.Callback {
         private const val ID = 71
         private const val CHAN = "float"
         const val STOP = "com.xiuzhu.bili_helper.FLOAT_STOP"
+        const val BLIND = "com.xiuzhu.bili_helper.FLOAT_BLIND"
     }
 
     private var engine: FlutterEngine? = null
@@ -316,6 +343,13 @@ class FloatService : Service(), FloatWindow.Callback {
             // 先转前台再停：安卓 8+ 起了服务不转前台会崩
             types()
             quit()
+            return START_NOT_STICKY
+        }
+        if (i?.action == BLIND) {
+            // 通知栏上的「别看了」：只停自动看，聊天还在
+            types()
+            unwatch("你在通知栏点了停，不看了")
+            if (win == null) quit()
             return START_NOT_STICKY
         }
         if (!types()) {
@@ -403,7 +437,9 @@ class FloatService : Service(), FloatWindow.Callback {
     }
 
     override fun onHold() {
-        FloatHub.tell("act", mapOf("a" to "look", "arg" to ""))
+        // 自动看着的时候长按 = 马上停。先在这边停，不等那头回话
+        if (eye.watching) return unwatch("不看了，看屏幕的许可也还给系统了")
+        FloatHub.tell("act", mapOf("a" to "hold", "arg" to ""))
     }
 
     // ---------------- 看一眼 ----------------
@@ -429,7 +465,7 @@ class FloatService : Service(), FloatWindow.Callback {
         FloatHub.post(120) {
             eye.look(side, max) { s, e ->
                 w?.hide(false)
-                if (Build.VERSION.SDK_INT < 34) types()
+                if (Build.VERSION.SDK_INT < 34 && !eye.watching) types()
                 when {
                     s != null -> {
                         w?.flash()
@@ -454,14 +490,78 @@ class FloatService : Service(), FloatWindow.Callback {
     }
 
     fun unlook() {
+        if (eye.watching) return
         eye.close()
         types()
+    }
+
+    // ---------------- 自动看屏（开发者选项里，默认关） ----------------
+
+    /** 锁屏就停：没人在看了，亮屏以后也不会自己接着看 */
+    private var dark: BroadcastReceiver? = null
+
+    fun watch(side: Int, only: Boolean, cols: Int, rows: Int, r: MethodChannel.Result, again: Boolean = false) {
+        if (only && !FrontApp.ok(this)) {
+            return r.error("usage", "还没给「使用情况访问」权限，我不知道你在不在 B站。去 设置 → 开发者选项 → 自动看屏陪聊 里打开，或者改成什么都看", null)
+        }
+        if (!eye.ready) {
+            stuck = false
+            FloatHub.askEye(this) { why ->
+                if (why == null) return@askEye watch(side, only, cols, rows, r, true)
+                if (why.isNotEmpty()) {
+                    stuck = true
+                    note()
+                }
+                r.error(if (why.isEmpty()) "no" else "eye", why.ifEmpty { "你没点同意，那我就不看" }, null)
+            }
+            return
+        }
+        stuck = false
+        if (!types(eyeOn = true)) return r.error("eye", "系统不让开截屏，回到喵载里重新开一次陪刷", null)
+        val front = FrontApp(this)
+        val e = eye.watch(
+            ScreenEye.Watch(
+                1000, side, cols, rows,
+                own = { win?.rect() },
+                allow = { !only || front.bili() },
+                seen = { FloatHub.tell("seen", mapOf("sig" to it.sig, "away" to (it.sig == null), "black" to it.black)) },
+                ended = { unwatch(it) },
+            )
+        )
+        if (e == "again") {
+            if (again) return r.error("eye", "系统把看屏幕的许可收回去了，再点一次", null)
+            eye.close()
+            return watch(side, only, cols, rows, r, true)
+        }
+        if (dark == null) {
+            dark = object : BroadcastReceiver() {
+                override fun onReceive(c: Context, i: Intent) = unwatch("锁屏了，自动看停了。想接着看再点一下")
+            }.also { registerReceiver(it, IntentFilter(Intent.ACTION_SCREEN_OFF)) }
+        }
+        note()
+        r.success(null)
+    }
+
+    fun keep() = eye.keep()
+
+    fun take(max: Int, r: MethodChannel.Result) =
+        eye.take(max) { l -> r.success(l.map { mapOf("jpg" to it.jpg, "w" to it.w, "h" to it.h) }) }
+
+    /** 停下，许可还给系统。[why] 不空 = 这边先停的，告诉那头一声 */
+    fun unwatch(why: String?) {
+        dark?.let { try { unregisterReceiver(it) } catch (_: Exception) {} }
+        dark = null
+        val was = eye.watching
+        eye.close()
+        types()
+        if (why != null) FloatHub.tell("watchEnd", why)
+        if (was) note()
     }
 
     // ---------------- 前台服务 ----------------
 
     /** 按现在手里有的权限转前台。false = 系统不让 */
-    fun types(eyeOn: Boolean = Build.VERSION.SDK_INT >= 34 && eye.ready): Boolean {
+    fun types(eyeOn: Boolean = eye.watching || Build.VERSION.SDK_INT >= 34 && eye.ready): Boolean {
         val n = notice()
         if (Build.VERSION.SDK_INT < 29) {
             return try {
@@ -515,13 +615,25 @@ class FloatService : Service(), FloatWindow.Callback {
         }
         val stop = PendingIntent.getService(this, 74, Intent(this, FloatService::class.java).setAction(STOP), fl)
         val mic = ::ear.isInitialized && ear.micOn
+        val auto = ::eye.isInitialized && eye.watching
+        if (auto) {
+            val blind = PendingIntent.getService(this, 76, Intent(this, FloatService::class.java).setAction(BLIND), fl)
+            b.addAction(Notification.Action.Builder(null, "别看了", blind).build())
+        }
         return b
             .setSmallIcon(if (mic) android.R.drawable.ic_btn_speak_now else android.R.drawable.ic_menu_view)
-            .setContentTitle(if (stuck) "点我继续：允许看屏幕" else "喵载在旁边陪你刷")
+            .setContentTitle(
+                when {
+                    stuck -> "点我继续：允许看屏幕"
+                    auto -> "喵载正在自动看你的屏幕"
+                    else -> "喵载在旁边陪你刷"
+                }
+            )
             .setContentText(
                 when {
                     stuck -> "系统没让询问框弹出来，点这条就能弹"
                     mic -> "麦克风开着"
+                    auto -> "每秒看一眼，画面变了发给你填的模型"
                     else -> "你点了眼睛才看屏幕，点了麦克风才听"
                 }
             )
@@ -547,6 +659,8 @@ class FloatService : Service(), FloatWindow.Callback {
         done = true
         ear.close()
         SysTts.hush()
+        dark?.let { try { unregisterReceiver(it) } catch (_: Exception) {} }
+        dark = null
         eye.close()
         win?.remove()
         win = null

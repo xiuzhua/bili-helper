@@ -51,6 +51,11 @@ for p in [
 ]:
     s = add_perm(s, p)
 
+# 自动看屏陪聊（开发者选项里，默认关）：知道现在是不是在 B站，切走了就一张都不截。
+# 这个权限要用户自己去系统设置里打开，写在这里只是让喵载出现在那张单子上
+if 'PACKAGE_USAGE_STATS' not in s:
+    s = add_perm(s, 'PACKAGE_USAGE_STATS', ' tools:ignore="ProtectedPermissions"')
+
 # camera 插件自己也写了「写存储」权限，上限是 28，和喵载的 29 对不上，不说清楚听谁的就编不过
 s = re.sub(
     r'(<uses-permission android:name="android\.permission\.WRITE_EXTERNAL_STORAGE"[^>]*?)\s*/>',

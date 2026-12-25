@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'ai.dart';
+import 'ai_daily.dart';
 import 'memory.dart';
 import 'sched.dart';
 import 'tray.dart';
@@ -120,6 +121,9 @@ Future<void> main([List<String> args = const []]) async {
   AiAgent.I.memoryPrompt = AiMemory.I.prompt;
   AiAgent.I.turnMemory = AiMemory.I.turn;
   AiAgent.I.onTurnDone = AiMemory.I.learn;
+  AiDaily.taste =
+      () => // 隔天推荐照着你的喜好挑
+          AiMemory.I.items.isEmpty ? '' : AiMemory.I.prompt('喜欢看什么视频 在学什么');
   AiMore.openPage = openAiPage; // v1.6：AI 的 open_page
   AiAgent.I.onPlay = (v, start) => appNav.currentState?.push(
     MaterialPageRoute(builder: (_) => PlayerPage.online(v, start: start)),

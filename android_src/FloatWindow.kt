@@ -257,6 +257,16 @@ class FloatWindow(
 
     // ---------------- 看一眼的时候 ----------------
 
+    /** 自己占着屏幕哪一块：自动看屏时把这块涂掉，不让它看见自己说的话 */
+    fun rect(): android.graphics.Rect? {
+        if (!shown) return null
+        val at = IntArray(2)
+        box.getLocationOnScreen(at)
+        val w = if (box.width > 0) box.width else lp.width
+        val h = if (box.height > 0) box.height else lp.height
+        return android.graphics.Rect(at[0], at[1], at[0] + w, at[1] + h)
+    }
+
     /** 截屏前先藏起来，不然看到的全是自己 */
     fun hide(on: Boolean) {
         lp.alpha = if (on) 0f else 1f

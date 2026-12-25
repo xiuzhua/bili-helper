@@ -9,9 +9,12 @@ import '../gesture/gesture_ctl.dart';
 import '../logsafe.dart';
 import '../native.dart';
 import '../store.dart';
+import '../talk.dart';
+import '../talk_cfg.dart';
 import '../widgets.dart';
 import '../adapt.dart';
 import 'gesture_page.dart';
+import 'watch_page.dart';
 
 /// v1.2.0：开发者选项（设置 → 本机与账号 → 版本号点 7 次打开）
 /// 只放排查问题用的东西：日志、崩溃记录、缓存。不能改接口地址之类会出事的东西。
@@ -156,6 +159,22 @@ class _DevPageState extends State<DevPage> {
                 if (mounted) setState(() {});
               },
             ),
+            ListTile(
+              key: const ValueKey('watchEntry'),
+              leading: const Icon(Icons.remove_red_eye_outlined),
+              title: const Text('自动看屏陪聊'),
+              subtitle: Text(
+                TalkCfg.auto ? '打开了：悬浮窗里点「自动看」就开始' : '关着。每秒看一眼屏幕，画面变了 AI 自己接一句',
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(builder: (_) => const WatchPage()),
+                );
+                if (mounted) setState(() {});
+              },
+            ),
           ]),
           _sec('日志', [
             ListTile(
@@ -233,7 +252,9 @@ class _DevPageState extends State<DevPage> {
               onTap: () {
                 // 开关跟着藏起来了，摄像头也要跟着停
                 unawaited(GestureCtl.I.turn(false));
+                unawaited(Talk.I.watch.stop('开发者选项关了，自动看也停了'));
                 Store.I.devMode = false;
+                if (Talk.I.on) Talk.I.refresh();
                 Navigator.pop(context);
               },
             ),

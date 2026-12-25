@@ -92,6 +92,30 @@ class TalkCfg {
     _ => 720,
   };
 
+  // ---- 自动看屏陪聊（开发者选项里，默认关）----
+
+  /// 关了开发者选项就跟着关
+  static bool get auto => _b('auto') && Store.I.devMode;
+
+  /// 只在 B站 里看，切走了一张都不截
+  static bool get autoOnly => _b('autoOnly', true);
+
+  /// 两次开口最少隔几秒：话少 45 / 一般 20 / 话多 10
+  static int get autoGap => switch (_m['autoGap']) {
+    10 => 10,
+    45 => 45,
+    _ => 20,
+  };
+  static int get autoSide => _m['autoSide'] == 720 ? 720 : 540;
+
+  /// 一天最多花多少分钱，0 = 不管
+  static int get autoCap => switch (_m['autoCap']) {
+    0 => 0,
+    50 => 50,
+    300 => 300,
+    _ => 100,
+  };
+
   static String get liveKind => _m['kind'] == 'openai' ? 'openai' : 'qwen';
   static String get liveVoice => '${_m['voice'] ?? ''}'.trim();
 

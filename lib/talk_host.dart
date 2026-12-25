@@ -19,6 +19,7 @@ import 'plat.dart';
 import 'talk.dart';
 import 'talk_cfg.dart';
 import 'talk_skin.dart';
+import 'talk_watch.dart';
 import 'theme_ctl.dart';
 import 'win.dart';
 import 'win_ear.dart';
@@ -31,6 +32,9 @@ class FloatState {
 
   /// 悬浮窗权限 / 麦克风权限 / 正开着 / 有没有自带的听写 / 装没装 B站
   final bool overlay, mic, on, hear, bili;
+
+  /// 「使用情况访问」：自动看屏靠它知道现在是不是在 B站
+  final bool usage;
   const FloatState({
     this.sdk = 0,
     this.brand = '',
@@ -39,6 +43,7 @@ class FloatState {
     this.on = false,
     this.hear = false,
     this.bili = false,
+    this.usage = false,
   });
   factory FloatState.of(Map m) => FloatState(
     sdk: (m['sdk'] as num?)?.toInt() ?? 0,
@@ -48,6 +53,7 @@ class FloatState {
     on: m['on'] == true,
     hear: m['hear'] == true,
     bili: m['bili'] == true,
+    usage: m['usage'] == true,
   );
 
   /// 会悄悄拦「后台弹出界面」的那几家
@@ -112,6 +118,17 @@ class TalkCtl {
         d?.onLevel?.call((c.arguments as num).toDouble());
       case 'micDead':
         Talk.I.micLost();
+      case 'seen':
+        final m = c.arguments as Map;
+        d?.onSeen?.call(
+          WatchSeen(
+            m['sig'] as Uint8List?,
+            away: m['away'] == true,
+            black: m['black'] == true,
+          ),
+        );
+      case 'watchEnd':
+        d?.watchEnd('${c.arguments}');
       case 'closed':
         // 通知栏点了关掉，或者被系统收了
         _droid = null;
@@ -126,7 +143,9 @@ class TalkCtl {
   }
 
   static Future<FloatState> state() async {
-    if (Plat.desktop) return FloatState(on: on.value, overlay: true, mic: true);
+    if (Plat.desktop) {
+      return FloatState(on: on.value, overlay: true, mic: true, usage: true);
+    }
     try {
       return FloatState.of(await ch.invokeMethod<Map>('state') ?? const {});
     } catch (_) {
@@ -136,6 +155,7 @@ class TalkCtl {
 
   static Future<void> overlayPage() => ch.invokeMethod('overlay');
   static Future<void> popupPage() => ch.invokeMethod('popup');
+  static Future<void> usagePage() => ch.invokeMethod('usage');
   static Future<bool> askMic() async =>
       await ch.invokeMethod<bool>('askMic') ?? false;
   static Future<bool> openBili() async =>
@@ -221,6 +241,55 @@ class _Droid extends TalkHost {
 
   @override
   Future<void> unlook() => _c.invokeMethod('unlook');
+
+  void Function(WatchSeen)? onSeen;
+  void Function(String)? _onEnd;
+
+  @override
+  bool get canWatch => true;
+
+  @override
+  Future<void> watchOn({
+    required int side,
+    required bool only,
+    required void Function(WatchSeen s) onSeen,
+    required void Function(String why) onEnd,
+  }) async {
+    await _say(
+      () => _c.invokeMethod('watchOn', {
+        'side': side,
+        'only': only,
+        'cols': WatchBrain.cols,
+        'rows': WatchBrain.rows,
+      }),
+    );
+    this.onSeen = onSeen;
+    _onEnd = onEnd;
+  }
+
+  void watchEnd(String why) {
+    final f = _onEnd;
+    onSeen = _onEnd = null;
+    f?.call(why);
+  }
+
+  @override
+  Future<void> watchKeep() => _c.invokeMethod('watchKeep');
+
+  @override
+  Future<List<TalkShot>> watchTake(int max) => _say(() async {
+    final l = await _c.invokeMethod<List>('watchTake', max) ?? const [];
+    return [
+      for (final m in l.cast<Map>())
+        TalkShot(m['jpg'] as Uint8List, m['w'] as int, m['h'] as int),
+    ];
+  });
+
+  @override
+  Future<void> watchOff() {
+    onSeen = _onEnd = null;
+    return _c.invokeMethod('watchOff');
+  }
 
   @override
   Future<void> micOpen(
@@ -314,6 +383,80 @@ class _Desk extends TalkHost {
     } finally {
       await Win.ghost(false);
     }
+  }
+
+  // ---- 自动看屏：不隐身（一秒闪一次受不了），把自己那块涂灰 ----
+  Timer? _tick;
+  WinFrame? _now;
+  final _kept = <WinFrame>[];
+
+  @override
+  bool get canWatch => true;
+
+  @override
+  Future<void> watchOn({
+    required int side,
+    required bool only,
+    required void Function(WatchSeen s) onSeen,
+    required void Function(String why) onEnd,
+  }) async {
+    await watchOff();
+    WinEye.remember();
+    var bad = 0, inBili = !only;
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      try {
+        if (only) {
+          final w = WinEye.front();
+          // 正点着自己的小窗：按刚才那个窗口算
+          if (!w.own) inBili = WinEye.isBili(w.title);
+          if (!inBili) return onSeen(const WatchSeen(null, away: true));
+        }
+        final f = WinEye.frame(side);
+        bad = 0;
+        if (f.black) {
+          _now = null;
+          return onSeen(WatchSeen(Uint8List(0), black: true));
+        }
+        _now = f;
+        onSeen(WatchSeen(f.sig(WatchBrain.cols, WatchBrain.rows)));
+      } catch (e) {
+        if (++bad < 5) return;
+        _tick?.cancel();
+        onEnd('看不到屏幕了（锁屏、管理员窗口弹出来时会这样），自动看先停了');
+      }
+    });
+  }
+
+  @override
+  Future<void> watchKeep() async {
+    final f = _now;
+    if (f == null) return;
+    _kept.add(f);
+    if (_kept.length > 2) _kept.removeAt(0);
+  }
+
+  @override
+  Future<List<TalkShot>> watchTake(int max) async {
+    final f = _now;
+    if (f == null) return const [];
+    final old = [..._kept];
+    _kept.clear();
+    return [
+      for (final (i, x) in [...old, f].indexed)
+        TalkShot(
+          await compute(WinEye.pack, (x.bgra, x.w, x.h, max, i < old.length)),
+          x.w,
+          x.h,
+        ),
+    ];
+  }
+
+  @override
+  Future<void> watchOff() async {
+    _tick?.cancel();
+    _tick = null;
+    _now = null;
+    _kept.clear();
   }
 
   @override

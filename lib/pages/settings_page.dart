@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../ai.dart';
+import '../ai_daily.dart';
+import '../ai_next.dart';
 import '../app_font.dart';
 import '../api.dart';
 import '../media.dart';
@@ -1103,9 +1105,7 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
       _link(
         Icons.picture_in_picture_alt_outlined,
         '陪刷悬浮窗',
-        TalkCtl.on.value
-            ? '正在旁边陪着'
-            : '刷 B站 时浮在旁边：打字、说话都能聊，点一下看一眼屏幕',
+        TalkCtl.on.value ? '正在旁边陪着' : '刷 B站 时浮在旁边：打字、说话都能聊，点一下看一眼屏幕',
         () => _push(const TalkPage()),
         keys: '悬浮窗 小窗 陪刷 识屏 截屏 看屏幕 语音 说话 听写 实时 小球',
         key: const ValueKey('talkEntry'),
@@ -1161,6 +1161,22 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         (v) => st.setFlag('aiPlan', v),
         icon: Icons.checklist_outlined,
         keys: '计划 确认 批量',
+      ),
+      _switch(
+        '答完给三个接着聊的选项',
+        '点一下就发出去，长按可以改。每次多用几百到两千多 token',
+        AiNext.on,
+        (v) => st.setFlag(AiNext.key, v),
+        icon: Icons.quickreply_outlined,
+        keys: '追问 建议 选项 接着聊 下一句 快捷回复',
+      ),
+      _switch(
+        '隔天来的时候推荐视频',
+        '新的一天第一次进 AI 对话，弹三个视频给你挑，点了就帮你分析',
+        AiDaily.on,
+        (v) => st.setFlag(AiDaily.key, v),
+        icon: Icons.wb_sunny_outlined,
+        keys: '每天 推荐 弹出 视频 分析 第二天',
       ),
     ]),
     const SettingGroup('插件 / 对话', [
