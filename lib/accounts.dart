@@ -2,10 +2,12 @@
 // 不会在账号之间做任何事（不会用 A 号给 B 号点赞之类），切换时还会停掉没做完的点赞 / 投币 / 评论任务。
 // 登录信息和平时一样加密保存（手机 Keystore / 电脑 DPAPI），不进备份、不进局域网同步。
 import 'dart:convert';
+import 'dart:io' show Cookie;
 
 import 'api.dart';
 import 'batch.dart';
 import 'keep.dart';
+import 'login_renew.dart';
 import 'native.dart';
 import 'oops.dart';
 import 'store.dart';
@@ -67,6 +69,45 @@ class Accounts {
     return a;
   }
 
+  static SavedAccount? _of(int mid) {
+    for (final a in all) {
+      if (a.mid == mid) return a;
+    }
+    return null;
+  }
+
+  static Future<List<String>> _raw(SavedAccount a) async => [
+    for (final e in jsonDecode(await _dec(a.blob)) as List) '$e',
+  ];
+
+  static String? _sess(List<String> raw) {
+    for (final r in raw) {
+      if (r.startsWith('SESSDATA=')) return Cookie.fromSetCookieValue(r).value;
+    }
+    return null;
+  }
+
+  /// 列表里这个账号存着的 SESSDATA；没存过是 null，解不开会抛
+  static Future<String?> sessOf(int mid) async {
+    final a = _of(mid);
+    return a == null ? null : _sess(await _raw(a));
+  }
+
+  /// 自动续期以后，把列表里存的那份也换成新的，不然切回来时拿到的是作废的登录。
+  /// 只换和 [was] 是同一份的；这个账号另外登的一份不碰
+  static Future<void> renewed(int mid, String was, List<Cookie> cs) async {
+    final a = _of(mid);
+    if (a == null) return;
+    final raw = await _raw(a);
+    final s = _sess(raw);
+    if (s == null || LoginRenew.mark(s) != was) return;
+    final names = {for (final c in cs) c.name};
+    raw.removeWhere((r) => names.contains(r.split('=').first));
+    raw.addAll(cs.map((c) => '$c'));
+    final b = SavedAccount(a.mid, a.name, a.face, await _enc(jsonEncode(raw)));
+    await _put([for (final x in all) x.mid == mid ? b : x]);
+  }
+
   /// 停掉没做完的「替账号做事」的任务，免得切号后用新账号去做
   static void _stopAccountJobs() {
     for (final j in Batch.I.jobs.toList()) {
@@ -77,6 +118,7 @@ class Accounts {
   /// 切到 a：先存当前的，再换登录信息
   static Future<void> switchTo(SavedAccount a) async {
     _stopAccountJobs();
+    await LoginRenew.I.idle();
     try {
       await saveCurrent();
     } catch (e) {
@@ -89,17 +131,17 @@ class Accounts {
     }
     final List<String> raw;
     try {
-      raw = (jsonDecode(await _dec(a.blob)) as List).map((e) => '$e').toList();
+      raw = await _raw(_of(a.mid) ?? a); // 列表页开着的时候可能刚续过期
     } catch (e) {
       Oops.note('登录', '「${a.name}」存着的登录信息解不开', e);
-      throw '「${a.name}」存着的登录信息解不开了，要重新扫码登录';
+      throw '「${a.name}」存着的登录信息解不开了，要重新登录';
     }
     await BiliApi.I.restoreCookies(raw);
     await Store.I.addLog('切换到账号「${a.name}」');
     appReboot?.call();
   }
 
-  /// 登录另一个账号：存好当前的，然后退出登录（不清设置），回主页扫码
+  /// 登录另一个账号：存好当前的，然后退出登录（不清设置），回主页登新的
   static Future<void> addAnother() async {
     _stopAccountJobs();
     await saveCurrent();
@@ -107,6 +149,9 @@ class Accounts {
     appReboot?.call();
   }
 
-  static Future<void> remove(int mid) =>
-      _put(all.where((x) => x.mid != mid).toList());
+  static Future<void> remove(int mid) async {
+    await _put(all.where((x) => x.mid != mid).toList());
+    // 正登着的账号还要接着用，别把它的续期凭证一起删了
+    if (await BiliApi.I.localMid() != mid) await LoginRenew.I.forget(mid);
+  }
 }

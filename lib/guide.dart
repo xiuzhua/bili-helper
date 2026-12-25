@@ -19,8 +19,12 @@ List<GuideStep> guideSteps({bool? desktop}) {
   final pc = desktop ?? Plat.desktop;
   return [
     GuideStep(Icons.qr_code_scanner_rounded, 'hi', '先登录，不登录也能逛', [
-      '点「扫码登录」，用手机上的 B站 App 扫一下就好喵。建议用小号',
-      if (!pc) '只有一台手机：截图，再到 B站 App 的扫一扫里从相册选这张图',
+      if (pc)
+        '点「登录 B站」，用手机上的 B站 App 扫一下就好喵。建议用小号'
+      else ...[
+        '点「登录 B站」，再点「去 B站 App 确认」，点一下就登好了喵。建议用小号',
+        '手机里没装 B站：用短信验证码、密码登，或者用另一台手机扫码',
+      ],
       '点「先不登录，随便看看」也能进，搜索和下载照样能用嗷',
     ]),
     GuideStep(Icons.search_rounded, 'search', '找到想要的视频', [
@@ -54,9 +58,11 @@ List<(IconData, String, String)> manualSections({bool? desktop}) {
       Icons.qr_code_scanner_rounded,
       '登录和账号',
       [
-        '- 点「扫码登录」，用手机上的 B站 App 扫码，再在手机上点确认',
-        if (!pc) '- 只有一台手机：把二维码截图，到 B站 App 的扫一扫里从相册选',
-        '- 二维码过期了，点「刷新二维码」',
+        if (!pc) '- 点「登录 B站」→「去 B站 App 确认」：跳过去点「确认登录」，再回到喵载就好了',
+        '- 扫码：用手机上的 B站 App 扫，再在手机上点确认。过期了就点「刷新二维码」',
+        '- 验证码、密码：会先出 B站 的人机验证，要自己点。只发给 B站，喵载不存',
+        if (!pc) '- 都登不上：最下面有「打开 B站 自己的登录页」',
+        '- 登录快到期时喵载会自己续，不用重新登。续不了的才会提醒你',
         '- 不登录也能搜索、下载。收藏夹、我的主页、点赞这些要登录',
         '- 想换号：设置 → 本机与账号 → 切换账号',
       ].join('\n'),

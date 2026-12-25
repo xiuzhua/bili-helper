@@ -978,7 +978,7 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
     if (!done) {
       _snack('这台设备退出了，但没联上 B站，那边的登录没注销掉。想彻底失效，去 B站 App 的账号安全里退出其他设备');
     }
-    // 回到主页（主页发现没登录会显示扫码页）
+    // 回到主页（主页发现没登录会显示登录页）
     if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
   }
 

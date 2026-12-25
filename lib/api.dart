@@ -11,11 +11,13 @@ import 'dart:typed_data';
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path_provider/path_provider.dart';
 
 import 'dl_guard.dart';
 import 'danmaku.dart';
 import 'dl_meta.dart';
+import 'login_renew.dart';
 import 'native.dart';
 import 'online.dart';
 import 'oops.dart';
@@ -705,7 +707,10 @@ class VideoPager {
 /// 登录体检结果（v1.4.0）
 class LoginHealth {
   final bool loggedIn;
-  final bool needRefresh; // B站 说该刷新登录了（再不管过几天就掉）
+
+  /// B站 说「该换一份新的 Cookie 了」。登一个月左右就会来一次，旧的照样能用到真正到期那天，
+  /// 所以只拿它当续期的信号，不拿它吓人
+  final bool needRefresh;
   final DateTime? expires; // 登录 Cookie 的过期时间（拿不到为 null）
   final bool vip;
 
@@ -718,6 +723,15 @@ class LoginHealth {
     this.expires,
     this.vip = false,
   });
+}
+
+/// SESSDATA 中间那截就是到期时间（秒）。Cookie 自己没带日期时（从链接、登录页里拿的）看它
+DateTime? sessExpiry(String v) {
+  final p = v.replaceAll(RegExp('%2C', caseSensitive: false), ',').split(',');
+  final s = p.length < 2 ? null : int.tryParse(p[1]);
+  // 2020 年到 2100 年之间才算数，别的就是格式变了
+  if (s == null || s < 1577836800 || s > 4102444800) return null;
+  return DateTime.fromMillisecondsSinceEpoch(s * 1000);
 }
 
 class NavInfo {
@@ -942,6 +956,10 @@ class BiliApi {
   /// 给分段下载器等外部模块用（带 Cookie 和 B站 请求头）
   Dio get dio => _dio;
 
+  /// 测试里假装 App 被关掉重开：下次 init 从存着的文件重新读
+  @visibleForTesting
+  void restart() => _inited = false;
+
   Future<void> init() async {
     if (_inited) return;
     final dir = await getApplicationSupportDirectory();
@@ -1037,7 +1055,7 @@ class BiliApi {
     for (final c in cookies) {
       if (c.name == 'bili_jct') return c.value;
     }
-    throw ApiError(-101, '登录信息缺少 bili_jct，请重新扫码登录');
+    throw ApiError(-101, '登录信息缺少 bili_jct，请重新登录');
   }
 
   // ---------------- 登录 ----------------
@@ -1057,9 +1075,33 @@ class BiliApi {
     _check(d);
     final data = dataOf(d);
     final code = toInt(data['code']);
-    if (code == 0) await _saveCookiesFromUrl('${data['url'] ?? ''}');
+    if (code == 0) await signedIn(data);
     return code;
   }
+
+  /// 登录成功以后（扫码、短信、密码都走这里）：Cookie 没写进来的从链接里补，再记下续期用的凭证
+  Future<void> signedIn(Map data) async {
+    await _saveCookiesFromUrl('${data['url'] ?? ''}');
+    await LoginRenew.I.remember('${data['refresh_token'] ?? ''}');
+  }
+
+  /// 登录用的那几样 Cookie（发给 api.bilibili.com 的），名字 → 值
+  Future<Map<String, String>> loginCookies() async => {
+    for (final c in await _jar.loadForRequest(Uri.parse(_api)))
+      if (loginCookieNames.contains(c.name)) c.name: c.value,
+  };
+
+  static const loginCookieNames = {
+    'SESSDATA',
+    'bili_jct',
+    'DedeUserID',
+    'DedeUserID__ckMd5',
+    'sid',
+  };
+
+  /// 把登录 Cookie 写进来（续期换来的、从 B站 登录页里拿的），别的 Cookie 不动
+  Future<void> putLoginCookies(List<Cookie> cs) =>
+      _jar.saveFromResponse(Uri.parse('https://www.bilibili.com/'), cs);
 
   /// 兜底：如果 Set-Cookie 没被写入，就从登录成功返回的跳转链接里补齐
   Future<void> _saveCookiesFromUrl(String url) async {
@@ -1082,7 +1124,7 @@ class BiliApi {
             ..path = '/',
         );
       } catch (e) {
-        Oops.note('登录', '扫码回来的「$k」存不下，登录可能不完整', e);
+        Oops.note('登录', '登录拿回来的「$k」存不下，登录可能不完整', e);
       }
     }
     if (cookies.isNotEmpty) {
@@ -1098,6 +1140,8 @@ class BiliApi {
   /// 切换账号时要留着旧账号的登录，所以传 false。
   /// 返回 false = B站 那边没注销成功（没联上网），只删了本机的
   Future<bool> logout({bool server = true}) async {
+    await LoginRenew.I.idle();
+    if (server) await LoginRenew.I.forget(await localMid());
     var done = true;
     if (server && await localMid() > 0) {
       try {
@@ -1184,7 +1228,7 @@ class BiliApi {
     for (final c in cookies) {
       if (c.name == 'SESSDATA') {
         hasSess = true;
-        expires = c.expires;
+        expires = c.expires ?? sessExpiry(c.value);
       }
       if (c.name == 'bili_jct') csrf = c.value;
     }

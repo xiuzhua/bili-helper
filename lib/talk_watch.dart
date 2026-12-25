@@ -24,6 +24,7 @@ import 'api.dart' show ApiError;
 import 'catfood.dart';
 import 'keep.dart';
 import 'oops.dart';
+import 'secret_screen.dart';
 import 'store.dart';
 import 'talk.dart';
 import 'talk_cfg.dart';
@@ -251,7 +252,9 @@ class Watch {
   String get status {
     if (opening) return '等系统问你能不能看屏幕';
     if (!on) return '';
-    if (away) return '不在 B站，先闭着眼';
+    if (away) {
+      return SecretScreen.on.value ? '喵载里正填着密码，先闭着眼' : '不在 B站，先闭着眼';
+    }
     if (dark) return '这个 App 不让截屏，看不到';
     // 花了多少放最前面：窄的时候后面会被省略掉
     final n = '看了 $looks 眼，发了 $sends 次';
@@ -369,7 +372,8 @@ class Watch {
       unawaited(stop('陪你看了两个小时，歇会儿眼睛吧。想接着看再点一下「自动看」'));
       return;
     }
-    if (s.away) {
+    // 喵载自己的密码、验证码页开着：当没看见（login_page.dart 会举手）
+    if (s.away || SecretScreen.on.value) {
       if (!away) {
         away = true;
         _awayAt = now;
@@ -498,7 +502,7 @@ class Watch {
 
     try {
       final shots = await h.watchTake(900 * 1024);
-      if (gone() || shots.isEmpty) return;
+      if (gone() || shots.isEmpty || SecretScreen.on.value) return;
       msgs = [
         AiMsg('user', _recap(), shots: [for (final s in shots) s.jpg]),
       ];

@@ -190,13 +190,14 @@ if 'android.intent.action.TTS_SERVICE' not in s:
         '        <intent>\n'
         '            <action android:name="android.intent.action.TTS_SERVICE"/>\n'
         '        </intent>\n'
-        # 陪刷：找手机自带的听写；开好以后跳去 B站
+        # 陪刷：找手机自带的听写；开好以后跳去 B站。登录也要跳去 B站 点确认
         '        <intent>\n'
         '            <action android:name="android.speech.RecognitionService"/>\n'
         '        </intent>\n'
         '        <package android:name="tv.danmaku.bili"/>\n'
         '        <package android:name="com.bilibili.app.in"/>\n'
         '        <package android:name="tv.danmaku.bilibilihd"/>\n'
+        '        <package android:name="com.bilibili.app.blue"/>\n'
         '    </queries>\n'
     )
     i = s.rindex('</manifest>')

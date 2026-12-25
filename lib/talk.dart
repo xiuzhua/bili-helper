@@ -25,6 +25,7 @@ import 'api.dart' show ApiError, friendly;
 import 'catfood.dart';
 import 'oops.dart';
 import 'plat.dart';
+import 'secret_screen.dart';
 import 'store.dart';
 import 'talk_cfg.dart';
 import 'talk_voice.dart';
@@ -646,6 +647,9 @@ class Talk extends ChangeNotifier {
     if (h == null) return null;
     _to(TalkPhase.looking);
     try {
+      if (SecretScreen.on.value) {
+        throw const TalkFail('喵载里正开着填密码、验证码的页面，这时候我不看。填完再叫我');
+      }
       // 语音模型那边一张图最多收 190 KB
       final s = await h.look(
         TalkCfg.side,

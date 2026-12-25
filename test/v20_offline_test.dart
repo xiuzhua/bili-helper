@@ -230,7 +230,7 @@ void main() {
 
   final stripe = find.byType(OfflineBar);
   final offText = find.textContaining('没连上网。单词');
-  final qr = find.text('扫码登录');
+  final qr = find.text('登录 B站');
 
   group('分得清', () {
     test('哪些算没网', () {
@@ -345,7 +345,7 @@ void main() {
       await _seed(t);
       await _open(t);
       expect(qr, findsOneWidget);
-      expect(find.textContaining('现在扫不了码'), findsOneWidget);
+      expect(find.textContaining('现在登不了'), findsOneWidget);
       await t.tap(find.text('先不登录，随便看看'));
       await _settle(t);
       expect(qr, findsNothing);
@@ -372,7 +372,7 @@ void main() {
   });
 
   group('真过期还是过期', () {
-    testWidgets('B站 说不认了：提示重新扫码；下次没网打开也记得', (t) async {
+    testWidgets('B站 说不认了：提示重新登录；下次没网打开也记得', (t) async {
       await _seed(t, {'navLast': _last});
       await _login(t);
       _net.mode = Net.expired;

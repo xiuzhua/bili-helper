@@ -44,7 +44,7 @@ bool looksLoggedOut({
 }
 
 /// 画质比想要的低时，给任务卡片上的一句说明；没被降返回 null。
-/// [loggedIn] 为 false 表示确认没登录；null 表示不知道
+/// [loggedIn]：false 确认没登录，true 刚问过 B站 说登着，null 不知道
 String? qualityNote({
   required int want,
   required int got,
@@ -56,26 +56,30 @@ String? qualityNote({
   final best = bestUnder(want, accept);
   if (got >= best) return null; // 视频本身就没有更高的档
   if (looksLoggedOut(want: want, got: got, accept: accept)) {
-    return loggedIn == false
-        ? '⚠ 只拿到 ${qnLabel(got)}：没登录，重新扫码后点「重试」能下 ${qnLabel(best > 80 ? 80 : best)}'
-        : '⚠ 只拿到 ${qnLabel(got)}：登录可能过期了，重新扫码后点「重试」';
+    return switch (loggedIn) {
+      false =>
+        '⚠ 只拿到 ${qnLabel(got)}：没登录，登录后点「重试」能下 ${qnLabel(best > 80 ? 80 : best)}',
+      true => '⚠ 只拿到 ${qnLabel(got)}：登录还在，是 B站 这次没给更高的，过会儿点「重试」',
+      null => '⚠ 只拿到 ${qnLabel(got)}：登录可能过期了，重新登录后点「重试」',
+    };
   }
   if (best > 80 && got >= 64 && !vip)
     return '只拿到 ${qnLabel(got)}（${qnLabel(best)} 要大会员）';
   return '只拿到 ${qnLabel(got)}（B站 没给更高的）';
 }
 
-/// 登录体检结果 → 提醒文字；没事返回 null
+/// 登录体检结果 → 提醒文字；没事返回 null。
+/// 只看两件事：B站 还认不认、真正的到期日还有几天。[LoginHealth.needRefresh] 不算，
+/// 那是「该换新的了」，登一个月就会来，旧的还能用好几个月
 String? loginWarning(LoginHealth h, DateTime now) {
-  if (!h.loggedIn) return '登录已失效：下载会掉到 480P，点「重新扫码」再登录一次';
-  if (h.needRefresh) return 'B站 提示登录快过期了：重新扫码一次，免得下载突然掉到 480P';
+  if (!h.loggedIn) return '登录已失效：下载会掉到 480P，点「重新登录」再登一次';
   final e = h.expires;
   if (e != null) {
     final left = e.difference(now);
-    if (left.isNegative) return '登录已过期：点「重新扫码」再登录一次';
+    if (left.isNegative) return '登录已过期：点「重新登录」再登一次';
     if (left.inDays < 7) {
       final d = left.inDays;
-      return '登录${d <= 0 ? '今天' : '还有 $d 天'}过期：提前重新扫码一次，免得下载掉到 480P';
+      return '登录${d <= 0 ? '今天' : '还有 $d 天'}过期：提前重新登录一次，免得下载掉到 480P';
     }
   }
   return null;

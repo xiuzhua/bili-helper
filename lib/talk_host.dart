@@ -16,6 +16,7 @@ import 'memory.dart';
 import 'oops.dart';
 import 'pages/talk_panel.dart' show TalkFeed;
 import 'plat.dart';
+import 'secret_screen.dart';
 import 'talk.dart';
 import 'talk_cfg.dart';
 import 'talk_skin.dart';
@@ -405,6 +406,12 @@ class _Desk extends TalkHost {
     var bad = 0, inBili = !only;
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       try {
+        // 电脑上系统不会替我们涂黑：密码页开着就一张都不截，手上那几张也扔掉
+        if (SecretScreen.on.value) {
+          _now = null;
+          _kept.clear();
+          return onSeen(const WatchSeen(null, away: true));
+        }
         if (only) {
           final w = WinEye.front();
           // 正点着自己的小窗：按刚才那个窗口算

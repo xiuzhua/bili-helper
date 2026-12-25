@@ -11,6 +11,7 @@ import 'package:bili_helper/ai_usage.dart';
 import 'package:bili_helper/api.dart';
 import 'package:bili_helper/catfood.dart';
 import 'package:bili_helper/keep.dart';
+import 'package:bili_helper/secret_screen.dart';
 import 'package:bili_helper/store.dart';
 import 'package:bili_helper/talk.dart';
 import 'package:bili_helper/talk_cfg.dart';
@@ -591,6 +592,28 @@ void main() {
       now = now.add(const Duration(seconds: 5));
       h.seen?.call(const WatchSeen(null, away: true));
       expect(t.watch.on, false);
+    });
+
+    test('喵载自己的密码、验证码页开着：不算眼、不发；点眼睛也不看；关了接着看', () async {
+      addTearDown(() {
+        while (SecretScreen.on.value) {
+          SecretScreen.release();
+        }
+      });
+      await t.watch.start();
+      SecretScreen.hold();
+      await pass(40, (s) => pic(s ~/ 5));
+      expect(api.got, isEmpty);
+      expect(t.watch.looks, 0);
+      expect(h.takes, 0);
+      expect(t.vm().autoTxt, contains('密码'));
+      await t.act('look', '这是什么');
+      expect(h.looks, 0);
+      expect(api.got, isEmpty);
+      expect(t.lines.last.text, contains('填密码'));
+      SecretScreen.release();
+      await pass(20, (_) => pic(3));
+      expect(api.got, hasLength(1));
     });
 
     test('不让截的 App：全黑的不发', () async {
