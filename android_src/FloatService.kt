@@ -251,7 +251,7 @@ object FloatHub {
     }
 
     private fun biliIntent(c: Context): Intent? {
-        for (p in listOf("tv.danmaku.bili", "com.bilibili.app.in", "tv.danmaku.bilibilihd")) {
+        for (p in listOf("tv.danmaku.bili", "com.bilibili.app.in", "tv.danmaku.bilibilihd", "com.bilibili.app.blue")) {
             c.packageManager.getLaunchIntentForPackage(p)?.let { return it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
         }
         return null

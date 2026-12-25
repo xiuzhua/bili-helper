@@ -12,7 +12,7 @@ import android.os.Process
 
 class FrontApp(private val ctx: Context) {
     companion object {
-        val BILI = setOf("tv.danmaku.bili", "com.bilibili.app.in", "tv.danmaku.bilibilihd")
+        val BILI = setOf("tv.danmaku.bili", "com.bilibili.app.in", "tv.danmaku.bilibilihd", "com.bilibili.app.blue")
 
         /**
          * B站 自己的私信、付款、登录这些页也不看。只能按页面的名字猜，猜不中就漏，
