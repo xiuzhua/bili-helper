@@ -36,43 +36,16 @@ class TasksTab extends StatelessWidget {
         final dlActive =
             dlWait + running.where((j) => j.kind.isDownload).length;
         final pad = MediaQuery.paddingOf(context);
+        final gap = 16 + wideSide(context, 1080);
         // 窄屏大字放不下两个带字的按钮，只留图标，长按有说明
         final tight =
             MediaQuery.sizeOf(context).width /
                 MediaQuery.textScalerOf(context).scale(1) <
             300;
         final head = <Widget>[
-          BigHeader(
-            flush: true,
-            title: '任务',
-            sub: b.pending > 0 ? '还有 ${b.pending} 个没做完' : '队列空闲',
-            actions: [
-              GlassButton(
-                icon: Icons.event_note_outlined,
-                label: tight ? null : '明天预告',
-                tooltip: '明天预告',
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const PlanPage()),
-                ),
-              ),
-              GlassButton(
-                icon: Icons.folder_special_outlined,
-                label: tight ? null : '已下载 ${Store.I.dlHistory.length}',
-                tooltip: '已下载',
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const DownloadsPage()),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          if (jobs.isNotEmpty)
-            _summary(context, b, jobs, ended.length, paused.length),
           if (dlActive > 0)
             Padding(
-              padding: const EdgeInsets.fromLTRB(6, 10, 6, 0),
+              padding: const EdgeInsets.fromLTRB(2, 12, 2, 0),
               child: Text(
                 '同时下 ${Store.I.dlConcurrency} 个 · 每个 ${Store.I.dlConns} 条连接'
                 '${Store.I.dlNotify
@@ -105,9 +78,9 @@ class TasksTab extends StatelessWidget {
                 ],
               ),
             ),
-          const OfflineBar(),
-          const LoginWarnBanner(),
-          const SizedBox(height: 12),
+          const OfflineBar(margin: EdgeInsets.only(top: 12)),
+          const LoginWarnBanner(margin: EdgeInsets.only(top: 12)),
+          const SizedBox(height: 14),
           if (jobs.isNotEmpty)
             HDrag(
               child: SingleChildScrollView(
@@ -180,141 +153,220 @@ class TasksTab extends StatelessWidget {
             ('暂停的', paused.reversed.toList()),
             ('做完的', ended),
           ])
-            if (l.isNotEmpty) ...['$t  ${l.length}', ...l],
+            if (l.isNotEmpty) ...[(t, l.length), ...l],
         ];
-        return Stack(
-          children: [
-            const MzAura(height: 260),
-            shown.isEmpty
-                ? ListView(
-                    padding: EdgeInsets.fromLTRB(
-                      14 + wideSide(context, 1080),
-                      pad.top + 4,
-                      14 + wideSide(context, 1080),
-                      pad.bottom + 16,
-                    ),
+        Widget inset(Widget w) => Padding(
+          padding: EdgeInsets.symmetric(horizontal: gap),
+          child: w,
+        );
+        final top = _top(context, b, jobs, ended.length, tight);
+        final end = pad.bottom + 16;
+        if (shown.isEmpty) {
+          return ListView(
+            padding: EdgeInsets.only(bottom: end),
+            children: [
+              top,
+              for (final w in head) inset(w),
+              const SizedBox(height: 36),
+              inset(
+                const MzEmpty(
+                  title: '没有任务',
+                  sub: '去「UP 主」或「发现」页多选视频，\n点下载就会排到这里',
+                  icon: Icons.inbox_rounded,
+                  sticker: 'sleep',
+                ),
+              ),
+            ],
+          );
+        }
+        final order = {for (final (i, j) in waiting.indexed) j: i + 1};
+        return ListView.builder(
+          padding: EdgeInsets.only(bottom: end),
+          itemCount: 1 + head.length + rows.length,
+          itemBuilder: (_, i) {
+            if (i == 0) return top;
+            if (i <= head.length) return inset(head[i - 1]);
+            final r = rows[i - head.length - 1];
+            if (r is (String, int)) {
+              return inset(
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(2, 16, 2, 10),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
                     children: [
-                      ...head,
-                      const SizedBox(height: 36),
-                      const MzEmpty(
-                        title: '没有任务',
-                        sub: '去「UP 主」或「发现」页多选视频，\n点下载就会排到这里',
-                        icon: Icons.inbox_rounded,
-                        sticker: 'sleep',
+                      Text(r.$1, style: Ty.section(context)),
+                      const SizedBox(width: 7),
+                      Text(
+                        '${r.$2}',
+                        style: Ty.num(17, color: cs.onSurfaceVariant),
                       ),
                     ],
-                  )
-                : ListView.builder(
-                    padding: EdgeInsets.fromLTRB(
-                      14 + wideSide(context, 1080),
-                      pad.top + 4,
-                      14 + wideSide(context, 1080),
-                      pad.bottom + 16,
-                    ),
-                    itemCount: head.length + rows.length,
-                    itemBuilder: (_, i) {
-                      if (i < head.length) return head[i];
-                      final r = rows[i - head.length];
-                      if (r is! Job) {
-                        return Padding(
-                          padding: const EdgeInsets.fromLTRB(6, 14, 6, 8),
-                          child: Text('$r', style: Ty.section(context)),
-                        );
-                      }
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: _JobTile(r),
-                      );
-                    },
                   ),
-          ],
+                ),
+              );
+            }
+            final j = r as Job;
+            return inset(_JobTile(j, order: order[j] ?? 0));
+          },
         );
       },
     );
   }
 
-  /// 总览：左边圆环是整个队列做到哪了，右边各种状态有几个
-  Widget _summary(
+  /// 页头：整个队列做到哪了。大数字是总进度，那只猫沿着色块的下沿往前够鱼
+  Widget _top(
     BuildContext context,
     Batch b,
     List<Job> jobs,
     int ended,
-    int paused,
+    bool tight,
   ) {
-    final cs = Theme.of(context).colorScheme;
-    final z = context.mz;
+    final hue = context.mz.down;
+    final on = headTone(context, hue).on;
+    final gap = 16 + wideSide(context, 1080);
     final part = jobs
         .where((j) => !j.finished)
         .fold<double>(0, (a, j) => a + j.progress.clamp(0, 1));
-    final v = (ended + part) / jobs.length;
-    return MzCard(
-      radius: 26,
-      padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
-      child: Row(
-        children: [
-          MzRing(
-            v,
-            size: 84,
-            stroke: 9,
-            child: Text(
-              '${(v * 100).floor()}%',
-              textScaler: TextScaler.noScaling,
-              style: Ty.num(21, color: cs.onSurface),
-            ),
-          ),
-          const SizedBox(width: 18),
-          Expanded(
-            // 六个数要一样大，大字号下封个顶
-            child: MediaQuery.withClampedTextScaling(
-              maxScaleFactor: 1.2,
-              child: Column(
-                children: [
-                  for (final row in [
-                    [
-                      ('进行中', b.count(JobState.running), z.find.base),
-                      ('等待', b.count(JobState.waiting), cs.onSurfaceVariant),
-                      ('暂停', paused, z.ai.base),
-                    ],
-                    [
-                      ('完成', b.count(JobState.done), z.down.base),
-                      ('跳过', b.count(JobState.skipped), z.data.base),
-                      ('失败', b.count(JobState.failed), cs.error),
-                    ],
-                  ]) ...[
-                    if (row.first.$1 == '完成') const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        for (final (t, n, c) in row)
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerLeft,
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '$n',
-                                      style: Ty.num(
-                                        21,
-                                        color: n == 0 ? cs.outline : c,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 1),
-                                    Text(t, style: Ty.sub(context)),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
+    final v = jobs.isEmpty ? 0.0 : (ended + part) / jobs.length;
+    final bad = b.count(JobState.failed);
+    final mood = b.count(JobState.running) + b.count(JobState.waiting) > 0
+        ? CatMood.run
+        : b.count(JobState.paused) > 0
+        ? CatMood.rest
+        : bad > 0
+        ? CatMood.fail
+        : CatMood.done;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        MzHead(
+          hue: hue,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              MzTopBar(
+                fg: on,
+                actions: [
+                  GlassButton(
+                    icon: Icons.event_note_outlined,
+                    label: tight ? null : '明天预告',
+                    tooltip: '明天预告',
+                    fg: on,
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const PlanPage()),
                     ),
-                  ],
+                  ),
+                  GlassButton(
+                    icon: Icons.folder_special_outlined,
+                    label: tight ? null : '已下载 ${Store.I.dlHistory.length}',
+                    tooltip: '已下载',
+                    fg: on,
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const DownloadsPage()),
+                    ),
+                  ),
                 ],
               ),
-            ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  gap + 4,
+                  8,
+                  gap + 2,
+                  jobs.isEmpty ? 22 : 2,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '任务',
+                            maxLines: 1,
+                            style: Ty.hero(context, color: on),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            b.pending > 0 ? '还有 ${b.pending} 个没做完' : '队列空闲',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              color: on.withValues(alpha: 0.8),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                        ],
+                      ),
+                    ),
+                    if (jobs.isNotEmpty)
+                      capText(
+                        RollingNum(
+                          (v * 100).floor(),
+                          suffix: '%',
+                          size: MediaQuery.sizeOf(context).width < 340
+                              ? 56
+                              : 72,
+                          color: on,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (jobs.isNotEmpty)
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: gap),
+                  child: LongCat(
+                    v,
+                    mood: mood,
+                    height: 50,
+                    track: Colors.transparent,
+                  ),
+                ),
+            ],
           ),
+        ),
+        if (jobs.isNotEmpty)
+          Padding(
+            padding: EdgeInsets.fromLTRB(gap, 14, gap, 0),
+            child: _counts(context, b),
+          ),
+      ],
+    );
+  }
+
+  /// 六个数一排。没有的灰掉，有失败才会亮红
+  Widget _counts(BuildContext context, Batch b) {
+    final cs = Theme.of(context).colorScheme;
+    final z = context.mz;
+    return capText(
+      max: 1.2,
+      Row(
+        children: [
+          for (final (t, n, c) in [
+            ('进行中', b.count(JobState.running), z.find.base),
+            ('等待', b.count(JobState.waiting), cs.onSurface),
+            ('暂停', b.count(JobState.paused), z.ai.base),
+            ('完成', b.count(JobState.done), z.down.base),
+            ('跳过', b.count(JobState.skipped), cs.onSurface),
+            ('失败', b.count(JobState.failed), cs.error),
+          ])
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(
+                  children: [
+                    Text(
+                      '$n',
+                      style: Ty.num(26, color: n == 0 ? cs.outline : c),
+                    ),
+                    Text(t, style: Ty.sub(context)),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -340,7 +392,10 @@ class TasksTab extends StatelessWidget {
 
 class _JobTile extends StatelessWidget {
   final Job j;
-  const _JobTile(this.j);
+
+  /// 排第几个（排队中的才有）
+  final int order;
+  const _JobTile(this.j, {this.order = 0});
 
   void _menu(BuildContext context) {
     fileSheet(
@@ -360,249 +415,314 @@ class _JobTile extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      j.kind.isDownload &&
+          (j.state == JobState.running || j.state == JobState.paused)
+      ? _big(context)
+      : _row(context);
+
+  /// 小字：类型 · 清晰度 · UP · 现在在干嘛
+  Widget _meta(BuildContext context, {int lines = 2}) {
+    final cs = Theme.of(context).colorScheme;
+    final isFace = j.kind == JobKind.face;
+    return Text.rich(
+      TextSpan(
+        children: [
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Icon(kindIcon(j.kind), size: 14, color: cs.outline),
+            ),
+          ),
+          TextSpan(
+            text: [
+              j.kind.label,
+              // v1.5：一次挑了好几个清晰度 / 格式时标出来
+              if (j.qn > 0) qnLabel(j.qn),
+              if (j.afmt.isNotEmpty) j.afmt.toUpperCase(),
+              if (j.v.cids.isNotEmpty) '挑了 ${j.v.cids.length} 个分P',
+              if (!isFace && j.v.upName.isNotEmpty) j.v.upName,
+              if (j.msg.isNotEmpty) j.msg,
+            ].join(' · '),
+          ),
+        ],
+      ),
+      maxLines: lines,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: 12, height: 1.4, color: cs.onSurfaceVariant),
+    );
+  }
+
+  /// 正在下（或停在半路）：封面斜切一刀，下面是百分比和那只猫
+  Widget _big(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final z = context.mz;
-    final (icon, color, word, tint) = switch (j.state) {
-      JobState.waiting => (
-        Icons.schedule_rounded,
-        cs.onSurfaceVariant,
-        '等待',
-        z.sunk,
-      ),
-      JobState.running => (
-        Icons.autorenew_rounded,
-        z.find.base,
-        '进行中',
-        z.find.soft,
-      ),
-      JobState.done => (
-        Icons.check_circle_rounded,
-        z.down.base,
-        '完成',
-        z.down.soft,
-      ),
-      JobState.skipped => (
-        Icons.remove_circle_outline_rounded,
-        z.data.base,
-        '跳过',
-        z.data.soft,
-      ),
-      JobState.failed => (
-        Icons.error_outline_rounded,
-        cs.error,
-        '失败',
-        cs.errorContainer.withValues(alpha: 0.6),
-      ),
-      JobState.paused => (
-        Icons.pause_circle_outline_rounded,
-        z.ai.base,
-        '暂停',
-        z.ai.soft,
-      ),
-    };
-    final isFace = j.kind == JobKind.face;
-    final hasFiles = j.finished && j.files.isNotEmpty;
-    final pct =
-        j.kind.isDownload && j.state == JobState.running && j.progress > 0
-        ? '${(j.progress * 100).round()}%'
-        : null;
-    const stubW = 92.0;
-    return Ticket(
-      cut: -stubW,
-      stubColor: tint,
-      onTap: hasFiles ? () => _tap(context) : null,
-      onLongPress: hasFiles ? () => _menu(context) : null,
-      child: Row(
-        children: [
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+    final rest = j.state == JobState.paused;
+    final pct = (j.progress * 100).round();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: MzCard(
+        padding: EdgeInsets.zero,
+        radius: 20,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            IntrinsicHeight(
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  isFace
-                      ? SizedBox(
-                          width: 88,
-                          height: 55,
-                          child: Center(child: Avatar(j.v.cover, r: 24)),
-                        )
-                      : Cover(j.v, w: 88, radius: 10),
-                  const SizedBox(width: 10),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 82),
+                    child: SizedBox(
+                      width: 142,
+                      child: SlantEdge(
+                        color: z.card,
+                        child: _pic(context, fade: rest),
+                      ),
+                    ),
+                  ),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          j.v.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 13.5,
-                            height: 1.3,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.only(top: 1),
-                              child: Icon(
-                                kindIcon(j.kind),
-                                size: 14,
-                                color: cs.outline,
-                              ),
-                            ),
-                            const SizedBox(width: 3),
-                            Expanded(
-                              child: Text(
-                                [
-                                  j.kind.label,
-                                  // v1.5：一次挑了好几个清晰度 / 格式时标出来
-                                  if (j.qn > 0) qnLabel(j.qn),
-                                  if (j.afmt.isNotEmpty) j.afmt.toUpperCase(),
-                                  if (j.v.cids.isNotEmpty)
-                                    '挑了 ${j.v.cids.length} 个分P',
-                                  if (!isFace && j.v.upName.isNotEmpty)
-                                    j.v.upName,
-                                  if (j.msg.isNotEmpty) j.msg,
-                                ].join(' · '),
-                                maxLines: 3,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  height: 1.35,
-                                  color: cs.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (j.kind.isDownload &&
-                            (j.state == JobState.running ||
-                                j.state == JobState.paused))
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: MzBar(
-                              j.progress > 0 || j.state == JobState.paused
-                                  ? j.progress
-                                  : null,
-                              gradient: j.state == JobState.paused
-                                  ? LinearGradient(
-                                      colors: [z.ai.soft, z.ai.base],
-                                    )
-                                  : null,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 11, 14, 6),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            j.v.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 14.5,
+                              height: 1.32,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                        if (hasFiles)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text(
-                              j.files.length == 1
-                                  ? Plat.words('点一下打开 · 长按分享 / 删除')
-                                  : '${j.files.length} 个文件 · 点一下选择',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: cs.primary,
-                              ),
-                            ),
-                          ),
-                      ],
+                          const SizedBox(height: 4),
+                          _meta(context),
+                        ],
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
-          ),
-          // 右边存根：状态 + 操作
-          SizedBox(
-            width: stubW,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (!j.finished) ...[
-                  Text(
-                    pct ?? word,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: color,
-                    ),
-                  ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (j.kind.isDownload)
-                        _mini(
-                          j.state == JobState.paused
-                              ? Icons.play_arrow
-                              : Icons.pause,
-                          j.state == JobState.paused ? '继续' : '暂停',
-                          cs.primary,
-                          () => Batch.I.togglePause(j),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 6, 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  capText(
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 62),
+                      child: Text(
+                        j.progress > 0 || rest ? '$pct%' : '准备',
+                        maxLines: 1,
+                        style: Ty.num(
+                          33,
+                          color: rest ? cs.onSurfaceVariant : cs.onSurface,
                         ),
-                      // v1.3：插到最前
-                      if (j.state == JobState.waiting && j.kind.isDownload)
-                        _mini(
-                          Icons.vertical_align_top_rounded,
-                          '插到最前',
-                          cs.primary,
-                          () => Batch.I.moveFront(j),
-                        ),
-                      _mini(
-                        Icons.close,
-                        '取消',
-                        cs.outline,
-                        () => Batch.I.cancelJob(j),
                       ),
-                    ],
+                    ),
                   ),
-                ] else ...[
-                  Icon(icon, color: color, size: 24),
-                  const SizedBox(height: 2),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 5),
+                      child: LongCat(
+                        j.progress,
+                        height: 36,
+                        mood: rest ? CatMood.rest : CatMood.run,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  _mini(
+                    rest ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                    rest ? '继续' : '暂停',
+                    cs.onSurface,
+                    () => Batch.I.togglePause(j),
+                  ),
+                  _mini(
+                    Icons.close_rounded,
+                    '取消',
+                    cs.onSurfaceVariant,
+                    () => Batch.I.cancelJob(j),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _pic(BuildContext context, {bool fade = false}) {
+    final url = httpsImg(j.v.cover, '320w_200h_1c');
+    final z = context.mz;
+    final blank = ColoredBox(color: z.sunk);
+    return url.isEmpty
+        ? blank
+        : Image.network(
+            url,
+            fit: BoxFit.cover,
+            cacheWidth: 320,
+            gaplessPlayback: true,
+            opacity: fade ? const AlwaysStoppedAnimation(0.5) : null,
+            errorBuilder: (_, _, _) => blank,
+          );
+  }
+
+  /// 排队的、做完的、点赞投币评论：不要卡片，直接躺在页面上
+  Widget _row(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final z = context.mz;
+    final (word, color) = switch (j.state) {
+      JobState.waiting => ('等待', cs.onSurfaceVariant),
+      JobState.running => ('进行中', z.find.base),
+      JobState.done => ('完成', z.down.base),
+      JobState.skipped => ('跳过', cs.onSurfaceVariant),
+      JobState.failed => ('失败', cs.error),
+      JobState.paused => ('暂停', z.ai.base),
+    };
+    final isFace = j.kind == JobKind.face;
+    final hasFiles = j.finished && j.files.isNotEmpty;
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: hasFiles ? () => _tap(context) : null,
+      onLongPress: hasFiles ? () => _menu(context) : null,
+      onSecondaryTap: hasFiles ? () => _menu(context) : null,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            // 排队的把次序写大：从上往下就是下载顺序
+            if (order > 0)
+              capText(
+                SizedBox(
+                  width: 34,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text('$order', style: Ty.num(30, color: cs.outline)),
+                  ),
+                ),
+              ),
+            isFace
+                ? SizedBox(
+                    width: 88,
+                    height: 55,
+                    child: Center(child: Avatar(j.v.cover, r: 24)),
+                  )
+                : Cover(j.v, w: 88, radius: 11),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    word,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: color,
+                    j.v.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      height: 1.32,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                  if (hasFiles)
-                    _mini(
-                      Icons.more_horiz,
-                      '更多',
-                      cs.onSurfaceVariant,
-                      () => _menu(context),
+                  const SizedBox(height: 3),
+                  if (j.state != JobState.waiting)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(word, style: Ty.title(context, 13, color: color)),
+                        const SizedBox(width: 7),
+                        Expanded(child: _meta(context, lines: 3)),
+                      ],
+                    )
+                  else
+                    // 三个按钮放在字下面这一排，标题才有地方
+                    Row(
+                      children: [
+                        Expanded(child: _meta(context)),
+                        if (j.kind.isDownload) ...[
+                          // v1.3：插到最前
+                          _mini(
+                            Icons.vertical_align_top_rounded,
+                            '插到最前',
+                            cs.onSurface,
+                            () => Batch.I.moveFront(j),
+                          ),
+                          _mini(
+                            Icons.pause_rounded,
+                            '暂停',
+                            cs.onSurface,
+                            () => Batch.I.togglePause(j),
+                          ),
+                        ],
+                        _mini(
+                          Icons.close_rounded,
+                          '取消',
+                          cs.onSurfaceVariant,
+                          () => Batch.I.cancelJob(j),
+                        ),
+                      ],
                     ),
-                  // v1.4.0：失败的下载可以删掉半成品从头重下（坏文件导致合并失败时有用）
-                  if (j.kind.isDownload && j.state == JobState.failed)
-                    _mini(
-                      Icons.restart_alt,
-                      '删掉重下',
-                      cs.primary,
-                      () => Batch.I.redownload(j),
+                  if (hasFiles)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        j.files.length == 1
+                            ? Plat.words('点一下打开 · 长按分享 / 删除')
+                            : '${j.files.length} 个文件 · 点一下选择',
+                        style: TextStyle(fontSize: 11.5, color: cs.primary),
+                      ),
                     ),
                 ],
-              ],
+              ),
             ),
-          ),
-        ],
+            const SizedBox(width: 4),
+            if (!j.finished && j.state != JobState.waiting)
+              _mini(
+                Icons.close_rounded,
+                '取消',
+                cs.onSurfaceVariant,
+                () => Batch.I.cancelJob(j),
+              )
+            else if (j.finished) ...[
+              // v1.4.0：失败的下载可以删掉半成品从头重下（坏文件导致合并失败时有用）
+              if (j.kind.isDownload && j.state == JobState.failed)
+                _mini(
+                  Icons.restart_alt_rounded,
+                  '删掉重下',
+                  cs.onSurface,
+                  () => Batch.I.redownload(j),
+                ),
+              if (hasFiles)
+                _mini(
+                  Icons.more_horiz_rounded,
+                  '更多',
+                  cs.onSurfaceVariant,
+                  () => _menu(context),
+                ),
+            ],
+          ],
+        ),
       ),
     );
   }
 
   Widget _mini(IconData i, String tip, Color c, VoidCallback f) => IconButton(
     tooltip: tip,
-    // v1.3：存根里最多放 3 个按钮，收窄一点
+    // v1.3：一行最多放 3 个按钮，收窄一点
     style: IconButton.styleFrom(
       padding: EdgeInsets.zero,
-      minimumSize: const Size(30, 34),
-      fixedSize: const Size(30, 34),
+      minimumSize: const Size(34, 40),
+      fixedSize: const Size(34, 40),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     ),
-    icon: Icon(i, size: 20, color: c),
+    icon: Icon(i, size: 22, color: c),
     onPressed: f,
   );
 }

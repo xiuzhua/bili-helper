@@ -81,7 +81,7 @@ class _AtListsPageState extends State<AtListsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('@ 名单')),
+      appBar: HueBar((z) => z.home, title: const Text('@ 名单')),
       body: ListView(
         padding: padWide(context, const EdgeInsets.fromLTRB(16, 8, 16, 96)),
         children: [
@@ -383,7 +383,8 @@ class _AtListEditPageState extends State<AtListEditPage> with BackOnline {
         ? '选要 @ 的人（${widget.videoCount} 个视频）'
         : (widget.initial == null ? '新建名单' : '编辑名单');
     return Scaffold(
-      appBar: AppBar(
+      appBar: HueBar(
+        (z) => z.home,
         title: Text(title),
         actions: [
           if (!_loading)

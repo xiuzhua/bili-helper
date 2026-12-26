@@ -6,6 +6,7 @@ import '../ai_cache.dart';
 import '../ai_usage.dart';
 import '../widgets.dart';
 import '../adapt.dart';
+import '../ui.dart';
 
 class AiUsagePage extends StatefulWidget {
   const AiUsagePage({super.key});
@@ -68,7 +69,7 @@ class _AiUsagePageState extends State<AiUsagePage> {
     final anyEst = models.any((e) => e.value.est > 0);
     final small = TextStyle(fontSize: 12, color: cs.onSurfaceVariant);
     return Scaffold(
-      appBar: AppBar(title: const Text('AI 用量')),
+      appBar: HueBar((z) => z.ai, title: const Text('AI 用量')),
       body: ListView(
         padding: padWide(context, const EdgeInsets.all(16)),
         children: [

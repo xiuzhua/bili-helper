@@ -64,6 +64,10 @@ flutter:
     # 隔空手势的四个模型（Google MediaPipe，Apache 2.0），来源在里面的 README.txt
     - assets/hand/
   fonts:
+    # 标题字：得意黑（atelierAnchor，SIL OFL 1.1），原样放的，没改过
+    - family: SmileySans
+      fonts:
+        - asset: fonts/SmileySans-Oblique.ttf
     - family: BiliSerif
       fonts:
         - asset: fonts/NotoSerif-Regular.ttf

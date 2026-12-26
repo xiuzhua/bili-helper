@@ -44,7 +44,7 @@ class AssistHubPage extends StatelessWidget {
       onTap: () => _push(context, page),
     );
     return Scaffold(
-      appBar: AppBar(title: const Text('AI 工具箱')),
+      appBar: HueBar((z) => z.ai, title: const Text('AI 工具箱')),
       bottomNavigationBar: const MiniPlayer(),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
@@ -182,7 +182,7 @@ class _ResearchPageState extends State<ResearchPage> {
     final cs = Theme.of(context).colorScheme;
     final done = _done;
     return Scaffold(
-      appBar: AppBar(title: const Text('深度调研')),
+      appBar: HueBar((z) => z.ai, title: const Text('深度调研')),
       body: ListView(
         padding: padWide(context, const EdgeInsets.fromLTRB(16, 8, 16, 32)),
         children: [
@@ -315,7 +315,7 @@ class _LocalSearchPageState extends State<LocalSearchPage> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('搜我下过的')),
+      appBar: HueBar((z) => z.ai, title: const Text('搜我下过的')),
       bottomNavigationBar: const MiniPlayer(),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -507,7 +507,7 @@ class _DigestPageState extends State<DigestPage> {
     final at = UpDigest.at;
     final when = _ts == 0 ? '' : DateTime.fromMillisecondsSinceEpoch(_ts);
     return Scaffold(
-      appBar: AppBar(title: const Text('关注更新摘要')),
+      appBar: HueBar((z) => z.ai, title: const Text('关注更新摘要')),
       body: ListView(
         padding: padWide(context, const EdgeInsets.fromLTRB(16, 4, 16, 32)),
         children: [

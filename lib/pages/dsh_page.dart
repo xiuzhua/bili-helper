@@ -195,7 +195,7 @@ class _DshHubPageState extends State<DshHubPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(p.title, style: serifStyle(19, color: cs.onSurface)),
+              Text(p.title, style: Ty.title(context, 19)),
               const SizedBox(height: 4),
               Text(
                 [
@@ -295,7 +295,7 @@ class _DshHubPageState extends State<DshHubPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('连接电脑上的 DSH', style: serifStyle(16, color: cs.onSurface)),
+              Text('连接电脑上的 DSH', style: Ty.title(context, 16)),
               const SizedBox(height: 4),
               Text(
                 '经 MCP 桥接插件（默认只开只读工具）。点赞 / 投币 / 评论 / @ / 私信类工具不会交给 AI。',
@@ -372,7 +372,8 @@ class _DshHubPageState extends State<DshHubPage> {
         Text('${shown.length} 个插件，按 Star 排序', style: sub),
     ];
     return Scaffold(
-      appBar: AppBar(
+      appBar: HueBar(
+        (z) => z.ai,
         title: const Text('Dsh 插件库'),
         actions: [
           IconButton(

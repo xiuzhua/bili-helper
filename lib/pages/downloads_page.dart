@@ -255,7 +255,8 @@ class _DownloadsPageState extends State<DownloadsPage> {
     }
     final side = wideSide(context, cols > 1 ? 1720 : 1040);
     return Scaffold(
-      appBar: AppBar(
+      appBar: HueBar(
+        (z) => z.down,
         title: Text(selecting ? '已选 ${_sel.length} 个' : '已下载'),
         leading: selecting
             ? IconButton(
@@ -301,8 +302,11 @@ class _DownloadsPageState extends State<DownloadsPage> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            height: tallFor(context, 52),
+          // 筛选也压在标题栏那块颜色上
+          Container(
+            color: headTone(context, context.mz.down).bg,
+            height: tallFor(context, 56),
+            padding: const EdgeInsets.only(bottom: 6),
             child: HDrag(
               child: ListView(
                 scrollDirection: Axis.horizontal,
@@ -335,7 +339,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
           ),
           if (list.isNotEmpty)
             Padding(
-              padding: EdgeInsets.fromLTRB(20 + side, 2, 20 + side, 6),
+              padding: EdgeInsets.fromLTRB(20 + side, 10, 20 + side, 4),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(

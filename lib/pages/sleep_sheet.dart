@@ -65,10 +65,7 @@ Future<void> showSleepSheet(BuildContext context) async {
                         builder: (ctx, _) => Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              '定时关闭',
-                              style: serifStyle(23, color: cs.onSurface),
-                            ),
+                            Text('定时关闭', style: Ty.title(context, 23)),
                             const SizedBox(height: 4),
                             if (t.mode == SleepMode.timer)
                               Text(
@@ -218,7 +215,7 @@ class _Pick extends StatelessWidget {
       excludeSemantics: true,
       child: Material(
         color: cs.onSurface.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(Rd.l),
+        shape: const SlantBorder(radius: 14),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -250,11 +247,7 @@ class _Pick extends StatelessWidget {
                               children: [
                                 TextSpan(
                                   text: big,
-                                  style: TextStyle(
-                                    fontSize: 26,
-                                    fontWeight: FontWeight.w700,
-                                    color: cs.onSurface,
-                                  ),
+                                  style: Ty.num(30, color: cs.onSurface),
                                 ),
                                 TextSpan(
                                   text: ' $small',

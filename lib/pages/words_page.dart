@@ -189,7 +189,8 @@ class _WordsPageState extends State<WordsPage> {
     final review = wb.dueReview();
     final wrong = wb.wrongList();
     return Scaffold(
-      appBar: AppBar(
+      appBar: HueBar(
+        (z) => z.study,
         title: const Text('每日单词卡'),
         actions: [
           IconButton(
@@ -230,117 +231,104 @@ class _WordsPageState extends State<WordsPage> {
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
         parts: [
           WidePart.left([
-            SoftCard(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Ring(
-                        value: today.isEmpty ? 0 : doneN / today.length,
-                        size: 78,
-                        stroke: 8,
-                        color: wb.todayDone ? goodColor(context) : null,
-                        child: Icon(
-                          wb.todayDone
-                              ? Icons.check_rounded
-                              : Icons.style_outlined,
-                          size: 28,
-                          color: wb.todayDone ? goodColor(context) : cs.primary,
-                        ),
-                      ),
-                      const SizedBox(width: 18),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              wb.todayDone
-                                  ? '今天的 ${today.length} 个背完啦 ✓'
-                                  : '今天的新词：$doneN / ${today.length}',
-                              style: serifStyle(20, color: cs.onSurface),
+            HeadLap(
+              (z) => z.study,
+              top: (on) => HeadStat(
+                on: on,
+                label: wb.todayDone
+                    ? '今天的 ${today.length} 个背完啦 ✓'
+                    : '今天的新词：$doneN / ${today.length}',
+                sub:
+                    '学过 ${wb.learned} 个 · 记牢 ${wb.mastered} 个\n词库 ${wb.all.length} 个',
+                num: '${wb.todayDone ? today.length : left.length}',
+                unit: wb.todayDone ? '个' : '个没背',
+                cat: today.isEmpty ? 0 : doneN / today.length,
+                mood: wb.todayDone ? CatMood.done : CatMood.run,
+              ),
+              child: SoftCard(
+                margin: EdgeInsets.zero,
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    MzButton(
+                      left.isEmpty ? '今天的新词再过一遍' : '翻卡背新词（还剩 ${left.length} 个）',
+                      icon: Icons.play_arrow_rounded,
+                      wide: true,
+                      height: 52,
+                      onTap: today.isEmpty
+                          ? null
+                          : () => _session(
+                              left.isEmpty ? today : left,
+                              false,
+                              '今天的新词',
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '学过 ${wb.learned} 个 · 记牢 ${wb.mastered} 个 · 词库 ${wb.all.length} 个',
-                              style: TextStyle(
-                                color: cs.onSurfaceVariant,
-                                fontSize: 13,
-                                height: 1.5,
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(46),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
                               ),
                             ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  MzButton(
-                    left.isEmpty ? '今天的新词再过一遍' : '翻卡背新词（还剩 ${left.length} 个）',
-                    icon: Icons.play_arrow_rounded,
-                    wide: true,
-                    height: 52,
-                    onTap: today.isEmpty
-                        ? null
-                        : () => _session(
-                            left.isEmpty ? today : left,
-                            false,
-                            '今天的新词',
-                          ),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size.fromHeight(46),
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                          ),
-                          onPressed: review.isEmpty
-                              ? null
-                              : () => _session(review, false, '复习'),
-                          child: Text(
-                            review.isEmpty ? '没有要复习的' : '复习 ${review.length} 个',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            onPressed: review.isEmpty
+                                ? null
+                                : () => _session(review, false, '复习'),
+                            child: Text(
+                              review.isEmpty
+                                  ? '没有要复习的'
+                                  : '复习 ${review.length} 个',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size.fromHeight(46),
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                          ),
-                          onPressed: today.isEmpty && review.isEmpty
-                              ? null
-                              : () =>
-                                    _session([...today, ...review], true, '自测'),
-                          child: const Text(
-                            '四选一自测',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(46),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                            ),
+                            onPressed: today.isEmpty && review.isEmpty
+                                ? null
+                                : () => _session(
+                                    [...today, ...review],
+                                    true,
+                                    '自测',
+                                  ),
+                            child: const Text(
+                              '四选一自测',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                  if (Gaokao.blocks.any((b) => b.link == 'words')) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      '背完今天的会自动在高考打卡里勾上',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: cs.onSurfaceVariant,
-                      ),
+                      ],
                     ),
+                    if (Gaokao.blocks.any((b) => b.link == 'words')) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        '背完今天的会自动在高考打卡里勾上',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                    if (_busy) ...[
+                      const SizedBox(height: 12),
+                      const MzBar(null),
+                    ],
                   ],
-                  if (_busy) ...[const SizedBox(height: 12), const MzBar(null)],
-                ],
+                ),
               ),
             ),
           ]),
@@ -632,7 +620,8 @@ class _WordSessionPageState extends State<WordSessionPage>
       child: Focus(
         autofocus: true,
         child: Scaffold(
-          appBar: AppBar(
+          appBar: HueBar(
+            (z) => z.study,
             title: Text(
               c == null
                   ? widget.title
@@ -728,10 +717,7 @@ class _WordSessionPageState extends State<WordSessionPage>
   }
 
   Widget _study(BuildContext context, WordCard c) {
-    final bar = Padding(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
-      child: StepBar(marks: _marks, at: _i),
-    );
+    final bar = HeadSteps(marks: _marks, at: _i);
     return SafeArea(
       child: LayoutBuilder(
         builder: (context, box) {
@@ -1064,6 +1050,18 @@ class _WordFront extends StatelessWidget {
     return Stack(
       children: [
         Positioned.fill(
+          child: CustomPaint(
+            painter: TabbyPainter(
+              context.mz.study.vivid.withValues(
+                alpha: context.mz.dark ? 0.34 : 0.13,
+              ),
+              reach: 0.46,
+              count: 6,
+              width: 34,
+            ),
+          ),
+        ),
+        Positioned.fill(
           child: CenterScroll(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(24, 24, 24, 44),
@@ -1075,7 +1073,10 @@ class _WordFront extends StatelessWidget {
                   IconButton.filledTonal(
                     tooltip: '听读音',
                     style: IconButton.styleFrom(
-                      minimumSize: const Size(52, 52),
+                      minimumSize: const Size(60, 50),
+                      shape: const SlantBorder(radius: 15),
+                      backgroundColor: context.mz.study.vivid,
+                      foregroundColor: context.mz.study.on,
                     ),
                     icon: const Icon(Icons.volume_up_rounded),
                     onPressed: onSay,
@@ -1307,7 +1308,7 @@ class _WrongWordsPageState extends State<WrongWordsPage> {
     final cs = Theme.of(context).colorScheme;
     final l = WordBook.I.wrongList();
     return Scaffold(
-      appBar: AppBar(title: Text('错词本 · ${l.length}')),
+      appBar: HueBar((z) => z.study, title: Text('错词本 · ${l.length}')),
       floatingActionButton: l.isEmpty
           ? null
           : FloatingActionButton.extended(

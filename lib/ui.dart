@@ -1,19 +1,21 @@
 // 视觉组件库：风格参考秀猪给的两张「订阅记账」海报
 // —— 暖赭石 / 石墨灰渐变头部、扇形叠放的票根卡片、大号数字、刻度尺、磨砂胶囊底栏
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'adapt.dart';
 import 'app_font.dart';
 import 'kit.dart';
+import 'tabby.dart';
 import 'theme.dart';
 import 'sys_bars.dart';
 import 'plat.dart';
 import 'desk_keys.dart';
 
 export 'kit.dart';
+export 'tabby.dart';
 export 'theme.dart';
 
 /// Claude 风配色：羊皮纸底、暖中性灰、陶土橘是唯一的强调色。
@@ -59,6 +61,29 @@ String get titleFont => AppFont.family.isEmpty ? serif : AppFont.family;
 List<String> get titleFallback =>
     AppFont.family.isEmpty ? serifFallback : const [serif, ...serifFallback];
 
+/// 得意黑（Smiley Sans，atelierAnchor，SIL OFL 1.1）：斜 8 度的窄黑体，常用汉字都有
+const smiley = 'SmileySans';
+
+/// 标题字：[serif] 用衬线（暖纸、奶杏），不然用得意黑；用户自选了字体就都听他的
+TextStyle titleStyle(
+  double size, {
+  required bool serif,
+  Color? color,
+  double height = 1.2,
+}) => serif || AppFont.family.isNotEmpty
+    ? serifStyle(size, color: color, height: height)
+    : TextStyle(
+        fontFamily: smiley,
+        fontFamilyFallback: Plat.desktop
+            ? const ['Microsoft YaHei UI', 'Microsoft YaHei']
+            : null,
+        fontSize: size,
+        fontWeight: FontWeight.w400, // 只有一个字重，要粗体会被硬加粗发糊
+        letterSpacing: size >= 28 ? 0 : 0.2,
+        height: height,
+        color: color,
+      );
+
 TextStyle serifStyle(double size, {Color? color, double height = 1.25}) =>
     TextStyle(
       fontFamily: titleFont,
@@ -101,15 +126,25 @@ ThemeData appTheme(
         ? const ['Microsoft YaHei UI', 'Microsoft YaHei']
         : null,
   );
-  TextStyle? sf(TextStyle? s) => s?.copyWith(
-    fontFamily: titleFont,
-    fontFamilyFallback: titleFallback,
-    fontWeight: FontWeight.w400,
+  final serifed = l.tints.serifTitle;
+  final z = MzColors.make(base);
+  TextStyle ts(double size, {Color? color}) => titleStyle(
+    serifed ? size : size * 1.1,
+    serif: serifed,
+    color: color ?? text,
+  );
+  TextStyle? sf(TextStyle? s) => s?.merge(
+    titleStyle(s.fontSize ?? 20, serif: serifed, height: s.height ?? 1.2),
   );
   final tt = base.textTheme;
   // 按钮、标签的字：带上字体名，换了自选字体才会一起变
   TextStyle lab(double size, FontWeight w) =>
       tt.labelLarge!.copyWith(fontSize: size, fontWeight: w, letterSpacing: 0);
+  // 按钮上的字：和标题同一种字
+  TextStyle btn(double size) => serifed
+      ? lab(size, FontWeight.w700)
+      : tt.labelLarge!.merge(titleStyle(size * 1.14, serif: false));
+  const slant = SlantBorder(radius: 12);
   return base.copyWith(
     textTheme: tt.copyWith(
       displayLarge: sf(tt.displayLarge),
@@ -131,13 +166,14 @@ ThemeData appTheme(
       ),
     ),
     appBarTheme: AppBarThemeData(
-      centerTitle: true,
+      centerTitle: false,
+      titleSpacing: 20,
       elevation: 0,
       backgroundColor: bg,
       foregroundColor: text,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
-      titleTextStyle: serifStyle(19, color: text),
+      titleTextStyle: ts(23),
     ),
     drawerTheme: DrawerThemeData(
       backgroundColor: l.side,
@@ -167,72 +203,85 @@ ThemeData appTheme(
     ),
     tabBarTheme: TabBarThemeData(
       dividerColor: Colors.transparent,
-      indicatorColor: accent,
+      indicator: SlantUnderline(z.fur),
+      indicatorColor: z.fur,
+      indicatorSize: TabBarIndicatorSize.label,
       labelColor: text,
       unselectedLabelColor: sub,
-      labelStyle: lab(15, FontWeight.w700),
-      unselectedLabelStyle: lab(15, FontWeight.w500),
+      labelStyle: btn(15.5),
+      unselectedLabelStyle: btn(15.5),
     ),
     sliderTheme: base.sliderTheme.copyWith(
-      activeTrackColor: accent,
-      inactiveTrackColor: text.withValues(alpha: 0.10),
-      thumbColor: accent,
-      overlayColor: accent.withValues(alpha: 0.12),
+      activeTrackColor: z.fur,
+      inactiveTrackColor: text.withValues(alpha: 0.12),
+      secondaryActiveTrackColor: z.fur.withValues(alpha: 0.35),
+      thumbColor: z.fur,
+      overlayColor: z.fur.withValues(alpha: 0.16),
+      thumbShape: CatThumb(stripe: z.stripe),
+      valueIndicatorColor: text,
+      valueIndicatorTextStyle: lab(13, FontWeight.w600).copyWith(color: bg),
     ),
     badgeTheme: BadgeThemeData(
       backgroundColor: l.tints.plum,
       textColor: Colors.white,
+      textStyle: lab(11, FontWeight.w700),
     ),
     inputDecorationTheme: InputDecorationThemeData(
       filled: true,
       fillColor: card,
       hintStyle: TextStyle(color: l.hint),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(Rd.l - 2),
+        borderRadius: BorderRadius.circular(Rd.m),
         borderSide: BorderSide(color: line),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(Rd.l - 2),
+        borderRadius: BorderRadius.circular(Rd.m),
         borderSide: BorderSide(color: line),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(Rd.l - 2),
-        borderSide: BorderSide(color: l.focus),
+        borderRadius: BorderRadius.circular(Rd.m),
+        borderSide: BorderSide(color: l.focus, width: 2),
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: accent,
-        foregroundColor: l.onAccent,
-        shape: const StadiumBorder(),
-        textStyle: lab(14, FontWeight.w700),
+        backgroundColor: z.fur,
+        foregroundColor: z.onFur,
+        shape: slant,
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+        textStyle: btn(15),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: text,
         backgroundColor: card,
-        side: BorderSide(color: line),
-        shape: const StadiumBorder(),
-        textStyle: lab(14, FontWeight.w600),
+        side: BorderSide(color: line, width: 1.5),
+        shape: slant,
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        textStyle: btn(15),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(foregroundColor: accent),
+      style: TextButton.styleFrom(
+        foregroundColor: accent,
+        shape: slant,
+        textStyle: btn(14.5),
+      ),
     ),
     floatingActionButtonTheme: base.floatingActionButtonTheme.copyWith(
-      backgroundColor: accent,
-      foregroundColor: base.colorScheme.onPrimary,
+      backgroundColor: z.fur,
+      foregroundColor: z.onFur,
       elevation: 3,
       focusElevation: 4,
       hoverElevation: 5,
       highlightElevation: 1,
-      shape: const StadiumBorder(),
-      extendedTextStyle: lab(15, FontWeight.w700),
+      shape: const SlantBorder(radius: 16),
+      extendedTextStyle: btn(16),
     ),
     chipTheme: base.chipTheme.copyWith(
-      shape: const StadiumBorder(),
+      shape: const SlantBorder(radius: 10),
       side: WidgetStateBorderSide.resolveWith(
         (s) =>
             BorderSide(color: s.contains(WidgetState.selected) ? text : line),
@@ -250,13 +299,41 @@ ThemeData appTheme(
     ),
     switchTheme: SwitchThemeData(
       trackColor: WidgetStateProperty.resolveWith(
-        (s) => s.contains(WidgetState.selected) ? accent : null,
+        (s) => s.contains(WidgetState.selected) ? z.fur : null,
       ),
+      thumbColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? z.onFur : null,
+      ),
+      // 打开的时候，滑块上是一只爪印
+      thumbIcon: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected)
+            ? Icon(Icons.pets_rounded, size: 14, color: z.fur)
+            : null,
+      ),
+    ),
+    checkboxTheme: CheckboxThemeData(
+      fillColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? z.fur : null,
+      ),
+      checkColor: WidgetStatePropertyAll(z.onFur),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+    ),
+    radioTheme: RadioThemeData(
+      fillColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? z.fur : null,
+      ),
+    ),
+    tooltipTheme: TooltipThemeData(
+      decoration: BoxDecoration(
+        color: l.snackBg,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      textStyle: tt.bodySmall!.copyWith(color: l.snackFg),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: card,
       surfaceTintColor: Colors.transparent,
-      titleTextStyle: serifStyle(21, color: text),
+      titleTextStyle: ts(22),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Rd.xl)),
     ),
     bottomSheetTheme: BottomSheetThemeData(
@@ -272,12 +349,14 @@ ThemeData appTheme(
       behavior: SnackBarBehavior.floating,
       backgroundColor: l.snackBg,
       contentTextStyle: tt.bodyMedium!.copyWith(color: l.snackFg),
-      actionTextColor: l.tints.candyA ?? l.tints.indigoLight,
+      actionTextColor: l.dark
+          ? l.tints.indigo
+          : (l.tints.candyA ?? l.tints.indigoLight),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Rd.m)),
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(
-      color: accent,
-      linearTrackColor: text.withValues(alpha: 0.09),
+      color: z.fur,
+      linearTrackColor: text.withValues(alpha: 0.10),
     ),
     pageTransitionsTheme: PageTransitionsTheme(
       builders: {
@@ -308,19 +387,18 @@ double _easeOf(Animation<double> a) {
       : Curves.easeOutCubic.transform(t);
 }
 
-/// 翻页转场（参考视频里那种「卡片展开成整页」）：
-/// 新页面从下方 + 略小 + 大圆角 展开成整页并淡入；
-/// 被盖住的旧页面往后缩一点、压暗。返回时整个过程倒放。
+/// 翻页转场：一道斜的毛色条纹从右往左扫过去，扫到哪新页面就露到哪；
+/// 旧页面往左让一点、暗一点。返回时整个倒着放。
 class SmoothPageTransitionsBuilder extends PageTransitionsBuilder {
   const SmoothPageTransitionsBuilder();
 
-  // 老机器（小米6）优化：时长缩短；去掉整页 Opacity 的大部分时间（只在前 25% 淡入，
-  // 之后 opacity=1 不再开离屏层）；页面内容包 RepaintBoundary，动画期间只改变换矩阵不重绘内容
+  // 老机器（小米6）优化：整页不做透明度、不缩放；裁剪用不带抗锯齿的多边形（边被条纹盖着，
+  // 看不出毛边），不开离屏层；页面内容包 RepaintBoundary，动画期间只挪位置不重绘内容
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 380);
+  Duration get transitionDuration => const Duration(milliseconds: 360);
 
   @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 300);
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 280);
 
   @override
   Widget buildTransitions<T>(
@@ -331,33 +409,31 @@ class SmoothPageTransitionsBuilder extends PageTransitionsBuilder {
     Widget child,
   ) {
     if (calm(context)) return FadeTransition(opacity: animation, child: child);
-    final page = RepaintBoundary(child: child);
+    final z = context.mz;
     return AnimatedBuilder(
       animation: Listenable.merge([animation, secondaryAnimation]),
-      child: page,
+      child: RepaintBoundary(child: child),
       // 注意：每一帧的组件结构必须一样，不然页面状态会被重建
       builder: (context, child) {
         final e = _easeOf(animation);
         final s = _easeOf(secondaryAnimation);
-        final moving = e < 1 || s > 0;
-        return Transform.scale(
-          scale: (0.92 + 0.08 * e) * (1 - 0.05 * s),
-          child: FractionalTranslation(
-            translation: Offset(0, 0.07 * (1 - e)),
-            child: Opacity(
-              opacity: (e * 4).clamp(0.0, 1.0),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(
-                  moving ? 28 * (1 - e) + 18 * s : 0,
+        // 条纹扫到左边之前内容就得站稳，不然左边会露一条旧页面
+        final k = (1 - e / 0.7).clamp(0.0, 1.0);
+        return CustomPaint(
+          foregroundPainter: e > 0 && e < 1
+              ? SlashSweep(e, z.fur, z.stripe, z.ai.vivid)
+              : null,
+          child: ClipPath(
+            clipper: SlashClip(e),
+            clipBehavior: e < 1 ? Clip.hardEdge : Clip.none,
+            child: Transform.translate(
+              offset: Offset(44 * k * k - 30 * s, 0),
+              child: DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.22 * s),
                 ),
-                clipBehavior: moving ? Clip.antiAlias : Clip.none,
-                child: DecoratedBox(
-                  position: DecorationPosition.foreground,
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.28 * s),
-                  ),
-                  child: child,
-                ),
+                child: child,
               ),
             ),
           ),
@@ -838,8 +914,12 @@ class FanCarousel extends StatefulWidget {
   final double cardWidth;
   final double cardHeight;
   final ValueChanged<int>? onPage;
+
+  /// 横票：一张快占满一行，两边露一条边，拖的时候绕着底下转一点点；背后不垫彩色卡
+  final bool flat;
   const FanCarousel({
     super.key,
+    this.flat = false,
     required this.cards,
     this.cardWidth = 220,
     this.cardHeight = 236,
@@ -903,10 +983,12 @@ class _FanCarouselState extends State<FanCarousel>
         : [(-0.20, t.rose), (0.20, t.sky), (-0.10, t.mint), (0.10, t.lavender)];
     return LayoutBuilder(
       builder: (context, c) {
-        final pc = _ctl((w + 22) / c.maxWidth.clamp(w + 22, 4000.0));
+        final flat = widget.flat;
+        final gap = flat ? 12 : 22;
+        final pc = _ctl((w + gap) / c.maxWidth.clamp(w + gap, 4000.0));
         return SizedBox(
           width: double.infinity, // 撑满整行，PageView 才能左右拖得开
-          height: h + 40,
+          height: h + (flat ? 10 : 40),
           child: AnimatedBuilder(
             animation: Listenable.merge([pc, _intro]),
             builder: (context, _) {
@@ -918,37 +1000,38 @@ class _FanCarouselState extends State<FanCarousel>
                 clipBehavior: Clip.none,
                 alignment: Alignment.topCenter,
                 children: [
-                  for (final (a, col) in back)
-                    Transform.translate(
-                      offset: Offset(0, 30 * (1 - rise)),
-                      child: Transform.rotate(
-                        angle: a * pop - sway * 0.35,
-                        alignment: const Alignment(0, 1.8),
-                        child: Container(
-                          width: w * 0.94,
-                          height: h * 0.96,
-                          decoration: BoxDecoration(
-                            color: col,
-                            borderRadius: BorderRadius.circular(26),
-                            border: Border.all(
-                              color: Colors.white.withValues(
-                                alpha: dark ? 0.08 : 0.85,
+                  if (!flat)
+                    for (final (a, col) in back)
+                      Transform.translate(
+                        offset: Offset(0, 30 * (1 - rise)),
+                        child: Transform.rotate(
+                          angle: a * pop - sway * 0.35,
+                          alignment: const Alignment(0, 1.8),
+                          child: Container(
+                            width: w * 0.94,
+                            height: h * 0.96,
+                            decoration: BoxDecoration(
+                              color: col,
+                              borderRadius: BorderRadius.circular(26),
+                              border: Border.all(
+                                color: Colors.white.withValues(
+                                  alpha: dark ? 0.08 : 0.85,
+                                ),
+                                width: 1.5,
                               ),
-                              width: 1.5,
+                              boxShadow: dark
+                                  ? null
+                                  : const [
+                                      BoxShadow(
+                                        color: Color(0x1A000000),
+                                        blurRadius: 10,
+                                        offset: Offset(0, 4),
+                                      ),
+                                    ],
                             ),
-                            boxShadow: dark
-                                ? null
-                                : const [
-                                    BoxShadow(
-                                      color: Color(0x1A000000),
-                                      blurRadius: 10,
-                                      offset: Offset(0, 4),
-                                    ),
-                                  ],
                           ),
                         ),
                       ),
-                    ),
                   Positioned.fill(
                     child: HDrag(
                       child: PageView.builder(
@@ -986,14 +1069,16 @@ class _FanCarouselState extends State<FanCarousel>
                             child: Transform.translate(
                               // 两边的票往中间收，露出一条彩色边，看得出还能左右翻
                               offset: Offset(
-                                d.clamp(-1.6, 1.6) * 74,
-                                ad * 20 + 40 * (1 - rise),
+                                flat ? 0 : d.clamp(-1.6, 1.6) * 74,
+                                ad * (flat ? 5 : 20) + 40 * (1 - rise),
                               ),
                               child: Transform.rotate(
-                                angle: -d * 0.16,
+                                angle: -d * (flat ? 0.035 : 0.16),
                                 alignment: const Alignment(0, 2.4),
                                 child: Transform.scale(
-                                  scale: (1 - 0.13 * ad) * (0.86 + 0.14 * rise),
+                                  scale:
+                                      (1 - (flat ? 0.05 : 0.13) * ad) *
+                                      (0.86 + 0.14 * rise),
                                   child: Opacity(
                                     opacity: rise.clamp(
                                       0.0,
@@ -1124,13 +1209,257 @@ class BigHeader extends StatelessWidget {
   }
 }
 
+/// 里页的标题栏：一整条颜色，右边伸进来几道虎斑。看颜色就知道在哪一片：
+/// 学习是蓝的，下载是绿的，听歌是粉的，AI 是夜色，设置是肚皮的奶油色
+class HueBar extends StatelessWidget implements PreferredSizeWidget {
+  final Hue Function(MzColors z) kin;
+  final Widget? title, leading;
+  final List<Widget>? actions;
+  final PreferredSizeWidget? bottom;
+  final bool automaticallyImplyLeading;
+  const HueBar(
+    this.kin, {
+    super.key,
+    this.title,
+    this.leading,
+    this.actions,
+    this.bottom,
+    this.automaticallyImplyLeading = true,
+  });
+
+  @override
+  Size get preferredSize =>
+      Size.fromHeight(kToolbarHeight + (bottom?.preferredSize.height ?? 0));
+
+  @override
+  Widget build(BuildContext context) {
+    final base = Theme.of(context);
+    final z = context.mz;
+    final t = headTone(context, kin(z));
+    final dim = t.on.withValues(alpha: 0.72);
+    return Theme(
+      // 只换按钮和标签的颜色。colorScheme 不能动：从这里弹出的菜单会跟着变，字就看不见了
+      data: base.copyWith(
+        iconButtonTheme: IconButtonThemeData(
+          style: IconButton.styleFrom(
+            foregroundColor: t.on,
+            disabledForegroundColor: t.on.withValues(alpha: 0.38),
+          ),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(
+            foregroundColor: t.on,
+            disabledForegroundColor: t.on.withValues(alpha: 0.38),
+            textStyle: Ty.title(context, 16.5),
+          ),
+        ),
+        tabBarTheme: base.tabBarTheme.copyWith(
+          labelColor: t.on,
+          unselectedLabelColor: dim,
+          indicatorColor: t.on,
+          indicator: SlantUnderline(t.on),
+          dividerColor: Colors.transparent,
+        ),
+      ),
+      child: AppBar(
+        automaticallyImplyLeading: automaticallyImplyLeading,
+        leading: leading,
+        title: title,
+        actions: actions,
+        bottom: bottom,
+        backgroundColor: t.bg,
+        foregroundColor: t.on,
+        titleTextStyle: Ty.title(context, 23, color: t.on),
+        systemOverlayStyle: headBars(context, t.on),
+        flexibleSpace: RepaintBoundary(
+          child: ClipRect(
+            child: CustomPaint(
+              painter: TabbyPainter(
+                t.stripe,
+                reach: 0.4,
+                most: 230,
+                count: 4,
+                width: 17,
+              ),
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 接在 [HueBar] 下面：颜色往下再铺一截。[top] 直接写在颜色上，[child] 压着下沿，
+/// 往上滚时整块收进标题栏里。大窗口分两栏时改成一张圆角色块
+class HeadLap extends StatelessWidget {
+  final Hue Function(MzColors z) kin;
+  final Widget Function(Color on)? top;
+  final Widget? child;
+
+  /// 垫到 [child] 后面多深
+  final double bite;
+  const HeadLap(this.kin, {super.key, this.top, this.child, this.bite = 56});
+
+  @override
+  Widget build(BuildContext context) {
+    final hue = kin(context.mz);
+    final t = headTone(context, hue);
+    if (MediaQuery.sizeOf(context).width >= 840) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (top != null)
+              MzBlock(
+                hue: hue,
+                radius: Rd.xl,
+                padding: const EdgeInsets.fromLTRB(20, 16, 18, 16),
+                child: top!(hue.on),
+              ),
+            if (top != null && child != null) const SizedBox(height: 12),
+            ?child,
+          ],
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Stack(
+          clipBehavior: Clip.none,
+          children: [
+            // 左右多铺一些盖过列表的边距，反正列表自己会裁掉
+            Positioned(
+              left: -400,
+              right: -400,
+              top: -60,
+              bottom: child == null ? -10 : -bite,
+              child: ColoredBox(color: t.bg),
+            ),
+            if (top == null)
+              const SizedBox(height: 6, width: double.infinity)
+            else
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 4, 4, 14),
+                child: DefaultTextStyle.merge(
+                  style: TextStyle(color: t.on),
+                  child: top!(t.on),
+                ),
+              ),
+          ],
+        ),
+        ?child,
+        if (child == null) const SizedBox(height: 10),
+      ],
+    );
+  }
+}
+
+/// [HeadLap] 里最常见的一种：左边两行字，右边一个大数字，下面可以趴一只猫
+class HeadStat extends StatelessWidget {
+  final Color on;
+  final String label, sub;
+  final String num;
+  final String unit;
+
+  /// 给了就画拉长的猫
+  final double? cat;
+  final CatMood mood;
+  final Widget? tail;
+  const HeadStat({
+    super.key,
+    required this.on,
+    required this.label,
+    required this.sub,
+    this.num = '',
+    this.unit = '',
+    this.cat,
+    this.mood = CatMood.run,
+    this.tail,
+  });
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label, style: Ty.title(context, 19, color: on)),
+                  if (sub.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      sub,
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.45,
+                        color: on.withValues(alpha: 0.84),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 6),
+                ],
+              ),
+            ),
+            if (num.isNotEmpty) ...[
+              const SizedBox(width: 12),
+              // 数字再大也只占一半多一点，放不下就缩
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: box.maxWidth * 0.56),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.bottomRight,
+                  child: capText(
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Text(num, style: Ty.num(64, color: on)),
+                        if (unit.isNotEmpty)
+                          Text(
+                            ' $unit',
+                            style: Ty.title(context, 19, color: on),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            ?tail,
+          ],
+        ),
+        if (cat != null)
+          LongCat(
+            cat!,
+            mood: mood,
+            height: 44,
+            track: on.withValues(alpha: 0.2),
+            fishColor: on,
+          ),
+      ],
+    ),
+  );
+}
+
 /// 主页几个标签页最上面那一排：左边菜单，右边按钮（多了可以横着滑）
 class MzTopBar extends StatelessWidget {
   final Widget? middle;
   final List<Widget> actions;
   final bool flush;
+
+  /// 菜单图标的颜色（压在页头色块上时给）
+  final Color? fg;
   const MzTopBar({
     super.key,
+    this.fg,
     this.middle,
     this.actions = const [],
     this.flush = false,
@@ -1148,6 +1477,7 @@ class MzTopBar extends StatelessWidget {
             GlassButton(
               icon: Icons.menu_rounded,
               tooltip: '菜单',
+              fg: fg,
               onTap: shell.openMenu,
             ),
           if (middle != null)
@@ -1189,7 +1519,11 @@ class GlassButton extends StatelessWidget {
   final VoidCallback? onTap;
   final bool onDark;
   final Widget? leading; // 替换图标，比如转圈
+
+  /// 图标的颜色（压在页头色块上时给）；空 = 正文色
+  final Color? fg;
   const GlassButton({
+    this.fg,
     super.key,
     required this.icon,
     this.label,
@@ -1202,12 +1536,15 @@ class GlassButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final fg = cs.onSurface;
-    final ic = leading ?? Icon(icon, size: label == null ? 22 : 18, color: fg);
+    final fg = label == null ? this.fg ?? cs.onSurface : cs.onSurface;
+    final ic = leading ?? Icon(icon, size: label == null ? 23 : 18, color: fg);
     // 无标签 = 透明圆钮；有标签 = 卡片色胶囊 + 细描边
     final ShapeBorder shape = label == null
         ? const CircleBorder()
-        : StadiumBorder(side: BorderSide(color: glassEdge(context)));
+        : SlantBorder(
+            radius: 11,
+            side: BorderSide(color: glassEdge(context), width: 1.2),
+          );
     Widget w = Material(
       color: label == null ? Colors.transparent : glassFill(context),
       shape: shape,
@@ -1231,12 +1568,10 @@ class GlassButton extends StatelessWidget {
               children: [
                 ic,
                 const SizedBox(width: 6),
-                Text(
-                  label!,
-                  style: TextStyle(
-                    color: fg,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
+                Builder(
+                  builder: (context) => Text(
+                    label!,
+                    style: Ty.button(context, color: fg, size: 14.5),
                   ),
                 ),
               ],
@@ -1329,43 +1664,18 @@ class BigNum extends StatelessWidget {
     final s = value.toStringAsFixed(decimals);
     final parts = s.split('.');
     final frac = parts.length > 1 ? '.${parts[1]}' : '';
+    TextStyle st(double k) => TextStyle(fontSize: size * 1.12 * k);
     return Text.rich(
       TextSpan(
-        style: TextStyle(
+        style: Ty.num(
+          size,
           color: color ?? Theme.of(context).colorScheme.onSurface,
-          fontWeight: FontWeight.w800,
-          height: 1.1,
-          fontFeatures: const [ui.FontFeature.tabularFigures()],
         ),
         children: [
-          if (prefix != null)
-            TextSpan(
-              text: prefix,
-              style: TextStyle(
-                fontSize: size * 0.5,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          TextSpan(
-            text: groupDigits(parts[0]),
-            style: TextStyle(fontSize: size, letterSpacing: -size * 0.03),
-          ),
-          if (frac.isNotEmpty)
-            TextSpan(
-              text: frac,
-              style: TextStyle(
-                fontSize: size * 0.55,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          if (suffix != null)
-            TextSpan(
-              text: suffix,
-              style: TextStyle(
-                fontSize: size * 0.4,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+          if (prefix != null) TextSpan(text: prefix, style: st(0.5)),
+          TextSpan(text: groupDigits(parts[0])),
+          if (frac.isNotEmpty) TextSpan(text: frac, style: st(0.6)),
+          if (suffix != null) TextSpan(text: suffix, style: st(0.45)),
         ],
       ),
       maxLines: 1,
@@ -1423,7 +1733,9 @@ class _TicketPainter extends CustomPainter {
   final Gradient? stubGradient;
   final Color dash;
   final bool shadow;
+  final Color? stripe;
   _TicketPainter({
+    this.stripe,
     required this.cut,
     required this.axis,
     required this.radius,
@@ -1450,6 +1762,17 @@ class _TicketPainter extends CustomPainter {
     final p = Paint()..color = fill;
     if (gradient != null) p.shader = gradient!.createShader(rect);
     canvas.drawPath(path, p);
+    if (stripe != null) {
+      canvas.save();
+      canvas.clipPath(path);
+      TabbyPainter(
+        stripe!,
+        reach: axis == Axis.vertical ? 0.3 : 0.46,
+        count: axis == Axis.vertical ? 3 : 6,
+        width: 17,
+      ).paint(canvas, size);
+      canvas.restore();
+    }
     final pos = cut >= 0
         ? cut
         : (axis == Axis.vertical ? size.width : size.height) + cut;
@@ -1494,6 +1817,7 @@ class _TicketPainter extends CustomPainter {
       o.gradient != gradient ||
       o.stub != stub ||
       o.stubGradient != stubGradient ||
+      o.stripe != stripe ||
       o.dash != dash;
 }
 
@@ -1512,10 +1836,14 @@ class Ticket extends StatelessWidget {
   final double radius;
   final double notch;
   final bool shadow;
+
+  /// 给了颜色就在票面右边画几道虎斑
+  final Color? stripe;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   const Ticket({
     super.key,
+    this.stripe,
     required this.child,
     required this.cut,
     this.axis = Axis.vertical,
@@ -1542,8 +1870,9 @@ class Ticket extends StatelessWidget {
         gradient: gradient,
         stub: stubColor,
         stubGradient: stubGradient,
+        stripe: stripe,
         dash: Theme.of(context).colorScheme.outline.withValues(alpha: 0.45),
-        shadow: shadow && !isDark(context),
+        shadow: shadow && !isDark(context) && context.tint.fur == null,
       ),
       child: ClipPath(
         clipper: _TicketClipper(cut, axis, radius, notch),
@@ -1732,26 +2061,27 @@ class _HatchPainter extends CustomPainter {
   bool shouldRepaint(_HatchPainter o) => o.c != c;
 }
 
-/// 圆角方块图标（海报日历里的 App 图标格子）
+/// 小入口：套色图标 + 一行字，没有底板
 class IconTile extends StatelessWidget {
   final IconData icon;
   final String label;
   final VoidCallback onTap;
   final Color? color;
+  final Hue? hue;
   const IconTile({
     super.key,
     required this.icon,
     required this.label,
     required this.onTap,
     this.color,
+    this.hue,
   });
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final c = color ?? cs.primary;
+    final c = color ?? Theme.of(context).colorScheme.primary;
     return InkWell(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(14),
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -1760,22 +2090,10 @@ class IconTile extends StatelessWidget {
           children: [
             Jelly(
               depth: 0.12,
-              child: Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: Color.lerp(
-                    ticketFill(context),
-                    c,
-                    isDark(context) ? 0.24 : 0.12,
-                  ),
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Icon(icon, color: c, size: 25),
-              ),
+              child: MzIcon(icon, hue: hue ?? Hue(c, c, c), size: 46),
             ),
-            const SizedBox(height: 6),
-            Text(label, maxLines: 1, style: const TextStyle(fontSize: 12)),
+            const SizedBox(height: 5),
+            Text(label, maxLines: 1, style: const TextStyle(fontSize: 12.5)),
           ],
         ),
       ),
@@ -2095,7 +2413,7 @@ class _ComposerState extends State<Composer> {
                               tip: tip,
                               onTap: tap,
                               fill: hot ? cs.primary : Colors.transparent,
-                              fg: hot ? Colors.white : cs.onSurfaceVariant,
+                              fg: hot ? context.mz.onFur : cs.onSurfaceVariant,
                               border: !hot,
                             ),
                           ),
@@ -2129,15 +2447,14 @@ class _ComposerState extends State<Composer> {
       child: Container(
         width: 38,
         height: 38,
-        decoration: BoxDecoration(
-          color: border ? context.mz.sunk : null,
-          gradient: border ? null : context.mz.candyDeep,
-          shape: BoxShape.circle,
+        decoration: ShapeDecoration(
+          color: border ? context.mz.sunk : context.mz.fur,
+          shape: const SlantBorder(radius: 12),
         ),
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(
-            customBorder: const CircleBorder(),
+            customBorder: const SlantBorder(radius: 12),
             onTap: onTap,
             child: Icon(icon, size: 20, color: fg),
           ),

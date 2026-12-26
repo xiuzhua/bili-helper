@@ -187,13 +187,14 @@ class _EqPainter extends CustomPainter {
 
 // ---------------- 进度条 ----------------
 
-/// 进度条。放着的时候走过的那段是波浪，暂停了拉平；按住时把手长出一对猫耳朵。
+/// 进度条。听歌时走过的那段是一只越拉越长的猫：尾巴在开头晃，脑袋就是把手，
+/// 暂停了它就眯着眼趴着。看视频用直的，按住时把手长出一对猫耳朵。
 /// 拖的时候只在本地动，松手才真的跳，不会一路乱跳
 class SeekBar extends StatefulWidget {
   final Duration position, duration, buffered;
   final bool playing;
 
-  /// 波浪：听歌用。看视频用直的
+  /// 拉长的猫：听歌用。看视频用直的
   final bool wave;
   final Color active, track, thumb;
   final ValueChanged<Duration>? onSeek;
@@ -234,7 +235,7 @@ class _SeekBarState extends State<SeekBar>
   @override
   bool get wantTick => widget.wave && widget.playing && _drag == null;
   @override
-  Duration get tickEvery => const Duration(milliseconds: 50);
+  Duration get tickEvery => const Duration(milliseconds: 80); // 只有尾巴在动
 
   int get _max => widget.duration.inMilliseconds;
   double get _v =>
@@ -329,6 +330,8 @@ class _SeekBarState extends State<SeekBar>
                   active: widget.active,
                   track: widget.track,
                   thumb: widget.thumb,
+                  fur: context.mz.fur,
+                  stripe: context.mz.stripe,
                 ),
               ),
             ),
@@ -344,7 +347,7 @@ class _BarPainter extends CustomPainter {
   final bool wave;
   final ValueNotifier<int> beat;
   final Animation<double> amp, hold;
-  final Color active, track, thumb;
+  final Color active, track, thumb, fur, stripe;
   _BarPainter({
     required this.v,
     required this.buf,
@@ -355,10 +358,85 @@ class _BarPainter extends CustomPainter {
     required this.active,
     required this.track,
     required this.thumb,
+    required this.fur,
+    required this.stripe,
   }) : super(repaint: Listenable.merge([beat, amp, hold]));
+
+  void _cat(Canvas canvas, Size s) {
+    final h = hold.value;
+    final y = s.height / 2 + 5, x0 = 17.0, end = s.width - 8;
+    final x = x0 + 6 + (end - x0 - 14) * v;
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 4;
+    // 还没放到的那段，尽头有条鱼
+    if (x + 40 < end) paintFish(canvas, Offset(end - 9, y - 1), 1.15, active);
+    if (x + 44 < end) {
+      final end = s.width - 30;
+      canvas.drawLine(Offset(x + 18, y), Offset(end, y), line..color = track);
+      final bx = x0 + (end - x0) * buf;
+      if (bx > x + 18) {
+        canvas.drawLine(
+          Offset(x + 18, y),
+          Offset(math.min(bx, end), y),
+          line..color = track.withValues(alpha: (track.a * 1.6).clamp(0, 1)),
+        );
+      }
+    }
+    // 尾巴：放着的时候慢慢晃，停了就垂在后面
+    final w = math.sin(beat.value * 0.24) * 4 * amp.value;
+    final up = 7 + 12 * amp.value;
+    line
+      ..color = fur
+      ..strokeWidth = 5.5;
+    canvas.drawPath(
+      Path()
+        ..moveTo(x0 + 2, y - 2)
+        ..cubicTo(x0 - 10, y - 1, x0 - 9, y - up * 0.7, x0 - 7 + w, y - up),
+      line,
+    );
+    canvas.drawLine(
+      Offset(x0 - 7.6 + w * 0.8, y - up * 0.86),
+      Offset(x0 - 7 + w, y - up),
+      line..color = stripe,
+    );
+    // 腿和身子
+    final body = Rect.fromLTRB(x0 - 3, y - 7, math.max(x, x0 + 6), y + 5);
+    final f = Paint()..color = fur;
+    if (x - x0 > 20) {
+      for (final dx in [x0 + 1, x0 + 8, x - 13, x - 6]) {
+        canvas.drawRRect(
+          RRect.fromLTRBR(dx, y + 2, dx + 4.4, y + 9, const Radius.circular(2)),
+          f,
+        );
+      }
+    }
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(body, const Radius.circular(6)),
+      f,
+    );
+    // 背上的花纹
+    line
+      ..color = stripe
+      ..strokeWidth = 3.2
+      ..strokeCap = StrokeCap.butt;
+    for (var i = x0 + 6; i < x - 13; i += 10) {
+      canvas.drawLine(Offset(i + 1, y - 7), Offset(i - 0.6, y - 0.5), line);
+    }
+    paintCatHead(
+      canvas,
+      Offset(x, y - 5 - h * 2),
+      10 + h * 3,
+      fur: fur,
+      stripe: stripe,
+      squint: amp.value < 0.5 && h < 0.5,
+    );
+  }
 
   @override
   void paint(Canvas canvas, Size s) {
+    if (wave) return _cat(canvas, s);
     final y = s.height / 2, x = 8 + (s.width - 16) * v, end = s.width - 8;
     final h = hold.value;
     final line = Paint()
@@ -379,21 +457,7 @@ class _BarPainter extends CustomPainter {
     }
     if (x - gap > 8) {
       line.color = active;
-      final a = wave ? 3.4 * amp.value : 0.0;
-      if (a < 0.05) {
-        canvas.drawLine(Offset(8, y), Offset(x - gap, y), line);
-      } else {
-        final p = Path();
-        final ph = beat.value * 0.21;
-        final to = x - gap;
-        for (var i = 8.0; i <= to; i += 2) {
-          // 两头收平，中间起伏
-          final e = math.min(1.0, math.min((i - 8) / 14, (to - i) / 14));
-          final dy = math.sin(i / 34 * 2 * math.pi - ph) * a * e;
-          i == 8 ? p.moveTo(i, y + dy) : p.lineTo(i, y + dy);
-        }
-        canvas.drawPath(p, line);
-      }
+      canvas.drawLine(Offset(8, y), Offset(x - gap, y), line);
     }
     // 把手：平时是个竖着的小药丸，按住变成有耳朵的猫脑袋
     final fill = Paint()..color = thumb;
@@ -435,42 +499,44 @@ class _BarPainter extends CustomPainter {
       o.buf != buf ||
       o.active != active ||
       o.track != track ||
+      o.fur != fur ||
       o.wave != wave;
 }
 
-/// 大播放键：放着是圆角方，停了是圆，像呼吸一样变
+/// 大播放键：放着就往前斜着跑，停了就站直
 class PlayOrb extends StatelessWidget {
   final bool playing, busy;
   final VoidCallback? onTap;
-  final Color color, onColor;
+  final Color? color, onColor;
   final double size;
   const PlayOrb({
     super.key,
     required this.playing,
     this.busy = false,
     required this.onTap,
-    required this.color,
-    required this.onColor,
+    this.color,
+    this.onColor,
     this.size = 76,
   });
 
   @override
   Widget build(BuildContext context) {
     final still = MediaQuery.disableAnimationsOf(context);
+    final color = this.color ?? context.mz.fur;
+    final onColor = this.onColor ?? context.mz.onFur;
     return Tooltip(
       message: playing ? '暂停' : '播放',
       child: Jelly(
-        child: SizedBox.square(
-          dimension: size,
+        child: SizedBox(
+          width: size * 1.22,
+          height: size,
           child: TweenAnimationBuilder<double>(
-            tween: Tween(end: playing ? size * 0.34 : size / 2),
+            tween: Tween(end: playing ? 0.24 : 0),
             duration: Duration(milliseconds: still ? 0 : 320),
             curve: Curves.easeOutCubic,
-            builder: (context, r, child) => Material(
+            builder: (context, k, child) => Material(
               color: color,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(r),
-              ),
+              shape: SlantBorder(radius: size * 0.3, k: k),
               clipBehavior: Clip.antiAlias,
               child: child,
             ),
@@ -521,6 +587,9 @@ class NowCover extends StatelessWidget {
   final Tone tone;
   final double radius;
 
+  /// 斜多少：放着的时候整张封面跟着往前斜
+  final double slant;
+
   /// 解码多宽（逻辑像素），免得把几兆的原图全读进显存
   final double decode;
 
@@ -531,6 +600,7 @@ class NowCover extends StatelessWidget {
     required this.cover,
     required this.tone,
     this.radius = 24,
+    this.slant = 0,
     this.decode = 420,
   });
 
@@ -559,9 +629,16 @@ class NowCover extends StatelessWidget {
     // 大封面分三层：迷你条已经读好的小图先垫上（转场时不会空白），再是本机那张，
     // 最后是网上更清楚的；没网就停在前两层
     final big = decode >= 300 ? coverBig(cover) : null;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
-      child: p == null
+    Widget clip(Widget c) => slant < 0.004
+        ? ClipRRect(borderRadius: BorderRadius.circular(radius), child: c)
+        : ClipPath(
+            clipper: ShapeBorderClipper(
+              shape: SlantBorder(radius: radius, k: slant),
+            ),
+            child: c,
+          );
+    return clip(
+      p == null
           ? empty
           : ColoredBox(
               color: tone.top,

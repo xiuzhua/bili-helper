@@ -223,7 +223,7 @@ class _UpdatePageState extends State<UpdatePage> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('检查更新')),
+      appBar: HueBar((z) => z.data, title: const Text('检查更新')),
       body: ListView(
         padding: padWide(context, const EdgeInsets.fromLTRB(12, 8, 12, 32)),
         children: [

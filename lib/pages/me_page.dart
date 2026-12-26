@@ -218,6 +218,7 @@ class _MePageState extends State<MePage> with BackOnline {
     final s = _stat;
     final top = MediaQuery.paddingOf(context).top;
     // 四格等宽，数字太长就缩小（衬线体比原来的粗黑体宽）
+    final tone = headTone(context, context.mz.home);
     Widget stat(String v, String t) => Expanded(
       child: Padding(
         padding: const EdgeInsets.only(right: 10),
@@ -227,11 +228,14 @@ class _MePageState extends State<MePage> with BackOnline {
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: Text(v, style: Ty.num(20, color: Colors.white)),
+              child: Text(v, style: Ty.num(26, color: tone.on)),
             ),
             Text(
               t,
-              style: const TextStyle(color: Color(0xD9FFFFFF), fontSize: 11.5),
+              style: TextStyle(
+                color: tone.on.withValues(alpha: 0.8),
+                fontSize: 12,
+              ),
             ),
           ],
         ),
@@ -241,20 +245,30 @@ class _MePageState extends State<MePage> with BackOnline {
       length: _tabs.length,
       child: Scaffold(
         body: AnnotatedRegion<SystemUiOverlayStyle>(
-          value: overlayOf(context, darkTop: true),
+          value: headBars(context, tone.on),
           child: Backdrop(
             color: context.tint.plum,
             height: 260,
             child: Column(
               children: [
-                // 头像糊成一片光当背景
-                ClipRRect(
-                  borderRadius: const BorderRadius.vertical(
-                    bottom: Radius.circular(Rd.xl),
-                  ),
+                ColoredBox(
+                  color: tone.bg,
                   child: Stack(
                     children: [
-                      Positioned.fill(child: MzCoverAura(nav.face, dim: 0.42)),
+                      Positioned.fill(
+                        child: RepaintBoundary(
+                          child: ClipRect(
+                            child: CustomPaint(
+                              painter: TabbyPainter(
+                                tone.stripe,
+                                reach: 0.5,
+                                count: 5,
+                                width: 26,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                       Padding(
                         padding: EdgeInsets.fromLTRB(8, top + 6, 20, 16),
                         child: Column(
@@ -263,9 +277,9 @@ class _MePageState extends State<MePage> with BackOnline {
                               children: [
                                 IconButton(
                                   tooltip: '返回',
-                                  icon: const Icon(
+                                  icon: Icon(
                                     Icons.arrow_back_rounded,
-                                    color: Colors.white,
+                                    color: tone.on,
                                   ),
                                   onPressed: () => Navigator.maybePop(context),
                                 ),
@@ -273,9 +287,12 @@ class _MePageState extends State<MePage> with BackOnline {
                                 Padding(
                                   padding: const EdgeInsets.only(top: 10),
                                   child: DecoratedBox(
-                                    decoration: const ShapeDecoration(
-                                      shape: EarsBorder(radius: 21, ear: 10),
-                                      color: Colors.white,
+                                    decoration: ShapeDecoration(
+                                      shape: const EarsBorder(
+                                        radius: 21,
+                                        ear: 10,
+                                      ),
+                                      color: context.mz.onFur,
                                     ),
                                     child: Padding(
                                       padding: const EdgeInsets.all(3),
@@ -307,18 +324,19 @@ class _MePageState extends State<MePage> with BackOnline {
                                         nav.uname,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: serifStyle(
-                                          26,
-                                          color: Colors.white,
+                                        style: Ty.title(
+                                          context,
+                                          32,
+                                          color: tone.on,
                                         ),
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
                                         'LV${nav.level} · UID ${nav.mid}',
                                         maxLines: 1,
-                                        style: const TextStyle(
-                                          color: Color(0xD9FFFFFF),
-                                          fontSize: 12.5,
+                                        style: TextStyle(
+                                          color: tone.on.withValues(alpha: 0.8),
+                                          fontSize: 13,
                                         ),
                                       ),
                                     ],
@@ -385,9 +403,9 @@ class _MePageState extends State<MePage> with BackOnline {
                     vertical: 6,
                   ),
                   labelPadding: const EdgeInsets.symmetric(horizontal: 14),
-                  indicator: BoxDecoration(
+                  indicator: ShapeDecoration(
                     color: Theme.of(context).colorScheme.onSurface,
-                    borderRadius: BorderRadius.circular(999),
+                    shape: const SlantBorder(radius: 11),
                   ),
                   tabs: [
                     for (final t in _tabs)

@@ -70,7 +70,8 @@ class _WrongReviewPageState extends State<WrongReviewPage> {
   Widget build(BuildContext context) {
     final end = _i >= _l.length;
     return Scaffold(
-      appBar: AppBar(
+      appBar: HueBar(
+        (z) => z.study,
         title: Text(end ? '复习错题' : '复习错题 · ${_i + 1} / ${_l.length}'),
       ),
       body: _l.isEmpty
@@ -110,10 +111,8 @@ class _WrongReviewPageState extends State<WrongReviewPage> {
     return SafeArea(
       child: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-            child: StepBar(marks: _marks, at: _i),
-          ),
+          HeadSteps(marks: _marks, at: _i),
+          const SizedBox(height: 6),
           Expanded(
             child: AnimatedSwitcher(
               duration: calmMs(context, 240),

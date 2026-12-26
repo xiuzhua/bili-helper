@@ -13,6 +13,7 @@ import '../talk.dart';
 import '../talk_cfg.dart';
 import '../widgets.dart';
 import '../adapt.dart';
+import '../ui.dart';
 import 'gesture_page.dart';
 import 'watch_page.dart';
 
@@ -133,7 +134,7 @@ class _DevPageState extends State<DevPage> {
     final s = _size;
     final sub = Theme.of(context).textTheme.bodySmall;
     return Scaffold(
-      appBar: AppBar(title: const Text('开发者选项')),
+      appBar: HueBar((z) => z.data, title: const Text('开发者选项')),
       body: ListView(
         padding: padWide(context, const EdgeInsets.only(bottom: 24)),
         children: [

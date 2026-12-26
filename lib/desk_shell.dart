@@ -426,17 +426,16 @@ class DropVeil extends StatelessWidget {
                   Container(
                     width: 84,
                     height: 84,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: z.candyDeep,
-                      boxShadow: z.floating,
+                    decoration: ShapeDecoration(
+                      shape: const SlantBorder(radius: 22),
+                      color: z.fur,
                     ),
                     child: Icon(
                       files
                           ? Icons.file_download_outlined
                           : Icons.add_link_rounded,
                       size: 40,
-                      color: Colors.white,
+                      color: z.onFur,
                     ),
                   ),
                   const SizedBox(height: 18),

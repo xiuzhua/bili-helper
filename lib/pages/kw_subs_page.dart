@@ -49,7 +49,8 @@ class _KwSubsPageState extends State<KwSubsPage> {
     final subs = KwSubs.all;
     final hits = KwSubs.found;
     return Scaffold(
-      appBar: AppBar(
+      appBar: HueBar(
+        (z) => z.home,
         title: const Text('关键词订阅'),
         actions: [
           IconButton(

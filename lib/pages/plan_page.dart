@@ -7,6 +7,7 @@ import '../sched.dart';
 import '../store.dart';
 import '../subs.dart';
 import '../adapt.dart';
+import '../ui.dart';
 
 /// 下一次按计划巡检的时间（null = 没开）
 DateTime? nextPatrol(PatrolSchedule s, DateTime now, String lastDay) {
@@ -88,7 +89,7 @@ class PlanPage extends StatelessWidget {
       readOnly: Store.I.readOnly,
     );
     return Scaffold(
-      appBar: AppBar(title: const Text('明天预告')),
+      appBar: HueBar((z) => z.down, title: const Text('明天预告')),
       body: ListView(
         padding: padWide(context, const EdgeInsets.all(12)),
         children: [

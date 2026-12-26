@@ -58,8 +58,7 @@ class CatFood {
       : 'assets/catfood/${stickers.contains(key) ? key : 'hi'}.webp';
 
   /// 主页、学习页探头的那张：平时就是橘猫
-  static String get peek =>
-      BigFish.on ? BigFish.peek : 'assets/miao/peek.webp';
+  static String get peek => BigFish.on ? BigFish.peek : 'assets/miao/peek.webp';
 
   /// 贴纸铺满一块地方时垫的底色
   static Color get paper =>

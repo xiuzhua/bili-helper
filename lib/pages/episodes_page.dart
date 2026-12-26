@@ -191,7 +191,8 @@ class _EpisodesPageState extends State<EpisodesPage> {
     final both = d.inSeason && d.multiPart;
     final total = _tab == _Tab.season ? d.episodes.length : d.pages.length;
     return Scaffold(
-      appBar: AppBar(
+      appBar: HueBar(
+        (z) => z.home,
         title: Text(_count > 0 ? '已选 $_count 个' : '选集'),
         leading: _count > 0
             ? IconButton(icon: const Icon(Icons.close), onPressed: _clearSel)

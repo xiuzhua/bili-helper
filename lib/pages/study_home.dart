@@ -2,6 +2,7 @@
 // 只读各处现成的数据（错题、单词、计划、打卡、专注），不改复习和计划的算法。
 import 'package:flutter/material.dart';
 
+import '../adapt.dart';
 import '../ai_study.dart';
 import '../gaokao.dart';
 import '../lesson.dart';
@@ -163,7 +164,13 @@ bool dayKeyOfMs(int ms, DateTime t) =>
 class StudyHubCard extends StatefulWidget {
   /// 学完回来，外面也要刷新（复习列表、错题数）
   final VoidCallback? onBack;
-  const StudyHubCard({super.key, this.onBack});
+
+  /// 页头最上面那一排（菜单、按钮）
+  final Widget Function(Color on)? bar;
+
+  /// 下面接着放的：回看、笔记本、AI 工具。宽屏时放到右边一栏
+  final List<Widget> rest;
+  const StudyHubCard({super.key, this.onBack, this.bar, this.rest = const []});
   @override
   State<StudyHubCard> createState() => _StudyHubCardState();
 }
@@ -182,20 +189,101 @@ class _StudyHubCardState extends State<StudyHubCard> {
     builder: (context, _) {
       final now = DateTime.now();
       final tasks = todayTasks(now: now);
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _Hello(
-            now: now,
-            left: tasks.where((t) => !t.finished).length,
-            any: tasks.isNotEmpty,
-            onExam: () => _run((c) => _go(c, const GaokaoPage())),
-          ),
-          _TodayCard(tasks: tasks, run: _run),
-          _pair(context, now),
-          const SizedBox(height: 12),
-          _entries(context),
-        ],
+      final hue = context.mz.study;
+      final on = headTone(context, hue).on;
+      return LayoutBuilder(
+        builder: (context, box) {
+          final wide = box.maxWidth >= 720;
+          final gap = wide
+              ? 20.0 + ((box.maxWidth - 1160) / 2).clamp(0.0, 2000.0)
+              : Sp.page;
+          final side = EdgeInsets.symmetric(horizontal: gap);
+          final today = _TodayCard(tasks: tasks, run: _run);
+          final pair = _pair(context, now);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              MzHead(
+                hue: hue,
+                bite: 84,
+                reach: wide ? 0.3 : 0.44,
+                over: Padding(
+                  padding: side,
+                  child: wide
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  today,
+                                  const SizedBox(height: 12),
+                                  pair,
+                                  const SizedBox(height: 14),
+                                  _entries(context),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 24),
+                            // 右边一栏从色块下面开始
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.only(top: 84),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: widget.rest,
+                                ),
+                              ),
+                            ),
+                          ],
+                        )
+                      : today,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (widget.bar != null) widget.bar!(on),
+                    Padding(
+                      padding: wide
+                          ? EdgeInsets.only(left: gap, right: box.maxWidth / 2)
+                          : side,
+                      child: _Hello(
+                        now: now,
+                        on: on,
+                        left: tasks.where((t) => !t.finished).length,
+                        any: tasks.isNotEmpty,
+                        onExam: () => _run((c) => _go(c, const GaokaoPage())),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (!wide)
+                Padding(
+                  padding: side,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SizedBox(height: 12),
+                      pair,
+                      const SizedBox(height: 14),
+                      _entries(context),
+                    ],
+                  ),
+                ),
+              if (!wide && widget.rest.isNotEmpty)
+                Padding(
+                  padding: side,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: widget.rest,
+                  ),
+                ),
+            ],
+          );
+        },
       );
     },
   );
@@ -274,9 +362,11 @@ class _Hello extends StatelessWidget {
   final DateTime now;
   final int left;
   final bool any;
+  final Color on;
   final VoidCallback onExam;
   const _Hello({
     required this.now,
+    required this.on,
     required this.left,
     required this.any,
     required this.onExam,
@@ -284,10 +374,9 @@ class _Hello extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final exam = Gaokao.next(now: now);
     final days = exam == null ? 0 : Gaokao.daysLeft(exam, now: now);
-    final small = TextStyle(fontSize: 13, color: cs.onSurfaceVariant);
+    final small = TextStyle(fontSize: 13.5, color: on.withValues(alpha: 0.86));
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 6, 6, 0),
       child: Row(
@@ -295,7 +384,7 @@ class _Hello extends StatelessWidget {
         children: [
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.only(bottom: 18),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -316,7 +405,7 @@ class _Hello extends StatelessWidget {
                                 TextSpan(text: ' · 距离${exam.name} '),
                                 TextSpan(
                                   text: '$days',
-                                  style: Ty.num(16, color: cs.primary),
+                                  style: Ty.num(18, color: on),
                                 ),
                                 const TextSpan(text: ' 天'),
                               ],
@@ -338,7 +427,7 @@ class _Hello extends StatelessWidget {
                           : any
                           ? '今天的都做完了'
                           : '今天想学点什么',
-                      style: Ty.page(context).copyWith(fontSize: 28),
+                      style: Ty.hero(context, color: on),
                     ),
                   ),
                 ],
@@ -347,7 +436,7 @@ class _Hello extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           // 趴在今天这张卡上的橘猫
-          const MzPeek(width: 88),
+          const MzPeek(width: 100),
           const SizedBox(width: 10),
         ],
       ),
@@ -364,12 +453,10 @@ class _TodayCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final next = tasks.where((t) => !t.finished).firstOrNull;
-    final done = tasks.where((t) => t.finished).length;
-    final ratio = tasks.isEmpty
-        ? 0.0
-        : tasks.fold(0.0, (a, t) => a + t.ratio) / tasks.length;
     if (tasks.isEmpty) {
       return SoftCard(
+        margin: EdgeInsets.zero,
+        radius: 24,
         child: Row(
           children: [
             MzIcon(Icons.done_all_rounded, hue: context.mz.down, size: 48),
@@ -385,39 +472,23 @@ class _TodayCard extends StatelessWidget {
       );
     }
     return SoftCard(
+      margin: EdgeInsets.zero,
       padding: EdgeInsets.zero,
-      radius: Rd.xl,
+      radius: 24,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // 一件事一格，做多少填多少
+                SlantSteps([for (final t in tasks) t.ratio]),
+                const SizedBox(height: 14),
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Ring(
-                      value: ratio,
-                      size: 82,
-                      stroke: 8,
-                      color: next == null ? goodColor(context) : null,
-                      child: next == null
-                          ? Icon(
-                              Icons.check_rounded,
-                              size: 34,
-                              color: goodColor(context),
-                            )
-                          : Padding(
-                              padding: const EdgeInsets.all(14),
-                              child: FittedBox(
-                                child: Text(
-                                  '$done/${tasks.length}',
-                                  style: Ty.num(24, color: cs.onSurface),
-                                ),
-                              ),
-                            ),
-                    ),
-                    const SizedBox(width: 18),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -425,23 +496,21 @@ class _TodayCard extends StatelessWidget {
                           Text(
                             next == null ? '收工' : '接下来',
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 13,
                               color: cs.onSurfaceVariant,
                             ),
                           ),
-                          const SizedBox(height: 2),
+                          const SizedBox(height: 3),
                           Text(
                             next == null ? '去歇会儿，明天再见' : next.title,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 17,
-                              height: 1.4,
-                              fontWeight: FontWeight.w600,
-                              color: cs.onSurface,
-                            ),
+                            style: Ty.title(
+                              context,
+                              next?.id == 'lesson' ? 20 : 27,
+                            ).copyWith(height: 1.2),
                           ),
-                          const SizedBox(height: 2),
+                          const SizedBox(height: 4),
                           Text(
                             next == null
                                 ? '到期的错题和单词都过了一遍'
@@ -460,16 +529,30 @@ class _TodayCard extends StatelessWidget {
                         ],
                       ),
                     ),
+                    const SizedBox(width: 12),
+                    if (next == null)
+                      const SizedBox(
+                        width: 96,
+                        child: LongCat(1, mood: CatMood.done, height: 46),
+                      )
+                    else if (next.total - next.done > 1)
+                      capText(
+                        RollingNum(
+                          next.total - next.done,
+                          size: 62,
+                          color: cs.onSurface,
+                        ),
+                      ),
                   ],
                 ),
                 if (next != null) ...[
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
                   MzButton(
                     next.cta,
                     key: const ValueKey('studyNext'),
                     icon: Icons.play_arrow_rounded,
                     wide: true,
-                    height: 52,
+                    height: 54,
                     onTap: () => run(next.start),
                   ),
                 ],
@@ -481,11 +564,74 @@ class _TodayCard extends StatelessWidget {
               const RowLine(indent: 18),
               _TaskRow(t, () => run(t.start)),
             ],
-          const SizedBox(height: 4),
+          if (tasks.length > 1) const SizedBox(height: 4),
         ],
       ),
     );
   }
+}
+
+/// 一排斜的小格子：几件事就几格，每格填到 [v]（0~1）。看视频的分段、单词卡的第几张也用它
+class SlantSteps extends StatelessWidget {
+  final List<double> v;
+  final double height;
+
+  /// 每格自己的颜色；空 = 毛色
+  final List<Color?>? colors;
+  const SlantSteps(this.v, {super.key, this.height = 9, this.colors});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final full = v.where((x) => x >= 1).length;
+    return Semantics(
+      label: '一共 ${v.length} 件，做完 $full 件',
+      child: Row(
+        children: [
+          for (final (i, x) in v.indexed) ...[
+            if (i > 0) const SizedBox(width: 5),
+            Expanded(
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(end: x.clamp(0.0, 1.0)),
+                duration: calm(context) ? Duration.zero : Mo.slow,
+                curve: Mo.out,
+                builder: (_, t, _) => CustomPaint(
+                  size: Size(double.infinity, height),
+                  painter: _StepPainter(
+                    t,
+                    colors?[i] ?? context.mz.fur,
+                    cs.onSurface.withValues(alpha: 0.12),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _StepPainter extends CustomPainter {
+  final double v;
+  final Color fg, bg;
+  _StepPainter(this.v, this.fg, this.bg);
+  @override
+  void paint(Canvas canvas, Size s) {
+    final p = slantPath(Offset.zero & s, s.height * 0.32, k: 0.4);
+    canvas.drawPath(p, Paint()..color = bg);
+    if (v <= 0) return;
+    canvas.save();
+    canvas.clipPath(p);
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, s.width * v, s.height),
+      Paint()..color = fg,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_StepPainter o) => o.v != v || o.fg != fg || o.bg != bg;
 }
 
 class _TaskRow extends StatelessWidget {
@@ -503,18 +649,32 @@ class _TaskRow extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(18, 11, 14, 11),
         child: Row(
           children: [
-            Ring(
-              value: t.ratio,
-              size: 30,
-              stroke: 2.6,
-              color: fin ? goodColor(context) : null,
-              child: Icon(
-                fin ? Icons.check_rounded : t.icon,
-                size: 16,
-                color: fin ? goodColor(context) : cs.onSurfaceVariant,
-              ),
+            SizedBox(
+              width: 40,
+              child: fin
+                  ? Align(
+                      alignment: Alignment.centerLeft,
+                      child: MzIcon(
+                        Icons.check_rounded,
+                        hue: context.mz.down,
+                        size: 32,
+                      ),
+                    )
+                  : t.total - t.done > 1
+                  ? FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        '${t.total - t.done}',
+                        style: Ty.num(30, color: cs.onSurface),
+                      ),
+                    )
+                  : Align(
+                      alignment: Alignment.centerLeft,
+                      child: Icon(t.icon, size: 24, color: cs.onSurface),
+                    ),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -557,13 +717,16 @@ class _FocusCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final h = context.mz.ai;
     final f = StudyFocus.I;
     final l = f.left;
     final week = f.week();
-    return SoftCard(
-      margin: EdgeInsets.zero,
-      padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
+    return MzBlock(
+      hue: h,
+      radius: 20,
+      reach: 0.3,
+      count: 3,
+      padding: const EdgeInsets.fromLTRB(15, 13, 12, 13),
       onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -575,17 +738,28 @@ class _FocusCard extends StatelessWidget {
                   f.on ? '专注中' : '专注模式',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: h.on.withValues(alpha: 0.86),
+                  ),
                 ),
               ),
-              Icon(
-                f.on ? Icons.stop_circle_rounded : Icons.play_circle_rounded,
-                size: 24,
-                color: context.mz.study.base,
+              Container(
+                width: 30,
+                height: 28,
+                decoration: ShapeDecoration(
+                  color: context.mz.fur,
+                  shape: const SlantBorder(radius: 9),
+                ),
+                child: Icon(
+                  f.on ? Icons.stop_rounded : Icons.play_arrow_rounded,
+                  size: 20,
+                  color: context.mz.onFur,
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
@@ -595,11 +769,11 @@ class _FocusCard extends StatelessWidget {
                   : f.todayMin == 0
                   ? '点一下开始'
                   : StudyFocus.minText(f.todayMin),
-              style: Ty.num(20, color: cs.onSurface),
+              style: Ty.num(23, color: h.on),
             ),
           ),
           const SizedBox(height: 10),
-          WeekBars(week),
+          WeekBars(week, on: h.on),
         ],
       ),
     );
@@ -610,7 +784,10 @@ class _FocusCard extends StatelessWidget {
 class WeekBars extends StatelessWidget {
   final List<int> v;
   final double height;
-  const WeekBars(this.v, {super.key, this.height = 30});
+
+  /// 压在色块上时，柱子跟着字的颜色走
+  final Color? on;
+  const WeekBars(this.v, {super.key, this.height = 30, this.on});
 
   @override
   Widget build(BuildContext context) {
@@ -628,13 +805,13 @@ class WeekBars extends StatelessWidget {
                 child: Container(
                   margin: EdgeInsets.only(left: i == 0 ? 0 : 5),
                   height: m == 0 ? 4 : 6 + (height - 6) * m / top,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(4),
+                  decoration: ShapeDecoration(
+                    shape: const SlantBorder(radius: 3),
                     color: m == 0
-                        ? cs.onSurface.withValues(alpha: 0.1)
+                        ? (on ?? cs.onSurface).withValues(alpha: 0.16)
                         : i == v.length - 1
-                        ? context.mz.study.base
-                        : context.mz.study.base.withValues(alpha: 0.3),
+                        ? context.mz.fur
+                        : (on ?? context.mz.study.base).withValues(alpha: 0.45),
                   ),
                 ),
               ),
@@ -661,6 +838,7 @@ class _CheckCard extends StatelessWidget {
     final monday = now.subtract(Duration(days: now.weekday - 1));
     return SoftCard(
       margin: EdgeInsets.zero,
+      radius: 20,
       padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
       onTap: onTap,
       child: Column(
@@ -689,7 +867,7 @@ class _CheckCard extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: Text(
               blocks.isEmpty ? '还没设' : '$n / ${blocks.length}',
-              style: Ty.num(20, color: cs.onSurface),
+              style: Ty.num(23, color: cs.onSurface),
             ),
           ),
           const SizedBox(height: 10),
@@ -733,21 +911,18 @@ class _DayDot extends StatelessWidget {
     final x = v ?? 0;
     return FittedBox(
       child: Container(
-        width: 20,
-        height: 20,
+        width: 21,
+        height: 22,
         alignment: Alignment.center,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
+        decoration: ShapeDecoration(
           color: x == 0
-              ? Colors.transparent
-              : cs.primary.withValues(alpha: 0.18 + 0.82 * x),
-          border: Border.all(
-            color: today
-                ? cs.primary
-                : v == null
-                ? cs.onSurface.withValues(alpha: 0.1)
-                : cs.onSurface.withValues(alpha: x == 0 ? 0.18 : 0),
-            width: today ? 1.6 : 1,
+              ? cs.onSurface.withValues(alpha: v == null ? 0.04 : 0.08)
+              : context.mz.fur.withValues(alpha: 0.3 + 0.7 * x),
+          shape: SlantBorder(
+            radius: 6,
+            side: today
+                ? BorderSide(color: cs.onSurface, width: 1.6)
+                : BorderSide.none,
           ),
         ),
         child: Text(
@@ -756,7 +931,7 @@ class _DayDot extends StatelessWidget {
           style: TextStyle(
             fontSize: 9.5,
             height: 1,
-            color: x > 0.6 ? cs.onPrimary : cs.onSurfaceVariant,
+            color: x > 0.6 ? context.mz.onFur : cs.onSurfaceVariant,
           ),
         ),
       ),

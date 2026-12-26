@@ -207,7 +207,7 @@ class _SharePageState extends State<SharePage> with BackOnline {
     final cs = Theme.of(context).colorScheme;
     final empty = !_loading && _videos.isEmpty && _ups.isEmpty;
     return Scaffold(
-      appBar: AppBar(title: const Text('分享进来的链接')),
+      appBar: HueBar((z) => z.home, title: const Text('分享进来的链接')),
       body: ListView(
         children: [
           HintBar(widget.text.trim()),

@@ -341,7 +341,8 @@ class _LessonPageState extends State<LessonPage> {
       );
     }
     return Scaffold(
-      appBar: AppBar(
+      appBar: HueBar(
+        (z) => z.study,
         title: Text(
           widget.v.title,
           maxLines: 1,
@@ -404,7 +405,8 @@ class _LessonsPageState extends State<LessonsPage> {
     final cs = Theme.of(context).colorScheme;
     final days = Lessons.byDay(l);
     return Scaffold(
-      appBar: AppBar(
+      appBar: HueBar(
+        (z) => z.study,
         title: const Text('网课笔记'),
         actions: [
           PopupMenuButton<String>(

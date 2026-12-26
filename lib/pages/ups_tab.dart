@@ -129,7 +129,7 @@ class _UpsTabState extends State<UpsTab> {
     final ups = st.selectedUps;
     final cols = wideCols(context, 460, max: 1560);
     final side = wideSide(context, cols > 1 ? 1560 : 1080);
-    final cs = Theme.of(context).colorScheme;
+    final on = headTone(context, context.mz.home).on;
     final pad = MediaQuery.paddingOf(context);
     return ListenableBuilder(
       listenable: Batch.I,
@@ -138,171 +138,204 @@ class _UpsTabState extends State<UpsTab> {
         final busy = collecting.isNotEmpty;
         return Stack(
           children: [
-            const MzAura(height: 260),
             ListView(
-              padding: EdgeInsets.fromLTRB(
-                14 + side,
-                pad.top + 4,
-                14 + side,
-                pad.bottom + 16,
-              ),
+              padding: EdgeInsets.only(bottom: pad.bottom + 16),
               children: [
-                BigHeader(
-                  flush: true,
-                  title: '关注的 UP',
-                  sub: ups.isEmpty ? '还没挑' : '${ups.length} 位 · 自动点赞 / 投币 / 下载',
-                  actions: [
-                    GlassButton(
-                      icon: Icons.person_add_alt_1_rounded,
-                      tooltip: '选择 UP',
-                      onTap: _pickUps,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                // 一键处理全部：白色大票
-                Ticket(
-                  cut: -96,
-                  radius: 24,
-                  stubGradient: context.mz.candyDeep,
-                  onTap: ups.isEmpty || busy
-                      ? null
-                      : () => _askKind(ups, '${ups.length} 位 UP 的全部视频'),
-                  // 字号调大时跟着长高，不写死高度
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 104),
-                    child: IntrinsicHeight(
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                18,
-                                14,
-                                12,
-                                14,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Text(
-                                    '一键处理全部',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: cs.onSurfaceVariant,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  BigNum(ups.length, suffix: ' 位 UP', size: 30),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '全部点赞 / 投币 / 下载，一次排进队列',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: cs.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ],
+                MzHead(
+                  hue: context.mz.home,
+                  bite: 60,
+                  over: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 14 + side),
+                    child: _all(context, ups, busy),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      MzTopBar(
+                        fg: on,
+                        actions: [
+                          GlassButton(
+                            icon: Icons.person_add_alt_1_rounded,
+                            tooltip: '选择 UP',
+                            fg: on,
+                            onTap: _pickUps,
+                          ),
+                        ],
+                      ),
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          20 + side,
+                          8,
+                          20 + side,
+                          16,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('关注的 UP', style: Ty.hero(context, color: on)),
+                            Text(
+                              ups.isEmpty
+                                  ? '还没挑'
+                                  : '${ups.length} 位 · 自动点赞 / 投币 / 下载',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                color: on.withValues(alpha: 0.8),
                               ),
                             ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 14 + side),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (busy)
+                        GlassCard(
+                          margin: const EdgeInsets.only(top: 10),
+                          padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
+                          child: Row(
+                            children: [
+                              const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  collecting,
+                                  style: const TextStyle(fontSize: 13),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: Batch.I.stopCollect,
+                                child: const Text('停止'),
+                              ),
+                            ],
                           ),
-                          SizedBox(
-                            width: 96,
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
+                        ),
+                      const SizedBox(height: 16),
+                      if (ups.isEmpty)
+                        MzEmpty(
+                          title: '还没选 UP',
+                          sub: '从关注列表里挑几个，\n新视频就能一起点赞、投币、下载',
+                          icon: Icons.people_alt_rounded,
+                          sticker: 'search',
+                          hue: context.mz.music,
+                          action: '去挑 UP',
+                          actionIcon: Icons.person_add_alt_1_rounded,
+                          onAction: _pickUps,
+                        )
+                      else ...[
+                        const MzSection(
+                          'UP 列表',
+                          sub: '点进去多选视频，右边「…」单独处理',
+                          padding: EdgeInsets.fromLTRB(6, 4, 6, 10),
+                        ),
+                        for (var i = 0; i < ups.length; i += cols)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: Row(
                               children: [
-                                Icon(
-                                  busy
-                                      ? Icons.hourglass_top_rounded
-                                      : Icons.bolt_rounded,
-                                  size: 34,
-                                  color: Colors.white,
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  busy ? '收集中' : '开始',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
+                                for (var k = i; k < i + cols; k++) ...[
+                                  if (k > i) const SizedBox(width: 12),
+                                  Expanded(
+                                    child: k < ups.length
+                                        ? _upTicket(ups[k], busy)
+                                        : const SizedBox.shrink(),
                                   ),
-                                ),
+                                ],
                               ],
                             ),
                           ),
-                        ],
-                      ),
-                    ),
+                      ],
+                    ],
                   ),
                 ),
-                if (busy)
-                  GlassCard(
-                    margin: const EdgeInsets.only(top: 10),
-                    padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
-                    child: Row(
-                      children: [
-                        const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2.5),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            collecting,
-                            style: const TextStyle(fontSize: 13),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: Batch.I.stopCollect,
-                          child: const Text('停止'),
-                        ),
-                      ],
-                    ),
-                  ),
-                const SizedBox(height: 16),
-                if (ups.isEmpty)
-                  MzEmpty(
-                    title: '还没选 UP',
-                    sub: '从关注列表里挑几个，\n新视频就能一起点赞、投币、下载',
-                    icon: Icons.people_alt_rounded,
-                    sticker: 'search',
-                    hue: context.mz.music,
-                    action: '去挑 UP',
-                    actionIcon: Icons.person_add_alt_1_rounded,
-                    onAction: _pickUps,
-                  )
-                else ...[
-                  const MzSection(
-                    'UP 列表',
-                    sub: '点进去多选视频，右边「…」单独处理',
-                    padding: EdgeInsets.fromLTRB(6, 4, 6, 10),
-                  ),
-                  for (var i = 0; i < ups.length; i += cols)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Row(
-                        children: [
-                          for (var k = i; k < i + cols; k++) ...[
-                            if (k > i) const SizedBox(width: 12),
-                            Expanded(
-                              child: k < ups.length
-                                  ? _upTicket(ups[k], busy)
-                                  : const SizedBox.shrink(),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                ],
               ],
             ),
           ],
         );
       },
+    );
+  }
+
+  /// 一键处理全部：压在页头下沿的大票
+  Widget _all(BuildContext context, List<UpInfo> ups, bool busy) {
+    final cs = Theme.of(context).colorScheme;
+    final z = context.mz;
+    return Ticket(
+      cut: -96,
+      radius: 24,
+      stubColor: z.ai.vivid,
+      color: z.card,
+      onTap: ups.isEmpty || busy
+          ? null
+          : () => _askKind(ups, '${ups.length} 位 UP 的全部视频'),
+      // 字号调大时跟着长高，不写死高度
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 104),
+        child: IntrinsicHeight(
+          child: Row(
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 14, 12, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        '一键处理全部',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      BigNum(ups.length, suffix: ' 位 UP', size: 30),
+                      const SizedBox(height: 2),
+                      Text(
+                        '全部点赞 / 投币 / 下载，一次排进队列',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 96,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      busy ? Icons.hourglass_top_rounded : Icons.bolt_rounded,
+                      size: 34,
+                      color: z.fur,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      busy ? '收集中' : '开始',
+                      style: Ty.title(context, 16, color: z.ai.on),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

@@ -10,6 +10,7 @@ import '../plat.dart';
 import '../widgets.dart';
 import 'lan_page.dart';
 import '../adapt.dart';
+import '../ui.dart';
 
 /// v1.3.0：设置备份与恢复（文件 / WebDAV）
 class BackupPage extends StatefulWidget {
@@ -78,7 +79,7 @@ class _BackupPageState extends State<BackupPage> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('备份与恢复')),
+      appBar: HueBar((z) => z.data, title: const Text('备份与恢复')),
       body: AbsorbPointer(
         absorbing: _busy,
         child: ListView(

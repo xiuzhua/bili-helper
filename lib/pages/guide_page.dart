@@ -60,15 +60,15 @@ class _GuidePageState extends State<GuidePage> {
                   margin: const EdgeInsets.only(top: 16),
                   decoration: ShapeDecoration(
                     shape: const EarsBorder(radius: 34, ear: 17),
-                    gradient: context.mz.candyDeep,
+                    color: context.mz.fur,
                   ),
-                  child: Icon(s.icon, size: 46, color: Colors.white),
+                  child: Icon(s.icon, size: 46, color: context.mz.onFur),
                 ),
               const SizedBox(height: 20),
               Text(
                 s.title,
                 textAlign: TextAlign.center,
-                style: serifStyle(23, color: cs.onSurface),
+                style: Ty.title(context, 24),
               ),
               const SizedBox(height: 18),
               for (final p in s.points)
@@ -237,10 +237,7 @@ class WhatsNewPage extends StatelessWidget {
     body: ListView(
       padding: padWide(context, const EdgeInsets.fromLTRB(20, 8, 20, 32)),
       children: [
-        Text(
-          '喵载 $newsVersion',
-          style: serifStyle(24, color: Theme.of(context).colorScheme.onSurface),
-        ),
+        Text('喵载 $newsVersion', style: Ty.title(context, 24)),
         const SizedBox(height: 8),
         MdView(newsNotes()),
       ],

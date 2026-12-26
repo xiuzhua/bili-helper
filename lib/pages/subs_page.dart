@@ -136,7 +136,8 @@ class _SubsPageState extends State<SubsPage> {
     final blocked = w.blockedUntil;
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(
+      appBar: HueBar(
+        (z) => z.home,
         title: Text('订阅 UP（${subs.length}）'),
         actions: [
           IconButton(
@@ -284,7 +285,8 @@ class _PickUpsState extends State<_PickUps> {
         .where((u) => f.isEmpty || u.name.toLowerCase().contains(f))
         .toList();
     return Scaffold(
-      appBar: AppBar(
+      appBar: HueBar(
+        (z) => z.home,
         title: Text('选要订阅的 UP（${_picked.length}）'),
         actions: [
           TextButton(

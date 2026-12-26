@@ -77,6 +77,7 @@ class NetErr extends StatelessWidget {
         );
       }
       return MzEmpty(
+        sad: true,
         icon: ok ? Icons.cloud_off_rounded : Icons.wifi_off_rounded,
         sticker: 'oops',
         title: ok ? '没加载出来' : '没连上网',

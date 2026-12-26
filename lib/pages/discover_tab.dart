@@ -238,7 +238,7 @@ class _DiscoverTabState extends State<DiscoverTab> with BackOnline {
     final selecting = _sel.isNotEmpty;
     // 切到别的标签页时（动画停着）把底栏还回去
     _syncDock(selecting && TickerMode.valuesOf(context).enabled);
-    final top = MediaQuery.paddingOf(context).top;
+    final on = headTone(context, context.mz.data).on;
     final bottom = MediaQuery.paddingOf(context).bottom; // 磨砂底栏（含多选操作栏）占的高度
     final srcs = _focusOn ? const [_Src.search] : _Src.values;
 
@@ -254,98 +254,113 @@ class _DiscoverTabState extends State<DiscoverTab> with BackOnline {
       extendBody: true,
       body: Stack(
         children: [
-          const MzAura(height: 260),
           Column(
             children: [
-              SizedBox(height: top + 6),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 0, 16, 10),
-                child: Row(
+              MzHead(
+                hue: context.mz.data,
+                padding: const EdgeInsets.only(top: 6, bottom: 12),
+                child: Column(
                   children: [
-                    if (MzShell.of(context) case final shell?)
-                      GlassButton(
-                        icon: Icons.menu_rounded,
-                        tooltip: '菜单',
-                        onTap: shell.openMenu,
-                      )
-                    else
-                      const SizedBox(width: 8),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: TextField(
-                        controller: _kw,
-                        focusNode: _focus,
-                        textInputAction: TextInputAction.search,
-                        decoration: InputDecoration(
-                          hintText: _focusOn ? '搜网课，比如：高中物理 动量守恒' : '搜视频、UP、网课',
-                          hintMaxLines: 1,
-                          isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                            vertical: 13,
-                          ),
-                          border: _pill(context, false),
-                          enabledBorder: _pill(context, false),
-                          focusedBorder: _pill(context, true),
-                          prefixIcon: Icon(
-                            Icons.search_rounded,
-                            color: cs.primary,
-                          ),
-                          suffixIcon: IconButton(
-                            tooltip: '搜',
-                            icon: const Icon(Icons.arrow_forward_rounded),
-                            onPressed: () => _submit(_kw.text),
-                          ),
-                        ),
-                        onSubmitted: _submit,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: _focusOn
-                    ? Align(
-                        alignment: Alignment.centerLeft,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Text('专注中：推荐、热门先藏起来了', style: Ty.sub(context)),
-                        ),
-                      )
-                    : Row(
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 0, 16, 10),
+                      child: Row(
                         children: [
+                          if (MzShell.of(context) case final shell?)
+                            GlassButton(
+                              icon: Icons.menu_rounded,
+                              tooltip: '菜单',
+                              fg: on,
+                              onTap: shell.openMenu,
+                            )
+                          else
+                            const SizedBox(width: 8),
+                          const SizedBox(width: 4),
                           Expanded(
-                            child: MzSeg(
-                              labels: [
-                                '推荐',
-                                '热门',
-                                _keyword.isEmpty ? '搜索' : '「$_keyword」',
-                              ],
-                              index: srcs.indexOf(_src),
-                              onTap: (i) => _switch(srcs[i]),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          // v1.5.0：B站 Toy 小游戏 / 测试，单独一页
-                          Tooltip(
-                            message: 'Toy 小游戏',
-                            child: MzPress(
-                              scale: 0.9,
-                              onTap: () => Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => const ToyHubPage(),
+                            child: TextField(
+                              controller: _kw,
+                              focusNode: _focus,
+                              textInputAction: TextInputAction.search,
+                              decoration: InputDecoration(
+                                hintText: _focusOn
+                                    ? '搜网课，比如：高中物理 动量守恒'
+                                    : '搜视频、UP、网课',
+                                hintMaxLines: 1,
+                                isDense: true,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  vertical: 13,
+                                ),
+                                border: _pill(context, false),
+                                enabledBorder: _pill(context, false),
+                                focusedBorder: _pill(context, true),
+                                prefixIcon: Icon(
+                                  Icons.search_rounded,
+                                  color: cs.primary,
+                                ),
+                                suffixIcon: IconButton(
+                                  tooltip: '搜',
+                                  icon: const Icon(Icons.arrow_forward_rounded),
+                                  onPressed: () => _submit(_kw.text),
                                 ),
                               ),
-                              child: MzIcon(
-                                Icons.sports_esports_rounded,
-                                hue: context.mz.ai,
-                                size: 42,
-                              ),
+                              onSubmitted: _submit,
                             ),
                           ),
                         ],
                       ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: _focusOn
+                          ? Align(
+                              alignment: Alignment.centerLeft,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 8,
+                                ),
+                                child: Text(
+                                  '专注中：推荐、热门先藏起来了',
+                                  style: Ty.sub(context, color: on),
+                                ),
+                              ),
+                            )
+                          : Row(
+                              children: [
+                                Expanded(
+                                  child: MzSeg(
+                                    labels: [
+                                      '推荐',
+                                      '热门',
+                                      _keyword.isEmpty ? '搜索' : '「$_keyword」',
+                                    ],
+                                    index: srcs.indexOf(_src),
+                                    onTap: (i) => _switch(srcs[i]),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                // v1.5.0：B站 Toy 小游戏 / 测试，单独一页
+                                Tooltip(
+                                  message: 'Toy 小游戏',
+                                  child: MzPress(
+                                    scale: 0.9,
+                                    onTap: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) => const ToyHubPage(),
+                                      ),
+                                    ),
+                                    child: MzIcon(
+                                      Icons.sports_esports_rounded,
+                                      hue: context.mz.ai,
+                                      solid: true,
+                                      size: 42,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 6),
               onDark(

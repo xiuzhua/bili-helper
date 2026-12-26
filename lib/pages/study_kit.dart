@@ -191,15 +191,23 @@ class QuietNote extends StatelessWidget {
                 child: CatSticker(sticker, size: 136),
               )
             else
-              DecoratedBox(
-                decoration: ShapeDecoration(
-                  shape: const EarsBorder(radius: 28, ear: 14),
-                  color: h.soft,
-                ),
-                child: SizedBox(
-                  width: 88,
-                  height: 78,
-                  child: Icon(icon, size: 36, color: h.base),
+              SizedBox(
+                width: 180,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    const LongCat(
+                      0.62,
+                      height: 98,
+                      mood: CatMood.rest,
+                      fish: false,
+                    ),
+                    Positioned(
+                      left: 14,
+                      top: 0,
+                      child: MzIcon(icon, hue: h, size: 32),
+                    ),
+                  ],
                 ),
               ),
             const SizedBox(height: 20),
@@ -254,14 +262,13 @@ class BigChoice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = solid ? Colors.white : color;
-    final r = BorderRadius.circular(Rd.l);
+    final fg = solid ? context.mz.onFur : color;
+    final r = BorderRadius.circular(Rd.m);
     return MzPress(
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: r,
-          gradient: solid ? context.mz.candyDeep : null,
-          color: solid ? null : washOf(context, color, 0.1),
+          color: solid ? context.mz.fur : washOf(context, color, 0.1),
           border: solid
               ? null
               : Border.all(color: color.withValues(alpha: 0.32)),
@@ -329,15 +336,24 @@ class StepBar extends StatelessWidget {
   /// 每一格：null 没做，true 对，false 错
   final List<bool?> marks;
   final int at;
-  const StepBar({super.key, required this.marks, required this.at});
+
+  /// 压在页头色块上时给字的颜色
+  final Color? on;
+  const StepBar({super.key, required this.marks, required this.at, this.on});
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final track = cs.onSurface.withValues(alpha: isDark(context) ? 0.16 : 0.09);
+    final fg = on ?? cs.onSurface;
+    final track = fg.withValues(alpha: 0.22);
+    final z = context.mz;
     // 太多格就看不清了，换成一整条
     if (marks.length > 40) {
-      return MzBar(marks.isEmpty ? 0 : at / marks.length, height: 5);
+      return MzBar(
+        marks.isEmpty ? 0 : at / marks.length,
+        height: 8,
+        track: track,
+      );
     }
     return Row(
       children: [
@@ -345,19 +361,44 @@ class StepBar extends StatelessWidget {
           Expanded(
             child: AnimatedContainer(
               duration: calmMs(context, 220),
-              height: 5,
-              margin: EdgeInsets.only(left: i == 0 ? 0 : 3),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(3),
+              // 正在做的这格高一点
+              height: i == at ? 12 : 8,
+              margin: EdgeInsets.only(left: i == 0 ? 0 : 4),
+              decoration: ShapeDecoration(
+                shape: const SlantBorder(radius: 2.5, k: 0.4),
                 color: switch (marks[i]) {
-                  true => goodColor(context),
-                  false => badColor(context).withValues(alpha: 0.75),
-                  null => i == at ? cs.primary.withValues(alpha: 0.55) : track,
+                  true => on == null ? goodColor(context) : z.down.vivid,
+                  false => on == null ? badColor(context) : z.music.vivid,
+                  null => i == at ? z.fur : track,
                 },
               ),
             ),
           ),
       ],
+    );
+  }
+}
+
+/// 压在标题栏下面的那一排格子，颜色接着标题栏
+class HeadSteps extends StatelessWidget {
+  final List<bool?> marks;
+  final int at;
+  const HeadSteps({super.key, required this.marks, required this.at});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = headTone(context, context.mz.study);
+    return ColoredBox(
+      color: t.bg,
+      child: SizedBox(
+        height: 30,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 2, 20, 14),
+          child: Center(
+            child: StepBar(marks: marks, at: at, on: t.on),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -750,15 +791,15 @@ class AskBar extends StatelessWidget {
                       child: Container(
                         width: 46,
                         height: 46,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: z.candyDeep,
+                        decoration: ShapeDecoration(
+                          shape: const SlantBorder(radius: 13),
+                          color: z.fur,
                         ),
                         child: Icon(
                           stop
                               ? Icons.stop_rounded
                               : Icons.arrow_upward_rounded,
-                          color: Colors.white,
+                          color: z.onFur,
                           size: 22,
                         ),
                       ),

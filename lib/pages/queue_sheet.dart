@@ -23,15 +23,7 @@ Future<void> showQueueSheet(BuildContext context) => showModalBottomSheet<void>(
           child: Builder(
             builder: (context) => Row(
               children: [
-                Expanded(
-                  child: Text(
-                    '播放列表',
-                    style: serifStyle(
-                      22,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                  ),
-                ),
+                Expanded(child: Text('播放列表', style: Ty.title(context, 22))),
                 const PlayModeButton(),
               ],
             ),

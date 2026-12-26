@@ -159,32 +159,33 @@ class _Check extends StatelessWidget {
   const _Check(this.on);
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final z = context.mz;
     return AnimatedScale(
       scale: on ? 1 : 0.88,
       duration: Mo.base,
       curve: Mo.spring,
       child: AnimatedContainer(
         duration: Mo.fast,
-        width: 26,
-        height: 26,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: on ? cs.primary : Colors.black.withValues(alpha: 0.26),
-          border: Border.all(
-            color: Colors.white.withValues(alpha: on ? 1 : 0.85),
-            width: on ? 2 : 1.5,
+        width: 28,
+        height: 25,
+        decoration: ShapeDecoration(
+          shape: SlantBorder(
+            radius: 8,
+            side: BorderSide(
+              color: on ? z.onFur : Colors.white.withValues(alpha: 0.9),
+              width: on ? 2 : 1.5,
+            ),
           ),
+          color: on ? z.fur : Colors.black.withValues(alpha: 0.28),
         ),
-        child: on
-            ? Icon(Icons.check_rounded, size: 16, color: cs.onPrimary)
-            : null,
+        child: on ? Icon(Icons.check_rounded, size: 17, color: z.onFur) : null,
       ),
     );
   }
 }
 
-/// 双列网格里的一张视频卡（排版参考 PiliPlus）：大封面 + 两行标题 + UP / 时间，勾选圈在封面右上角
+/// 双列网格里的一张视频：大封面 + 两行标题 + UP / 时间，字直接写在底上，不再套白卡。
+/// 勾选块在封面右上角；勾上时封面包一圈毛色
 class VideoCard extends StatelessWidget {
   final VideoItem v;
   final bool selected;
@@ -210,81 +211,58 @@ class VideoCard extends StatelessWidget {
       agoText(v.pubTs),
       ?extra,
     ].where((s) => s.isNotEmpty).join(' · ');
+    final z = context.mz;
     return MzPress(
-      child: AnimatedContainer(
-        duration: Mo.fast,
-        decoration: BoxDecoration(
-          color: selected
-              ? Color.lerp(ticketFill(context), cs.primary, 0.10)
-              : ticketFill(context),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: selected ? cs.primary : glassEdge(context),
-            width: selected ? 1.6 : 1,
-          ),
-          boxShadow: softShadow(context),
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(18),
-            onTap: onTap,
-            onSecondaryTap: onLongPress,
-            onLongPress: onLongPress,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Stack(
-                    children: [
-                      Cover(v, w: null, radius: 14),
-                      Positioned(top: 6, right: 6, child: _Check(selected)),
-                    ],
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          onSecondaryTap: onLongPress,
+          onLongPress: onLongPress,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AnimatedContainer(
+                duration: Mo.fast,
+                foregroundDecoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: selected
+                      ? Border.all(color: z.fur, width: 3.5)
+                      : Border.all(color: z.fur.withValues(alpha: 0), width: 0),
+                ),
+                child: Stack(
+                  children: [
+                    Cover(v, w: null, radius: 16),
+                    Positioned(top: 8, right: 8, child: _Check(selected)),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(3, 7, 3, 0),
+                child: Text(
+                  v.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    height: 1.32,
+                    fontWeight: FontWeight.w600,
+                    color: selected ? cs.primary : null,
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 3, 10, 0),
-                  child: Text(
-                    v.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      height: 1.32,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
+              ),
+              const Spacer(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(3, 0, 3, 6),
+                child: Text(
+                  meta,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
                 ),
-                const Spacer(),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 0, 10, 9),
-                  child: Row(
-                    children: [
-                      if (showUp && v.upName.isNotEmpty) ...[
-                        Icon(
-                          Icons.account_circle_outlined,
-                          size: 13,
-                          color: cs.outline,
-                        ),
-                        const SizedBox(width: 3),
-                      ],
-                      Expanded(
-                        child: Text(
-                          meta,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: cs.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -308,12 +286,12 @@ class VideoHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) =>
-        capText(_card(context, box.maxWidth > 620), max: 1.8),
+    builder: (context, box) => capText(_card(context, box.maxWidth), max: 1.8),
   );
 
   /// [wide]：平板、电脑上封面放左边，标题放右边；手机上标题压在封面上
-  Widget _card(BuildContext context, bool wide) {
+  Widget _card(BuildContext context, double width) {
+    final wide = width > 620;
     final cs = Theme.of(context).colorScheme;
     final z = context.mz;
     return MzPress(
@@ -321,18 +299,15 @@ class VideoHero extends StatelessWidget {
       child: AnimatedContainer(
         duration: Mo.fast,
         foregroundDecoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(
-            color: selected ? cs.primary : z.edge,
-            width: selected ? 2.4 : 1,
-          ),
+          borderRadius: BorderRadius.circular(20),
+          border: selected ? Border.all(color: z.fur, width: 4) : null,
         ),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(20),
           boxShadow: z.raised,
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(20),
           child: wide
               ? _wide(context)
               : AspectRatio(
@@ -350,48 +325,49 @@ class VideoHero extends StatelessWidget {
                           errorBuilder: (_, _, _) =>
                               _noCover(context, cs.surfaceContainerHighest),
                         ),
-                      const DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            stops: [0.25, 1],
-                            colors: [Color(0x00000000), Color(0xD9000000)],
-                          ),
-                        ),
-                      ),
+                      // 标题写在一块夜色的斜板上，不靠渐变压暗封面
                       Positioned(
-                        left: 16,
-                        right: 16,
-                        bottom: 14,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              v.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: serifStyle(
-                                20,
-                                height: 1.3,
-                                color: Colors.white,
+                        left: 0,
+                        bottom: 0,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: width * 0.9),
+                          child: CustomPaint(
+                            painter: const WedgePainter(kNight),
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 9, 30, 11),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    v.title,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Ty.title(
+                                      context,
+                                      20,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    [
+                                      if (v.upName.isNotEmpty) v.upName,
+                                      if (v.play.isNotEmpty)
+                                        '${playText(v.play)}播放',
+                                      if (v.duration.isNotEmpty) v.duration,
+                                    ].join(' · '),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: Color(0xCCFFFFFF),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            const SizedBox(height: 5),
-                            Text(
-                              [
-                                if (v.upName.isNotEmpty) v.upName,
-                                if (v.play.isNotEmpty) '${playText(v.play)}播放',
-                                if (v.duration.isNotEmpty) v.duration,
-                              ].join(' · '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                color: Color(0xE6FFFFFF),
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                       Positioned(top: 12, right: 12, child: _Check(selected)),
@@ -449,11 +425,7 @@ class VideoHero extends StatelessWidget {
                         v.title,
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
-                        style: serifStyle(
-                          23,
-                          height: 1.32,
-                          color: Colors.white,
-                        ),
+                        style: Ty.title(context, 25, color: Colors.white),
                       ),
                       const SizedBox(height: 10),
                       Text(
@@ -521,12 +493,12 @@ class VideoTile extends StatelessWidget {
         duration: const Duration(milliseconds: 160),
         decoration: BoxDecoration(
           color: selected
-              ? cs.primary.withValues(alpha: 0.10)
+              ? Color.lerp(ticketFill(context), context.mz.fur, 0.14)
               : ticketFill(context),
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: selected ? cs.primary : glassEdge(context),
-            width: selected ? 1.6 : 1,
+            color: selected ? context.mz.fur : glassEdge(context),
+            width: selected ? 2 : 1,
           ),
           boxShadow: softShadow(context),
         ),
@@ -728,11 +700,7 @@ class SelectionBar extends StatelessWidget {
                                 children: [
                                   Text(
                                     '$count',
-                                    style: TextStyle(
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w800,
-                                      color: cs.primary,
-                                    ),
+                                    style: Ty.num(22, color: cs.primary),
                                   ),
                                   Text(
                                     '已选',
@@ -776,15 +744,15 @@ class SelectionBar extends StatelessWidget {
                 child: Container(
                   width: 64,
                   height: 64,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: context.mz.candyDeep,
-                    boxShadow: context.mz.floating,
+                  decoration: ShapeDecoration(
+                    shape: const SlantBorder(radius: 18),
+                    color: context.mz.fur,
+                    shadows: context.mz.floating,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.download_rounded,
-                    size: 28,
-                    color: Colors.white,
+                    size: 30,
+                    color: context.mz.onFur,
                   ),
                 ),
               ),

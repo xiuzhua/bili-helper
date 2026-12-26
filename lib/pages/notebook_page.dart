@@ -120,85 +120,46 @@ class _NotebooksPageState extends State<NotebooksPage> {
 
   @override
   Widget build(BuildContext context) {
-    final hub = StudyHubCard(onBack: _refresh);
-    final rest = [
-      ..._review(context),
-      ..._books(context),
-      const SectionHead('AI 帮你学'),
-      const AiLearnCard(),
-    ];
-    // 主页的标签页里没有返回键，换成菜单那一排；从别处点进来还是普通标题栏
+    // 主页的标签页里没有返回键，换成菜单那一排；从别处点进来是返回键
     final tab = MzShell.of(context) != null;
-    final research = GlassButton(
-      icon: Icons.travel_explore_rounded,
-      tooltip: '深度调研',
-      onTap: () => _open(const ResearchPage()),
-    );
     return Scaffold(
-      extendBodyBehindAppBar: !tab,
-      appBar: tab
-          ? null
-          : AppBar(
-              title: const Text('学习'),
-              actions: [research],
-              // 透明，顶上那片光晕才能一直铺到状态栏
-              backgroundColor: Colors.transparent,
-              surfaceTintColor: Colors.transparent,
-              scrolledUnderElevation: 0,
-            ),
-      body: Stack(
+      body: ListView(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.paddingOf(context).bottom + 32,
+        ),
         children: [
-          MzAura(a: context.mz.study.base, b: context.mz.find.base),
-          SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                if (tab) MzTopBar(actions: [research]),
-                Expanded(child: _body(context, hub, rest)),
-              ],
-            ),
+          StudyHubCard(
+            onBack: _refresh,
+            bar: (on) {
+              final research = GlassButton(
+                icon: Icons.travel_explore_rounded,
+                tooltip: '深度调研',
+                fg: on,
+                onTap: () => _open(const ResearchPage()),
+              );
+              if (tab) return MzTopBar(fg: on, actions: [research]);
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(6, 2, 12, 0),
+                child: Row(
+                  children: [
+                    if (Navigator.canPop(context)) BackButton(color: on),
+                    const Spacer(),
+                    research,
+                  ],
+                ),
+              );
+            },
+            rest: [
+              ..._review(context),
+              ..._books(context),
+              const SectionHead('AI 帮你学'),
+              const AiLearnCard(),
+            ],
           ),
         ],
       ),
     );
   }
-
-  Widget _body(BuildContext context, Widget hub, List<Widget> rest) =>
-      LayoutBuilder(
-        builder: (context, box) {
-          if (box.maxWidth < 720) {
-            return ListView(
-              padding: padSafe(
-                context,
-                const EdgeInsets.fromLTRB(Sp.page, 0, Sp.page, 32),
-              ),
-              children: [hub, ...rest],
-            );
-          }
-          // 平板、电脑：左边今天，右边资料
-          return SingleChildScrollView(
-            padding: padSafe(context, const EdgeInsets.fromLTRB(20, 0, 20, 32)),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1120),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: hub),
-                    const SizedBox(width: 24),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: rest,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      );
 
   /// 学过的视频隔几天回看一次
   List<Widget> _review(BuildContext context) {
@@ -419,7 +380,8 @@ class _NotebookPageState extends State<NotebookPage> {
       initialIndex: widget.tab,
       length: 5,
       child: Scaffold(
-        appBar: AppBar(
+        appBar: HueBar(
+          (z) => z.study,
           title: Text(nb.name),
           actions: [
             IconButton(

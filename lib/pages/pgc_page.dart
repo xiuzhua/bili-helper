@@ -381,7 +381,8 @@ class _PgcPageState extends State<PgcPage> with BackOnline {
     final cs = Theme.of(context).colorScheme;
     final blocked = _eps.length - ok.length;
     return Scaffold(
-      appBar: AppBar(
+      appBar: HueBar(
+        (z) => z.home,
         title: Text(
           _s?.title ?? (widget.title.isEmpty ? '番剧' : widget.title),
           maxLines: 1,

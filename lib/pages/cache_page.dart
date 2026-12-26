@@ -9,6 +9,7 @@ import '../cache_merge.dart';
 import '../plat.dart';
 import '../store.dart';
 import '../adapt.dart';
+import '../ui.dart';
 
 /// v1.4.0：把 B站 App 的缓存（自己选的文件夹 / 文件）合成 mp4
 class CachePage extends StatefulWidget {
@@ -171,7 +172,8 @@ class _CachePageState extends State<CachePage> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(
+      appBar: HueBar(
+        (z) => z.down,
         title: const Text('合并 B站 缓存'),
         actions: [
           if (_busy)

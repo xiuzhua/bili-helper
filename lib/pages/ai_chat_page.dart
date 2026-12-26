@@ -508,50 +508,57 @@ class _AiChatViewState extends State<AiChatView> with WidgetsBindingObserver {
   }
 
   Widget _empty(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 720),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 36, 20, 16),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
           children: [
-            Center(
-              child: CatFood.on
-                  ? const ClipOval(child: CatSticker('hi', size: 116))
-                  : DecoratedBox(
-                      decoration: ShapeDecoration(
-                        shape: const EarsBorder(radius: 22, ear: 11),
-                        gradient: context.mz.ai.fill,
-                      ),
-                      child: const SizedBox(
-                        width: 66,
-                        height: 58,
-                        child: Icon(
-                          Icons.auto_awesome_rounded,
-                          color: Colors.white,
-                          size: 28,
+            // 一块夜色，猫趴在上沿
+            Stack(
+              children: [
+                Positioned(
+                  right: 22,
+                  top: 0,
+                  child: CatFood.on
+                      ? const ClipOval(child: CatSticker('hi', size: 64))
+                      : const MzPeek(width: 108),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 62),
+                  child: MzBlock(
+                    hue: context.mz.ai,
+                    radius: 24,
+                    reach: 0.5,
+                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 19),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          _hello,
+                          style: Ty.title(
+                            context,
+                            31,
+                            color: context.mz.ai.on,
+                          ).copyWith(height: 1.2),
                         ),
-                      ),
+                        const SizedBox(height: 7),
+                        Text(
+                          '一句话交给我：找 UP、批量下载、读字幕总结、看图片',
+                          style: TextStyle(
+                            color: context.mz.ai.on.withValues(alpha: 0.82),
+                            fontSize: 13.5,
+                            height: 1.5,
+                          ),
+                        ),
+                      ],
                     ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 16),
-            Text(
-              _hello,
-              textAlign: TextAlign.center,
-              style: serifStyle(27, color: cs.onSurface),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '一句话交给我：找 UP、批量下载、读字幕总结、看图片',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: cs.onSurfaceVariant,
-                fontSize: 13.5,
-                height: 1.6,
-              ),
-            ),
-            const SizedBox(height: 26),
+            const SizedBox(height: 18),
             ListenableBuilder(
               listenable: AiDaily.I,
               builder: (context, _) => !AiDaily.I.ready
@@ -663,48 +670,54 @@ class _AiChatViewState extends State<AiChatView> with WidgetsBindingObserver {
   Widget _heroCard(BuildContext context, AiIdea i, VoidCallback onTap) {
     final cs = Theme.of(context).colorScheme;
     final v = i.video;
-    return Material(
-      color: context.mz.ai.soft,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide.none,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              if (v != null) ...[
-                SizedBox(
-                  width: 120,
-                  child: AspectRatio(
-                    aspectRatio: 16 / 10,
-                    child: Cover(v, w: null),
+    return MzCard(
+      padding: EdgeInsets.zero,
+      radius: 20,
+      onTap: onTap,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (v != null)
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 98),
+                child: SizedBox(
+                  width: 138,
+                  child: SlantEdge(
+                    color: context.mz.card,
+                    child: Image.network(
+                      httpsImg(v.cover, '320w_200h_1c'),
+                      fit: BoxFit.cover,
+                      cacheWidth: 320,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, _, _) =>
+                          ColoredBox(color: context.mz.sunk),
+                    ),
                   ),
                 ),
-                const SizedBox(width: 12),
-              ],
-              Expanded(
+              ),
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(v == null ? 16 : 4, 12, 14, 12),
                 child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       children: [
                         Icon(i.icon, size: 16, color: cs.primary),
                         const SizedBox(width: 6),
-                        Text(
-                          i.label,
-                          style: TextStyle(
-                            color: cs.primary,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
+                        Expanded(
+                          child: Text(
+                            i.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Ty.title(context, 15, color: cs.primary),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 5),
                     Text(
                       i.prompt,
                       maxLines: 3,
@@ -718,8 +731,8 @@ class _AiChatViewState extends State<AiChatView> with WidgetsBindingObserver {
                   ],
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -743,13 +756,7 @@ class _AiChatViewState extends State<AiChatView> with WidgetsBindingObserver {
             children: [
               MzIcon(i.icon, size: 36, hue: context.mz.ai),
               const SizedBox(height: 8),
-              Text(
-                i.label,
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+              Text(i.label, style: Ty.title(context, 16)),
               const SizedBox(height: 4),
               Text(
                 i.prompt,
@@ -859,13 +866,14 @@ class _AiChatViewState extends State<AiChatView> with WidgetsBindingObserver {
             child: Container(
               margin: const EdgeInsets.only(top: 20, bottom: 10, left: 44),
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 11),
+              // 你说的话：一块夜色
               decoration: BoxDecoration(
-                color: cs.surfaceContainerHigh,
+                color: context.mz.ai.vivid,
                 borderRadius: const BorderRadius.only(
-                  topLeft: Radius.circular(20),
-                  topRight: Radius.circular(20),
-                  bottomLeft: Radius.circular(20),
-                  bottomRight: Radius.circular(6),
+                  topLeft: Radius.circular(18),
+                  topRight: Radius.circular(18),
+                  bottomLeft: Radius.circular(18),
+                  bottomRight: Radius.circular(4),
                 ),
               ),
               child: Column(
@@ -904,7 +912,11 @@ class _AiChatViewState extends State<AiChatView> with WidgetsBindingObserver {
                     ),
                   SelectableText(
                     m.text,
-                    style: const TextStyle(fontSize: 15.5, height: 1.55),
+                    style: TextStyle(
+                      fontSize: 15.5,
+                      height: 1.55,
+                      color: context.mz.ai.on,
+                    ),
                   ),
                 ],
               ),
@@ -1289,7 +1301,8 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
           helperMaxLines: 3,
         );
     return Scaffold(
-      appBar: AppBar(
+      appBar: HueBar(
+        (z) => z.ai,
         title: const Text('AI 模型'),
         actions: [
           TextButton(onPressed: _save, child: const Text('保存')),
@@ -1665,7 +1678,8 @@ class _McpPageState extends State<McpPage> {
       height: 1.5,
     );
     return Scaffold(
-      appBar: AppBar(
+      appBar: HueBar(
+        (z) => z.ai,
         title: const Text('AI 插件'),
         actions: [
           IconButton(
@@ -1686,7 +1700,7 @@ class _McpPageState extends State<McpPage> {
           ),
           const SizedBox(height: 14),
           if (Mcp.servers.isNotEmpty) ...[
-            Text('已添加', style: serifStyle(17, color: cs.onSurface)),
+            Text('已添加', style: Ty.title(context, 17)),
             const SizedBox(height: 6),
             for (final s in Mcp.servers)
               Card(
@@ -1821,7 +1835,7 @@ class _McpPageState extends State<McpPage> {
               },
             ),
           ),
-          Text('插件市场 · 国内直连', style: serifStyle(17, color: cs.onSurface)),
+          Text('插件市场 · 国内直连', style: Ty.title(context, 17)),
           const SizedBox(height: 6),
           for (final p in mcpMarket)
             ListTile(
@@ -2040,7 +2054,7 @@ Future<void> copyMenu(BuildContext context, String text) =>
                   context,
                   MaterialPageRoute(
                     builder: (_) => Scaffold(
-                      appBar: AppBar(title: const Text('选择文字')),
+                      appBar: HueBar((z) => z.ai, title: const Text('选择文字')),
                       body: SingleChildScrollView(
                         padding: const EdgeInsets.all(16),
                         child: SelectableText(

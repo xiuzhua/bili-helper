@@ -1343,10 +1343,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   color: cs.primary,
                 ),
               const SizedBox(height: 12),
-              Text(
-                '专注中，$what先藏起来了',
-                style: serifStyle(18, color: cs.onSurface),
-              ),
+              Text('专注中，$what先藏起来了', style: Ty.title(context, 18)),
               const SizedBox(height: 6),
               Text('学完再来看喵～', style: TextStyle(color: cs.onSurfaceVariant)),
               const SizedBox(height: 16),
@@ -1449,7 +1446,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('主页模式', style: serifStyle(20, color: cs.onSurface)),
+              Text('主页模式', style: Ty.title(context, 20)),
               const SizedBox(height: 6),
               opt(
                 Icons.space_dashboard_outlined,
@@ -2091,9 +2088,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// 侧栏最上面的账号卡
   Widget _accountCard(BuildContext context, NavInfo nav) {
     final full = nav.level >= 6;
-    const w85 = Color(0xD9FFFFFF);
-    return MzCard(
-      gradient: context.mz.candyDeep,
+    final h = context.mz.find;
+    return MzBlock(
+      hue: h,
+      count: 5,
       radius: 22,
       padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
       onTap: _guest
@@ -2107,9 +2105,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           SizedBox.square(
             dimension: 50,
             child: DecoratedBox(
-              decoration: const ShapeDecoration(
-                shape: EarsBorder(radius: 17, ear: 8),
-                color: Colors.white,
+              decoration: ShapeDecoration(
+                shape: const EarsBorder(radius: 17, ear: 8),
+                color: h.on,
               ),
               child: Padding(
                 padding: const EdgeInsets.all(2.5),
@@ -2129,7 +2127,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   _guest ? '未登录' : nav.uname,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: serifStyle(19, color: Colors.white),
+                  style: Ty.title(context, 20, color: h.on),
                 ),
                 const SizedBox(height: 3),
                 Text(
@@ -2140,17 +2138,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       : 'LV${nav.level} · 还差 ${nav.nextExp - nav.curExp} 经验升级',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12, color: w85),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: h.on.withValues(alpha: 0.82),
+                  ),
                 ),
                 if (!_guest) ...[
                   const SizedBox(height: 8),
                   MzBar(
                     full || nav.nextExp <= 0 ? 1 : nav.curExp / nav.nextExp,
                     height: 5,
-                    track: Colors.white.withValues(alpha: 0.28),
-                    gradient: const LinearGradient(
-                      colors: [Color(0xCCFFFFFF), Colors.white],
-                    ),
+                    track: h.on.withValues(alpha: 0.18),
+                    color: h.on,
                   ),
                 ],
               ],
@@ -2189,7 +2188,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                 axis: Axis.horizontal,
                                 cut: 112,
                                 radius: 26,
-                                gradient: context.mz.candyDeep,
+                                color: context.mz.find.vivid,
+                                stripe: context.mz.find.stripe,
                                 stubColor: context.mz.card,
                                 child: Column(
                                   children: [
@@ -2198,9 +2198,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                       child: Center(
                                         child: Text(
                                           '喵载',
-                                          style: serifStyle(
-                                            44,
-                                            color: Colors.white,
+                                          style: Ty.title(
+                                            context,
+                                            50,
+                                            color: context.mz.find.on,
                                           ),
                                         ),
                                       ),

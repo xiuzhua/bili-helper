@@ -135,7 +135,7 @@ class _EditMyVideoPageState extends State<EditMyVideoPage> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('改标题 / 封面')),
+      appBar: HueBar((z) => z.home, title: const Text('改标题 / 封面')),
       body: _loading
           ? const Center(child: MzLoading())
           : _err.isNotEmpty

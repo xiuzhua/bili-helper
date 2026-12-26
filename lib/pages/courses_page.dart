@@ -240,7 +240,8 @@ class _CoursePageState extends State<CoursePage> with BackOnline {
     final ok = _ok;
     final all = ok.isNotEmpty && _sel.length == ok.length;
     return Scaffold(
-      appBar: AppBar(
+      appBar: HueBar(
+        (z) => z.study,
         title: Text(
           _c?.title ?? widget.title,
           maxLines: 1,

@@ -38,7 +38,7 @@ Future<void> showBedtimeSheet(BuildContext context, List<Song> lib) async {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('睡前模式', style: serifStyle(22, color: cs.onSurface)),
+                Text('睡前模式', style: Ty.title(context, 22)),
                 const SizedBox(height: 4),
                 Text(
                   '放安静的歌，到点慢慢变小声停掉。',

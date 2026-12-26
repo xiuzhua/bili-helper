@@ -530,7 +530,7 @@ class _DiagnosisPageState extends State<DiagnosisPage> {
     final most = stats.fold(0, (a, x) => miss(x) > a ? miss(x) : a);
     final untagged = _all.where((q) => !_tags.containsKey(q.key)).length;
     return Scaffold(
-      appBar: AppBar(title: const Text('错题考点诊断')),
+      appBar: HueBar((z) => z.study, title: const Text('错题考点诊断')),
       body: _all.isEmpty
           ? msgView('错题本还是空的。在视频的「学习」或课后小结里做小测，做错的会进错题本，攒几道再来看。')
           : ListView(
@@ -665,7 +665,7 @@ class _VideoSearchPageState extends State<VideoSearchPage> {
   Widget build(BuildContext context) {
     final l = _l;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.keyword)),
+      appBar: HueBar((z) => z.study, title: Text(widget.keyword)),
       body: _err.isNotEmpty
           ? msgView(_err)
           : l == null
@@ -786,7 +786,7 @@ class _TutorPageState extends State<TutorPage> {
     final cs = Theme.of(context).colorScheme;
     final ready = AiConfig.current.ready;
     return Scaffold(
-      appBar: AppBar(title: const Text('一步步讲题')),
+      appBar: HueBar((z) => z.study, title: const Text('一步步讲题')),
       body: Column(
         children: [
           Expanded(
@@ -1204,7 +1204,7 @@ class _SnapPageState extends State<SnapPage> {
     final r = _r;
     final t = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('拍题找视频')),
+      appBar: HueBar((z) => z.study, title: const Text('拍题找视频')),
       body: ListView(
         padding: padWide(context, const EdgeInsets.fromLTRB(16, 12, 16, 32)),
         children: [
@@ -1442,7 +1442,7 @@ class _ReviewAudioPageState extends State<ReviewAudioPage> {
     final pls = Music.I.playlists;
     final only = widget.only;
     return Scaffold(
-      appBar: AppBar(title: const Text('复习音频')),
+      appBar: HueBar((z) => z.study, title: const Text('复习音频')),
       body: ListView(
         padding: padWide(context, const EdgeInsets.fromLTRB(16, 12, 16, 32)),
         children: [
@@ -1736,7 +1736,7 @@ class _FavSortPageState extends State<FavSortPage> with BackOnline {
     final t = Theme.of(context).textTheme;
     final fs = _folders;
     return Scaffold(
-      appBar: AppBar(title: const Text('收藏夹整理')),
+      appBar: HueBar((z) => z.study, title: const Text('收藏夹整理')),
       body: ListView(
         padding: padWide(context, const EdgeInsets.fromLTRB(16, 12, 16, 32)),
         children: [
@@ -1815,7 +1815,7 @@ class CourseVidsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('整理出的网课')),
+      appBar: HueBar((z) => z.study, title: const Text('整理出的网课')),
       body: ListenableBuilder(
         listenable: StudyFocus.I,
         builder: (context, _) {

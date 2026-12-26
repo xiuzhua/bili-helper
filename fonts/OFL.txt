@@ -2,6 +2,7 @@
 - NotoSerif-Regular.ttf：Noto Serif 拉丁子集（fontsource 4.x/5.x 发行版），Copyright 2022 The Noto Project Authors
 - BiliSerifCJK.ttf：思源宋体 / Source Han Serif SC 常用字子集（约 7000 字），Copyright 2017-2022 Adobe (http://www.adobe.com/)，
   生僻字含 GlyphWiki Project 字形（OFL 1.1）。按 OFL 要求改名为 BiliSerif CJK，未使用保留字体名。
+- SmileySans-Oblique.ttf：得意黑 / Smiley Sans v2.0.1，原样收录、没有修改，Copyright (c) 2022--2024, atelierAnchor <https://atelier-anchor.com>, with Reserved Font Name <Smiley> and <得意黑>
 
 Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic) NotoSerif-Italic[wdth,wght].ttf: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)
 

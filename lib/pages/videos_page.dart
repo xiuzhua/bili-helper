@@ -131,7 +131,8 @@ class _VideosPageState extends State<VideosPage> with BackOnline {
     final selecting = _sel.isNotEmpty;
     return Scaffold(
       extendBody: true,
-      appBar: AppBar(
+      appBar: HueBar(
+        (z) => z.home,
         title: selecting
             ? Text('已选 ${_sel.length} 个')
             : Row(

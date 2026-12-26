@@ -8,6 +8,7 @@ import '../cmt_export.dart';
 import '../native.dart';
 import '../widgets.dart';
 import '../adapt.dart';
+import '../ui.dart';
 
 Future<void> openCmtScrape(BuildContext context, VideoItem v) => Navigator.push(
   context,
@@ -116,7 +117,7 @@ class _CmtScrapePageState extends State<CmtScrapePage> {
       child: Text(s, style: t.titleSmall),
     );
     return Scaffold(
-      appBar: AppBar(title: const Text('抓取 B站 评论')),
+      appBar: HueBar((z) => z.home, title: const Text('抓取 B站 评论')),
       body: ListView(
         padding: padWide(context, const EdgeInsets.fromLTRB(16, 8, 16, 32)),
         children: [

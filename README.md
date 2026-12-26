@@ -135,7 +135,7 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 
 ## 致谢
 
-字体：`fonts/` 下的 Noto Serif（Noto Project Authors）和思源宋体子集（Adobe）均为 SIL OFL 1.1，见 `fonts/OFL.txt`。
+字体：`fonts/` 下的 Noto Serif（Noto Project Authors）和思源宋体子集（Adobe），以及标题和数字用的[得意黑](https://github.com/atelier-anchor/smiley-sans)（atelierAnchor），均为 SIL OFL 1.1，原样收录，见 `fonts/OFL.txt`。
 
 | 项目 | 用到的地方 |
 |:--|:--|
@@ -146,6 +146,8 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 | [nilaoda/BBDown](https://github.com/nilaoda/BBDown)、[yt-dlp](https://github.com/yt-dlp/yt-dlp) | 下载选项设计参考 |
 | [FFmpegKit](https://github.com/arthenica/ffmpeg-kit)（`ffmpeg_kit_flutter_new_audio`） | 音视频合并、转 MP3 |
 | [dart-fsrs](https://github.com/open-spaced-repetition/dart-fsrs)（MIT） | 错题和单词的复习间隔（`lib/spaced.dart`） |
+| [osu!](https://github.com/ppy/osu)（MIT） | 「虎斑」界面：全 App 只用一个倾斜角度、斜的按钮和标题板（只借思路，形状和代码是自己画的，在 `lib/tabby.dart`） |
+| [Seal](https://github.com/JunkFood02/Seal)、[YTDLnis](https://github.com/deniscerri/ytdlnis)、[PixelPlayer](https://github.com/theovilardo/PixelPlayer)、[Metrolist](https://github.com/MetrolistGroup/Metrolist)、[Read You](https://github.com/Ashinch/ReadYou)（GPL-3.0）、[Breezy Weather](https://github.com/breezy-weather/breezy-weather)（LGPL-3.0） | 任务页进度贴着封面、播放键做大、一页一个大数字、列表不套卡片（只借思路，没有拿代码和图） |
 | [EverTranslator](https://github.com/firemaples/EverTranslator)（GPL-3.0）、[flutter_overlay_window](https://github.com/X-SLAYER/flutter_overlay_window)（MIT） | 陪刷悬浮窗：小球吸边、截屏许可反复用、另开一个引擎画悬浮窗的思路（代码是自己写的，在 `FloatWindow.kt`、`ScreenEye.kt`、`FloatService.kt`） |
 | [RokidAIAssistant](https://github.com/zero2005x/RokidAIAssistant)、[opendroid](https://github.com/yashab-cyber/opendroid)、[xiaozhi-android-client](https://github.com/TOM88812/xiaozhi-android-client)（都是 Apache-2.0），[RikkaHub](https://github.com/rikkahub/rikkahub)（AGPL-3.0，只看思路） | 陪刷的录音、听写和语音模型怎么开、怎么停（代码是自己写的，在 `FloatEar.kt`、`lib/talk_voice.dart`） |
 | [N.E.K.O](https://github.com/Project-N-E-K-O/N.E.K.O)（Apache-2.0）、framewatch（MIT / Apache-2.0）、[Open WebUI](https://docs.openwebui.com/) 的文档 | 自动看屏陪聊：没话说就不吭声、不重复自己、画面稳下来再拍；答完给几句能点的话（都只看思路，代码是自己写的，在 `lib/talk_watch.dart`、`lib/ai_next.dart`） |

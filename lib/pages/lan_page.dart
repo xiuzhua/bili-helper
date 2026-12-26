@@ -6,6 +6,7 @@ import 'import_confirm.dart';
 import '../lan_sync.dart';
 import 'player_page.dart';
 import '../adapt.dart';
+import '../ui.dart';
 
 class LanPage extends StatefulWidget {
   const LanPage({super.key});
@@ -105,7 +106,7 @@ class _LanPageState extends State<LanPage> {
     final cs = Theme.of(context).colorScheme;
     final h = _got?.handoff;
     return Scaffold(
-      appBar: AppBar(title: const Text('局域网同步')),
+      appBar: HueBar((z) => z.data, title: const Text('局域网同步')),
       body: ListView(
         padding: padWide(context, const EdgeInsets.all(16)),
         children: [

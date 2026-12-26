@@ -1,4 +1,4 @@
-// 主题风格：橘猫（v1.8 起默认）/ 暖纸 / 壁纸取色 / 自选色 / Catppuccin，外加 亮色·暗色·跟随系统 和 纯黑背景。
+// 主题风格：橘猫（默认）/ 奶杏 / 暖纸 / 壁纸取色 / 自选色 / Catppuccin，外加 亮色·暗色·跟随系统 和 纯黑背景。
 //
 // 这里只放纯配色逻辑（不碰存储、不碰原生），测试里可以直接用；
 // 读写设置和取壁纸颜色在 ThemeCtl 里，App 启动时 load 一次。
@@ -22,7 +22,8 @@ const kSeedPresets = <(String, Color)>[
 ];
 
 enum AppStyle {
-  miao('橘猫', '奶杏底 + 橘粉渐变，喵载自己的样子'),
+  miao('橘猫', '毛色、条纹、肉垫粉、猫眼绿，喵载自己的样子'),
+  apricot('奶杏', '奶杏底 + 橘粉渐变，上一版橘猫的样子'),
   warm('暖纸', '羊皮纸底 + 陶土橘，原来的样子'),
   wallpaper('壁纸取色', '跟着手机壁纸变色；系统不支持时用自选色'),
   custom('自选色', '挑一个颜色，整套配色自动生成'),
@@ -112,7 +113,17 @@ class Tints extends ThemeExtension<Tints> {
   /// 上面要压白字的那条渐变（主按钮、选中项）；没给就从 indigo / plum 算
   final Color? deepA, deepB;
 
+  /// 橘猫专用的一套：毛色、条纹、肚皮。没给就从强调色算
+  final Color? fur, stripe, belly;
+
+  /// 标题用衬线体（暖纸、奶杏）；其余风格标题用得意黑
+  final bool serifTitle;
+
   const Tints({
+    this.fur,
+    this.stripe,
+    this.belly,
+    this.serifTitle = false,
     this.candyA,
     this.candyB,
     this.deepA,
@@ -137,6 +148,7 @@ class Tints extends ThemeExtension<Tints> {
   });
 
   static const warmLight = Tints(
+    serifTitle: true,
     terracotta: Color(0xFFC96442),
     indigo: Color(0xFFC96442),
     indigoLight: Color(0xFFD97757),
@@ -187,6 +199,10 @@ class Tints extends ThemeExtension<Tints> {
     Color? candyA,
     Color? candyB,
   }) => Tints(
+    fur: fur,
+    stripe: stripe,
+    belly: belly,
+    serifTitle: serifTitle,
     candyA: candyA ?? this.candyA,
     candyB: candyB ?? this.candyB,
     deepA: deepA,
@@ -215,6 +231,10 @@ class Tints extends ThemeExtension<Tints> {
     if (o == null) return this;
     Color l(Color a, Color b) => Color.lerp(a, b, t)!;
     return Tints(
+      fur: Color.lerp(fur, o.fur, t),
+      stripe: Color.lerp(stripe, o.stripe, t),
+      belly: Color.lerp(belly, o.belly, t),
+      serifTitle: t < 0.5 ? serifTitle : o.serifTitle,
       candyA: Color.lerp(candyA, o.candyA, t),
       candyB: Color.lerp(candyB, o.candyB, t),
       deepA: Color.lerp(deepA, o.deepA, t),
@@ -287,6 +307,7 @@ class Look {
 Look lookOf(ThemePrefs p, Brightness b, {Color? wallpaper}) {
   final look = switch (p.style) {
     AppStyle.miao => _miao(b),
+    AppStyle.apricot => _apricot(b),
     AppStyle.warm => _warm(b),
     AppStyle.wallpaper => _seeded(wallpaper ?? p.seed, b),
     AppStyle.custom => _seeded(p.seed, b),
@@ -295,9 +316,128 @@ Look lookOf(ThemePrefs p, Brightness b, {Color? wallpaper}) {
   return b == Brightness.dark && p.pureBlack ? _black(look) : look;
 }
 
-// ---------------- 橘猫（v1.8 默认）：颜色从 App 图标那只橘猫身上取 ----------------
+// ---------------- 橘猫（默认）：每个颜色都从一只橘色虎斑猫身上取 ----------------
+//
+// 毛色橘、条纹深橘、肉垫粉、猫眼绿、肚皮奶油，加上猫夜里走路的那种蓝黑。
+// 底色故意偏一点冷，橘色才跳得出来；橘底上压的是蓝黑字，不是白字（白字压橘色看不清）。
+
+/// 夜墨：正文、橘底上的字
+const kNight = Color(0xFF17182B);
 
 const _miaoLight = Tints(
+  terracotta: Color(0xFFC85000),
+  indigo: Color(0xFFC85000),
+  indigoLight: Color(0xFFF07A12),
+  plum: Color(0xFFC2305A),
+  slate: Color(0xFF5D5F7A),
+  graphite: Color(0xFF2B2D52),
+  needle: Color(0xFFE86A00),
+  peach: Color(0xFFFFE3C7),
+  lavender: Color(0xFFE3E5FB),
+  mint: Color(0xFFE0F3C9),
+  lemon: Color(0xFFFFEDC9),
+  sky: Color(0xFFDFE4FA),
+  rose: Color(0xFFFFDFE6),
+  cream: Color(0xFFFFFFFF),
+  surfDark: Color(0xFF1B1D31),
+  sheet: Color(0xFFFFFFFF),
+  band: Color(0xFFFFE3C7),
+  candyA: Color(0xFFFF8A1F),
+  candyB: Color(0xFFFF8A1F),
+  deepA: Color(0xFFFF8A1F),
+  deepB: Color(0xFFFF8A1F),
+  fur: Color(0xFFFF8A1F),
+  stripe: Color(0xFFE86A00),
+  belly: Color(0xFFFFE9CF),
+);
+
+Look _miao(Brightness b) {
+  final dark = b == Brightness.dark;
+  final t = dark
+      ? _miaoLight.copyWith(
+          sheet: const Color(0xFF1B1D31),
+          band: const Color(0xFF2A2C49),
+        )
+      : _miaoLight;
+  final bg = dark ? const Color(0xFF101120) : const Color(0xFFF1F2F8);
+  final card = dark ? t.surfDark : t.cream;
+  final line = dark ? const Color(0xFF2E3150) : const Color(0xFFDDDFEB);
+  final text = dark ? const Color(0xFFF2F3FB) : kNight;
+  final sub = dark ? const Color(0xFFA9ACC8) : const Color(0xFF5D5F7A);
+  final accent = dark ? const Color(0xFFFF9A3D) : const Color(0xFFC85000);
+  final onAccent = dark ? kNight : Colors.white;
+  final scheme =
+      ColorScheme.fromSeed(
+        seedColor: const Color(0xFFFF8A1F),
+        brightness: b,
+      ).copyWith(
+        primary: accent,
+        onPrimary: onAccent,
+        primaryContainer: dark ? const Color(0xFF4A2C12) : t.peach,
+        onPrimaryContainer: dark
+            ? const Color(0xFFFFDDBB)
+            : const Color(0xFF7A3000),
+        secondary: sub,
+        secondaryContainer: dark
+            ? const Color(0xFF2A2C49)
+            : const Color(0xFFE6E8F3),
+        onSecondaryContainer: text,
+        tertiary: dark ? const Color(0xFFFF9DB4) : const Color(0xFFC2305A),
+        tertiaryContainer: dark ? const Color(0xFF4A2234) : t.rose,
+        onTertiaryContainer: dark
+            ? const Color(0xFFFFD9E2)
+            : const Color(0xFF7E1537),
+        surface: bg,
+        onSurface: text,
+        onSurfaceVariant: sub,
+        surfaceContainerLowest: card,
+        surfaceContainerLow: card,
+        surfaceContainer: dark
+            ? const Color(0xFF16182A)
+            : const Color(0xFFE9EBF4),
+        surfaceContainerHigh: dark
+            ? const Color(0xFF26294A)
+            : const Color(0xFFE2E4F0),
+        surfaceContainerHighest: dark
+            ? const Color(0xFF30335A)
+            : const Color(0xFFD8DBEA),
+        outline: dark ? const Color(0xFF7C80A6) : const Color(0xFF8B8EA8),
+        outlineVariant: line,
+        error: dark ? const Color(0xFFFF8A80) : const Color(0xFFC4281F),
+        onError: dark ? const Color(0xFF3B0906) : Colors.white,
+        errorContainer: dark
+            ? const Color(0xFF4F1F24)
+            : const Color(0xFFFFDEDB),
+        onErrorContainer: dark
+            ? const Color(0xFFFFDAD6)
+            : const Color(0xFF7A1C1C),
+        inverseSurface: dark ? const Color(0xFFF2F3FB) : kNight,
+        onInverseSurface: dark ? kNight : const Color(0xFFF2F3FB),
+        surfaceTint: Colors.transparent,
+      );
+  return Look(
+    brightness: b,
+    bg: bg,
+    card: card,
+    side: dark ? const Color(0xFF0B0C17) : const Color(0xFFE7E9F3),
+    line: line,
+    text: text,
+    sub: sub,
+    hint: dark ? const Color(0xFF8D90B0) : const Color(0xFF777A95),
+    focus: dark ? const Color(0xFFFF9A3D) : const Color(0xFFFF8A1F),
+    accent: accent,
+    onAccent: onAccent,
+    snackBg: scheme.inverseSurface,
+    snackFg: scheme.onInverseSurface,
+    scheme: scheme,
+    tints: t,
+  );
+}
+
+// ---------------- 奶杏：上一版橘猫的样子，数值一个没改 ----------------
+
+const _apricotLight = Tints(
+  serifTitle: true,
   terracotta: Color(0xFFE4572E),
   indigo: Color(0xFFE4572E),
   indigoLight: Color(0xFFF58A4B),
@@ -321,14 +461,14 @@ const _miaoLight = Tints(
   deepB: Color(0xFFDD3F78),
 );
 
-Look _miao(Brightness b) {
+Look _apricot(Brightness b) {
   final dark = b == Brightness.dark;
   final t = dark
-      ? _miaoLight.copyWith(
+      ? _apricotLight.copyWith(
           sheet: const Color(0xFF201714),
           band: const Color(0xFF3C2A21),
         )
-      : _miaoLight;
+      : _apricotLight;
   final bg = dark ? const Color(0xFF171110) : const Color(0xFFFCF5ED);
   final card = dark ? t.surfDark : t.cream;
   final line = dark ? const Color(0xFF3B2D27) : const Color(0xFFF0E2D5);

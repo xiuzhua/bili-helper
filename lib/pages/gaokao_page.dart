@@ -52,7 +52,8 @@ class _GaokaoPageState extends State<GaokaoPage> {
     final focusMin = StudyFocus.I.todayMin;
     final wordsToday = WordBook.I.todayDone;
     return Scaffold(
-      appBar: AppBar(
+      appBar: HueBar(
+        (z) => z.study,
         title: const Text('高考打卡'),
         actions: [
           IconButton(
@@ -67,62 +68,64 @@ class _GaokaoPageState extends State<GaokaoPage> {
         parts: [
           WidePart.left([
             // ---- 倒计时 ----
-            MzCard(
-              gradient: context.mz.study.fill,
-              radius: Rd.xl,
-              padding: const EdgeInsets.fromLTRB(20, 18, 16, 18),
-              onTap: _editExams,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          e == null ? '还没设考试' : '距离${e.name}',
-                          style: const TextStyle(color: Colors.white),
-                        ),
-                        const SizedBox(height: 4),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.baseline,
-                            textBaseline: TextBaseline.alphabetic,
-                            children: [
-                              Text(
-                                e == null ? '-' : (days < 0 ? '已经考完' : '$days'),
-                                style: days < 0
-                                    ? serifStyle(28, color: Colors.white)
-                                    : Ty.num(58, color: Colors.white),
-                              ),
-                              if (e != null && days >= 0)
-                                const Text(
-                                  ' 天',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        if (e != null) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            '${e.at.year} 年 ${e.at.month} 月 ${e.at.day} 日'
-                            '${days > 0 ? ' · 约 ${(days / 7).floor()} 周' : ''}',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 13,
+            HeadLap(
+              (z) => z.study,
+              top: (on) => InkWell(
+                onTap: _editExams,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.bottomLeft,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            Text(
+                              e == null ? '-' : (days < 0 ? '已经考完' : '$days'),
+                              style: days < 0
+                                  ? Ty.title(context, 36, color: on)
+                                  : Ty.num(96, color: on),
                             ),
-                          ),
-                        ],
-                      ],
+                            if (e != null && days >= 0)
+                              Text(
+                                ' 天',
+                                style: Ty.title(context, 24, color: on),
+                              ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
-                  const Icon(Icons.edit_calendar_rounded, color: Colors.white),
-                ],
+                    const SizedBox(width: 12),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Icon(Icons.edit_calendar_rounded, color: on),
+                          const SizedBox(height: 6),
+                          Text(
+                            e == null ? '还没设考试' : '距离${e.name}',
+                            style: Ty.title(context, 18, color: on),
+                          ),
+                          if (e != null) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              '${e.at.year}.${e.at.month}.${e.at.day}'
+                              '${days > 0 ? ' · 约 ${(days / 7).floor()} 周' : ''}',
+                              style: TextStyle(
+                                color: on.withValues(alpha: 0.84),
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
             // ---- 今天 ----
@@ -430,7 +433,7 @@ class _ExamsPageState extends State<_ExamsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('考试倒计时')),
+      appBar: HueBar((z) => z.study, title: const Text('考试倒计时')),
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(Icons.add_rounded),
         label: const Text('加考试'),
@@ -553,7 +556,7 @@ class _BlocksPageState extends State<_BlocksPage> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('每天的小块')),
+      appBar: HueBar((z) => z.study, title: const Text('每天的小块')),
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(Icons.add_rounded),
         label: const Text('加一块'),

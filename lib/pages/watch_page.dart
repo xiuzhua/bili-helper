@@ -135,14 +135,14 @@ class _WatchPageState extends State<WatchPage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('自动看屏陪聊')),
+    appBar: HueBar((z) => z.ai, title: const Text('自动看屏陪聊')),
     body: ListView(
       padding: padWide(
         context,
         const EdgeInsets.fromLTRB(Sp.page, Sp.s, Sp.page, 40),
       ),
       children: [
-        _hero(context),
+        HeadLap((z) => z.ai, child: _hero(context)),
         if (TalkCfg.auto) ...[
           const MzSection('在哪儿看'),
           _where(context),

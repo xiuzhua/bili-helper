@@ -141,7 +141,7 @@ class _CastPanelState extends State<_CastPanel> {
                       children: [
                         Text(
                           c == null ? '投屏到电视' : '正在投到「${c.dev.name}」',
-                          style: serifStyle(23, color: cs.onSurface),
+                          style: Ty.title(context, 23),
                         ),
                         const SizedBox(height: 4),
                         Text(

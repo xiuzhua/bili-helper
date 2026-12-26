@@ -60,7 +60,7 @@ class _ThemePageState extends State<ThemePage> {
     ),
   );
 
-  Widget _style(AppStyle s, {bool wide = false}) {
+  Widget _style(AppStyle s) {
     final p = t.prefs;
     final q = p.copyWith(style: s);
     return _StyleCard(
@@ -69,7 +69,6 @@ class _ThemePageState extends State<ThemePage> {
       light: lookOf(q, Brightness.light, wallpaper: t.wallpaper),
       dark: lookOf(q, Brightness.dark, wallpaper: t.wallpaper),
       on: p.style == s,
-      wide: wide,
       note: s == AppStyle.wallpaper && p.style == s ? _wallpaperNote() : s.desc,
       onTap: () => _set(q),
     );
@@ -81,12 +80,9 @@ class _ThemePageState extends State<ThemePage> {
     final showSeed =
         p.style == AppStyle.custom || p.style == AppStyle.wallpaper;
     const modes = [ThemeMode.system, ThemeMode.light, ThemeMode.dark];
-    final rest = [
-      for (final s in AppStyle.values)
-        if (s != AppStyle.values.first) s,
-    ];
+    const all = AppStyle.values;
     return Scaffold(
-      appBar: AppBar(title: const Text('外观')),
+      appBar: HueBar((z) => z.data, title: const Text('外观')),
       body: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
@@ -98,19 +94,18 @@ class _ThemePageState extends State<ThemePage> {
             ),
             children: [
               _title(context, '主题风格（左边亮色，右边暗色）'),
-              _style(AppStyle.values.first, wide: true),
-              for (var i = 0; i < rest.length; i += 2)
+              for (var i = 0; i < all.length; i += 2)
                 Padding(
-                  padding: const EdgeInsets.only(top: 10),
+                  padding: EdgeInsets.only(top: i == 0 ? 0 : 10),
                   child: IntrinsicHeight(
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(child: _style(rest[i])),
+                        Expanded(child: _style(all[i])),
                         const SizedBox(width: 10),
                         Expanded(
-                          child: i + 1 < rest.length
-                              ? _style(rest[i + 1])
+                          child: i + 1 < all.length
+                              ? _style(all[i + 1])
                               : const SizedBox.shrink(),
                         ),
                       ],
@@ -246,7 +241,6 @@ class _StyleCard extends StatelessWidget {
   final AppStyle style;
   final Look light, dark;
   final bool on;
-  final bool wide;
   final String note;
   final VoidCallback onTap;
   const _StyleCard({
@@ -255,7 +249,6 @@ class _StyleCard extends StatelessWidget {
     required this.light,
     required this.dark,
     required this.on,
-    required this.wide,
     required this.note,
     required this.onTap,
   });
@@ -292,13 +285,13 @@ class _StyleCard extends StatelessWidget {
                       top: Radius.circular(Rd.l - 2),
                     ),
                     child: SizedBox(
-                      height: wide ? 92 : 74,
+                      height: 66,
                       child: ExcludeSemantics(
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Expanded(child: _Mini(light, wide: wide)),
-                            Expanded(child: _Mini(dark, wide: wide)),
+                            Expanded(child: _Mini(light)),
+                            Expanded(child: _Mini(dark)),
                           ],
                         ),
                       ),
@@ -347,8 +340,7 @@ class _StyleCard extends StatelessWidget {
 /// 缩小的一屏：标题、一张带进度的卡、一颗按钮
 class _Mini extends StatelessWidget {
   final Look l;
-  final bool wide;
-  const _Mini(this.l, {required this.wide});
+  const _Mini(this.l);
 
   @override
   Widget build(BuildContext context) {
@@ -362,67 +354,89 @@ class _Mini extends StatelessWidget {
         ),
       ),
     );
-    return ColoredBox(
-      color: l.bg,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(wide ? 14 : 9, 10, wide ? 14 : 9, 0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            line(0.5, l.text, 6),
-            const SizedBox(height: 8),
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(7, 7, 7, 0),
-                decoration: BoxDecoration(
-                  color: l.card,
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(9),
+    // 页头那块颜色：亮色是整块，暗色是夜底上的条纹
+    final dark = l.bg.computeLuminance() < 0.2;
+    final fur = l.tints.fur ?? l.accent;
+    final slab = dark ? l.card : fur;
+    final on = dark ? l.text : MzColors.readable(fur);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: const [0.46, 0.46],
+          colors: [slab, l.bg],
+        ),
+      ),
+      child: CustomPaint(
+        painter: _MiniStripes(
+          dark ? fur : l.tints.stripe ?? Color.lerp(fur, Colors.black, 0.14)!,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(9, 10, 9, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              line(0.5, on, 6),
+              const SizedBox(height: 8),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(7, 7, 7, 0),
+                  decoration: BoxDecoration(
+                    color: l.card,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(9),
+                    ),
+                    border: Border.all(color: l.line),
                   ),
-                  border: Border.all(color: l.line),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: wide ? 34 : 20,
-                      height: wide ? 30 : 20,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(6),
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            l.accent,
-                            Color.lerp(l.accent, l.tints.plum, 0.7)!,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 22,
+                        height: 20,
+                        decoration: ShapeDecoration(
+                          shape: const SlantBorder(radius: 6),
+                          color: l.tints.fur ?? l.accent,
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            line(1, l.text.withValues(alpha: 0.8)),
+                            const SizedBox(height: 5),
+                            line(0.65, l.sub.withValues(alpha: 0.6)),
                           ],
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 7),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          line(1, l.text.withValues(alpha: 0.8)),
-                          const SizedBox(height: 5),
-                          line(0.65, l.sub.withValues(alpha: 0.6)),
-                          if (wide) ...[
-                            const SizedBox(height: 8),
-                            line(0.8, l.accent),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+class _MiniStripes extends CustomPainter {
+  final Color c;
+  const _MiniStripes(this.c);
+  @override
+  void paint(Canvas canvas, Size s) {
+    final r = Rect.fromLTWH(0, 0, s.width, s.height * 0.46);
+    canvas.save();
+    canvas.clipRect(r);
+    TabbyPainter(c, reach: 0.42, count: 3, width: 9).paint(canvas, r.size);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_MiniStripes o) => o.c != c;
 }
 
 class _Swatch extends StatelessWidget {

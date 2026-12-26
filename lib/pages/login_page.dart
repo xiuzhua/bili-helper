@@ -245,16 +245,24 @@ class _LoginPageState extends State<LoginPage>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('登录 B站')),
+      appBar: HueBar((z) => z.home, title: const Text('登录 B站')),
       body: ListView(
         padding: padWide(
           context,
-          const EdgeInsets.fromLTRB(Sp.page, Sp.s, Sp.page, Sp.xxl),
+          EdgeInsets.fromLTRB(
+            Sp.page,
+            Plat.desktop ? Sp.l : 0,
+            Sp.page,
+            Sp.xxl,
+          ),
           max: 460,
         ),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         children: [
-          if (!Plat.desktop) ...[_jumpCard(), const SizedBox(height: 20)],
+          if (!Plat.desktop) ...[
+            HeadLap((z) => z.home, bite: 76, child: _jumpCard()),
+            const SizedBox(height: 18),
+          ],
           MzSeg(
             labels: [for (final w in _order) _ways[w]!.$1],
             icons: [for (final w in _order) _ways[w]!.$2],

@@ -74,7 +74,8 @@ class _UpSelectPageState extends State<UpSelectPage> with BackOnline {
               )
               .toList();
     return Scaffold(
-      appBar: AppBar(
+      appBar: HueBar(
+        (z) => z.home,
         title: Text('选择 UP（已选 ${_picked.length}）'),
         actions: [TextButton(onPressed: _save, child: const Text('保存'))],
       ),

@@ -201,7 +201,8 @@ class _MemoryPageState extends State<MemoryPage> {
     builder: (context, _) {
       final z = context.mz;
       return Scaffold(
-        appBar: AppBar(
+        appBar: HueBar(
+          (z) => z.ai,
           title: const Text('AI 记忆'),
           actions: [
             if (m.items.isNotEmpty)
@@ -283,67 +284,62 @@ class _MemoryPageState extends State<MemoryPage> {
       if (toIntOr(l['d']) > 0) '删了 ${l['d']} 句',
     ].join('，');
     final sub = Ty.sub(context);
-    return MzCard(
-      margin: const EdgeInsets.only(bottom: Sp.m),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              MzRing(
-                (m.length / m.limit).clamp(0, 1).toDouble(),
-                size: 68,
-                child: MzIcon(Icons.auto_stories_rounded, hue: z.ai, size: 40),
-              ),
-              const SizedBox(width: Sp.l),
-              Expanded(
+    final busy = m.busy && _past == null;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Sp.m),
+      child: HeadLap(
+        (z) => z.ai,
+        top: (on) => HeadStat(
+          on: on,
+          label: '小本本',
+          sub: '最多写 ${m.limit} 字\n只存在这台设备上',
+          num: '${m.length}',
+          unit: '字',
+          cat: (m.length / m.limit).clamp(0, 1).toDouble(),
+          mood: busy ? CatMood.run : CatMood.rest,
+        ),
+        child: !busy && got.isEmpty
+            ? null
+            : MzCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text.rich(
-                      TextSpan(
-                        children: [
-                          TextSpan(text: '${m.length}', style: Ty.num(28)),
-                          TextSpan(text: ' 字', style: Ty.row(context)),
-                        ],
+                    if (busy) ...[
+                      const MzBar(null, height: 6),
+                      const SizedBox(height: 6),
+                      Text('AI 正在写…', style: sub),
+                    ] else if (got.isNotEmpty) ...[
+                      InkWell(
+                        borderRadius: BorderRadius.circular(Rd.s),
+                        onTap: () => _go(const MemoryOldsPage()),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.edit_rounded,
+                                size: 15,
+                                color: z.ai.base,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  '${_when(toIntOr(l['ts']))} $got',
+                                  style: sub.copyWith(color: cs.onSurface),
+                                ),
+                              ),
+                              Text(
+                                '看看',
+                                style: sub.copyWith(color: cs.primary),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text('最多写 ${m.limit} 字 · 只存在这台设备上', style: sub),
+                    ],
                   ],
                 ),
               ),
-            ],
-          ),
-          if (m.busy && _past == null) ...[
-            const SizedBox(height: Sp.m),
-            const MzBar(null, height: 6),
-            const SizedBox(height: 6),
-            Text('AI 正在写…', style: sub),
-          ] else if (got.isNotEmpty) ...[
-            const SizedBox(height: Sp.m),
-            InkWell(
-              borderRadius: BorderRadius.circular(Rd.s),
-              onTap: () => _go(const MemoryOldsPage()),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  children: [
-                    Icon(Icons.edit_rounded, size: 15, color: z.ai.base),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        '${_when(toIntOr(l['ts']))} $got',
-                        style: sub.copyWith(color: cs.onSurface),
-                      ),
-                    ),
-                    Text('看看', style: sub.copyWith(color: cs.primary)),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ],
       ),
     );
   }
@@ -760,7 +756,8 @@ class _MemoryEditPageState extends State<MemoryEditPage> {
           if (await _sure(context, '不存就走？', '刚才改的会没了。', '不存了')) nav.pop();
         },
         child: Scaffold(
-          appBar: AppBar(
+          appBar: HueBar(
+            (z) => z.ai,
             title: const Text('整篇改'),
             actions: [
               TextButton(
@@ -857,7 +854,8 @@ class _MemoryOldsPageState extends State<MemoryOldsPage> {
   Widget build(BuildContext context) {
     final z = context.mz, cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(
+      appBar: HueBar(
+        (z) => z.ai,
         title: const Text('以前的版本'),
         actions: [
           if (_l.isNotEmpty)

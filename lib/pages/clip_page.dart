@@ -170,7 +170,7 @@ class _ClipPageState extends State<ClipPage> {
     final t = Theme.of(context).textTheme;
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return Scaffold(
-      appBar: AppBar(title: const Text('只下载其中一段')),
+      appBar: HueBar((z) => z.down, title: const Text('只下载其中一段')),
       body: _loading
           ? const Center(child: MzLoading())
           : ListView(

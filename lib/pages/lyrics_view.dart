@@ -194,7 +194,12 @@ class LyricsPeek extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       textAlign: align,
-                      style: serifStyle(size, color: cs.primary, height: 1.35),
+                      style: Ty.title(
+                        context,
+                        size,
+                        color: cs.primary,
+                        height: 1.3,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Text(
@@ -395,7 +400,7 @@ class _LyricsViewState extends State<LyricsView> {
                   color: cs.onSurfaceVariant,
                 ),
                 const SizedBox(height: 12),
-                Text('没有歌词', style: serifStyle(20, color: cs.onSurface)),
+                Text('没有歌词', style: Ty.title(context, 20)),
                 const SizedBox(height: 4),
                 Text(
                   '有 .lrc 或 .srt 文件的话，可以自己放进来',
@@ -413,7 +418,7 @@ class _LyricsViewState extends State<LyricsView> {
         ),
       );
     }
-    final st = serifStyle(widget.size, height: 1.42);
+    final st = Ty.title(context, widget.size, height: 1.4);
     final cur = ctl.index;
     final still = MediaQuery.disableAnimationsOf(context);
     return LayoutBuilder(

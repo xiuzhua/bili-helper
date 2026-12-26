@@ -4,7 +4,13 @@
 // 性能约定（小米 6 / 安卓 9 也要顺）：不用 BackdropFilter；圆角一律 RRect（老显卡裁得快）；
 // 会一直动的只有「正在播放」的小柱子，离开屏幕（TickerMode）和系统关了动画时都会停。
 //
+// 橘猫的几条规矩（tabby.dart 里有画法）：
+//   1. 斜 8 度：标题字（得意黑）、按钮、滑块、封面的切边、进度条的头，全是同一个角度。
+//   2. 橘色只给「最重要的一下」，橘底上压夜墨色的字，不压白字。不用渐变。
+//   3. 进度就是一只被拉长的猫；条纹只在真的有进展时往前走。
+//
 // 参考（只借思路，代码自己写）：
+//   osu!（MIT）全局一个斜切角度；Breezy Weather（LGPL-3.0）超大数字；YTDLnis（GPL-3.0）封面当行、参数小标签；
 //   PiliPlus（GPL-3.0）悬浮底栏；Namida（自有协议，没有抄代码）把封面预先糊成小图当光晕，不实时模糊；
 //   Wonderous（MIT）衬线大标题 + 统一的动画时长表。
 import 'dart:math' as math;
@@ -13,6 +19,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'catfood.dart';
+import 'sys_bars.dart';
+import 'tabby.dart';
 import 'ui.dart';
 import 'widgets.dart' show httpsImg;
 
@@ -45,27 +53,52 @@ abstract final class Mo {
 /// 系统里关了动画：不做位移和循环动画
 bool calm(BuildContext c) => MediaQuery.maybeDisableAnimationsOf(c) ?? false;
 
-/// 字：标题用衬线，其余用系统字体
+/// 字：标题、数字、按钮用得意黑（暖纸 / 奶杏用衬线），其余用系统字体
 abstract final class Ty {
+  /// 标题字，任意字号。得意黑比衬线窄，同样的位置放大一号
+  static TextStyle title(
+    BuildContext c,
+    double size, {
+    Color? color,
+    double? height,
+  }) => titleStyle(
+    c.tint.serifTitle ? size : size * 1.1,
+    serif: c.tint.serifTitle,
+    height: height ?? (c.tint.serifTitle ? 1.24 : 1.2),
+    color: color ?? _on(c),
+  );
+
   /// 主页问候、空页面这种一屏只有一句的大字
   static TextStyle hero(BuildContext c, {Color? color}) =>
-      serifStyle(34, height: 1.16, color: color ?? _on(c));
+      title(c, c.tint.serifTitle ? 34 : 38, height: 1.14, color: color);
 
   /// 页面标题
   static TextStyle page(BuildContext c, {Color? color}) =>
-      serifStyle(30, height: 1.18, color: color ?? _on(c));
+      title(c, c.tint.serifTitle ? 30 : 33, height: 1.16, color: color);
 
   /// 卡片里的大标题
   static TextStyle card(BuildContext c, {Color? color}) =>
-      serifStyle(21, height: 1.28, color: color ?? _on(c));
+      title(c, 21, color: color);
 
   /// 区块标题
-  static TextStyle section(BuildContext c, {Color? color}) => TextStyle(
-    fontSize: 17,
-    height: 1.3,
-    fontWeight: FontWeight.w700,
-    color: color ?? _on(c),
-  );
+  static TextStyle section(BuildContext c, {Color? color}) => c.tint.serifTitle
+      ? TextStyle(
+          fontSize: 17,
+          height: 1.3,
+          fontWeight: FontWeight.w700,
+          color: color ?? _on(c),
+        )
+      : title(c, 18.5, height: 1.25, color: color);
+
+  /// 按钮上的字
+  static TextStyle button(BuildContext c, {Color? color, double size = 16}) =>
+      c.tint.serifTitle
+      ? TextStyle(
+          fontSize: size - 1,
+          fontWeight: FontWeight.w700,
+          color: color ?? _on(c),
+        )
+      : title(c, size, height: 1.2, color: color);
 
   /// 列表主文字
   static TextStyle row(BuildContext c, {Color? color}) => TextStyle(
@@ -91,12 +124,16 @@ abstract final class Ty {
     color: color ?? context0(c),
   );
 
-  /// 数字
-  static TextStyle num(double size, {Color? color}) => TextStyle(
+  /// 数字（进度、统计、倒计时）。每秒都在跳的时间用 [clock]，不然会左右晃
+  static TextStyle num(double size, {Color? color}) =>
+      titleStyle(size * 1.12, serif: false, height: 1.05, color: color);
+
+  /// 一直在跳的时间：等宽数字
+  static TextStyle clock(double size, {Color? color}) => TextStyle(
     fontSize: size,
     height: 1.1,
-    letterSpacing: -size * 0.03,
-    fontWeight: FontWeight.w800,
+    letterSpacing: -size * 0.02,
+    fontWeight: FontWeight.w700,
     color: color,
     fontFeatures: const [FontFeature.tabularFigures()],
   );
@@ -106,26 +143,20 @@ abstract final class Ty {
       Theme.of(c).colorScheme.onSurfaceVariant;
 }
 
-/// 一种功能色：[base] 图标、进度；[soft] 浅底；[ink] 压在浅底上的字
+/// 一种功能色：[base] 图标、进度；[soft] 浅底；[ink] 压在浅底上的字；
+/// [vivid] 整块涂满的颜色，上面的字用 [on]
 @immutable
 class Hue {
-  final Color base, soft, ink;
-  const Hue(this.base, this.soft, this.ink);
+  final Color base, soft, ink, vivid, on;
+  const Hue(this.base, this.soft, this.ink, {Color? vivid, Color? on})
+    : vivid = vivid ?? base,
+      on = on ?? Colors.white;
 
-  /// 压白字的渐变
-  LinearGradient get fill => LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color.lerp(base, Colors.white, 0.10)!, _deep(base)],
-  );
+  /// 涂满一整块（票卡、色块）。上面压 [on]
+  LinearGradient get fill => LinearGradient(colors: [vivid, vivid]);
 
-  static Color _deep(Color c) {
-    final h = HSLColor.fromColor(c);
-    return h
-        .withHue((h.hue + 350) % 360)
-        .withLightness((h.lightness * 0.84).clamp(0.0, 1.0))
-        .toColor();
-  }
+  /// 票卡、大色块上的条纹
+  Color get stripe => Color.lerp(vivid, on, on == Colors.white ? 0.13 : 0.12)!;
 }
 
 /// 新前端用到的颜色，全部从当前风格算出来（暖纸、壁纸取色、Catppuccin、纯黑都有对应的一套）
@@ -136,11 +167,14 @@ class MzColors {
   /// 卡片 / 凹进去的底 / 描边
   final Color card, sunk, edge;
 
-  /// 主渐变：[candy] 做装饰（进度条、圆环）；[candyDeep] 上面可以压白字
-  final LinearGradient candy, candyDeep;
+  /// 毛色（最重要的一下：主按钮、选中项、进度）、压在上面的字、条纹、肚皮
+  final Color fur, onFur, stripe, belly;
 
-  /// 听歌 / 学习 / 下载 / 发现 / AI / 数据
+  /// 听歌（肉垫粉）/ 学习（靛）/ 下载（猫眼绿）/ 发现（橘）/ AI（夜）/ 数据（奶油）
   final Hue music, study, down, find, ai, data;
+
+  /// 首页、我的、UP 这些「家里」的页头：就是毛色，换了风格跟着变
+  Hue get home => Hue(find.base, find.soft, find.ink, vivid: fur, on: onFur);
 
   /// 卡片阴影 / 悬浮条阴影（深色下没有阴影，靠描边和更亮的底分层）
   final List<BoxShadow> raised, floating;
@@ -150,8 +184,10 @@ class MzColors {
     required this.card,
     required this.sunk,
     required this.edge,
-    required this.candy,
-    required this.candyDeep,
+    required this.fur,
+    required this.onFur,
+    required this.stripe,
+    required this.belly,
     required this.music,
     required this.study,
     required this.down,
@@ -169,36 +205,35 @@ class MzColors {
     final th = Theme.of(c);
     if (identical(th, _key)) return _val!;
     _key = th;
-    return _val = _make(th);
+    return _val = make(th);
   }
 
-  static MzColors _make(ThemeData th) {
+  static MzColors make(ThemeData th) {
     final cs = th.colorScheme;
     final dark = th.brightness == Brightness.dark;
     final t =
         th.extension<Tints>() ?? (dark ? Tints.warmDark : Tints.warmLight);
     final card = dark ? t.surfDark : t.cream;
-    final a = t.candyA ?? t.indigoLight;
-    final b = t.candyB ?? t.plum;
-    Hue hue(Color raw) {
-      // 换了别的风格时往强调色靠一点，看着是一家的
-      final own = t.deepB == const Color(0xFFDD3F78);
-      final c = own ? raw : Color.lerp(raw, t.deepB ?? t.indigo, 0.14)!;
+    final fur = t.fur ?? t.deepA ?? t.indigo;
+    final onFur = readable(fur);
+    // 橘猫自己的六个颜色都有名有姓；换了别的风格时往那边的强调色靠一点，看着是一家的
+    final own = t.fur != null;
+    Hue hue(Color raw, Color vivid) {
+      final k = t.deepB ?? t.indigo;
+      final v = own ? vivid : Color.lerp(vivid, k, 0.16)!;
+      final c = own ? raw : Color.lerp(raw, k, 0.14)!;
       return Hue(
-        dark ? Color.lerp(c, Colors.white, 0.16)! : c,
-        Color.lerp(card, c, dark ? 0.24 : 0.13)!,
+        dark ? Color.lerp(c, Colors.white, 0.22)! : c,
+        Color.lerp(card, c, dark ? 0.22 : 0.12)!,
         dark
-            ? Color.lerp(c, Colors.white, 0.52)!
-            : Color.lerp(c, Colors.black, 0.30)!,
+            ? Color.lerp(c, Colors.white, 0.55)!
+            : Color.lerp(c, Colors.black, 0.32)!,
+        vivid: v,
+        on: readable(v),
       );
     }
 
-    LinearGradient g(Color x, Color y) => LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: [x, y],
-    );
-    final shade = Color.lerp(t.indigo, Colors.black, 0.72)!;
+    final shade = Color.lerp(own ? kNight : t.indigo, Colors.black, 0.4)!;
     return MzColors._(
       dark: dark,
       card: card,
@@ -208,47 +243,41 @@ class MzColors {
       edge: dark
           ? Color.lerp(card, Colors.white, 0.09)!
           : cs.outlineVariant.withValues(alpha: 0.75),
-      candy: g(a, b),
-      candyDeep: g(
-        t.deepA ?? t.indigo,
-        t.deepB ?? Color.lerp(t.indigo, t.plum, 0.7)!,
-      ),
-      music: hue(const Color(0xFFDD3F78)),
-      study: hue(const Color(0xFF3A73D9)),
-      down: hue(const Color(0xFF1F9468)),
-      find: hue(const Color(0xFFE8622C)),
-      ai: hue(const Color(0xFF7A55DB)),
-      data: hue(const Color(0xFFB57A12)),
-      raised: dark
+      fur: fur,
+      onFur: onFur,
+      stripe: t.stripe ?? Color.lerp(fur, Colors.black, 0.14)!,
+      belly: t.belly ?? Color.lerp(fur, Colors.white, 0.78)!,
+      music: hue(const Color(0xFFD93A6A), const Color(0xFFFF8FA8)),
+      study: hue(const Color(0xFF4B57E0), const Color(0xFF4B57E0)),
+      down: hue(const Color(0xFF3F8A0E), const Color(0xFF8BD450)),
+      find: hue(const Color(0xFFD95F00), const Color(0xFFFF8A1F)),
+      ai: hue(const Color(0xFF6A55C8), const Color(0xFF2B2D52)),
+      data: hue(const Color(0xFF9A6A00), const Color(0xFFFFD98F)),
+      raised: dark || own
           ? const []
           : [
               BoxShadow(
-                color: shade.withValues(alpha: 0.05),
-                blurRadius: 3,
-                offset: const Offset(0, 1),
-              ),
-              BoxShadow(
-                color: shade.withValues(alpha: 0.07),
-                blurRadius: 18,
-                offset: const Offset(0, 8),
+                color: shade.withValues(alpha: 0.06),
+                blurRadius: 14,
+                offset: const Offset(0, 5),
               ),
             ],
-      floating: dark
-          ? const [
-              BoxShadow(
-                color: Color(0x73000000),
-                blurRadius: 20,
-                offset: Offset(0, 8),
-              ),
-            ]
-          : [
-              BoxShadow(
-                color: shade.withValues(alpha: 0.16),
-                blurRadius: 24,
-                offset: const Offset(0, 10),
-              ),
-            ],
+      floating: [
+        BoxShadow(
+          color: dark ? const Color(0x80000000) : shade.withValues(alpha: 0.18),
+          blurRadius: 22,
+          offset: const Offset(0, 8),
+        ),
+      ],
     );
+  }
+
+  /// 压在 [c] 上看得清的字：夜墨或者白，挑对比大的
+  static Color readable(Color c) {
+    final l = c.computeLuminance();
+    final w = 1.05 / (l + 0.05);
+    final n = (l + 0.05) / (kNight.computeLuminance() + 0.05);
+    return w >= n || w >= 4.5 ? Colors.white : kNight;
   }
 }
 
@@ -527,7 +556,65 @@ class MzCard extends StatelessWidget {
   }
 }
 
-/// 图标小方块：浅底 + 功能色图标；[solid] 是实心渐变 + 白图标
+/// 整块涂满的大色块：右边伸进来几道虎斑。上面的字用 [Hue.on]
+class MzBlock extends StatelessWidget {
+  final Hue hue;
+  final Widget child;
+  final EdgeInsetsGeometry padding, margin;
+  final double radius;
+  final VoidCallback? onTap, onLongPress;
+
+  /// 条纹伸进来多深（占宽度的比例）
+  final double reach;
+  final int count;
+  const MzBlock({
+    super.key,
+    required this.hue,
+    required this.child,
+    this.padding = const EdgeInsets.all(Sp.l),
+    this.margin = EdgeInsets.zero,
+    this.radius = Rd.l,
+    this.onTap,
+    this.onLongPress,
+    this.reach = 0.34,
+    this.count = 4,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final r = BorderRadius.circular(radius);
+    final body = ClipRRect(
+      borderRadius: r,
+      child: ColoredBox(
+        color: hue.vivid,
+        child: CustomPaint(
+          painter: TabbyPainter(
+            hue.stripe,
+            reach: reach,
+            count: count,
+            width: 17,
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: onTap,
+              onSecondaryTap: onLongPress,
+              onLongPress: onLongPress,
+              child: Padding(padding: padding, child: child),
+            ),
+          ),
+        ),
+      ),
+    );
+    return Padding(
+      padding: margin,
+      child: onTap == null ? body : MzPress(scale: 0.98, child: body),
+    );
+  }
+}
+
+/// 图标：一块斜的色块垫在右下，墨色图标压在上面，像套色印刷没对齐的那一下。
+/// [solid] 是整块涂满
 class MzIcon extends StatelessWidget {
   final IconData icon;
   final Hue hue;
@@ -542,23 +629,168 @@ class MzIcon extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    decoration: BoxDecoration(
-      color: solid ? null : hue.soft,
-      gradient: solid ? hue.fill : null,
-      borderRadius: BorderRadius.circular(size * 0.34),
-    ),
-    child: Icon(
-      icon,
-      size: size * 0.52,
-      color: solid ? Colors.white : hue.base,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final dark = context.mz.dark;
+    return SizedBox.square(
+      dimension: size,
+      child: CustomPaint(
+        painter: _PatchPainter(
+          solid ? hue.vivid : hue.vivid.withValues(alpha: dark ? 0.55 : 0.62),
+          solid,
+          size * 0.24,
+        ),
+        child: Icon(
+          icon,
+          size: size * (solid ? 0.54 : 0.6),
+          color: solid ? hue.on : Theme.of(context).colorScheme.onSurface,
+        ),
+      ),
+    );
+  }
 }
 
-/// 页面顶上那片柔光（一次画好，不模糊、不动）。放在 Stack 最底下
+class _PatchPainter extends CustomPainter {
+  final Color c;
+  final bool full;
+  final double radius;
+  _PatchPainter(this.c, this.full, this.radius);
+  @override
+  void paint(Canvas canvas, Size s) {
+    final r = full
+        ? Offset.zero & s
+        : Rect.fromLTRB(
+            s.width * 0.26,
+            s.height * 0.36,
+            s.width * 0.98,
+            s.height * 0.94,
+          );
+    canvas.drawPath(
+      slantPath(r, full ? radius : radius * 0.7, k: full ? kSlant : 0.24),
+      Paint()..color = c,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PatchPainter o) => o.c != c || o.full != full;
+}
+
+/// 暗色页头的条纹：白色的大数字会压在上面，所以把颜色压深，深到字看得清为止。
+/// 只降亮度不掺灰，深了也还是橘、是绿
+Color deepStripe(Color c, Color on) {
+  final l = on.computeLuminance();
+  var h = HSLColor.fromColor(c);
+  // 粉和奶黄本来很浅，直接压深会变成大红和土黄，先收一点饱和度
+  if (h.lightness > 0.7) h = h.withSaturation(h.saturation * 0.6);
+  while (h.lightness > 0.1 &&
+      (l + 0.05) / (h.toColor().computeLuminance() + 0.05) < 4.5) {
+    h = h.withLightness((h.lightness - 0.02).clamp(0.0, 1.0));
+  }
+  return h.toColor();
+}
+
+/// 页头大色块的三个颜色。白天是整块毛色 + 夜墨字；晚上反过来，夜色的底上亮着橘色条纹
+({Color bg, Color on, Color stripe}) headTone(BuildContext c, Hue h) =>
+    c.mz.dark
+    ? (
+        bg: c.mz.card,
+        on: Theme.of(c).colorScheme.onSurface,
+        stripe: deepStripe(
+          h.vivid == c.mz.ai.vivid ? h.base : h.vivid,
+          Theme.of(c).colorScheme.onSurface,
+        ),
+      )
+    : (bg: h.vivid, on: h.on, stripe: h.stripe);
+
+/// 页头压着深色字还是浅色字，状态栏的图标就跟着用哪种
+SystemUiOverlayStyle headBars(BuildContext context, Color on) => SysBars.style(
+  darkTop: on.computeLuminance() > 0.5,
+  darkBottom: context.mz.dark,
+  nav: context.mz.card,
+);
+
+/// 页头：从屏幕顶上铺下来的一整块，右边伸进来几道虎斑，像猫的背。
+/// 一页最多一个。[over] 是压在下沿上的东西（搜索条、第一张卡），一半在里一半在外
+class MzHead extends StatelessWidget {
+  final Hue hue;
+  final Widget child;
+  final Widget? over;
+
+  /// 色块往下多铺多少，垫在 [over] 后面
+  final double bite;
+  final EdgeInsets padding;
+  final double reach;
+  const MzHead({
+    super.key,
+    required this.hue,
+    required this.child,
+    this.over,
+    this.bite = 27,
+    this.padding = EdgeInsets.zero,
+    this.reach = 0.46,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = headTone(context, hue);
+    final top = MediaQuery.paddingOf(context).top;
+    final still = calm(context);
+    final back = RepaintBoundary(
+      child: ColoredBox(
+        color: t.bg,
+        child: ClipRect(
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: still ? 1 : 0, end: 1),
+            duration: still ? Duration.zero : const Duration(milliseconds: 900),
+            curve: Mo.out,
+            builder: (_, v, _) => CustomPaint(
+              painter: TabbyPainter(
+                t.stripe,
+                reach: reach,
+                count: 5,
+                width: 24,
+                grow: v,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Stack(
+          clipBehavior: Clip.none, // 色块要比字多铺一截，垫到 over 后面去
+          children: [
+            Positioned(
+              left: 0,
+              right: 0,
+              top: 0,
+              bottom: over == null ? 0 : -bite,
+              child: AnnotatedRegion<SystemUiOverlayStyle>(
+                value: headBars(context, t.on),
+                child: back,
+              ),
+            ),
+            Padding(
+              padding: padding + EdgeInsets.only(top: top),
+              child: IconTheme.merge(
+                data: IconThemeData(color: t.on),
+                child: DefaultTextStyle.merge(
+                  style: TextStyle(color: t.on),
+                  child: child,
+                ),
+              ),
+            ),
+          ],
+        ),
+        ?over,
+      ],
+    );
+  }
+}
+
+/// 页面右上角的淡虎斑：几道从右边伸进来的条纹，越来越细（一次画好，不模糊、不动）。
+/// 放在 Stack 最底下。[a] 换颜色；[b] 是老参数，不用了
 class MzAura extends StatelessWidget {
   final double height;
   final Color? a, b;
@@ -567,52 +799,24 @@ class MzAura extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final z = context.mz;
-    final bg = Theme.of(context).scaffoldBackgroundColor;
-    final k = z.dark ? 0.20 : 0.26;
-    final ca = a ?? z.candy.colors.first, cb = b ?? z.candy.colors.last;
     return IgnorePointer(
       child: RepaintBoundary(
         child: SizedBox(
-          height: height,
+          height: math.min(height, 170) + MediaQuery.paddingOf(context).top,
           width: double.infinity,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: const Alignment(-0.9, -1.1),
-                    radius: 1.15,
-                    colors: [
-                      ca.withValues(alpha: k),
-                      ca.withValues(alpha: 0),
-                    ],
-                  ),
+          child: LayoutBuilder(
+            builder: (context, c) => Align(
+              alignment: Alignment.topRight,
+              child: CustomPaint(
+                size: Size(math.min(c.maxWidth * 0.5, 300), c.maxHeight),
+                painter: TabbyPainter(
+                  (a ?? z.fur).withValues(alpha: z.dark ? 0.13 : 0.13),
+                  width: 22,
+                  reach: 0.92,
+                  count: 5,
                 ),
               ),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: const Alignment(1.1, -0.7),
-                    radius: 1.0,
-                    colors: [
-                      cb.withValues(alpha: k * 0.8),
-                      cb.withValues(alpha: 0),
-                    ],
-                  ),
-                ),
-              ),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    stops: const [0.35, 1],
-                    colors: [bg.withValues(alpha: 0), bg],
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -632,7 +836,7 @@ class MzCoverAura extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fallback = DecoratedBox(
-      decoration: BoxDecoration(gradient: context.mz.candyDeep),
+      decoration: BoxDecoration(color: context.mz.ai.vivid),
     );
     return Stack(
       fit: StackFit.expand,
@@ -721,71 +925,92 @@ class MzSection extends StatelessWidget {
 
 // ---------------- 按钮 / 标签 / 切换 ----------------
 
-/// 主按钮：糖果渐变 + 白字。一屏最多一颗
-class MzButton extends StatelessWidget {
+/// 主按钮：一整块毛色 + 夜墨字，斜 8 度。按下去条纹从左边扫过来。一屏最多一颗
+class MzButton extends StatefulWidget {
   final String label;
   final IconData? icon;
   final VoidCallback? onTap;
   final bool wide;
   final double height;
+
+  /// 换颜色（听歌、学习那几块地方用自己的颜色）
+  final Hue? hue;
   const MzButton(
     this.label, {
     super.key,
     this.icon,
     this.onTap,
     this.wide = false,
-    this.height = 48,
+    this.height = 50,
+    this.hue,
   });
+
+  @override
+  State<MzButton> createState() => _MzButtonState();
+}
+
+class _MzButtonState extends State<MzButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 260),
+    reverseDuration: const Duration(milliseconds: 420),
+  );
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final z = context.mz;
-    final on = onTap != null;
-    return Opacity(
-      opacity: on ? 1 : 0.45,
+    final on = widget.onTap != null;
+    final bg = !on
+        ? Theme.of(context).colorScheme.surfaceContainerHighest
+        : widget.hue?.vivid ?? z.fur;
+    final fg = !on
+        ? Theme.of(context).colorScheme.onSurfaceVariant
+        : widget.hue?.on ?? z.onFur;
+    final still = calm(context);
+    return Listener(
+      onPointerDown: on && !still ? (_) => _c.forward() : null,
+      onPointerUp: on && !still ? (_) => _c.reverse() : null,
+      onPointerCancel: on && !still ? (_) => _c.reverse() : null,
       child: MzPress(
-        onTap: onTap,
-        child: Container(
-          constraints: BoxConstraints(minHeight: height),
-          width: wide ? double.infinity : null,
-          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
-          decoration: BoxDecoration(
-            gradient: z.candyDeep,
-            borderRadius: BorderRadius.circular(Rd.pill),
-            boxShadow: on && !z.dark
-                ? [
-                    BoxShadow(
-                      color: z.candyDeep.colors.last.withValues(alpha: 0.28),
-                      blurRadius: 16,
-                      offset: const Offset(0, 6),
-                    ),
-                  ]
-                : null,
+        onTap: widget.onTap,
+        child: CustomPaint(
+          painter: _ButtonPainter(
+            _c,
+            bg,
+            on ? widget.hue?.stripe ?? z.stripe : bg,
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (icon != null) ...[
-                Icon(icon, size: 20, color: Colors.white),
-                const SizedBox(width: 6),
-              ],
-              Flexible(
-                child: // 放不下就整体缩小，按钮上的字不能只剩半句
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
+          child: Container(
+            constraints: BoxConstraints(minHeight: widget.height),
+            width: widget.wide ? double.infinity : null,
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (widget.icon != null) ...[
+                  Icon(widget.icon, size: 21, color: fg),
+                  const SizedBox(width: 7),
+                ],
+                Flexible(
+                  child: // 放不下就整体缩小，按钮上的字不能只剩半句
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      style: Ty.button(context, color: fg),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -793,7 +1018,29 @@ class MzButton extends StatelessWidget {
   }
 }
 
-/// 可点的小胶囊（筛选、分类）。选中变实心
+class _ButtonPainter extends CustomPainter {
+  final Animation<double> a;
+  final Color bg, stripe;
+  _ButtonPainter(this.a, this.bg, this.stripe) : super(repaint: a);
+  @override
+  void paint(Canvas canvas, Size s) {
+    final r = Offset.zero & s;
+    final path = slantPath(r, 13);
+    canvas.drawPath(path, Paint()..color = bg);
+    if (a.value <= 0 || stripe == bg) return;
+    canvas.save();
+    canvas.clipPath(path);
+    // 扫到哪算哪，条纹自己不动
+    canvas.clipRect(Rect.fromLTWH(0, 0, s.width * a.value, s.height));
+    paintStripes(canvas, r, stripe, w: 9, gap: 15);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_ButtonPainter o) => o.bg != bg || o.stripe != stripe;
+}
+
+/// 可点的小斜块（筛选、分类）。选中变实心
 class MzChip extends StatelessWidget {
   final String label;
   final IconData? icon;
@@ -818,8 +1065,9 @@ class MzChip extends StatelessWidget {
       scale: 0.94,
       child: Material(
         color: on ? cs.onSurface : z.card,
-        shape: StadiumBorder(
-          side: BorderSide(color: on ? cs.onSurface : z.edge),
+        shape: SlantBorder(
+          radius: 10,
+          side: BorderSide(color: on ? cs.onSurface : z.edge, width: 1.2),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -837,15 +1085,7 @@ class MzChip extends StatelessWidget {
                   ),
                   const SizedBox(width: 5),
                 ],
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 13,
-                    height: 1.25,
-                    color: fg,
-                    fontWeight: on ? FontWeight.w700 : FontWeight.w500,
-                  ),
-                ),
+                Text(label, style: Ty.button(context, color: fg, size: 14)),
               ],
             ),
           ),
@@ -878,9 +1118,9 @@ class MzSeg extends StatelessWidget {
       maxScaleFactor: 1.35, // 几格挤一行，字再大就看不全了
       child: Container(
         padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(
+        decoration: ShapeDecoration(
           color: z.sunk,
-          borderRadius: BorderRadius.circular(Rd.pill),
+          shape: const SlantBorder(radius: 13),
         ),
         child: Stack(
           children: [
@@ -893,10 +1133,9 @@ class MzSeg extends StatelessWidget {
                   widthFactor: 1 / n,
                   heightFactor: 1,
                   child: DecoratedBox(
-                    decoration: BoxDecoration(
+                    decoration: ShapeDecoration(
                       color: z.dark ? cs.surfaceContainerHighest : z.card,
-                      borderRadius: BorderRadius.circular(Rd.pill),
-                      boxShadow: z.raised,
+                      shape: const SlantBorder(radius: 10),
                     ),
                   ),
                 ),
@@ -939,15 +1178,12 @@ class MzSeg extends StatelessWidget {
                                   labels[i],
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    height: 1.3,
+                                  style: Ty.button(
+                                    context,
+                                    size: 14.5,
                                     color: i == index
                                         ? cs.onSurface
                                         : cs.onSurfaceVariant,
-                                    fontWeight: i == index
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
                                   ),
                                 ),
                               ),
@@ -968,16 +1204,21 @@ class MzSeg extends StatelessWidget {
 
 // ---------------- 进度 ----------------
 
-/// 渐变进度条，头上有一点亮。[value] 为 null = 不知道多久（来回扫，系统关动画时静止）
+/// 进度条：斜头、带条纹，条纹跟着进度往前走（进度不动它就不动）。
+/// [value] 为 null = 不知道多久（来回扫，系统关动画时静止）。大块地方用 [LongCat]
 class MzBar extends StatelessWidget {
   final double? value;
   final double height;
+
+  /// 换颜色；老的渐变参数取最后一个颜色
+  final Color? color;
   final Gradient? gradient;
   final Color? track;
   const MzBar(
     this.value, {
     super.key,
     this.height = 6,
+    this.color,
     this.gradient,
     this.track,
   });
@@ -986,48 +1227,67 @@ class MzBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final z = context.mz;
     final cs = Theme.of(context).colorScheme;
-    final bg = track ?? cs.onSurface.withValues(alpha: 0.09);
+    final bg = track ?? cs.onSurface.withValues(alpha: 0.10);
+    final fg = color ?? gradient?.colors.last ?? z.fur;
     if (value == null) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(height),
         child: LinearProgressIndicator(
           minHeight: height,
           value: calm(context) ? 0.3 : null,
-          color: z.candy.colors.last,
+          color: fg,
           backgroundColor: bg,
         ),
       );
     }
     return Semantics(
       value: '${(value!.clamp(0, 1) * 100).round()}%',
-      child: Container(
-        height: height,
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(height),
-        ),
-        alignment: Alignment.centerLeft,
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(end: value!.clamp(0.0, 1.0).toDouble()),
-          duration: calm(context) ? Duration.zero : Mo.slow,
-          curve: Mo.out,
-          builder: (_, v, _) => v <= 0
-              ? const SizedBox.shrink()
-              : FractionallySizedBox(
-                  widthFactor: v,
-                  child: Container(
-                    height: height,
-                    constraints: BoxConstraints(minWidth: height),
-                    decoration: BoxDecoration(
-                      gradient: gradient ?? z.candy,
-                      borderRadius: BorderRadius.circular(height),
-                    ),
-                  ),
-                ),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: value!.clamp(0.0, 1.0).toDouble()),
+        duration: calm(context) ? Duration.zero : Mo.slow,
+        curve: Mo.out,
+        builder: (_, v, _) => CustomPaint(
+          size: Size(double.infinity, height),
+          painter: _BarPainter(
+            v,
+            fg,
+            fg == z.fur ? z.stripe : Color.lerp(fg, Colors.black, 0.16)!,
+            bg,
+          ),
         ),
       ),
     );
   }
+}
+
+class _BarPainter extends CustomPainter {
+  final double v;
+  final Color fg, stripe, bg;
+  _BarPainter(this.v, this.fg, this.stripe, this.bg);
+  @override
+  void paint(Canvas canvas, Size s) {
+    final all = slantPath(Offset.zero & s, s.height * 0.4, k: 0.35);
+    canvas.drawPath(all, Paint()..color = bg);
+    if (v <= 0) return;
+    final w = math.max(s.height * 1.4, s.width * v);
+    final r = Rect.fromLTWH(0, 0, w, s.height);
+    canvas.save();
+    canvas.clipPath(slantPath(r, s.height * 0.4, k: 0.35));
+    canvas.drawRect(r, Paint()..color = fg);
+    paintStripes(
+      canvas,
+      r,
+      stripe,
+      w: s.height * 0.7,
+      gap: s.height * 1.3,
+      phase: w,
+      k: 0.35,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_BarPainter o) => o.v != v || o.fg != fg || o.bg != bg;
 }
 
 /// 圆环进度，中间放字
@@ -1061,7 +1321,7 @@ class MzRing extends StatelessWidget {
         painter: _RingPainter(
           v,
           stroke,
-          colors ?? z.candy.colors,
+          colors ?? [z.fur, z.fur],
           track ??
               Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.09),
         ),
@@ -1192,35 +1452,64 @@ class _EqPainter extends CustomPainter {
 
 // ---------------- 加载 / 空 / 出错 ----------------
 
-/// 小号加载动画：戴猫耳的爪子牌一呼一吸。列表末尾、弹窗里用；整页加载用骨架屏
-class MzLoading extends StatelessWidget {
+/// 小号加载动画：猫头上的三道杠，一道一道长出来。列表末尾、弹窗里用；整页加载用骨架屏
+class MzLoading extends StatefulWidget {
   final double size;
-  const MzLoading({super.key, this.size = 44});
+  final Color? color;
+  const MzLoading({super.key, this.size = 40, this.color});
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: '加载中',
-    child: MzShimmer(
-      child: Padding(
-        padding: EdgeInsets.only(top: size * 0.2),
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            shape: EarsBorder(radius: size * 0.36, ear: size * 0.18),
-            gradient: context.mz.candyDeep,
-          ),
-          child: SizedBox(
-            width: size,
-            height: size * 0.88,
-            child: Icon(
-              Icons.pets_rounded,
-              size: size * 0.46,
-              color: Colors.white,
+  State<MzLoading> createState() => _MzLoadingState();
+}
+
+class _MzLoadingState extends State<MzLoading>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+    value: 1,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (calm(context)) {
+      _c.stop();
+    } else if (!_c.isAnimating) {
+      _c.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final color = widget.color ?? context.mz.fur;
+    return Semantics(
+      label: '加载中',
+      child: RepaintBoundary(
+        child: AnimatedBuilder(
+          animation: _c,
+          builder: (_, _) => CustomPaint(
+            size: Size(widget.size, widget.size * 0.8),
+            painter: MarkPainter(
+              color,
+              // 长出来 → 停一下 → 缩回去
+              t: _c.value < 0.55
+                  ? Mo.out.transform(_c.value / 0.55)
+                  : _c.value < 0.75
+                  ? 1
+                  : 1 - (_c.value - 0.75) / 0.25,
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// 骨架屏的一块。外面要套 [MzShimmer] 才会一起扫光（一个动画管整页）
@@ -1366,7 +1655,8 @@ class MzListSkel extends StatelessWidget {
   );
 }
 
-/// 空页面 / 出错页：猫耳框里一个图标（猫粮模式换成贴纸）+ 一句话 + 一颗按钮
+/// 空页面 / 出错页：趴着睡觉的橘猫（猫粮模式换成贴纸）+ 一句话 + 一颗按钮。
+/// [sad] 是出错了，猫眼睛变成叉
 class MzEmpty extends StatelessWidget {
   final String title;
   final String? sub;
@@ -1376,7 +1666,9 @@ class MzEmpty extends StatelessWidget {
   final String? action;
   final IconData? actionIcon;
   final VoidCallback? onAction;
+  final bool sad;
   const MzEmpty({
+    this.sad = false,
     super.key,
     required this.title,
     this.sub,
@@ -1404,18 +1696,24 @@ class MzEmpty extends StatelessWidget {
                       borderRadius: BorderRadius.circular(Rd.xl),
                       child: CatSticker(sticker, size: 148),
                     )
-                  : Padding(
-                      padding: const EdgeInsets.only(top: 14),
-                      child: DecoratedBox(
-                        decoration: ShapeDecoration(
-                          shape: const EarsBorder(radius: 34, ear: 17),
-                          color: h.soft,
-                        ),
-                        child: SizedBox(
-                          width: 104,
-                          height: 92,
-                          child: Icon(icon, size: 44, color: h.base),
-                        ),
+                  : SizedBox(
+                      width: 190,
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          LongCat(
+                            0.62,
+                            height: 104,
+                            mood: sad ? CatMood.fail : CatMood.rest,
+                            fish: false,
+                          ),
+                          // 它在惦记的东西
+                          Positioned(
+                            left: sad ? 44 : 14,
+                            top: sad ? -14 : 0,
+                            child: MzIcon(icon, hue: h, size: 34),
+                          ),
+                        ],
                       ),
                     ),
             ),
@@ -1484,7 +1782,9 @@ class MzRow extends StatelessWidget {
     final z = context.mz;
     return Material(
       color: selected ? (hue ?? z.find).soft : Colors.transparent,
-      borderRadius: BorderRadius.circular(Rd.m),
+      shape: selected
+          ? const SlantBorder(radius: Rd.m)
+          : RoundedRectangleBorder(borderRadius: BorderRadius.circular(Rd.m)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -1580,7 +1880,7 @@ class MzShell extends InheritedWidget {
   bool updateShouldNotify(MzShell o) => false;
 }
 
-/// 悬浮底栏：选中项底下是一块长耳朵的糖果色滑块；右边一颗圆钮（搜索 / 粘贴链接）
+/// 底栏：贴着底边的一整条，选中项底下是一块斜的毛色滑块；右边一颗夜色斜钮（搜索 / 粘贴链接）
 class MzDock extends StatelessWidget {
   final int index;
   final List<NavItem> items;
@@ -1607,85 +1907,88 @@ class MzDock extends StatelessWidget {
     // 手机横过来高度很紧：收掉文字，只留图标
     final low = MediaQuery.sizeOf(context).height < 440;
     final height = low ? 48.0 : MzDock.height;
-    final box = BoxDecoration(
-      color: z.card,
-      borderRadius: BorderRadius.circular(Rd.pill),
-      border: Border.all(color: z.edge),
-      boxShadow: z.floating,
-    );
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.25,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(14, 6, 14, low ? 4 : 10),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: z.card,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+          border: Border(top: BorderSide(color: z.edge)),
+          boxShadow: z.floating,
+        ),
+        child: SafeArea(
+          top: false,
           child: Center(
             heightFactor: 1,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 520),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      height: height,
-                      decoration: box,
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      child: LayoutBuilder(
-                        builder: (context, c) {
-                          final w = c.maxWidth / n;
-                          return Stack(
-                            children: [
-                              if (index >= 0)
-                                AnimatedPositioned(
-                                  duration: calm(context)
-                                      ? Duration.zero
-                                      : Mo.slow,
-                                  curve: Mo.spring,
-                                  left: w * index + (w - 46) / 2,
-                                  top: low ? 10 : 9,
-                                  width: 46,
-                                  height: 28,
-                                  child: DecoratedBox(
-                                    decoration: ShapeDecoration(
-                                      shape: const EarsBorder(
-                                        radius: 13,
-                                        ear: 5.5,
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 12, 0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: height,
+                        child: LayoutBuilder(
+                          builder: (context, c) {
+                            final w = c.maxWidth / n;
+                            return Stack(
+                              children: [
+                                if (index >= 0)
+                                  AnimatedPositioned(
+                                    duration: calm(context)
+                                        ? Duration.zero
+                                        : Mo.slow,
+                                    curve: Mo.spring,
+                                    left: w * index + (w - 50) / 2,
+                                    top: low ? 8 : 7,
+                                    width: 50,
+                                    height: 31,
+                                    child: DecoratedBox(
+                                      decoration: ShapeDecoration(
+                                        shape: const SlantBorder(
+                                          radius: 10,
+                                          k: 0.24,
+                                        ),
+                                        color: z.fur,
                                       ),
-                                      gradient: z.candyDeep,
                                     ),
                                   ),
+                                Row(
+                                  children: [
+                                    for (var i = 0; i < n; i++)
+                                      Expanded(child: _item(context, i, low)),
+                                  ],
                                 ),
-                              Row(
-                                children: [
-                                  for (var i = 0; i < n; i++)
-                                    Expanded(child: _item(context, i, low)),
-                                ],
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Tooltip(
-                    message: actionTip,
-                    child: MzPress(
-                      scale: 0.9,
-                      onTap: onAction,
-                      child: Container(
-                        width: height,
-                        height: height,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: z.candyDeep,
-                          boxShadow: z.floating,
+                              ],
+                            );
+                          },
                         ),
-                        child: Icon(actionIcon, size: 26, color: Colors.white),
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 8),
+                    Tooltip(
+                      message: actionTip,
+                      child: MzPress(
+                        scale: 0.9,
+                        onTap: onAction,
+                        child: Container(
+                          width: 56,
+                          height: low ? 36 : 44,
+                          decoration: ShapeDecoration(
+                            shape: const SlantBorder(radius: 13, k: 0.24),
+                            color: Theme.of(context).colorScheme.onSurface,
+                          ),
+                          child: Icon(
+                            actionIcon,
+                            size: 25,
+                            color: Theme.of(context).colorScheme.surface,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -1704,7 +2007,7 @@ class MzDock extends StatelessWidget {
         on ? it.activeIcon : it.icon,
         key: ValueKey(on),
         size: 21,
-        color: on ? Colors.white : cs.onSurfaceVariant,
+        color: on ? context.mz.onFur : cs.onSurfaceVariant,
       ),
     );
     return Semantics(
@@ -1719,9 +2022,9 @@ class MzDock extends StatelessWidget {
         },
         child: Column(
           children: [
-            SizedBox(height: low ? 10 : 9),
+            SizedBox(height: low ? 8 : 7),
             SizedBox(
-              height: 28,
+              height: 31,
               child: Center(
                 child: it.badge > 0
                     ? Badge(
@@ -1741,11 +2044,10 @@ class MzDock extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.clip,
                 softWrap: false,
-                style: TextStyle(
-                  fontSize: 10.5,
-                  height: 1.3,
+                style: Ty.button(
+                  context,
+                  size: 12,
                   color: on ? cs.onSurface : cs.onSurfaceVariant,
-                  fontWeight: on ? FontWeight.w700 : FontWeight.w500,
                 ),
               ),
           ],

@@ -144,11 +144,7 @@ class _MdViewState extends State<MdView> {
             child: Text.rich(
               _inline(
                 h.group(2)!,
-                serifStyle(
-                  n <= 2 ? 20 : 17.5,
-                  height: 1.4,
-                  color: cs.onSurface,
-                ),
+                Ty.title(context, n <= 2 ? 20 : 17.5, height: 1.35),
               ),
             ),
           ),

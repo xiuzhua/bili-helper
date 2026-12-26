@@ -211,7 +211,8 @@ class _ToyHubPageState extends State<ToyHubPage> with BackOnline {
     };
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: HueBar(
+        (z) => z.home,
         title: const Text('B站 Toy 小游戏'),
         actions: [
           IconButton(

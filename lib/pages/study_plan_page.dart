@@ -130,7 +130,8 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
         ? const <String, (int, int)>{}
         : StudyPlan.bySubject(p, lessons: lessons);
     return Scaffold(
-      appBar: AppBar(
+      appBar: HueBar(
+        (z) => z.study,
         title: const Text('学习计划'),
         actions: [
           IconButton(
@@ -145,102 +146,84 @@ class _StudyPlanPageState extends State<StudyPlanPage> {
         parts: [
           WidePart.left([
             // ---- 这周进度 ----
-            SoftCard(
-              radius: Rd.xl,
-              padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Ring(
-                        value: total == 0 ? 0 : done / total,
-                        size: 82,
-                        child: p == null
-                            ? Icon(
-                                Icons.event_note_rounded,
-                                size: 28,
-                                color: context.mz.study.base,
-                              )
-                            : Text(
-                                '$done/$total',
-                                textScaler: TextScaler.noScaling,
-                                style: Ty.num(21, color: cs.onSurface),
-                              ),
-                      ),
-                      const SizedBox(width: 18),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+            HeadLap(
+              (z) => z.study,
+              top: (on) => HeadStat(
+                on: on,
+                label: p == null ? '这周还没排' : '看完 $done / $total 节',
+                sub: p == null ? '录入成绩就能排' : '这周（${weekRange(p.week)}）',
+                num: p == null || total == 0 ? '' : '${total - done}',
+                unit: '节没看',
+                cat: p == null || total == 0 ? null : done / total,
+                mood: total > 0 && done == total ? CatMood.done : CatMood.run,
+              ),
+              child: SoftCard(
+                margin: EdgeInsets.zero,
+                radius: Rd.xl,
+                padding: const EdgeInsets.fromLTRB(18, 14, 18, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final e in subs.entries)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 9),
+                        child: Row(
                           children: [
-                            Text(
-                              p == null ? '这周还没排' : '这周（${weekRange(p.week)}）',
-                              style: Ty.sub(context),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(minWidth: 44),
+                              child: Text(e.key, style: Ty.row(context)),
                             ),
-                            const SizedBox(height: 2),
+                            Expanded(
+                              child: MzBar(
+                                e.value.$2 == 0 ? 0 : e.value.$1 / e.value.$2,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
                             Text(
-                              p == null ? '录入成绩就能排' : '看完 $done / $total 节',
-                              style: Ty.card(context),
+                              '${e.value.$1}/${e.value.$2}',
+                              style: Ty.sub(
+                                context,
+                              ).copyWith(fontFeatures: kTab),
                             ),
                           ],
                         ),
                       ),
-                    ],
-                  ),
-                  if (subs.isNotEmpty) const SizedBox(height: 14),
-                  for (final e in subs.entries)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 9),
-                      child: Row(
-                        children: [
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(minWidth: 44),
-                            child: Text(e.key, style: Ty.row(context)),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '每周 ${minText(StudyPlan.weekMin)}',
+                            style: TextStyle(color: cs.onSurfaceVariant),
                           ),
-                          Expanded(
-                            child: MzBar(
-                              e.value.$2 == 0 ? 0 : e.value.$1 / e.value.$2,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Text(
-                            '${e.value.$1}/${e.value.$2}',
-                            style: Ty.sub(context).copyWith(fontFeatures: kTab),
-                          ),
-                        ],
-                      ),
+                        ),
+                        TextButton(
+                          onPressed: _busy ? null : _editWeekMin,
+                          child: const Text('改'),
+                        ),
+                      ],
                     ),
-                  Row(
-                    children: [
-                      Expanded(
+                    if (_busy) ...[
+                      const MzBar(null),
+                      const SizedBox(height: 6),
+                      Text(_status, style: Ty.sub(context)),
+                      const SizedBox(height: 6),
+                    ],
+                    if (_err.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
                         child: Text(
-                          '每周 ${minText(StudyPlan.weekMin)}',
-                          style: TextStyle(color: cs.onSurfaceVariant),
+                          _err,
+                          style: TextStyle(
+                            color: badColor(context),
+                            height: 1.5,
+                          ),
                         ),
                       ),
-                      TextButton(
-                        onPressed: _busy ? null : _editWeekMin,
-                        child: const Text('改'),
-                      ),
-                    ],
-                  ),
-                  if (_busy) ...[
-                    const MzBar(null),
-                    const SizedBox(height: 6),
-                    Text(_status, style: Ty.sub(context)),
-                    const SizedBox(height: 6),
                   ],
-                  if (_err.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(
-                        _err,
-                        style: TextStyle(color: badColor(context), height: 1.5),
-                      ),
-                    ),
-                ],
+                ),
               ),
             ),
+            const SizedBox(height: 12),
           ]),
           WidePart.right([
             // ---- 错题复习 ----

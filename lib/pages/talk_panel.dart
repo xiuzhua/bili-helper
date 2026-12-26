@@ -91,7 +91,7 @@ class TalkBall extends StatelessWidget {
           height: size,
           child: CustomPaint(
             foregroundPainter: _HaloPainter(
-              color: alarm ?? z.candy.colors.last,
+              color: alarm ?? z.fur,
               // 自动看：平时一圈绿，真把图发出去的那一会儿变粗
               level: v.mic
                   ? v.level
@@ -426,64 +426,77 @@ class _TalkPanelState extends State<TalkPanel>
 
   Widget _head(BuildContext context, TalkVm v) {
     final z = context.mz;
-    final alarm = talkAlarm(context, v);
+    final hot = talkAlarm(context, v);
+    final t = headTone(context, z.ai);
+    // 夜色底上，警告色要提亮才看得清
+    final alarm = hot == null ? null : Color.lerp(hot, Colors.white, 0.5);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onPanStart: widget.onDrag == null ? null : (_) => widget.onDrag!(),
-      child: ConstrainedBox(
+      child: Container(
         constraints: const BoxConstraints(minHeight: 48),
-        child: Row(
-          children: [
-            const SizedBox(width: 10),
-            ClipOval(
-              child: ColoredBox(
-                color: z.card,
-                child: const SizedBox(
-                  width: 30,
-                  height: 30,
-                  child: _Face(size: 30),
+        color: t.bg,
+        child: CustomPaint(
+          painter: TabbyPainter(t.stripe, reach: 0.42, count: 3, width: 14),
+          child: Row(
+            children: [
+              const SizedBox(width: 10),
+              ClipOval(
+                child: ColoredBox(
+                  color: z.card,
+                  child: const SizedBox(
+                    width: 30,
+                    height: 30,
+                    child: _Face(size: 30),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '陪你刷',
-                    maxLines: 1,
-                    style: Ty.row(
-                      context,
-                    ).copyWith(fontWeight: FontWeight.w700, height: 1.2),
-                  ),
-                  Text(
-                    talkState(v),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Ty.sub(context, color: alarm).copyWith(
-                      fontSize: 11,
-                      height: 1.3,
-                      fontWeight: alarm != null ? FontWeight.w700 : null,
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '陪你刷',
+                      maxLines: 1,
+                      style: Ty.title(
+                        context,
+                        17,
+                        color: t.on,
+                      ).copyWith(height: 1.15),
                     ),
-                  ),
-                ],
+                    Text(
+                      talkState(v),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          Ty.sub(
+                            context,
+                            color: alarm ?? t.on.withValues(alpha: 0.78),
+                          ).copyWith(
+                            fontSize: 11,
+                            height: 1.3,
+                            fontWeight: alarm != null ? FontWeight.w700 : null,
+                          ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            _icon(
-              _more ? Icons.expand_less_rounded : Icons.tune_rounded,
-              '说话方式',
-              () => setState(() => _more = !_more),
-            ),
-            if (widget.onMini != null)
-              _icon(Icons.remove_rounded, '收成小球', () {
-                _node.unfocus();
-                widget.onMini!();
-              }),
-            _icon(Icons.close_rounded, '关掉陪刷', () => widget.onAct('close')),
-            const SizedBox(width: 4),
-          ],
+              _icon(
+                _more ? Icons.expand_less_rounded : Icons.tune_rounded,
+                '说话方式',
+                () => setState(() => _more = !_more),
+              ),
+              if (widget.onMini != null)
+                _icon(Icons.remove_rounded, '收成小球', () {
+                  _node.unfocus();
+                  widget.onMini!();
+                }),
+              _icon(Icons.close_rounded, '关掉陪刷', () => widget.onAct('close')),
+              const SizedBox(width: 4),
+            ],
+          ),
         ),
       ),
     );
@@ -498,11 +511,7 @@ class _TalkPanelState extends State<TalkPanel>
       child: SizedBox(
         width: 40,
         height: 44,
-        child: Icon(
-          i,
-          size: 20,
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
+        child: Icon(i, size: 20, color: headTone(context, context.mz.ai).on),
       ),
     ),
   );
@@ -718,8 +727,13 @@ class _TalkPanelState extends State<TalkPanel>
             margin: const EdgeInsets.fromLTRB(36, 8, 0, 4),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
-              color: z.ai.soft,
-              borderRadius: BorderRadius.circular(Rd.m),
+              color: z.ai.vivid,
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(14),
+                topRight: Radius.circular(14),
+                bottomLeft: Radius.circular(14),
+                bottomRight: Radius.circular(3),
+              ),
             ),
             child: Text.rich(
               TextSpan(
@@ -732,7 +746,7 @@ class _TalkPanelState extends State<TalkPanel>
                         child: Icon(
                           l.look ? Icons.visibility_rounded : Icons.mic_rounded,
                           size: 14,
-                          color: z.ai.ink,
+                          color: z.ai.on,
                           semanticLabel: l.look ? '带着一眼屏幕' : '说的',
                         ),
                       ),
@@ -740,7 +754,7 @@ class _TalkPanelState extends State<TalkPanel>
                   TextSpan(text: l.text),
                 ],
               ),
-              style: Ty.row(context, color: z.ai.ink).copyWith(height: 1.45),
+              style: Ty.row(context, color: z.ai.on).copyWith(height: 1.45),
             ),
           ),
         );
@@ -986,11 +1000,11 @@ class _TalkPanelState extends State<TalkPanel>
         scale: 0.9,
         child: Material(
           color: solid ? Colors.transparent : (hue ?? z.ai).soft,
-          shape: const CircleBorder(),
+          shape: const SlantBorder(radius: 13),
           clipBehavior: Clip.antiAlias,
           child: Ink(
             decoration: solid
-                ? BoxDecoration(gradient: hue?.fill ?? z.candyDeep)
+                ? BoxDecoration(color: hue?.vivid ?? z.fur)
                 : null,
             child: InkWell(
               onTap: onTap,
@@ -1000,7 +1014,7 @@ class _TalkPanelState extends State<TalkPanel>
                 child: Icon(
                   i,
                   size: 21,
-                  color: solid ? Colors.white : (hue ?? z.ai).base,
+                  color: solid ? hue?.on ?? z.onFur : (hue ?? z.ai).base,
                 ),
               ),
             ),

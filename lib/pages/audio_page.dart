@@ -146,7 +146,7 @@ class _AudioPageState extends State<AudioPage> {
     final w = math.min(box.width, 560.0);
     final roomy = box.height >= 640;
     // 控制区大概多高，剩下的给封面和歌词
-    final below = (roomy ? 312.0 : 250.0) + (ts - 1).clamp(0.0, 2.0) * 120;
+    final below = (roomy ? 318.0 : 250.0) + (ts - 1).clamp(0.0, 2.0) * 148;
     final free = math.max(150.0, box.height - 52 - below);
     final peek = free > 270;
     // 横的封面在高屏上裁掉一点两边，画面更撑得住
@@ -376,11 +376,7 @@ class _AudioPageState extends State<AudioPage> {
                   fit: BoxFit.scaleDown,
                   child: Text(
                     '正在听',
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: tone.on,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: Ty.title(context, 17, color: tone.on),
                   ),
                 ),
                 if (n > 1 && cur != null)
@@ -432,25 +428,34 @@ class _AudioPageState extends State<AudioPage> {
                   onTap: cur == null
                       ? null
                       : () => setState(() => _words = true),
-                  child: _swipe(
-                    cur,
-                    tone,
-                    s,
-                    r,
-                    Hero(
-                      tag: nowCoverTag,
-                      // 飞的时候圆角跟着变，影子一起走
-                      flightShuttleBuilder: (_, a, _, _, _) => AnimatedBuilder(
-                        animation: a,
-                        builder: (_, _) => _art(
-                          cur,
-                          tone,
-                          s,
-                          13 + (r - 13) * a.value,
-                          a.value,
-                        ),
+                  // 放着就往前斜，停了站直
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(end: playing ? kSlant : 0),
+                    duration: Duration(milliseconds: still ? 0 : 420),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, k, _) => _swipe(
+                      cur,
+                      tone,
+                      s,
+                      r,
+                      k,
+                      Hero(
+                        tag: nowCoverTag,
+                        // 飞的时候圆角跟着变，影子一起走
+                        flightShuttleBuilder: (_, a, _, _, _) =>
+                            AnimatedBuilder(
+                              animation: a,
+                              builder: (_, _) => _art(
+                                cur,
+                                tone,
+                                s,
+                                13 + (r - 13) * a.value,
+                                a.value,
+                                k,
+                              ),
+                            ),
+                        child: _art(cur, tone, s, r, 1, k),
                       ),
-                      child: _art(cur, tone, s, r, 1),
                     ),
                   ),
                 ),
@@ -489,34 +494,39 @@ class _AudioPageState extends State<AudioPage> {
     );
   }
 
-  /// 封面和它底下那团带颜色的影子
-  Widget _art(AudioEntry? cur, Tone tone, Size s, double r, double glow) =>
-      DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(r),
-          boxShadow: [
-            BoxShadow(
-              color: Color.lerp(
-                tone.accent,
-                Colors.black,
-                tone.dark ? 0.82 : 0.35,
-              )!.withValues(alpha: (tone.dark ? 0.55 : 0.30) * glow),
-              blurRadius: 34,
-              offset: const Offset(0, 16),
-              spreadRadius: -8,
-            ),
-          ],
-        ),
-        child: NowCover(
-          cover: cur?.cover ?? '',
-          tone: tone,
-          radius: r,
-          decode: s.width,
-        ),
-      );
+  /// 封面，和它底下错开一点的那块颜色（像套色没对齐；不用模糊的影子，老手机也不卡）
+  Widget _art(
+    AudioEntry? cur,
+    Tone tone,
+    Size s,
+    double r,
+    double glow,
+    double k,
+  ) => CustomPaint(
+    painter: _OffsetPlate(
+      Color.lerp(tone.bottom, tone.accent, tone.dark ? 0.5 : 0.42)!,
+      Offset(9, 11) * glow,
+      r,
+      k,
+    ),
+    child: NowCover(
+      cover: cur?.cover ?? '',
+      tone: tone,
+      radius: r,
+      slant: k,
+      decode: s.width,
+    ),
+  );
 
   /// 左右划换歌。旁边那两张按真正的播放顺序拿（随机时就是洗好的顺序）
-  Widget _swipe(AudioEntry? cur, Tone tone, Size s, double r, Widget child) {
+  Widget _swipe(
+    AudioEntry? cur,
+    Tone tone,
+    Size s,
+    double r,
+    double k,
+    Widget child,
+  ) {
     final q = _hub.queue;
     if (cur == null || q.length < 2) return child;
     final order = playOrder(p, q.length);
@@ -530,6 +540,7 @@ class _AudioPageState extends State<AudioPage> {
         cover: q[i].cover,
         tone: tone,
         radius: r,
+        slant: k,
         decode: s.width,
       );
     }
@@ -575,7 +586,7 @@ class _AudioPageState extends State<AudioPage> {
         cur?.title ?? '没有在放',
         maxLines: size > 20 ? 2 : 1,
         overflow: TextOverflow.ellipsis,
-        style: serifStyle(size, color: tone.on, height: 1.22),
+        style: Ty.title(context, size, color: tone.on),
       ),
       if ((cur?.artist ?? '').isNotEmpty)
         Padding(
@@ -597,7 +608,7 @@ class _AudioPageState extends State<AudioPage> {
     required bool big,
   }) => Row(
     children: [
-      Expanded(child: _names(tone, cur, big ? 26 : 19)),
+      Expanded(child: _names(tone, cur, big ? 30 : 21)),
       const SizedBox(width: 6),
       if (cur != null)
         LikeButton(
@@ -614,11 +625,7 @@ class _AudioPageState extends State<AudioPage> {
         builder: (context, snap) {
           final pos = snap.data ?? p.position,
               dur = p.duration ?? Duration.zero;
-          final small = TextStyle(
-            color: tone.sub,
-            fontSize: 12,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          );
+          final small = Ty.clock(15, color: tone.sub);
           final d = _drag;
           final line = d == null ? '' : _lyr.at(d);
           return Column(
@@ -635,32 +642,35 @@ class _AudioPageState extends State<AudioPage> {
               ),
               Transform.translate(
                 offset: const Offset(0, -6),
-                child: Row(
-                  children: [
-                    Text(
-                      clock(d ?? pos),
-                      style: d == null
-                          ? small
-                          : small.copyWith(
-                              color: tone.on,
-                              fontWeight: FontWeight.w700,
-                            ),
-                    ),
-                    Expanded(
-                      // 拖的时候，中间告诉你那一刻唱到哪句
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: Text(
-                          line,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: small.copyWith(color: tone.on),
+                child: capText(
+                  max: 1.5,
+                  Row(
+                    children: [
+                      Text(
+                        clock(d ?? pos),
+                        style: d == null
+                            ? small
+                            : small.copyWith(
+                                color: tone.on,
+                                fontWeight: FontWeight.w700,
+                              ),
+                      ),
+                      Expanded(
+                        // 拖的时候，中间告诉你那一刻唱到哪句
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: Text(
+                            line,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: small.copyWith(color: tone.on),
+                          ),
                         ),
                       ),
-                    ),
-                    Text(clock(dur), style: small),
-                  ],
+                      Text(clock(dur), style: small),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -691,8 +701,6 @@ class _AudioPageState extends State<AudioPage> {
                 playing: st.playing,
                 busy: busy,
                 size: orb,
-                color: tone.accent,
-                onColor: tone.onAccent,
                 onTap: _hub.active ? (st.playing ? p.pause : p.play) : null,
               ),
               IconButton(
@@ -727,9 +735,9 @@ class _AudioPageState extends State<AudioPage> {
     Widget cell(Widget c) => Expanded(child: Center(child: c));
     return Container(
       constraints: const BoxConstraints(minHeight: 48),
-      decoration: BoxDecoration(
-        color: dense ? null : tone.chip,
-        borderRadius: BorderRadius.circular(24),
+      decoration: ShapeDecoration(
+        color: dense ? Colors.transparent : tone.chip,
+        shape: const SlantBorder(radius: 16),
       ),
       child: Row(
         children: [
@@ -887,6 +895,21 @@ class _AudioPageState extends State<AudioPage> {
         if (mounted) Navigator.of(this.context).pop();
     }
   }
+}
+
+/// 封面后面错开的那块颜色
+class _OffsetPlate extends CustomPainter {
+  final Color color;
+  final Offset d;
+  final double r, k;
+  const _OffsetPlate(this.color, this.d, this.r, this.k);
+  @override
+  void paint(Canvas canvas, Size s) =>
+      canvas.drawPath(slantPath(d & s, r, k: k), Paint()..color = color);
+
+  @override
+  bool shouldRepaint(_OffsetPlate o) =>
+      o.color != color || o.d != d || o.r != r || o.k != k;
 }
 
 /// 转圈箭头中间写秒数

@@ -93,7 +93,7 @@ class _ShareCardPageState extends State<ShareCardPage> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('分享卡片')),
+      appBar: HueBar((z) => z.music, title: const Text('分享卡片')),
       body: ListView(
         padding: padWide(context, const EdgeInsets.fromLTRB(20, 8, 20, 24)),
         children: [
@@ -205,7 +205,7 @@ class ShareCard extends StatelessWidget {
                   video.title,
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
-                  style: serifStyle(17, color: fg).copyWith(height: 1.4),
+                  style: Ty.title(context, 18, color: fg, height: 1.35),
                 ),
                 if (meta.isNotEmpty) ...[
                   const SizedBox(height: 8),

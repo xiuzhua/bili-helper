@@ -172,7 +172,8 @@ class _DlStatsPageState extends State<DlStatsPage> {
       ),
     );
     return Scaffold(
-      appBar: AppBar(
+      appBar: HueBar(
+        (z) => z.down,
         title: const Text('统计'),
         actions: [
           IconButton(
@@ -183,19 +184,23 @@ class _DlStatsPageState extends State<DlStatsPage> {
         ],
       ),
       body: WideSplit(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         parts: [
           WidePart.left([
-            MzCard(
-              padding: const EdgeInsets.fromLTRB(10, 18, 10, 16),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  num4(mbText(bytes), '流量', z.down),
-                  num4('$files', '下载', z.find),
-                  num4('$coins', '投币', z.study),
-                  num4('$likes', '点赞', z.music),
-                ],
+            HeadLap(
+              (z) => z.down,
+              bite: 40,
+              child: MzCard(
+                padding: const EdgeInsets.fromLTRB(10, 18, 10, 16),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    num4(mbText(bytes), '流量', z.down),
+                    num4('$files', '下载', z.find),
+                    num4('$coins', '投币', z.study),
+                    num4('$likes', '点赞', z.music),
+                  ],
+                ),
               ),
             ),
             const MzSection('最近 14 天', sub: '条是流量；只在本机记，右上角能导出 90 天的表格'),

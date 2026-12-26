@@ -5,6 +5,7 @@ import '../api.dart';
 import '../accounts.dart';
 import '../adapt.dart';
 import '../login_renew.dart';
+import '../ui.dart';
 
 class AccountsPage extends StatefulWidget {
   const AccountsPage({super.key});
@@ -55,7 +56,7 @@ class _AccountsPageState extends State<AccountsPage> {
     final cs = Theme.of(context).colorScheme;
     final list = Accounts.all;
     return Scaffold(
-      appBar: AppBar(title: const Text('切换账号')),
+      appBar: HueBar((z) => z.data, title: const Text('切换账号')),
       body: ListView(
         padding: padWide(context, const EdgeInsets.all(12)),
         children: [

@@ -38,7 +38,8 @@ String wanText(int n) {
   return '$n';
 }
 
-/// 主页：柔光底 + 大字问候 + 搜索条 + 一把扇形票卡（第一张是「现在」：正在听 / 正在下 / 刚下好的）+ 常用入口 + 巡检、数据、日志
+/// 主页：一整块毛色页头（问候 + 倒计时）+ 压在下沿的搜索条 + 一叠横票（第一张是「现在」：正在听 / 正在下 / 刚下好的）
+/// + 三块大入口 + 一排小入口 + 巡检、数据、日志
 class HomeDashboard extends StatefulWidget {
   final NavInfo nav;
   final NavStat? stat;
@@ -130,120 +131,194 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
-    const wk = ['一', '二', '三', '四', '五', '六', '日'];
-    final exam = Gaokao.next();
-    final left = exam == null ? -1 : Gaokao.daysLeft(exam);
     final shell = MzShell.of(context) != null;
     final wide = MediaQuery.sizeOf(context).width >= 720;
-    final hello = Padding(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+    final tone = headTone(context, context.mz.home);
+    final head = MzHead(
+      hue: context.mz.home,
+      reach: wide ? 0.3 : 0.5,
+      over: widget.onSearch == null
+          ? null
+          : Align(
+              alignment: Alignment.centerLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 620),
+                child: _searchPill(context),
+              ),
+            ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            '${greeting(now)}，${nav.uname.ifEmpty('朋友')}',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: Ty.hero(context),
+          MzTopBar(
+            fg: tone.on,
+            middle: widget.middle ?? (shell ? const SizedBox() : null),
+            actions: [
+              ...widget.extra,
+              GlassButton(
+                icon: Icons.tune_rounded,
+                tooltip: '设置',
+                fg: tone.on,
+                onTap: widget.onSettings,
+              ),
+              _face(context),
+            ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            [
-              '${now.month}月${now.day}日 周${wk[now.weekday - 1]}',
-              if (left >= 0) '距${exam!.name}还有 $left 天',
-            ].join(' · '),
-            style: Ty.sub(context).copyWith(fontSize: 13.5),
-          ),
+          _hello(context, tone.on),
         ],
       ),
     );
     final left0 = [
-      hello,
       const OfflineBar(margin: EdgeInsets.fromLTRB(16, 12, 16, 0)),
       const LoginWarnBanner(margin: EdgeInsets.fromLTRB(16, 12, 16, 0)),
-      if (widget.onSearch != null) _searchPill(context),
-      const SizedBox(height: 6),
-      _fan(context),
+      // 宽屏左右两栏，旁边那张票别伸到隔壁去
+      wide ? ClipRect(child: _fan(context)) : _fan(context),
     ];
-    final right = Padding(
+    Widget side(List<Widget> l) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: Sp.page),
-      child: _sheet(context),
+      child: _stack(l),
     );
-    final paper = Theme.of(context).scaffoldBackgroundColor;
-    return Stack(
-      children: [
-        const MzAura(height: 420),
-        RefreshIndicator(
-          onRefresh: widget.onRefresh,
-          edgeOffset: MediaQuery.paddingOf(context).top,
-          child: ListView(
-            controller: _scroll,
-            padding: EdgeInsets.fromLTRB(
-              0,
-              MediaQuery.paddingOf(context).top + 4,
-              0,
-              MediaQuery.paddingOf(context).bottom + 20,
-            ),
-            children: [
-              MzTopBar(
-                middle: widget.middle ?? (shell ? const SizedBox() : null),
-                actions: [
-                  ...widget.extra,
-                  GlassButton(
-                    icon: Icons.tune_rounded,
-                    tooltip: '设置',
-                    onTap: widget.onSettings,
+    return RefreshIndicator(
+      onRefresh: widget.onRefresh,
+      edgeOffset: MediaQuery.paddingOf(context).top,
+      child: ListView(
+        controller: _scroll,
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.paddingOf(context).bottom + 20,
+        ),
+        children: [
+          head,
+          if (wide)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ...left0,
+                      side([
+                        const SizedBox(height: 18),
+                        _shortcuts(context),
+                        const SizedBox(height: 26),
+                        _numbers(context),
+                      ]),
+                    ],
                   ),
-                  _face(context),
+                ),
+                Expanded(
+                  child: side([
+                    const SizedBox(height: 20),
+                    _bento(context),
+                    const SizedBox(height: 16),
+                    _patrolCard(context),
+                    const SizedBox(height: 18),
+                    _logCard(context),
+                  ]),
+                ),
+              ],
+            )
+          else ...[
+            ...left0,
+            side([
+              const SizedBox(height: 14),
+              _bento(context),
+              const SizedBox(height: 12),
+              _shortcuts(context),
+              const SizedBox(height: 16),
+              _patrolCard(context),
+              const SizedBox(height: 24),
+              _numbers(context),
+              const SizedBox(height: 18),
+              _logCard(context),
+            ]),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// 问候 + 右边一个大大的倒计时
+  Widget _hello(BuildContext context, Color on) {
+    final now = DateTime.now();
+    const wk = ['一', '二', '三', '四', '五', '六', '日'];
+    final exam = Gaokao.next();
+    final left = exam == null ? -1 : Gaokao.daysLeft(exam);
+    // 手机横过来高度很宝贵：问候和名字挤成一行，数字也收一收
+    final flat = MediaQuery.sizeOf(context).height < 480;
+    final name = nav.uname.ifEmpty('朋友');
+    return Padding(
+      padding: flat
+          ? const EdgeInsets.fromLTRB(20, 0, 18, 10)
+          : const EdgeInsets.fromLTRB(20, 14, 18, 22),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: capText(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      flat ? '${greeting(now)}，$name' : '${greeting(now)}，',
+                      maxLines: 1,
+                      style: Ty.hero(context, color: on),
+                    ),
+                  ),
+                  if (!flat)
+                    Text(
+                      name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Ty.hero(context, color: on),
+                    ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '${now.month}月${now.day}日 周${wk[now.weekday - 1]}',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: on.withValues(alpha: 0.8),
+                    ),
+                  ),
                 ],
               ),
-              if (wide)
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      // 旁边那张票伸到右栏前淡出，不切一刀
-                      child: ClipRect(
-                        child: Stack(
-                          children: [
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: left0,
-                            ),
-                            Positioned(
-                              top: 200,
-                              bottom: 0,
-                              right: 0,
-                              width: 64,
-                              child: IgnorePointer(
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      colors: [
-                                        paper.withValues(alpha: 0),
-                                        paper,
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    Expanded(child: right),
-                  ],
-                )
-              else ...[
-                ...left0,
-                right,
-              ],
-            ],
+            ),
           ),
-        ),
-      ],
+          if (left >= 0) ...[
+            const SizedBox(width: 12),
+            capText(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      RollingNum(
+                        left,
+                        size: flat || MediaQuery.sizeOf(context).width < 340
+                            ? 50
+                            : 64,
+                        color: on,
+                      ),
+                      const SizedBox(width: 3),
+                      Text('天', style: Ty.title(context, 20, color: on)),
+                    ],
+                  ),
+                  Text(
+                    '距${exam!.name}',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: on.withValues(alpha: 0.8),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -260,7 +335,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
           child: DecoratedBox(
             decoration: ShapeDecoration(
               shape: const EarsBorder(radius: 14, ear: 6),
-              gradient: context.mz.candyDeep,
+              color: context.mz.onFur,
             ),
             child: Padding(
               padding: const EdgeInsets.all(2),
@@ -282,22 +357,21 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final z = context.mz;
     final cs = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+      padding: const EdgeInsets.symmetric(horizontal: 14),
       child: MzPress(
         scale: 0.98,
         onTap: widget.onSearch,
         child: Container(
           constraints: const BoxConstraints(minHeight: 54),
-          padding: const EdgeInsets.fromLTRB(18, 6, 7, 6),
-          decoration: BoxDecoration(
-            color: z.card,
-            borderRadius: BorderRadius.circular(Rd.pill),
-            border: Border.all(color: z.edge),
-            boxShadow: z.raised,
+          padding: const EdgeInsets.fromLTRB(20, 5, 9, 5),
+          decoration: ShapeDecoration(
+            color: z.dark ? cs.surfaceContainerHighest : z.card,
+            shape: const SlantBorder(radius: 15),
+            shadows: z.floating,
           ),
           child: Row(
             children: [
-              Icon(Icons.search_rounded, size: 22, color: cs.primary),
+              Icon(Icons.search_rounded, size: 23, color: cs.onSurface),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -314,16 +388,16 @@ class _HomeDashboardState extends State<HomeDashboard> {
                     scale: 0.9,
                     onTap: widget.onPaste,
                     child: Container(
-                      width: 42,
+                      width: 48,
                       height: 42,
-                      decoration: BoxDecoration(
-                        color: z.find.soft,
-                        shape: BoxShape.circle,
+                      decoration: ShapeDecoration(
+                        color: cs.onSurface,
+                        shape: const SlantBorder(radius: 12),
                       ),
                       child: Icon(
                         Icons.content_paste_go_rounded,
                         size: 20,
-                        color: z.find.base,
+                        color: z.dark ? cs.surface : z.fur,
                       ),
                     ),
                   ),
@@ -347,55 +421,63 @@ class _HomeDashboardState extends State<HomeDashboard> {
       _totalCard(context),
       _patrolPlanCard(context),
     ];
-    const peek = 132.0;
-    return AnimatedBuilder(
-      animation: _scroll,
-      // 往上推时票卡往后退：变小、变淡、慢半拍（视差）
-      builder: (context, child) {
-        if (calm(context)) return child!;
-        final off = _scroll.hasClients ? _scroll.offset.clamp(0.0, 460.0) : 0.0;
-        final t = ((off - 120) / 340).clamp(0.0, 1.0);
-        return Opacity(
-          opacity: 1 - 0.55 * t,
-          child: Transform.translate(
-            offset: Offset(0, t * 60),
-            child: Transform.scale(scale: 1 - 0.07 * t, child: child),
-          ),
-        );
-      },
-      child: Column(
-        children: [
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              // 躲在票后面探头的橘猫
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                child: Align(
-                  alignment: const Alignment(0.12, 0),
-                  child: MzPeek(width: peek, onTap: _poke),
-                ),
+    return LayoutBuilder(
+      builder: (context, c) {
+        final w = (c.maxWidth - 44).clamp(200.0, 440.0);
+        final peek = c.maxWidth < 340 ? 84.0 : 104.0;
+        return AnimatedBuilder(
+          animation: _scroll,
+          // 往上推时票往后退：变小、变淡、慢半拍（视差）
+          builder: (context, child) {
+            if (calm(context)) return child!;
+            final off = _scroll.hasClients
+                ? _scroll.offset.clamp(0.0, 460.0)
+                : 0.0;
+            final t = ((off - 160) / 300).clamp(0.0, 1.0);
+            return Opacity(
+              opacity: 1 - 0.55 * t,
+              child: Transform.translate(
+                offset: Offset(0, t * 40),
+                child: Transform.scale(scale: 1 - 0.05 * t, child: child),
               ),
-              Padding(
-                padding: const EdgeInsets.only(top: peek * 0.64),
-                child: FanCarousel(
-                  cardWidth: 236,
-                  cardHeight: tallFor(context, 252),
-                  onPage: (i) => setState(() => _card = i),
-                  cards: cards,
-                ),
+            );
+          },
+          child: Column(
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  // 趴在票上沿探头的橘猫
+                  Positioned(
+                    top: 4,
+                    right: (c.maxWidth - w) / 2 + 96,
+                    child: MzPeek(width: peek, onTap: _poke),
+                  ),
+                  Padding(
+                    padding: EdgeInsets.only(top: 4 + peek * 0.58),
+                    child: FanCarousel(
+                      flat: true,
+                      cardWidth: w,
+                      cardHeight: tallFor(context, 164),
+                      onPage: (i) => setState(() => _card = i),
+                      cards: cards,
+                    ),
+                  ),
+                  Positioned(
+                    left: (c.maxWidth - w) / 2 + 4,
+                    top: 32,
+                    child: PageDots(count: cards.length, index: _card),
+                  ),
+                ],
               ),
             ],
           ),
-          PageDots(count: cards.length, index: _card),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  /// 彩色票：上半渐变压白字，下半存根放三格小数字
+  /// 彩色票：左边一整块颜色 + 大数字，右边存根放小数字
   Widget _colorTicket(
     BuildContext context, {
     required Hue hue,
@@ -408,87 +490,75 @@ class _HomeDashboardState extends State<HomeDashboard> {
     VoidCallback? onTap,
   }) {
     final z = context.mz;
-    final stub = tallFor(context, 72);
+    const stub = 86.0;
+    final on = hue.on;
     return Ticket(
-      axis: Axis.horizontal,
       cut: -stub,
-      radius: 26,
-      gradient: hue.fill,
+      radius: 22,
+      color: hue.vivid,
+      stripe: hue.stripe,
       stubColor: z.card,
       onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Positioned(
-                  right: -26,
-                  bottom: -30,
-                  child: Icon(
-                    icon,
-                    size: 150,
-                    color: Colors.white.withValues(alpha: 0.13),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
                     children: [
-                      Row(
-                        children: [
-                          Icon(icon, size: 17, color: Colors.white),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const Spacer(),
-                      FittedBox(fit: BoxFit.scaleDown, child: big),
-                      const SizedBox(height: 4),
-                      Text(
-                        sub,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          height: 1.35,
-                          color: Color(0xE6FFFFFF),
+                      Icon(icon, size: 19, color: on),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Ty.title(context, 16, color: on),
                         ),
                       ),
-                      if (bar != null) ...[
-                        const SizedBox(height: 10),
-                        MzBar(
-                          bar,
-                          track: Colors.white.withValues(alpha: 0.26),
-                          gradient: const LinearGradient(
-                            colors: [Color(0xCCFFFFFF), Colors.white],
-                          ),
-                        ),
-                      ],
                     ],
                   ),
-                ),
-              ],
+                  const Spacer(),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: DefaultTextStyle.merge(
+                      style: TextStyle(color: on),
+                      child: big,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    sub,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      height: 1.35,
+                      color: on.withValues(alpha: 0.86),
+                    ),
+                  ),
+                  if (bar != null) ...[
+                    const SizedBox(height: 9),
+                    MzBar(
+                      bar,
+                      height: 8,
+                      track: on.withValues(alpha: 0.2),
+                      color: on,
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
           SizedBox(
-            height: stub,
+            width: stub,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Row(children: cells),
+              padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+              child: Column(children: cells),
             ),
           ),
         ],
@@ -496,26 +566,26 @@ class _HomeDashboardState extends State<HomeDashboard> {
     );
   }
 
-  Widget _whiteNum(num v, {String? suffix, int decimals = 0}) => RollingNum(
-    v,
-    suffix: suffix,
-    decimals: decimals,
-    size: 44,
-    color: Colors.white,
-  );
+  Widget _whiteNum(num v, Hue hue, {String? suffix, int decimals = 0}) =>
+      RollingNum(
+        v,
+        suffix: suffix,
+        decimals: decimals,
+        size: 42,
+        color: hue.on,
+      );
 
   /// 存根区的一格小统计
   Widget _cell(String v, String t) {
     final cs = Theme.of(context).colorScheme;
     return Expanded(
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(v, style: Ty.num(17, color: cs.onSurface)),
+            child: Text(v, style: Ty.num(19, color: cs.onSurface)),
           ),
-          const SizedBox(height: 2),
           Text(
             t,
             maxLines: 1,
@@ -603,138 +673,102 @@ class _HomeDashboardState extends State<HomeDashboard> {
   }) {
     final z = context.mz;
     final cs = Theme.of(context).colorScheme;
-    final stub = tallFor(context, 104);
+    const stub = 74.0;
     final url = httpsImg(cover, '480w_300h_1c');
+    final blank = ColoredBox(
+      color: z.find.vivid,
+      child: Icon(
+        Icons.pets_rounded,
+        size: 60,
+        color: z.find.on.withValues(alpha: 0.3),
+      ),
+    );
     return Ticket(
-      axis: Axis.horizontal,
       cut: -stub,
-      radius: 26,
+      radius: 22,
       color: z.card,
       stubColor: z.card,
       onTap: onTap,
-      child: Column(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                if (url.isEmpty)
-                  DecoratedBox(
-                    decoration: BoxDecoration(gradient: z.candyDeep),
-                    child: Icon(
-                      Icons.pets_rounded,
-                      size: 76,
-                      color: Colors.white.withValues(alpha: 0.28),
+            flex: 45,
+            child: SlantEdge(
+              color: z.card,
+              child: url.isEmpty
+                  ? blank
+                  : Image.network(
+                      url,
+                      fit: BoxFit.cover,
+                      cacheWidth: 480,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, _, _) => blank,
                     ),
-                  )
-                else
-                  Image.network(
-                    url,
-                    fit: BoxFit.cover,
-                    cacheWidth: 720,
-                    gaplessPlayback: true,
-                    errorBuilder: (_, _, _) => DecoratedBox(
-                      decoration: BoxDecoration(gradient: z.candyDeep),
-                    ),
-                  ),
-                const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color(0x59000000), Color(0x00000000)],
-                      stops: [0, 0.55],
-                    ),
-                  ),
-                ),
-                Positioned(
-                  left: 12,
-                  top: 12,
-                  right: 12,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0x8C000000),
-                        borderRadius: BorderRadius.circular(Rd.pill),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (live) ...[
-                            const MzEq(size: 12, color: Colors.white),
-                            const SizedBox(width: 6),
-                          ],
-                          Flexible(
-                            child: Text(
-                              tag,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                height: 1.25,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
             ),
           ),
-          if (bar != null) MzBar(bar, height: 4),
-          SizedBox(
-            height: bar == null ? stub : stub - 4,
+          Expanded(
+            flex: 55,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 10, 14, 10),
-              child: Row(
+              padding: const EdgeInsets.fromLTRB(4, 14, 8, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 15,
-                            height: 1.32,
-                            fontWeight: FontWeight.w700,
-                            color: cs.onSurface,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          sub,
+                  Row(
+                    children: [
+                      if (live) ...[
+                        MzEq(size: 13, color: cs.primary),
+                        const SizedBox(width: 5),
+                      ],
+                      Expanded(
+                        child: Text(
+                          tag,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: Ty.sub(context),
+                          style: Ty.title(context, 14.5, color: cs.primary),
                         ),
-                      ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: bar == null ? 3 : 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 15,
+                        height: 1.32,
+                        fontWeight: FontWeight.w700,
+                        color: cs.onSurface,
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Container(
-                    width: 46,
-                    height: 46,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: z.candyDeep,
-                    ),
-                    child: Icon(icon, size: 24, color: Colors.white),
+                  if (bar != null) ...[
+                    LongCat(bar, height: 34),
+                    const SizedBox(height: 5),
+                  ],
+                  Text(
+                    sub,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Ty.sub(context).copyWith(fontSize: 12),
                   ),
                 ],
+              ),
+            ),
+          ),
+          SizedBox(
+            width: stub,
+            child: Center(
+              child: Container(
+                width: 48,
+                height: 48,
+                decoration: ShapeDecoration(
+                  shape: const SlantBorder(radius: 14),
+                  color: z.fur,
+                ),
+                child: Icon(icon, size: 27, color: z.onFur),
               ),
             ),
           ),
@@ -759,8 +793,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
       icon: Icons.auto_stories_rounded,
       name: '本周学习',
       big: p == null
-          ? Text('还没排', style: serifStyle(36, color: Colors.white))
-          : _whiteNum(d, suffix: ' / $t 节'),
+          ? Text('还没排', style: Ty.title(context, 38, color: Colors.white))
+          : _whiteNum(d, context.mz.study, suffix: ' / $t 节'),
       sub: p == null
           ? '点这里录月考成绩，按弱项排网课'
           : subs.isEmpty
@@ -795,7 +829,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
         hue: context.mz.down,
         icon: Icons.download_rounded,
         name: '任务队列',
-        big: _whiteNum(b.pending, suffix: ' 个待办'),
+        big: _whiteNum(b.pending, context.mz.down, suffix: ' 个待办'),
         sub: b.pending == 0 ? '队列是空的，去挑几个视频吧' : '点开看进度',
         cells: [
           _cell('${b.count(JobState.running)}', '进行中'),
@@ -820,6 +854,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
       ].join(' · '),
       big: _whiteNum(
         nav.money,
+        context.mz.music,
         decimals: nav.money % 1 == 0 ? 0 : 1,
         suffix: ' 硬币',
       ),
@@ -841,20 +876,22 @@ class _HomeDashboardState extends State<HomeDashboard> {
         ? 0
         : [r.login, r.watch, r.share].where((b) => b).length * 5 + r.coinsExp;
     Widget chip(String t, bool ok) => Expanded(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+      child: Row(
         children: [
+          const SizedBox(width: 4),
           Icon(
             ok ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
-            size: 19,
+            size: 17,
             color: ok ? context.mz.down.base : cs.outline,
           ),
-          const SizedBox(height: 3),
-          Text(
-            t,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text(
+              t,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11.5),
+            ),
           ),
         ],
       ),
@@ -864,7 +901,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
       hue: context.mz.find,
       icon: Icons.bolt_rounded,
       name: '今日经验',
-      big: _whiteNum(done, suffix: ' / 65'),
+      big: _whiteNum(done, context.mz.find, suffix: ' / 65'),
       sub: r == null
           ? '还没拿到数据，下拉刷新'
           : done >= 65
@@ -889,7 +926,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
       hue: context.mz.data,
       icon: Icons.emoji_events_rounded,
       name: '累计战绩',
-      big: _whiteNum(st.totalLikes),
+      big: _whiteNum(st.totalLikes, context.mz.data),
       sub: '个赞送出去了',
       cells: [
         _cell(wanText(st.totalCoins), '投币'),
@@ -914,7 +951,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
       hue: context.mz.ai,
       icon: Icons.radar_rounded,
       name: '巡检计划',
-      big: _whiteNum(st.selectedUps.length, suffix: ' 位 UP'),
+      big: _whiteNum(st.selectedUps.length, context.mz.ai, suffix: ' 位 UP'),
       sub: '上次 ${_lastRun.ifEmpty('还没跑过')}',
       cells: [
         _cell('${st.perUp}', '每位视频'),
@@ -927,100 +964,80 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
   // ======================= 下面 =======================
 
-  Widget _sheet(BuildContext context) {
+  /// 一块一块错开着冒出来
+  Widget _stack(List<Widget> l) {
     var k = 0;
-    Widget s(Widget w) => StaggerIn(index: k++, dy: 0.08, child: w);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height: 18),
-        s(_bento(context)),
-        const SizedBox(height: 14),
-        s(_shortcuts(context)),
-        const SizedBox(height: 18),
-        s(_patrolCard(context)),
-        const SizedBox(height: 12),
-        s(_numbers(context)),
-        const SizedBox(height: 12),
-        s(_logCard(context)),
+        for (final w in l)
+          w is SizedBox ? w : StaggerIn(index: k++, dy: 0.08, child: w),
       ],
     );
   }
 
-  /// 听歌（高）+ 学习、专注（矮）
+  /// 三块大的：听歌（带唱片）、学习、专注
   Widget _bento(BuildContext context) {
     final z = context.mz;
     final due = WrongBook.due().length;
-    Widget small(
+    Widget block(
       Hue h,
       IconData icon,
       String t,
       String sub,
       VoidCallback tap,
-    ) => Expanded(
-      child: MzCard(
-        hue: h,
-        radius: 24,
-        onTap: tap,
-        padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    t,
-                    maxLines: 1,
-                    style: Ty.section(context, color: h.ink),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    sub,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      height: 1.3,
-                      color: h.ink.withValues(alpha: 0.78),
-                    ),
-                  ),
-                ],
-              ),
+    ) => MzBlock(
+      hue: h,
+      radius: 18,
+      reach: 0.4,
+      count: 3,
+      onTap: tap,
+      padding: const EdgeInsets.fromLTRB(13, 12, 10, 11),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 25, color: h.on),
+          const Spacer(),
+          Text(t, maxLines: 1, style: Ty.title(context, 20, color: h.on)),
+          Text(
+            sub,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11.5,
+              height: 1.35,
+              color: h.on.withValues(alpha: 0.85),
             ),
-            Icon(icon, size: 30, color: h.base),
-          ],
-        ),
+          ),
+        ],
       ),
     );
     return SizedBox(
-      height: tallFor(context, 170),
+      height: tallFor(context, 118),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(child: _musicTile(context)),
-          const SizedBox(width: 10),
+          Expanded(flex: 46, child: _musicTile(context)),
+          const SizedBox(width: 9),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                small(
-                  z.study,
-                  Icons.school_rounded,
-                  '学习',
-                  due > 0 ? '$due 道错题等你' : '笔记、错题、单词',
-                  _study,
-                ),
-                const SizedBox(height: 10),
-                small(
-                  z.ai,
-                  Icons.center_focus_strong_rounded,
-                  '专注',
-                  '只留网课',
-                  () => showFocusStart(context),
-                ),
-              ],
+            flex: 32,
+            child: block(
+              z.study,
+              Icons.school_rounded,
+              '学习',
+              due > 0 ? '$due 道错题' : '笔记、单词',
+              _study,
+            ),
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            flex: 32,
+            child: block(
+              z.ai,
+              Icons.center_focus_strong_rounded,
+              '专注',
+              '只留网课',
+              () => showFocusStart(context),
             ),
           ),
         ],
@@ -1031,50 +1048,46 @@ class _HomeDashboardState extends State<HomeDashboard> {
   Widget _musicTile(BuildContext context) => ValueListenableBuilder<int>(
     valueListenable: AudioHub.I.changed,
     builder: (context, _, _) {
-      final z = context.mz;
+      final h = context.mz.music;
       final cur = AudioHub.I.active ? AudioHub.I.current : null;
       final n = Music.I.liked.length;
-      return MzCard(
-        gradient: z.music.fill,
-        radius: 24,
+      return MzBlock(
+        hue: h,
+        radius: 18,
+        reach: 0,
         onTap: _music,
         padding: EdgeInsets.zero,
         child: Stack(
           children: [
             // 露出半张的唱片
             Positioned(
-              right: -34,
-              top: 14,
-              child: _Vinyl(cover: cur?.cover ?? '', size: 118),
+              right: -30,
+              top: 8,
+              child: _Vinyl(cover: cur?.cover ?? '', size: 102),
             ),
             Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 11),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (cur != null)
-                    MzEq(
-                      on: AudioHub.I.player.playing,
-                      size: 20,
-                      color: Colors.white,
-                    )
+                    MzEq(on: AudioHub.I.player.playing, size: 22, color: h.on)
                   else
-                    const Icon(
-                      Icons.headphones_rounded,
-                      size: 26,
-                      color: Colors.white,
-                    ),
+                    Icon(Icons.headphones_rounded, size: 25, color: h.on),
                   const Spacer(),
-                  Text('听歌', style: Ty.section(context, color: Colors.white)),
-                  const SizedBox(height: 2),
-                  Text(
-                    cur?.title ?? (n > 0 ? '$n 首喜欢的' : '把视频当歌听'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      height: 1.3,
-                      color: Color(0xE6FFFFFF),
+                  Text('听歌', style: Ty.title(context, 20, color: h.on)),
+                  // 唱片占着右边，字别钻到底下去
+                  Padding(
+                    padding: const EdgeInsets.only(right: 56),
+                    child: Text(
+                      cur?.title ?? (n > 0 ? '$n 首喜欢的' : '把视频当歌听'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        height: 1.35,
+                        color: h.on.withValues(alpha: 0.85),
+                      ),
                     ),
                   ),
                 ],
@@ -1120,7 +1133,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
           (Icons.person_rounded, '我的主页', z.data, _openMe),
         ])
           Expanded(
-            child: IconTile(icon: i, label: t, color: h.base, onTap: f),
+            child: IconTile(icon: i, label: t, hue: h, onTap: f),
           ),
       ],
     );
@@ -1199,28 +1212,24 @@ class _HomeDashboardState extends State<HomeDashboard> {
               scale: 0.9,
               onTap: canRun ? widget.onRun : null,
               child: Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: canRun || Runner.running ? z.ai.fill : null,
-                  color: canRun || Runner.running ? null : z.sunk,
+                width: 54,
+                height: 50,
+                decoration: ShapeDecoration(
+                  shape: const SlantBorder(radius: 14),
+                  color: canRun || Runner.running ? z.fur : z.sunk,
                 ),
                 child: Center(
                   child: Runner.running
                       ? const SizedBox(
                           width: 22,
                           height: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.5,
-                            color: Colors.white,
-                          ),
+                          child: MzLoading(size: 22, color: kNight),
                         )
                       : Icon(
                           Icons.play_arrow_rounded,
                           size: 30,
                           color: canRun
-                              ? Colors.white
+                              ? z.onFur
                               : Theme.of(context).colorScheme.outline,
                         ),
                 ),
@@ -1244,41 +1253,43 @@ class _HomeDashboardState extends State<HomeDashboard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          FittedBox(fit: BoxFit.scaleDown, child: RollingNum(v, size: 26)),
-          const SizedBox(height: 2),
+          FittedBox(fit: BoxFit.scaleDown, child: RollingNum(v, size: 34)),
           Text(t, maxLines: 1, style: Ty.sub(context)),
         ],
       ),
     );
-    return MzCard(
-      radius: 24,
-      padding: const EdgeInsets.fromLTRB(0, 16, 0, 12),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 18),
-            child: Row(
-              children: [
-                n('累计点赞', st.totalLikes),
-                const SizedBox(width: 10),
-                n('累计投币', st.totalCoins),
-                const SizedBox(width: 10),
-                n('累计下载', st.totalDownloads),
-              ],
-            ),
-          ),
-          if (nav.isLogin) ...[
-            const SizedBox(height: 34),
-            ExpRuler(value: nav.level + frac),
-            Text(
-              full
-                  ? '经验 ${groupDigits('${nav.curExp}')} · 已满级'
-                  : '经验 ${groupDigits('${nav.curExp}')} / ${groupDigits('${nav.nextExp}')}',
-              style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
-            ),
-          ],
-        ],
+    Widget slash() => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: CustomPaint(
+        size: const Size(9, 44),
+        painter: SlashPainter(cs.outlineVariant),
       ),
+    );
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Row(
+            children: [
+              n('累计点赞', st.totalLikes),
+              slash(),
+              n('累计投币', st.totalCoins),
+              slash(),
+              n('累计下载', st.totalDownloads),
+            ],
+          ),
+        ),
+        if (nav.isLogin) ...[
+          const SizedBox(height: 40),
+          ExpRuler(value: nav.level + frac),
+          Text(
+            full
+                ? '经验 ${groupDigits('${nav.curExp}')} · 已满级'
+                : '经验 ${groupDigits('${nav.curExp}')} / ${groupDigits('${nav.nextExp}')}',
+            style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+          ),
+        ],
+      ],
     );
   }
 
@@ -1286,9 +1297,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final st = Store.I;
     final cs = Theme.of(context).colorScheme;
     final logs = st.logs.take(_allLogs ? 80 : 3).toList();
-    return MzCard(
-      radius: 24,
-      padding: const EdgeInsets.fromLTRB(18, 8, 8, 14),
+    return Padding(
+      padding: const EdgeInsets.only(left: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1389,7 +1399,7 @@ class _Vinyl extends StatelessWidget {
         dimension: size * 0.42,
         child: cover.isEmpty
             ? DecoratedBox(
-                decoration: BoxDecoration(gradient: context.mz.candy),
+                decoration: BoxDecoration(color: context.mz.fur),
                 child: const Icon(
                   Icons.music_note_rounded,
                   size: 22,

@@ -241,7 +241,7 @@ class _TroublePageState extends State<TroublePage> {
     final z = context.mz;
     final kept = Keep.all;
     return Scaffold(
-      appBar: AppBar(title: const Text('出错记录')),
+      appBar: HueBar((z) => z.data, title: const Text('出错记录')),
       body: ListView(
         padding: padWide(
           context,

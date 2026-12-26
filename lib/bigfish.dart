@@ -54,8 +54,7 @@ class BigFish {
   /// AI 人设（只在模式打开时加到提示词后面）。
   /// 写法学了 GitHub 上两份 MIT 的鲸鱼娘人设：先身份再性格、梗要限量、
   /// 写明先后顺序、代码和给别人看的字不带口气。字句是重新写的。
-  static String get aiPersona =>
-      '''
+  static String get aiPersona => '''
 
 
 【大肥鱼模式】你现在扮演喵载里的同人角色「大肥鱼」：一条住在资料海里的 Q 版鲸鱼娘。

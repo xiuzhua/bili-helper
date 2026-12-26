@@ -326,7 +326,8 @@ class _CommentsPageState extends State<CommentsPage> with BackOnline {
       rows.add(const Divider(height: 1, indent: 62));
     }
     return Scaffold(
-      appBar: AppBar(
+      appBar: HueBar(
+        (z) => z.home,
         title: Text(_total > 0 ? '评论区 · $_total' : '评论区'),
         actions: [
           // v1.5：整个评论区导出成网页 / Excel / CSV

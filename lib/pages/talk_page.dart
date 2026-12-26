@@ -105,11 +105,11 @@ class _TalkPageState extends State<TalkPage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final s = _s ?? const FloatState();
     return Scaffold(
-      appBar: AppBar(title: const Text('陪刷悬浮窗')),
+      appBar: HueBar((z) => z.ai, title: const Text('陪刷悬浮窗')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(Sp.page, Sp.s, Sp.page, 40),
         children: [
-          _hero(context, s),
+          HeadLap((z) => z.ai, child: _hero(context, s)),
           if (!Plat.desktop) ...[const MzSection('权限'), _perms(context, s)],
           const MzSection('用哪个模型'),
           _models(context, s),

@@ -149,7 +149,7 @@ Future<void> addToPlaylistSheet(BuildContext context, List<Song> songs) async {
                       : '把这 ${songs.length} 首加到…',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: serifStyle(21, color: cs.onSurface),
+                  style: Ty.title(context, 21),
                 ),
               ),
               row(
@@ -296,7 +296,7 @@ class _AboutState extends State<_About> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('这首歌的故事', style: serifStyle(21, color: cs.onSurface)),
+                  Text('这首歌的故事', style: Ty.title(context, 21)),
                   const SizedBox(height: 2),
                   Text(
                     widget.song.title,
@@ -363,123 +363,123 @@ class _MiniBar extends StatelessWidget {
     final p = AudioHub.I.player;
     return ToneBuilder(
       cover: cur.cover,
-      builder: (context, tone, _, _) => Center(
-        // 底栏给的高度上限是整页，不写 heightFactor 会把播放条撑满全屏
-        heightFactor: 1,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
-            child: Material(
-              color: tone.top,
-              borderRadius: BorderRadius.circular(20),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () => openAudioPage(context),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque, // 字和字之间的空也能划
-                  onHorizontalDragEnd: (d) {
-                    final v = d.primaryVelocity ?? 0;
-                    if (v < -240 && p.hasNext) p.seekToNext();
-                    if (v > 240 && p.hasPrevious) p.seekToPrevious();
-                  },
-                  child: Stack(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(8, 7, 4, 9),
-                        child: Row(
-                          children: [
-                            SizedBox(
-                              width: 60,
-                              height: 42,
-                              child: HeroMode(
-                                enabled: hero,
-                                child: Hero(
-                                  tag: nowCoverTag,
-                                  child: NowCover(
-                                    cover: cur.cover,
-                                    tone: tone,
-                                    radius: 13,
-                                    decode: 72,
+      builder: (context, tone, _, _) {
+        final z = context.mz;
+        // 一块夜色的斜板，带一点封面的颜色
+        final slab = Color.lerp(kNight, tone.accent, z.dark ? 0.26 : 0.14)!;
+        const on = Colors.white;
+        return Center(
+          // 底栏给的高度上限是整页，不写 heightFactor 会把播放条撑满全屏
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 2, 10, 8),
+              child: Material(
+                color: slab,
+                shape: const SlantBorder(radius: 16),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => openAudioPage(context),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque, // 字和字之间的空也能划
+                    onHorizontalDragEnd: (d) {
+                      final v = d.primaryVelocity ?? 0;
+                      if (v < -240 && p.hasNext) p.seekToNext();
+                      if (v > 240 && p.hasPrevious) p.seekToPrevious();
+                    },
+                    child: Stack(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(13, 7, 8, 9),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 60,
+                                height: 42,
+                                child: HeroMode(
+                                  enabled: hero,
+                                  child: Hero(
+                                    tag: nowCoverTag,
+                                    child: NowCover(
+                                      cover: cur.cover,
+                                      tone: tone,
+                                      radius: 11,
+                                      slant: kSlant,
+                                      decode: 72,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    cur.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: tone.on,
-                                      fontSize: 14.5,
-                                      fontWeight: FontWeight.w600,
-                                      height: 1.25,
-                                    ),
-                                  ),
-                                  if (cur.artist.isNotEmpty)
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
                                     Text(
-                                      cur.artist,
+                                      cur.title,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        color: tone.sub,
-                                        fontSize: 12,
-                                        height: 1.3,
+                                        color: on,
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w600,
+                                        height: 1.25,
                                       ),
                                     ),
-                                ],
+                                    if (cur.artist.isNotEmpty)
+                                      Text(
+                                        cur.artist,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: on.withValues(alpha: 0.72),
+                                          fontSize: 12,
+                                          height: 1.3,
+                                        ),
+                                      ),
+                                  ],
+                                ),
                               ),
-                            ),
-                            IconButton(
-                              tooltip: playing ? '暂停' : '播放',
-                              color: tone.on,
-                              iconSize: 28,
-                              icon: Icon(
-                                playing
-                                    ? Icons.pause_rounded
-                                    : Icons.play_arrow_rounded,
+                              PlayOrb(
+                                playing: playing,
+                                size: 38,
+                                onTap: playing ? p.pause : p.play,
                               ),
-                              onPressed: playing ? p.pause : p.play,
-                            ),
-                            IconButton(
-                              tooltip: '下一首',
-                              color: tone.on,
-                              disabledColor: tone.on.withValues(alpha: 0.32),
-                              icon: const Icon(Icons.skip_next_rounded),
-                              onPressed: p.hasNext ? p.seekToNext : null,
-                            ),
-                          ],
+                              IconButton(
+                                tooltip: '下一首',
+                                color: on,
+                                disabledColor: on.withValues(alpha: 0.3),
+                                icon: const Icon(Icons.skip_next_rounded),
+                                onPressed: p.hasNext ? p.seekToNext : null,
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        height: 2.5,
-                        child: IgnorePointer(child: _MiniLine(tone)),
-                      ),
-                    ],
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          height: 3,
+                          child: IgnorePointer(child: _MiniLine()),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
 
 /// 进度细线。走满一个像素才重画一次
 class _MiniLine extends StatelessWidget {
-  final Tone tone;
-  const _MiniLine(this.tone);
+  const _MiniLine();
 
   @override
   Widget build(BuildContext context) {
@@ -491,11 +491,11 @@ class _MiniLine extends StatelessWidget {
           return t <= 0 ? 0 : (d.inMilliseconds * 400 ~/ t).clamp(0, 400);
         }).distinct(),
         builder: (context, s) => ColoredBox(
-          color: tone.track,
+          color: const Color(0x33FFFFFF),
           child: FractionallySizedBox(
             alignment: Alignment.centerLeft,
             widthFactor: (s.data ?? 0) / 400,
-            child: ColoredBox(color: tone.accent),
+            child: ColoredBox(color: context.mz.fur),
           ),
         ),
       ),
@@ -807,7 +807,6 @@ class _MusicHomePageState extends State<MusicHomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final w = MediaQuery.sizeOf(context).width;
     return Scaffold(
       bottomNavigationBar: const MiniPlayer(),
       body: NowBuilder(
@@ -822,25 +821,17 @@ class _MusicHomePageState extends State<MusicHomePage> {
             onRefresh: () async => _load(),
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
-              child: Stack(
-                children: [
-                  if (first != null)
-                    ToneWash(cover: first.cover, height: 430)
-                  else
-                    MzAura(a: context.mz.music.base),
-                  Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1080),
-                      child: _content(
-                        context,
-                        w > 1080 ? 1080 : w,
-                        first,
-                        cur != null,
-                        playing,
-                      ),
-                    ),
+              child: LayoutBuilder(
+                // 整页一层：滚动时只挪位置，不用一帧帧重画
+                builder: (context, box) => RepaintBoundary(
+                  child: _content(
+                    context,
+                    box.maxWidth,
+                    first,
+                    cur != null,
+                    playing,
                   ),
-                ],
+                ),
               ),
             ),
           );
@@ -851,14 +842,19 @@ class _MusicHomePageState extends State<MusicHomePage> {
 
   Widget _content(
     BuildContext context,
-    double w,
+    double full,
     Song? first,
     bool now,
     bool playing,
   ) {
     final cs = Theme.of(context).colorScheme;
-    final pad = w < 350 ? 14.0 : 20.0;
+    // 大窗口：内容最宽 1080，页头的颜色照样铺满
+    final w = full > 1080 ? 1080.0 : full;
+    final edge = (full - w) / 2;
+    final pad = (w < 350 ? 14.0 : 18.0) + edge;
     final side = EdgeInsets.symmetric(horizontal: pad);
+    final hue = context.mz.music;
+    final on = headTone(context, hue).on;
     final empty =
         _lib.isEmpty && _liked.isEmpty && _pls.every((p) => p.songs.isEmpty);
     final hero = first == null
@@ -889,91 +885,150 @@ class _MusicHomePageState extends State<MusicHomePage> {
       GlassButton(
         icon: Icons.search_rounded,
         tooltip: '按意思搜下过的',
+        fg: on,
         onTap: () => _open(const LocalSearchPage()),
       ),
-      GlassButton(icon: Icons.refresh_rounded, tooltip: '刷新曲库', onTap: _load),
+      GlassButton(
+        icon: Icons.refresh_rounded,
+        tooltip: '刷新曲库',
+        fg: on,
+        onTap: _load,
+      ),
     ];
-    final ask = _ask(context, pad);
+    final wide = w >= 760;
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(height: MediaQuery.paddingOf(context).top + 4),
-        if (MzShell.of(context) != null)
-          MzTopBar(actions: tops)
-        else
-          Padding(
-            padding: const EdgeInsets.fromLTRB(6, 2, 12, 0),
-            child: Row(
-              children: [
-                if (Navigator.canPop(context)) const BackButton(),
-                const Spacer(),
-                for (final a in tops)
-                  Padding(padding: const EdgeInsets.only(left: 8), child: a),
-              ],
-            ),
-          ),
-        Padding(
-          padding: side + const EdgeInsets.only(top: 6),
-          child: Text('听歌区', style: Ty.page(context)),
-        ),
-        if (!empty)
-          Padding(
-            padding: side + const EdgeInsets.only(top: 2),
-            child: Text(
-              _heard > 0
-                  ? Plat.words('${_lib.length} 首在手机里，一共听过 $_heard 次')
-                  : Plat.words('${_lib.length} 首在手机里'),
-              style: TextStyle(
-                fontSize: 13,
-                color: cs.onSurface.withValues(alpha: 0.78),
-              ),
-            ),
-          ),
-        const SizedBox(height: 18),
-        // 宽屏：大卡在左，快捷和点歌在右
-        if (w >= 760 && hero != null)
-          Padding(
-            padding: side,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(flex: 5, child: hero),
-                const SizedBox(width: 18),
-                Expanded(
-                  flex: 6,
-                  child: Column(
+        MzHead(
+          hue: hue,
+          bite: 104,
+          reach: wide ? 0.3 : 0.5,
+          over: hero == null
+              ? null
+              : Padding(
+                  padding: side,
+                  // 宽屏：大卡在左，快捷和点歌在右
+                  child: wide
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(flex: 5, child: hero),
+                            const SizedBox(width: 18),
+                            Expanded(
+                              flex: 6,
+                              child: Column(
+                                children: [
+                                  quick,
+                                  const SizedBox(height: 16),
+                                  _ask(context, 0),
+                                ],
+                              ),
+                            ),
+                          ],
+                        )
+                      : hero,
+                ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (MzShell.of(context) != null)
+                MzTopBar(fg: on, actions: tops)
+              else
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 2, 12, 0),
+                  child: Row(
                     children: [
-                      quick,
-                      const SizedBox(height: 14),
-                      _ask(context, 0),
+                      if (Navigator.canPop(context)) BackButton(color: on),
+                      const Spacer(),
+                      for (final a in tops)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 8),
+                          child: a,
+                        ),
                     ],
                   ),
                 ),
-              ],
-            ),
-          )
-        else ...[
-          if (hero != null)
-            Padding(
-              padding: side + const EdgeInsets.only(bottom: 12),
-              child: hero,
-            ),
-          if (empty)
-            Padding(
-              padding: side,
-              child: MzEmpty(
-                icon: Icons.library_music_outlined,
-                sticker: 'audio',
-                hue: context.mz.music,
-                title: '曲库还是空的',
-                sub:
-                    '下载几首 MP3 就会自动出现在这里；在线的歌可以在视频菜单里点「加到歌单」。\n重装过 App 的话，先到已下载里「从下载目录找回记录」。',
+              Padding(
+                padding: EdgeInsets.fromLTRB(pad + 4, 8, pad + 2, 16),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '听歌区',
+                              style: Ty.hero(context, color: on),
+                            ),
+                          ),
+                          if (!empty)
+                            Text(
+                              _heard > 0 ? '一共听过 $_heard 次' : '想听哪首点哪首',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                color: on.withValues(alpha: 0.82),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (!empty)
+                      capText(
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: [
+                                RollingNum(
+                                  _lib.length,
+                                  size: full < 340 ? 46 : 58,
+                                  color: on,
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  '首',
+                                  style: Ty.title(context, 19, color: on),
+                                ),
+                              ],
+                            ),
+                            Text(
+                              Plat.words('在手机里'),
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                color: on.withValues(alpha: 0.82),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            )
-          else
-            Padding(padding: side, child: quick),
-          const SizedBox(height: 22),
-          ask,
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        if (empty)
+          Padding(
+            padding: side,
+            child: MzEmpty(
+              icon: Icons.library_music_outlined,
+              sticker: 'audio',
+              hue: context.mz.music,
+              title: '曲库还是空的',
+              sub:
+                  '下载几首 MP3 就会自动出现在这里；在线的歌可以在视频菜单里点「加到歌单」。\n重装过 App 的话，先到已下载里「从下载目录找回记录」。',
+            ),
+          ),
+        if (!(wide && hero != null)) ...[
+          if (!empty) Padding(padding: side, child: quick),
+          const SizedBox(height: 18),
+          _ask(context, pad),
         ],
         if (_recent.length > 1) ...[
           MzSection('最近听过', padding: EdgeInsets.fromLTRB(pad, 24, pad, 12)),
@@ -1026,7 +1081,7 @@ class _MusicHomePageState extends State<MusicHomePage> {
             ),
           )
         else
-          Padding(padding: side, child: _grid(context, w - pad * 2)),
+          Padding(padding: side, child: _grid(context, full - pad * 2)),
         if (_mixes.any((m) => m.key != 'liked')) ...[
           MzSection('自动合集', padding: EdgeInsets.fromLTRB(pad, 24, pad, 12)),
           SizedBox(
@@ -1113,7 +1168,7 @@ class _MusicHomePageState extends State<MusicHomePage> {
         icon: Icons.shuffle_rounded,
         title: '随机放全部',
         sub: '${_lib.length} 首随便来',
-        hue: z.music,
+        hue: z.find,
         onTap: _lib.isEmpty
             ? null
             : () => playSongs(context, _lib, mode: PlayMode.shuffle),
@@ -1174,15 +1229,15 @@ class _MusicHomePageState extends State<MusicHomePage> {
               fillColor: context.mz.card,
               contentPadding: const EdgeInsets.symmetric(vertical: 14),
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(99),
+                borderRadius: BorderRadius.circular(16),
                 borderSide: BorderSide(color: context.mz.edge),
               ),
               enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(99),
+                borderRadius: BorderRadius.circular(16),
                 borderSide: BorderSide(color: context.mz.edge),
               ),
               focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(99),
+                borderRadius: BorderRadius.circular(16),
                 borderSide: BorderSide(color: cs.primary, width: 1.5),
               ),
               prefixIcon: Padding(
@@ -1461,14 +1516,15 @@ class _PlaylistPageState extends State<PlaylistPage> {
   Widget build(BuildContext context) {
     final p = _p;
     if (p == null) {
-      return Scaffold(appBar: AppBar(), body: msgView('这个歌单不在了'));
+      return Scaffold(appBar: HueBar((z) => z.music), body: msgView('这个歌单不在了'));
     }
     final cs = Theme.of(context).colorScheme;
     final plays = Music.I.plays;
     final songs = p.sorted(plays);
     if (_edit) {
       return Scaffold(
-        appBar: AppBar(
+        appBar: HueBar(
+          (z) => z.music,
           title: const Text('拖动调整顺序'),
           actions: [
             TextButton(
@@ -1636,11 +1692,15 @@ class _SongsScaffoldState extends State<SongsScaffold> {
 
   @override
   Widget build(BuildContext context) {
-    final bg = Theme.of(context).scaffoldBackgroundColor;
+    final tone = headTone(context, context.mz.music);
     return Scaffold(
       extendBodyBehindAppBar: true,
+      // 滚过页头才出现底色和名字
       appBar: AppBar(
-        backgroundColor: _past ? bg : bg.withValues(alpha: 0),
+        backgroundColor: _past ? tone.bg : tone.bg.withValues(alpha: 0),
+        foregroundColor: tone.on,
+        titleTextStyle: Ty.title(context, 23, color: tone.on),
+        systemOverlayStyle: headBars(context, tone.on),
         title: _past ? Text(widget.title) : null,
         actions: widget.actions,
       ),

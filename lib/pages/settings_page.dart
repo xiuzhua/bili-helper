@@ -280,7 +280,7 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
   Widget _search(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(Sp.page, 2, Sp.page, 10),
+      padding: const EdgeInsets.fromLTRB(Sp.page, 0, Sp.page, 8),
       child: TextField(
         key: const ValueKey('settingsSearch'),
         controller: _q,
@@ -303,11 +303,11 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
           fillColor: context.mz.card,
           contentPadding: const EdgeInsets.symmetric(vertical: 13),
           border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(Rd.pill),
+            borderRadius: BorderRadius.circular(16),
             borderSide: BorderSide(color: context.mz.edge),
           ),
           enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(Rd.pill),
+            borderRadius: BorderRadius.circular(16),
             borderSide: BorderSide(color: context.mz.edge),
           ),
         ),
@@ -326,14 +326,14 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('设置')),
+      appBar: HueBar((z) => z.data, title: const Text('设置')),
       body: LayoutBuilder(
         builder: (context, box) {
           // 宽屏左边列表、右边直接看内容，不用来回进出
           final wide = box.maxWidth >= 840 && _query.isEmpty;
           final list = Column(
             children: [
-              _search(context),
+              HeadLap((z) => z.data, bite: 28, child: _search(context)),
               Expanded(
                 child: ListView(
                   key: const PageStorageKey('settingsHub'),
@@ -383,7 +383,7 @@ class SettingsCategoryPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(cat.label)),
+    appBar: HueBar((z) => z.data, title: Text(cat.label)),
     body: Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 760),
@@ -477,7 +477,7 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         trailing: Container(
           decoration: BoxDecoration(
             color: context.mz.sunk,
-            borderRadius: BorderRadius.circular(Rd.pill),
+            borderRadius: BorderRadius.circular(16),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -546,7 +546,7 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
         color: context.mz.sunk,
-        borderRadius: BorderRadius.circular(Rd.pill),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Text(
         t,

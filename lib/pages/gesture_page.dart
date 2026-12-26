@@ -94,7 +94,7 @@ class _GesturePageState extends State<GesturePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('隔空手势')),
+      appBar: HueBar((z) => z.ai, title: const Text('隔空手势')),
       body: ListenableBuilder(
         listenable: _g,
         builder: (context, _) => ListView(
@@ -103,7 +103,7 @@ class _GesturePageState extends State<GesturePage> {
             const EdgeInsets.fromLTRB(Sp.page, Sp.s, Sp.page, Sp.xl),
           ),
           children: [
-            _stage(context),
+            HeadLap((z) => z.ai, child: _stage(context)),
             const SizedBox(height: Sp.m),
             MzGroup(
               children: [

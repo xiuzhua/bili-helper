@@ -374,7 +374,7 @@ class FocusHome extends StatelessWidget {
               () => _push(
                 context,
                 Scaffold(
-                  appBar: AppBar(title: const Text('买过的课程')),
+                  appBar: HueBar((z) => z.study, title: const Text('买过的课程')),
                   body: const CoursesTab(),
                 ),
               ),
@@ -515,7 +515,8 @@ class _PickCourseFoldersPageState extends State<PickCourseFoldersPage> {
     ];
     final list = [..._all, ...extra];
     return Scaffold(
-      appBar: AppBar(
+      appBar: HueBar(
+        (z) => z.study,
         title: const Text('哪些算网课'),
         actions: [
           TextButton(

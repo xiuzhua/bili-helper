@@ -91,7 +91,7 @@ class _UpRulesPageState extends State<UpRulesPage> {
         .where((s) => UpRules.of(s.mid, s.name, rules) == null)
         .toList();
     return Scaffold(
-      appBar: AppBar(title: const Text('按 UP 主设规则')),
+      appBar: HueBar((z) => z.data, title: const Text('按 UP 主设规则')),
       body: ListView(
         padding: padWide(context, const EdgeInsets.only(bottom: 24)),
         children: [

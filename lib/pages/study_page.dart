@@ -106,7 +106,8 @@ class _StudyPageState extends State<StudyPage> with BackOnline {
     return DefaultTabController(
       length: tabs.length,
       child: Scaffold(
-        appBar: AppBar(
+        appBar: HueBar(
+          (z) => z.study,
           title: Text(
             widget.v.title,
             maxLines: 1,
@@ -197,7 +198,7 @@ class _StudyPageState extends State<StudyPage> with BackOnline {
             context,
             MaterialPageRoute(
               builder: (_) => Scaffold(
-                appBar: AppBar(title: const Text('读板书和 PPT')),
+                appBar: HueBar((z) => z.study, title: const Text('读板书和 PPT')),
                 body: BoardView(s, jump: jump),
               ),
             ),
@@ -868,6 +869,8 @@ ButtonStyle optionStyle(BuildContext context, Color? mark) =>
       alignment: Alignment.centerLeft,
       minimumSize: const Size.fromHeight(52),
       padding: const EdgeInsets.fromLTRB(12, 10, 14, 10),
+      // 选项里有公式和正负号，用正文字，别用斜的标题字
+      textStyle: Theme.of(context).textTheme.bodyLarge,
       backgroundColor: mark == null ? null : washOf(context, mark, 0.1),
       side: BorderSide(
         color: mark?.withValues(alpha: 0.55) ?? context.mz.edge,
@@ -890,9 +893,9 @@ class OptionBadge extends StatelessWidget {
       width: 28,
       height: 28,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: c ?? cs.onSurface.withValues(alpha: 0.06),
+      decoration: ShapeDecoration(
+        shape: const SlantBorder(radius: 8),
+        color: c ?? cs.onSurface.withValues(alpha: 0.08),
       ),
       child: Text(
         letter,
@@ -1368,7 +1371,8 @@ class _WrongBookPageState extends State<WrongBookPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: HueBar(
+        (z) => z.study,
         title: Text(switch (tab) {
           _WrongTab.today => '今天复习（${all.length}）',
           _WrongTab.all => '错题本（${all.length}）',

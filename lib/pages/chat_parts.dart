@@ -403,8 +403,11 @@ class FollowUps extends StatelessWidget {
                   index: i,
                   child: MzPress(
                     child: Material(
-                      color: z.ai.soft,
-                      borderRadius: BorderRadius.circular(rowH / 2),
+                      color: z.card,
+                      shape: SlantBorder(
+                        radius: 12,
+                        side: BorderSide(color: z.edge),
+                      ),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
                         onTap: () {
@@ -429,14 +432,14 @@ class FollowUps extends StatelessWidget {
                                     items[i],
                                     maxLines: 2, // 字号调大、手机窄的时候一行放不下
                                     overflow: TextOverflow.ellipsis,
-                                    style: Ty.row(context, color: z.ai.ink),
+                                    style: Ty.row(context),
                                   ),
                                 ),
                                 const SizedBox(width: 6),
                                 Icon(
                                   Icons.arrow_upward_rounded,
-                                  size: 15,
-                                  color: z.ai.ink,
+                                  size: 17,
+                                  color: z.find.base,
                                 ),
                               ],
                             ),
