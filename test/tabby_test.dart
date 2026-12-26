@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:bili_helper/ui.dart';
 import 'package:bili_helper/pages/study_kit.dart';
+import 'package:bili_helper/adapt.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -101,6 +102,20 @@ void main() {
           }
         }
       }
+    }
+  });
+
+  test('卡片冒出来的先后：一屏里右边和下面的不会比左边和上面的早', () {
+    for (var cols = 1; cols <= 6; cols++) {
+      int at(int r, int c) => CardGridDelegate.popOrder(r * cols + c, cols);
+      for (var r = 0; r < 5; r++) {
+        for (var c = 0; c < cols; c++) {
+          if (c > 0) expect(at(r, c), greaterThan(at(r, c - 1)));
+          if (r > 0) expect(at(r, c), greaterThan(at(r - 1, c)));
+        }
+      }
+      // 后面翻到的行最多等一行的工夫
+      expect(at(9, cols - 1), cols - 1);
     }
   });
 

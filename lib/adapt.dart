@@ -140,6 +140,13 @@ class CardGridDelegate extends SliverGridDelegate {
       ? 4
       : (w >= 576 ? 3 : (w >= 220 ? 2 : 1));
 
+  /// 第 [i] 张卡第几个冒出来：从左上角斜着铺开，右边和下面的不会抢在前面。
+  /// 往下翻才看到的那些行只按左右错开，不用等
+  static int popOrder(int i, int cols) {
+    final row = i ~/ cols;
+    return i % cols + (row < 5 ? row : 0);
+  }
+
   @override
   SliverGridLayout getLayout(SliverConstraints constraints) {
     final w = constraints.crossAxisExtent;

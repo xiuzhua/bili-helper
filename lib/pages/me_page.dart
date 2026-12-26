@@ -700,7 +700,12 @@ class _FeedViewState extends State<FeedView>
                   final v = _shown[i];
                   final on = _sel.contains(v.aid);
                   return StaggerIn(
-                    index: i < 8 ? i : i % 2,
+                    index: CardGridDelegate.popOrder(
+                      i,
+                      CardGridDelegate.colsFor(
+                        MediaQuery.sizeOf(context).width - 24,
+                      ),
+                    ),
                     child: VideoCard(
                       v,
                       showUp: widget.showUp,
