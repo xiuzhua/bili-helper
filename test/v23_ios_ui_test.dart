@@ -656,13 +656,28 @@ void main() {
     await _close(t);
   }, variant: _ios);
 
+  testWidgets('收键盘的动画冲过头、键盘高度是负数：输入条照样画得出来', (t) async {
+    _screen(t, 393, 852, const EdgeInsets.only(top: 59, bottom: 34));
+    await t.pumpWidget(
+      _app(
+        Scaffold(
+          body: const SizedBox.expand(),
+          bottomNavigationBar: Composer(onSubmit: (_) {}),
+        ),
+      ),
+    );
+    for (final h in [336.0, 12.0, -3.5, 0.0]) {
+      t.view.viewInsets = FakeViewPadding(bottom: h);
+      await t.pump();
+      expect(t.takeException(), isNull, reason: '键盘高 $h');
+    }
+  }, variant: _ios);
+
   testWidgets('往上滚以后，状态栏那条有底色；滚回去就收起来；安卓没有', (t) async {
     final top = find.byType(TopStrip);
     double seen() => t
         .widget<AnimatedOpacity>(
-          find
-              .descendant(of: top, matching: find.byType(AnimatedOpacity))
-              .last,
+          find.descendant(of: top, matching: find.byType(AnimatedOpacity)).last,
         )
         .opacity;
     _screen(t, 320, 568, const EdgeInsets.only(top: 20));
@@ -689,9 +704,18 @@ void main() {
     expect(seen(), 0);
     Plat.ios = false;
     await t.pumpWidget(
-      _app(Scaffold(body: Builder(builder: (c) => TopStrip(hue: c.mz.home, child: const Text('安卓'))))),
+      _app(
+        Scaffold(
+          body: Builder(
+            builder: (c) => TopStrip(hue: c.mz.home, child: const Text('安卓')),
+          ),
+        ),
+      ),
     );
-    expect(find.descendant(of: top, matching: find.byType(Stack)), findsNothing);
+    expect(
+      find.descendant(of: top, matching: find.byType(Stack)),
+      findsNothing,
+    );
   }, variant: _ios);
 
   group('设置', () {

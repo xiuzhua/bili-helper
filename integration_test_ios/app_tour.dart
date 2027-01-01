@@ -43,6 +43,7 @@ import 'package:bili_helper/pages/theme_page.dart';
 import 'package:bili_helper/pages/trouble_page.dart';
 import 'package:bili_helper/pages/update_page.dart';
 import 'package:bili_helper/pages/words_page.dart';
+import 'package:bili_helper/store.dart';
 import 'package:bili_helper/third_party/just_audio_bg.dart' show MediaItem;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -157,7 +158,8 @@ Future<void> main() async {
         // 同一个毛病每一帧都会报，记一次就够
         final l = net ? _notes : _bad;
         final line = '界面出错：$s（${d.context ?? ''}）';
-        if (!l.contains(line)) l.add(line);
+        if (l.contains(line)) return;
+        l.add(line);
         unawaited(_say('${net ? '△' : '✗'} $line\n${d.stack}'));
         old?.call(d);
       };
@@ -743,10 +745,19 @@ Future<void> _online() async {
               ])
               .catchError((Object e) => errs.add('$e')),
         );
-        final ok = await _until(
-          () => p.position.inMilliseconds > 3000,
-          sec: 30,
+        // 播放器里可能还是刚才那段测试音频，等换成这一首再看
+        final ready = await _until(
+          () =>
+              AudioHub.I.current?.id == x.bvid &&
+              (p.duration ?? Duration.zero) > const Duration(seconds: 10),
+          sec: 40,
         );
+        final ok =
+            ready &&
+            await _until(
+              () => p.position > const Duration(seconds: 3),
+              sec: 30,
+            );
         await _say(
           '声音总长 ${p.duration}，应该是 ${sec(x)} 秒；地址 '
           '${(p.audioSource as dynamic)?.runtimeType}；出过的错 $errs',
@@ -765,7 +776,9 @@ Future<void> _online() async {
         await _shot('B站 在线听');
         _nav.popUntil((r) => r.isFirst);
         await AudioHub.I.stop();
-        return !ok
+        return !ready
+            ? '40 秒没换上这一首：${AudioHub.I.current?.title}，$errs'
+            : !ok
             ? '30 秒只走到 ${p.position}'
             : on
             ? null
@@ -775,12 +788,14 @@ Future<void> _online() async {
       }
     },
     soft: true,
-    sec: 90,
+    sec: 130,
   );
 
   await _check(
     'B站 下载视频',
     () async {
+      // 头一次下载会问「允许通知吗」，模拟器上没人点，会一直盖着喵载
+      Store.I.dlNotify = false;
       Batch.I.add([x], JobKind.video);
       final j = Batch.I.jobs.lastWhere((j) => j.v.bvid == x.bvid);
       await _wait(1500);
