@@ -712,6 +712,65 @@ SystemUiOverlayStyle headBars(BuildContext context, Color on) => SysBars.style(
   nav: context.mz.card,
 );
 
+/// iPhone 的标签页往上滚时，状态栏那一条留一道页头的颜色，字不从时间和刘海底下穿过去。
+/// 安卓、电脑上什么都不加
+class TopStrip extends StatefulWidget {
+  final Hue hue;
+  final Widget child;
+  const TopStrip({super.key, required this.hue, required this.child});
+
+  @override
+  State<TopStrip> createState() => _TopStripState();
+}
+
+class _TopStripState extends State<TopStrip> {
+  bool _on = false;
+
+  bool _scroll(ScrollNotification n) {
+    if (n.depth != 0 || n.metrics.axis != Axis.vertical) return false;
+    final v = n.metrics.pixels > 6;
+    if (v == _on) return false;
+    _on = v;
+    // 有时是排版中途来的，等这一帧画完再改
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!Plat.ios) return widget.child;
+    final t = headTone(context, widget.hue);
+    return Stack(
+      children: [
+        NotificationListener<ScrollNotification>(
+          onNotification: _scroll,
+          child: widget.child,
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          height: MediaQuery.paddingOf(context).top,
+          child: IgnorePointer(
+            child: AnimatedOpacity(
+              opacity: _on ? 1 : 0,
+              duration: calm(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 160),
+              child: AnnotatedRegion<SystemUiOverlayStyle>(
+                value: headBars(context, t.on),
+                child: ColoredBox(color: t.bg),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// 页头：从屏幕顶上铺下来的一整块，右边伸进来几道虎斑，像猫的背。
 /// 一页最多一个。[over] 是压在下沿上的东西（搜索条、第一张卡），一半在里一半在外
 class MzHead extends StatelessWidget {

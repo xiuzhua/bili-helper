@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'package:path_provider/path_provider.dart';
 
+import '../plat.dart';
 import '../api.dart';
 import '../store.dart';
 import '../ui.dart';
@@ -197,8 +198,11 @@ class _DlStatsPageState extends State<DlStatsPage> {
                   children: [
                     num4(mbText(bytes), '流量', z.down),
                     num4('$files', '下载', z.find),
-                    num4('$coins', '投币', z.study),
-                    num4('$likes', '点赞', z.music),
+                    // 电脑版、iPhone 版没有批量点赞投币，这两个永远是 0
+                    if (!Plat.noBulk || coins + likes > 0) ...[
+                      num4('$coins', '投币', z.study),
+                      num4('$likes', '点赞', z.music),
+                    ],
                   ],
                 ),
               ),

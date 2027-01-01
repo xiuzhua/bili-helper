@@ -34,7 +34,11 @@ class Plat {
 
   /// 提示里的手机话换成电脑话：长按 → 右键，手机里 → 电脑里；iPhone 上只换指名道姓的那句
   static String words(String s) => !desktop
-      ? (ios ? s.replaceAll('这台手机', '这台 iPhone') : s)
+      ? (ios
+            ? s
+                  .replaceAll(RegExp('这台手机(?=[一-龥])'), '这台 iPhone ')
+                  .replaceAll('这台手机', '这台 iPhone')
+            : s)
       : s
             .replaceAll('长按', '右键')
             .replaceAll('这台手机', '这台电脑')

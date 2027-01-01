@@ -9,6 +9,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:bili_helper/api.dart';
 import 'package:bili_helper/batch.dart';
 import 'package:bili_helper/ff.dart';
 import 'package:bili_helper/gesture/hand_frame.dart';
@@ -304,9 +305,9 @@ Future<void> _tour(LiveWidgetController t) async {
   await _wait(1500);
   await _shot('横屏-设置');
   _nav.popUntil((r) => r.isFirst);
+  // 后面都竖着走。放开以后模拟器会自己又横回去，真手机才看手里怎么拿
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   await _wait(2500);
-  await SystemChrome.setPreferredOrientations([]);
 
   await _ask('/ui?appearance=dark');
   await _wait(2000);
@@ -323,6 +324,7 @@ Future<void> _tour(LiveWidgetController t) async {
 
   await _system();
   final video = await _media(t);
+  await _online();
 
   // 切出去再回来
   await _check('切到别的 App 再回来', () async {
@@ -447,7 +449,9 @@ Future<void> _system() async {
     final n = await call<int>('clipCount');
     final h = await call<bool>('clipHint');
     await _say('剪贴板第 $n 版，像链接：$h');
-    await _ask('/paste?s=${Uri.encodeQueryComponent('看 https://b23.tv/abcdefg')}');
+    await _ask(
+      '/paste?s=${Uri.encodeQueryComponent('看 https://b23.tv/abcdefg')}',
+    );
     await _wait(1500);
     final n2 = await call<int>('clipCount');
     final h2 = await call<bool>('clipHint');
@@ -479,9 +483,11 @@ Future<void> _system() async {
       'tel:10086',
       '',
     ]) {
-      if ('${await call<String>('openLink', {'url': u})}'.isEmpty) return '放行了 $u';
+      if ('${await call<String>('openLink', {'url': u})}'.isEmpty)
+        return '放行了 $u';
     }
-    if (await call<bool>('biliConfirm', {'url': 'https://evil.com/'}) != false) {
+    if (await call<bool>('biliConfirm', {'url': 'https://evil.com/'}) !=
+        false) {
       return '确认页放行了别的网站';
     }
     final b = await call<bool>('biliConfirm', {
@@ -501,29 +507,34 @@ Future<void> _system() async {
     await _say('相机 ${await Permission.camera.status}，相册 $s');
     return s.isGranted ? null : '$s';
   });
-  await _check('手机自带朗读', () async {
-    final s = await _native.invokeMapMethod<String, Object?>('ttsStatus');
-    await _say('朗读 $s');
-    final dir = (await getTemporaryDirectory()).path;
-    final sec = <double>[];
-    for (final rate in [1.0, 0.6, 1.5, 2.0]) {
-      final p = '$dir/读$rate.wav';
-      final ok = await call<bool>('ttsToFile', {
-        'text': '今天先背二十个单词，再做一道物理大题。做完了就早点睡觉。',
-        'path': p,
-        'rate': rate,
-        'pitch': 1.0,
-      });
-      if (ok != true) return '$rate 倍没读出来';
-      final d = await Ff.duration(p) ?? 0;
-      await _say('$rate 倍：$d 秒，${File(p).lengthSync()} 字节');
-      sec.add(d);
-    }
-    await _say(
-      '实际快慢：${[for (final d in sec) (sec.first / d).toStringAsFixed(2)]}',
-    );
-    return sec.first > 2 ? null : '太短：$sec';
-  }, soft: true, sec: 240);
+  await _check(
+    '手机自带朗读',
+    () async {
+      final s = await _native.invokeMapMethod<String, Object?>('ttsStatus');
+      await _say('朗读 $s');
+      final dir = (await getTemporaryDirectory()).path;
+      final sec = <double>[];
+      for (final rate in [1.0, 0.6, 1.5, 2.0]) {
+        final p = '$dir/读$rate.wav';
+        final ok = await call<bool>('ttsToFile', {
+          'text': '今天先背二十个单词，再做一道物理大题。做完了就早点睡觉。',
+          'path': p,
+          'rate': rate,
+          'pitch': 1.0,
+        });
+        if (ok != true) return '$rate 倍没读出来';
+        final d = await Ff.duration(p) ?? 0;
+        await _say('$rate 倍：$d 秒，${File(p).lengthSync()} 字节');
+        sec.add(d);
+      }
+      await _say(
+        '实际快慢：${[for (final d in sec) (sec.first / d).toStringAsFixed(2)]}',
+      );
+      return sec.first > 2 ? null : '太短：$sec';
+    },
+    soft: true,
+    sec: 240,
+  );
   await _check('认手的模型能用', () async {
     final w = HandWorker();
     await w.open();
@@ -663,4 +674,144 @@ Future<String> _media(LiveWidgetController t) async {
     return b == '' ? null : '图片：$b';
   });
   return mp4;
+}
+
+/// 真的去 B站 放一个、听一个、下一个（不登录，挑首页推荐里最短的）。
+/// 网不通、B站 不给都不算喵载错，所以只记不算
+Future<void> _online() async {
+  VideoItem? v;
+  var cid = 0;
+  int sec(VideoItem x) =>
+      x.duration.split(':').fold(0, (a, b) => a * 60 + (int.tryParse(b) ?? 0));
+  await _check('B站 找个短视频', () async {
+    final all = [
+      for (var i = 1; i < 4; i++) ...await BiliApi.I.recommend(i),
+    ].where((x) => x.bvid.isNotEmpty && sec(x) >= 20).toList();
+    if (all.isEmpty) return '推荐是空的';
+    all.sort((a, b) => sec(a).compareTo(sec(b)));
+    v = all.first;
+    cid = (await BiliApi.I.videoDetail(bvid: v!.bvid)).pages.first.cid;
+    await _say('挑的是 ${v!.bvid}，${v!.duration}');
+    return null;
+  }, soft: true);
+  final x = v;
+  if (x == null) return;
+
+  await _check('B站 在线放', () async {
+    unawaited(
+      _nav.push(MaterialPageRoute<void>(builder: (_) => PlayerPage.online(x))),
+    );
+    VideoPlayerController? c() {
+      for (final e in find.byType(VideoPlayer).evaluate()) {
+        return (e.widget as VideoPlayer).controller;
+      }
+      return null;
+    }
+
+    final ok = await _until(
+      () => (c()?.value.position.inMilliseconds ?? 0) > 2000,
+      sec: 30,
+    );
+    await _shot('B站 在线放');
+    final at = c()?.value.position;
+    _nav.popUntil((r) => r.isFirst);
+    await _wait(800);
+    return ok ? null : '30 秒只走到 $at';
+  }, soft: true);
+
+  await _check(
+    'B站 在线听',
+    () async {
+      final p = AudioHub.I.player;
+      final errs = <String>[];
+      final sub = p.playbackEventStream.listen(
+        (_) {},
+        onError: (Object e) => errs.add('$e'),
+      );
+      try {
+        unawaited(
+          AudioHub.I
+              .play([
+                AudioEntry(
+                  id: x.bvid,
+                  title: x.title,
+                  artist: x.upName,
+                  cover: x.cover,
+                  bvid: x.bvid,
+                  cid: cid,
+                ),
+              ])
+              .catchError((Object e) => errs.add('$e')),
+        );
+        final ok = await _until(
+          () => p.position.inMilliseconds > 3000,
+          sec: 30,
+        );
+        await _say(
+          '声音总长 ${p.duration}，应该是 ${sec(x)} 秒；地址 '
+          '${(p.audioSource as dynamic)?.runtimeType}；出过的错 $errs',
+        );
+        // 往后跳一截，还接得上
+        final to = Duration(seconds: sec(x) ~/ 2);
+        await p.seek(to);
+        final on = await _until(
+          () => p.position > to + const Duration(seconds: 2),
+          sec: 20,
+        );
+        unawaited(
+          _nav.push(MaterialPageRoute<void>(builder: (_) => const AudioPage())),
+        );
+        await _wait(2500);
+        await _shot('B站 在线听');
+        _nav.popUntil((r) => r.isFirst);
+        await AudioHub.I.stop();
+        return !ok
+            ? '30 秒只走到 ${p.position}'
+            : on
+            ? null
+            : '跳到一半以后不走了';
+      } finally {
+        await sub.cancel();
+      }
+    },
+    soft: true,
+    sec: 90,
+  );
+
+  await _check(
+    'B站 下载视频',
+    () async {
+      Batch.I.add([x], JobKind.video);
+      final j = Batch.I.jobs.lastWhere((j) => j.v.bvid == x.bvid);
+      await _wait(1500);
+      unawaited(
+        _nav.push(
+          MaterialPageRoute<void>(builder: (_) => const DownloadsPage()),
+        ),
+      );
+      final ok = await _until(() => j.finished, sec: 120);
+      await _wait(1500);
+      await _shot('B站 下好了');
+      _nav.popUntil((r) => r.isFirst);
+      await _say('${j.state} ${j.msg} ${j.files}');
+      if (!ok || j.state != JobState.done) return '没下完：${j.state} ${j.msg}';
+      final f = j.files.firstWhere((f) => f.endsWith('.mp4'));
+      await _say('${await File(f).length()} 字节，${await Ff.duration(f)} 秒');
+      final c = VideoPlayerController.file(File(f));
+      try {
+        await c.initialize();
+        await c.play();
+        return await _until(
+              () => c.value.position.inMilliseconds > 1000,
+              sec: 15,
+            )
+            ? null
+            : '下好了但放不了：${c.value.errorDescription}';
+      } finally {
+        await c.dispose();
+      }
+    },
+    soft: true,
+    sec: 160,
+  );
 }

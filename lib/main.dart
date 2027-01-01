@@ -575,9 +575,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       builder: (ctx) => AlertDialog(
         scrollable: true,
         title: const Text('刚才复制的像是个链接'),
-        content: const Text(
-          '要看看是不是 B站 的吗？\n\n点「看看」以后，系统会问能不能粘贴，点「允许粘贴」就行。',
-        ),
+        content: const Text('要看看是不是 B站 的吗？\n\n点「看看」以后，系统会问能不能粘贴，点「允许粘贴」就行。'),
         actions: [
           TextButton(
             onPressed: () {
@@ -1149,36 +1147,57 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                             ),
                           ],
                         )
-                      : HomeDashboard(
-                          nav: _nav!,
-                          stat: _stat,
-                          reward: _reward,
-                          status: _status,
-                          onRefresh: _refreshNav,
-                          onRun: _run,
-                          onSettings: _openSettings,
-                          onTab: _setTab,
-                          onLogs: () => setState(() {}),
-                          onSearch: _openSearch,
-                          onPaste: _pasteOpen,
-                          middle: _modeTitle(context),
-                          extra: [if (_guest) _loginButton()],
+                      : TopStrip(
+                          hue: context.mz.home,
+                          child: HomeDashboard(
+                            nav: _nav!,
+                            stat: _stat,
+                            reward: _reward,
+                            status: _status,
+                            onRefresh: _refreshNav,
+                            onRun: _run,
+                            onSettings: _openSettings,
+                            onTab: _setTab,
+                            onLogs: () => setState(() {}),
+                            onSearch: _openSearch,
+                            onPaste: _pasteOpen,
+                            middle: _modeTitle(context),
+                            extra: [if (_guest) _loginButton()],
+                          ),
                         ),
                 ),
                 tab(
                   1,
                   () => StudyFocus.I.upsHidden
                       ? _focusHidden(context, 'UP 主和动态')
-                      : UpsTab(
-                          myMid: _nav!.mid,
-                          onGoTasks: goTasks,
-                          onSettings: _openSettings,
+                      : TopStrip(
+                          hue: context.mz.home,
+                          child: UpsTab(
+                            myMid: _nav!.mid,
+                            onGoTasks: goTasks,
+                            onSettings: _openSettings,
+                          ),
                         ),
                 ),
                 tab(2, () => DiscoverTab(myMid: _nav!.mid, onGoTasks: goTasks)),
-                tab(3, () => const TasksTab()),
-                tab(_musicTab, () => const MusicHomePage()),
-                tab(_studyTab, () => const NotebooksPage()),
+                tab(
+                  3,
+                  () => TopStrip(hue: context.mz.down, child: const TasksTab()),
+                ),
+                tab(
+                  _musicTab,
+                  () => TopStrip(
+                    hue: context.mz.music,
+                    child: const MusicHomePage(),
+                  ),
+                ),
+                tab(
+                  _studyTab,
+                  () => TopStrip(
+                    hue: context.mz.study,
+                    child: const NotebooksPage(),
+                  ),
+                ),
               ],
             ),
           ),
@@ -1372,10 +1391,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final t = d?.text?.trim() ?? '';
     if (!mounted) return;
     if (t.isEmpty) {
-      toast(
-        context,
-        Plat.ios ? '没读到东西：剪贴板是空的，或者刚才没允许粘贴' : '剪贴板是空的，先去复制一个链接',
-      );
+      toast(context, Plat.ios ? '没读到东西：剪贴板是空的，或者刚才没允许粘贴' : '剪贴板是空的，先去复制一个链接');
       return;
     }
     final link = parseShare(t).isNotEmpty || pgcIdsOf(t) != null;

@@ -22,7 +22,8 @@ final class MiaoSpeech: @unchecked Sendable {
   private static func speed(_ m: Double) -> Float {
     let base = AVSpeechUtteranceDefaultSpeechRate
     let x = Float(min(3, max(0.3, m)))
-    let v = x <= 1 ? base * x : base + (x - 1) * 0.1
+    // 在模拟器里量过：0.5 是原速，往上每加 0.06 快三成多，往下慢得少，所以两头的斜度不一样
+    let v = x <= 1 ? base - (1 - x) * 0.87 : base + (x - 1) * 0.17
     return min(AVSpeechUtteranceMaximumSpeechRate, max(AVSpeechUtteranceMinimumSpeechRate, v))
   }
 

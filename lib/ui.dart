@@ -1075,6 +1075,9 @@ class _FanCarouselState extends State<FanCarousel>
                   Positioned.fill(
                     child: HDrag(
                       child: PageView.builder(
+                        // 横过来以后卡片占的宽度变了，要换控制器。整个换新的，
+                        // 不然旧的在排版中途喊一声「位置变了」，会报错
+                        key: ObjectKey(pc),
                         controller: pc,
                         clipBehavior: Clip.none,
                         physics: const BouncingScrollPhysics(),

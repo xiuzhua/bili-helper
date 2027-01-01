@@ -645,6 +645,55 @@ void main() {
     }, variant: _ios);
   }
 
+  testWidgets('主页开着时横过来再竖回去：换控制器不报错', (t) async {
+    _screen(t, 375, 667, const EdgeInsets.only(top: 20));
+    await _shell(t);
+    for (final (w, h) in [(667.0, 375.0), (375.0, 667.0), (320.0, 568.0)]) {
+      t.view.physicalSize = Size(w, h) * t.view.devicePixelRatio;
+      await _some(t);
+      expect(t.takeException(), isNull, reason: '$w × $h');
+    }
+    await _close(t);
+  }, variant: _ios);
+
+  testWidgets('往上滚以后，状态栏那条有底色；滚回去就收起来；安卓没有', (t) async {
+    final top = find.byType(TopStrip);
+    double seen() => t
+        .widget<AnimatedOpacity>(
+          find
+              .descendant(of: top, matching: find.byType(AnimatedOpacity))
+              .last,
+        )
+        .opacity;
+    _screen(t, 320, 568, const EdgeInsets.only(top: 20));
+    await t.pumpWidget(
+      _app(
+        Scaffold(
+          body: Builder(
+            builder: (c) => TopStrip(
+              hue: c.mz.home,
+              child: ListView(
+                children: [for (var i = 0; i < 40; i++) Text('第 $i 行')],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(seen(), 0);
+    await t.drag(find.byType(ListView), const Offset(0, -200));
+    await _some(t);
+    expect(seen(), 1);
+    await t.drag(find.byType(ListView), const Offset(0, 400));
+    await _some(t);
+    expect(seen(), 0);
+    Plat.ios = false;
+    await t.pumpWidget(
+      _app(Scaffold(body: Builder(builder: (c) => TopStrip(hue: c.mz.home, child: const Text('安卓'))))),
+    );
+    expect(find.descendant(of: top, matching: find.byType(Stack)), findsNothing);
+  }, variant: _ios);
+
   group('设置', () {
     testWidgets('没有「自动化」那一类，有「iPhone 版的不同」，点得开', (t) async {
       _screen(t, 393, 1900, const EdgeInsets.only(top: 59, bottom: 34));
