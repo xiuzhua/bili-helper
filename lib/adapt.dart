@@ -35,18 +35,15 @@ double tallFor(BuildContext context, double h) =>
 bool wideLayout(Size s, {required bool desktop}) =>
     desktop ? s.width >= 900 : s.width >= 840 && s.height >= 480;
 
-/// iPhone 收键盘时动画会冲过头，键盘高度有一瞬间是负数，
-/// 拿它当边距就会报错、整块画不出来。负的一律当 0
-MediaQueryData keyboardSane(MediaQueryData m) => m.viewInsets.isNonNegative
-    ? m
-    : m.copyWith(
-        viewInsets:
-            m.viewInsets.clamp(
-                  EdgeInsets.zero,
-                  const EdgeInsets.all(double.infinity),
-                )
-                as EdgeInsets,
-      );
+/// iPhone 卡的时候，键盘动画有一瞬间会算错：高度是负的，或者大得离谱。
+/// 拿它排版就会报错、整块画不出来，所以最少当 0，最多当整个屏幕那么高
+MediaQueryData keyboardSane(MediaQueryData m) {
+  final b = m.viewInsets.bottom;
+  final ok = b.clamp(0.0, math.max(0.0, m.size.height)).toDouble();
+  return b == ok
+      ? m
+      : m.copyWith(viewInsets: m.viewInsets.copyWith(bottom: ok));
+}
 
 /// 横屏时左右的刘海、挖孔、三键导航条：整个 App 往里让。
 /// 看视频、看大图、玩小游戏要铺满，用 [hold] / [release] 临时关掉

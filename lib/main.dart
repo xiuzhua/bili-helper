@@ -1304,62 +1304,74 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       builder: (ctx) {
         void to(String s) => Navigator.pop(ctx, s);
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-              child: Text('想找什么？', style: Ty.card(ctx)),
-            ),
-            HDrag(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(16, 2, 8, 6),
-                child: Row(
-                  children: [
-                    for (final (k, i, t, h) in [
-                      (
-                        '\u0000ups',
-                        Icons.people_alt_rounded,
-                        'UP 主',
-                        ctx.mz.music,
-                      ),
-                      (
-                        '\u0000dl',
-                        Icons.folder_special_rounded,
-                        '已下载',
-                        ctx.mz.down,
-                      ),
-                      (
-                        '\u0000assist',
-                        Icons.auto_awesome_rounded,
-                        'AI 工具箱',
-                        ctx.mz.ai,
-                      ),
-                      (
-                        '\u0000focus',
-                        Icons.center_focus_strong_rounded,
-                        '专注',
-                        ctx.mz.study,
-                      ),
-                    ])
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: MzChip(t, icon: i, hue: h, onTap: () => to(k)),
-                      ),
-                  ],
+        // 手机横过来时键盘上面剩不了多高，放不下就能滚，不挤爆
+        return Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                  child: Text('想找什么？', style: Ty.card(ctx)),
                 ),
-              ),
+                HDrag(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.fromLTRB(16, 2, 8, 6),
+                    child: Row(
+                      children: [
+                        for (final (k, i, t, h) in [
+                          (
+                            '\u0000ups',
+                            Icons.people_alt_rounded,
+                            'UP 主',
+                            ctx.mz.music,
+                          ),
+                          (
+                            '\u0000dl',
+                            Icons.folder_special_rounded,
+                            '已下载',
+                            ctx.mz.down,
+                          ),
+                          (
+                            '\u0000assist',
+                            Icons.auto_awesome_rounded,
+                            'AI 工具箱',
+                            ctx.mz.ai,
+                          ),
+                          (
+                            '\u0000focus',
+                            Icons.center_focus_strong_rounded,
+                            '专注',
+                            ctx.mz.study,
+                          ),
+                        ])
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: MzChip(
+                              t,
+                              icon: i,
+                              hue: h,
+                              onTap: () => to(k),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                Composer(
+                  autofocus: true,
+                  lift: false,
+                  onSubmit: to,
+                  onPlus: () => to('\u0000plus'),
+                  tag: '普通模式',
+                  onTag: () => to('\u0000mode'),
+                ),
+              ],
             ),
-            Composer(
-              autofocus: true,
-              onSubmit: to,
-              onPlus: () => to('\u0000plus'),
-              tag: '普通模式',
-              onTag: () => to('\u0000mode'),
-            ),
-          ],
+          ),
         );
       },
     );

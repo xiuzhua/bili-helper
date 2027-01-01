@@ -3,6 +3,7 @@
 // 安卓、电脑的样子由别的测试看着，这里只顺手确认没把它们带跑。
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:bili_helper/adapt.dart';
 import 'package:bili_helper/ai_study.dart';
@@ -643,6 +644,30 @@ void main() {
       }
       await _close(t);
     }, variant: _ios);
+
+    testWidgets('$name：搜索框弹出键盘，不挤爆，输入的地方露在键盘上面', (t) async {
+      _screen(t, w, h, pad);
+      await _shell(t);
+      t.widget<MzDock>(find.byType(MzDock)).onAction();
+      await _some(t);
+      final box = find.descendant(
+        of: find.byType(Composer),
+        matching: find.byType(EditableText),
+      );
+      final kb = w > h ? 209.0 : math.min(h * 0.5, 335.0);
+      // 键盘高度在动画里会冲过头，有一瞬间比屏幕还高，或者是负的
+      for (final k in [0.0, kb / 2, 5e40, kb, -5e40, 0.0, kb]) {
+        t.view.viewInsets = FakeViewPadding(bottom: k);
+        await t.pump();
+        expect(t.takeException(), isNull, reason: '键盘高 $k');
+      }
+      await _some(t);
+      expect(box, findsOneWidget);
+      expect(t.getRect(box).bottom, lessThanOrEqualTo(h - kb));
+      expect(t.getRect(box).top, greaterThanOrEqualTo(pad.top));
+      expect(t.takeException(), isNull);
+      await _close(t);
+    }, variant: _ios);
   }
 
   testWidgets('主页开着时横过来再竖回去：换控制器不报错', (t) async {
@@ -666,7 +691,7 @@ void main() {
         ),
       ),
     );
-    for (final h in [336.0, 12.0, -3.5, 0.0]) {
+    for (final h in [336.0, 12.0, -3.5, 5e40, 0.0]) {
       t.view.viewInsets = FakeViewPadding(bottom: h);
       await t.pump();
       expect(t.takeException(), isNull, reason: '键盘高 $h');
