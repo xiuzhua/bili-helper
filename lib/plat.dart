@@ -9,8 +9,14 @@ class Plat {
   /// 是不是电脑版。只认 Windows：测试在 Linux 上跑，仍按手机逻辑走；测试里可以手动改
   static bool desktop = !kIsWeb && Platform.isWindows;
 
-  /// 电脑版不带的 AI 工具：自动 / 批量点赞投币、巡检、改巡检名单、发私信、批量 @。
-  /// 这些会替账号批量互动，电脑版不做
+  /// 是不是 iPhone / iPad。测试里可以手动改。[desktop] 和 [ios] 都是 false 就是安卓
+  static bool ios = !kIsWeb && Platform.isIOS;
+
+  /// 替账号批量互动的那几样（见 [desktopSkipTools]）只有安卓版有，电脑版、iPhone 版都不带
+  static bool get noBulk => desktop || ios;
+
+  /// 电脑版、iPhone 版不带的 AI 工具：自动 / 批量点赞投币、巡检、改巡检名单、发私信、批量 @。
+  /// 这些会替账号批量互动，新做的版本都不做
   static const desktopSkipTools = {
     'like',
     'coin',
@@ -20,9 +26,9 @@ class Plat {
     'at_users',
   };
 
-  /// 提示里的手机话换成电脑话：长按 → 右键，手机里 → 电脑里
+  /// 提示里的手机话换成电脑话：长按 → 右键，手机里 → 电脑里；iPhone 上只换指名道姓的那句
   static String words(String s) => !desktop
-      ? s
+      ? (ios ? s.replaceAll('这台手机', '这台 iPhone') : s)
       : s
             .replaceAll('长按', '右键')
             .replaceAll('这台手机', '这台电脑')
