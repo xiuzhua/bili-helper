@@ -351,7 +351,7 @@ class _IosHow extends StatelessWidget {
 
   static const _steps = [
     '苹果不让 App 自己装新版，所以要你动手：',
-    '1. 点上面的「去 GitHub 下载页」，下最新那版里的 .ipa 文件',
+    '1. 点上面的「去 GitHub 下载页」，下最新那版里的 .ipa 文件。没看到 .ipa，就是 iPhone 版还没放上来',
     '2. 用当初装喵载的那个工具（AltStore、SideStore、爱思助手、TrollStore 这类）再装一次，盖在原来的上面',
     '3. 别先删喵载。删了，下好的东西和记录就都没了；盖着装都还在',
     '用免费的 Apple ID 签的，七天一到会打不开，用同一个工具再签一次就好，东西不会丢',

@@ -23,11 +23,17 @@ const _videoTags = {
 const _inside = {'moov', 'trak', 'mdia', 'minf', 'stbl'};
 
 /// 顺着盒子找到画面那条轨（m4s、mp4、mov 都行）。认不出返回 null
-Future<Mp4Tag?> mp4VideoTag(String path) async {
+Future<Mp4Tag?> mp4VideoTag(String path) => _find(path, _videoTags);
+
+/// 装在 mp4 里的 Opus 声音，不少 iPhone 放出来没声
+Future<bool> hasOpusMp4(String path) async =>
+    await _find(path, const {'Opus'}) != null;
+
+Future<Mp4Tag?> _find(String path, Set<String> tags) async {
   RandomAccessFile? f;
   try {
     f = await File(path).open();
-    return await _walk(f, 0, await f.length(), 0);
+    return await _walk(f, 0, await f.length(), 0, tags);
   } catch (_) {
     return null;
   } finally {
@@ -35,7 +41,13 @@ Future<Mp4Tag?> mp4VideoTag(String path) async {
   }
 }
 
-Future<Mp4Tag?> _walk(RandomAccessFile f, int from, int to, int depth) async {
+Future<Mp4Tag?> _walk(
+  RandomAccessFile f,
+  int from,
+  int to,
+  int depth,
+  Set<String> tags,
+) async {
   var p = from;
   for (var n = 0; n < 5000 && p + 8 <= to; n++) {
     await f.setPosition(p);
@@ -58,11 +70,11 @@ Future<Mp4Tag?> _walk(RandomAccessFile f, int from, int to, int depth) async {
       if (at + 4 > to) return null;
       await f.setPosition(at);
       final tag = latin1.decode(await f.read(4));
-      return _videoTags.contains(tag) ? (tag: tag, at: at) : null;
+      return tags.contains(tag) ? (tag: tag, at: at) : null;
     }
     if (_inside.contains(type) && depth < 8) {
       final end = p + size;
-      final r = await _walk(f, p + head, end > to ? to : end, depth + 1);
+      final r = await _walk(f, p + head, end > to ? to : end, depth + 1, tags);
       if (r != null) return r;
     }
     p += size;

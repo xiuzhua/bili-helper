@@ -113,7 +113,9 @@ final class MiaoPreview: NSObject, QLPreviewControllerDataSource, QLPreviewContr
     let vc = QLPreviewController()
     vc.dataSource = me
     vc.delegate = me
-    vc.modalPresentationStyle = .fullScreen
+    // 用 .fullScreen 的话底下的界面会被撤掉，Flutter 就以为喵载切到了后台（会停局域网传输、误弹「下载会先停一停」）
+    vc.modalPresentationStyle = .overFullScreen
+    vc.modalPresentationCapturesStatusBarAppearance = true
     live.append(me)
     top.present(vc, animated: true)
     return ""

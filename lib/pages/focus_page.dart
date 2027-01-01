@@ -36,6 +36,7 @@ Future<bool> showFocusStart(BuildContext context) async {
     context: context,
     showDragHandle: true,
     isScrollControlled: true,
+    useSafeArea: Plat.ios, // 别伸到刘海底下，不然抓不到上面那道横条、关不掉
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, set) {
         final cs = Theme.of(ctx).colorScheme;

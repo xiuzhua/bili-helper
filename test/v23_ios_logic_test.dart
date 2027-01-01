@@ -243,7 +243,10 @@ void main() {
       final names = {for (final t in aiToolsHere) t.name};
       expect(names.intersection(Plat.desktopSkipTools), isEmpty);
       expect(names, containsAll(['download', 'find_up', 'player', 'unlike']));
-      expect(names.length, aiTools.length - Plat.desktopSkipTools.length);
+      // 成批评论任务队列不收，@ 名单没地方建：给了 AI 也只会骗人说「排上了」
+      expect(names.intersection({'comment', 'at_lists'}), isEmpty);
+      expect(names, containsAll(['reply', 'reply_comment']));
+      expect(names.length, aiTools.length - Plat.desktopSkipTools.length - 2);
       final said = aiToolsHere.map((t) => t.desc).join('\n');
       expect(said, isNot(contains('巡检')));
       expect(said, isNot(contains('Documents/B站小助手')));
@@ -267,6 +270,8 @@ void main() {
       expect(c, isNot(contains('投币、稍后')));
       expect(aiGroupOf('interact')!.here, isNot(contains('like')));
       expect(aiGroupOf('interact')!.here, contains('reply'));
+      expect(aiGroupOf('interact')!.here, isNot(contains('comment')));
+      expect(c, isNot(contains('名单')));
     });
 
     test('巡检直接说没有', () async {
@@ -435,6 +440,26 @@ void main() {
       await _some(t, 8);
       expect(find.byType(AlertDialog), findsOneWidget);
       expect(_clipRead, 0);
+      await t.tap(find.text('不用'));
+      await _bye(t);
+    });
+
+    testWidgets('在喵载里自己复制的，拉一下控制中心回来不问', (t) async {
+      _phone(t);
+      _clipNo = 3;
+      await _home(t);
+      _clipNo = 4; // 点了喵载里的「复制链接」
+      _clipLink = true;
+      _life(t, const [AppLifecycleState.inactive, AppLifecycleState.resumed]);
+      await _some(t, 8);
+      expect(find.byType(AlertDialog), findsNothing);
+      // 正经切出去复制的还是会问
+      _life(t, _out);
+      await _some(t, 2);
+      _clipNo = 5;
+      _life(t, _back);
+      await _some(t, 8);
+      expect(find.byType(AlertDialog), findsOneWidget);
       await t.tap(find.text('不用'));
       await _bye(t);
     });

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:audio_service/audio_service.dart' show MediaAction;
+import 'package:bili_helper/api.dart' show VideoItem;
 import 'package:bili_helper/backup.dart';
 import 'package:bili_helper/batch.dart';
 import 'package:bili_helper/cache_merge.dart';
@@ -20,6 +21,8 @@ import 'package:bili_helper/ios_loop.dart';
 import 'package:bili_helper/ios_mp4.dart';
 import 'package:bili_helper/ios_playable.dart';
 import 'package:bili_helper/keep.dart';
+import 'package:bili_helper/lyrics.dart';
+import 'package:bili_helper/media.dart';
 import 'package:bili_helper/native.dart';
 import 'package:bili_helper/plat.dart';
 import 'package:bili_helper/store.dart';
@@ -27,7 +30,9 @@ import 'package:bili_helper/third_party/just_audio_bg.dart' show iosControls;
 import 'package:bili_helper/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleState;
+import 'package:crypto/crypto.dart' show sha1;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:just_audio_platform_interface/just_audio_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _old = '11111111-AAAA-4BBB-8CCC-000000000001';
@@ -132,6 +137,91 @@ class _Cdn {
   }
 
   Future<void> stop() => _s.close(force: true);
+}
+
+/// 假播放器：记下每次装了什么、从哪开始；可以装作放到一半坏了
+class _Platform extends JustAudioPlatform {
+  _Player? p; // 出错以后会换一个新的
+  final loads = <LoadRequest>[];
+  int plays = 0;
+  @override
+  Future<AudioPlayerPlatform> init(InitRequest request) async =>
+      p = _Player(request.id, loads, () => plays++);
+  @override
+  Future<DisposePlayerResponse> disposePlayer(DisposePlayerRequest r) async =>
+      DisposePlayerResponse();
+  @override
+  Future<DisposeAllPlayersResponse> disposeAllPlayers(
+    DisposeAllPlayersRequest r,
+  ) async => DisposeAllPlayersResponse();
+}
+
+class _Player extends AudioPlayerPlatform {
+  _Player(super.id, this.loads, this.onPlay);
+  final void Function() onPlay;
+  final _events = StreamController<PlaybackEventMessage>.broadcast();
+  final List<LoadRequest> loads;
+  void at(int i, {Duration pos = Duration.zero, int? error}) => _events.add(
+    PlaybackEventMessage(
+      processingState: error == null
+          ? ProcessingStateMessage.ready
+          : ProcessingStateMessage.idle,
+      updateTime: DateTime.now(),
+      updatePosition: pos,
+      bufferedPosition: Duration.zero,
+      duration: const Duration(minutes: 3),
+      icyMetadata: null,
+      currentIndex: i,
+      androidAudioSessionId: null,
+      errorCode: error,
+      errorMessage: error == null ? null : 'x',
+    ),
+  );
+  @override
+  Stream<PlaybackEventMessage> get playbackEventMessageStream => _events.stream;
+  @override
+  Future<LoadResponse> load(LoadRequest r) async {
+    loads.add(r);
+    at(r.initialIndex ?? 0, pos: r.initialPosition ?? Duration.zero);
+    return LoadResponse(duration: const Duration(minutes: 3));
+  }
+
+  @override
+  Future<SeekResponse> seek(SeekRequest r) async => SeekResponse();
+  @override
+  Future<PlayResponse> play(PlayRequest r) async {
+    onPlay();
+    return PlayResponse();
+  }
+
+  @override
+  Future<PauseResponse> pause(PauseRequest r) async => PauseResponse();
+  @override
+  Future<SetVolumeResponse> setVolume(SetVolumeRequest r) async =>
+      SetVolumeResponse();
+  @override
+  Future<SetSpeedResponse> setSpeed(SetSpeedRequest r) async =>
+      SetSpeedResponse();
+  @override
+  Future<SetPitchResponse> setPitch(SetPitchRequest r) async =>
+      SetPitchResponse();
+  @override
+  Future<SetSkipSilenceResponse> setSkipSilence(
+    SetSkipSilenceRequest r,
+  ) async => SetSkipSilenceResponse();
+  @override
+  Future<SetLoopModeResponse> setLoopMode(SetLoopModeRequest r) async =>
+      SetLoopModeResponse();
+  @override
+  Future<SetShuffleModeResponse> setShuffleMode(
+    SetShuffleModeRequest r,
+  ) async => SetShuffleModeResponse();
+  @override
+  Future<SetShuffleOrderResponse> setShuffleOrder(
+    SetShuffleOrderRequest r,
+  ) async => SetShuffleOrderResponse();
+  @override
+  Future<DisposeResponse> dispose(DisposeRequest r) async => DisposeResponse();
 }
 
 typedef _Got = ({int code, HttpHeaders h, Uint8List body, int length});
@@ -341,6 +431,16 @@ void main() {
         sup.listSync().where((e) => e.path.endsWith('.move')),
         isEmpty,
       );
+    });
+
+    test('给歌导入的歌词，换了编号也认得', () async {
+      AudioEntry song(String id) => AudioEntry(
+        id: '${_box(id)}/Documents/a.m4a',
+        title: '歌',
+        path: '${_box(id)}/Documents/a.m4a',
+      );
+      await Lyrics.import(song(_old), utf8.encode('[00:01.00]一句'), 'a.lrc');
+      expect(Lyrics.imported(song(_new)), isTrue);
     });
 
     test('没变就不翻；又换了一次还能改过来', () async {
@@ -576,6 +676,74 @@ void main() {
       expect((await _get(u, range: 'bytes=0-3')).code, 502);
     });
 
+    test('同时来的几个碰上地址过期：一起等新的，只问一次', () async {
+      a.dead = true;
+      var asked = 0;
+      final u = await LoopMedia.I.add(
+        [a.url, a.url],
+        headers: hdr,
+        again: () async {
+          asked++;
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+          return [b.url];
+        },
+      );
+      final l = await Future.wait([
+        for (var i = 0; i < 6; i++)
+          Future<void>.delayed(
+            Duration(milliseconds: i * 30),
+          ).then((_) => _get(u, range: 'bytes=$i-9')),
+      ]);
+      expect([for (final x in l) x.code], everyElement(206));
+      expect(asked, 1);
+    });
+
+    test('播放器跳着听、挂断了：不把整个文件白白下完', () async {
+      var sent = 0, open = 0;
+      const total = 300 * 1048576;
+      final s = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      s.listen((q) async {
+        open++;
+        final r = q.response
+          ..statusCode = 206
+          ..contentLength = total;
+        r.headers.set('content-range', 'bytes 0-${total - 1}/$total');
+        try {
+          for (var n = 0; n < total; n += 65536) {
+            r.add(Uint8List(65536));
+            await r.flush();
+            if (r.connectionInfo == null) break;
+            sent += 65536;
+          }
+          await r.close();
+        } catch (_) {
+          // 中转先挂了
+        }
+        open--;
+      });
+      final u = await LoopMedia.I.add(['http://127.0.0.1:${s.port}/a.m4s']);
+      final sock = await Socket.connect('127.0.0.1', u.port);
+      sock.write('GET ${u.path} HTTP/1.1\r\nHost: x\r\nRange: bytes=0-\r\n\r\n');
+      await sock.first;
+      sock.destroy();
+      for (var i = 0; i < 100 && open > 0; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      expect(open, 0);
+      expect(sent, lessThan(total ~/ 2));
+      await s.close(force: true);
+    });
+
+    test('断了重连拿到的大小不一样：不接上去', () async {
+      final c = _Cdn(Uint8List(data.length * 2));
+      await c.start();
+      a.cut = 1;
+      final u = await LoopMedia.I.add([a.url, c.url], headers: hdr);
+      final r = await _get(u, range: 'bytes=0-');
+      expect(r.body, data);
+      await c.stop();
+    });
+
     test('口子被系统收走了：用原来的端口重开，以前的地址还能用', () async {
       final u = await LoopMedia.I.add([a.url], headers: hdr);
       final port = LoopMedia.I.port;
@@ -612,6 +780,67 @@ void main() {
       expect(l[1], startsWith('http://127.0.0.1:'));
       expect(l[3], 'comment=https://www.bilibili.com/video/BV1');
       expect(l.last, '/tmp/o.jpg');
+    });
+  });
+
+  group('放歌', () {
+    test('放到一半换成本地文件：从现在的地方接；这期间按了暂停就不再放起来', () async {
+      final fake = _Platform();
+      JustAudioPlatform.instance = fake;
+      bind.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('com.ryanheise.audio_session'),
+        (c) async => c.method == 'getConfiguration' ? null : true,
+      );
+      final f = File('${tmp.path}/a.mp3')..writeAsStringSync('x');
+      // 换好的那份先放着，省得真的去跑 FFmpeg
+      final st = f.statSync();
+      final key = sha1
+          .convert(
+            utf8.encode(
+              '${f.path}|${st.size}|${st.modified.millisecondsSinceEpoch}',
+            ),
+          )
+          .toString()
+          .substring(0, 24);
+      final ok = File('$root/Library/Caches/playable/$key.m4a')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('y');
+      final hub = AudioHub.I;
+      Future<void> settle() =>
+          Future<void>.delayed(const Duration(milliseconds: 300));
+      final e = AudioEntry(id: f.path, title: '歌', artist: 'UP', path: f.path);
+
+      await hub.play([e]);
+      await settle();
+      final p = fake.p!;
+      expect(fake.loads, hasLength(1));
+      p.at(0, pos: const Duration(seconds: 70));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      p.at(0, pos: const Duration(seconds: 70), error: -11800);
+      await Future<void>.delayed(Duration.zero);
+      unawaited(hub.player.pause()); // 刚开始换就按了暂停
+      await settle();
+      expect(fake.loads, hasLength(2));
+      expect(fake.loads.last.initialPosition, const Duration(seconds: 70));
+      final src =
+          (fake.loads.last.audioSourceMessage as ConcatenatingAudioSourceMessage)
+              .children
+              .single;
+      expect('${src.toMap()}', contains(ok.path));
+      expect(hub.player.playing, isFalse);
+
+      // 没按暂停：换完自己接着放
+      fake.loads.clear();
+      await hub.play([e]);
+      await settle();
+      fake.plays = 0;
+      fake.p!.at(0, pos: const Duration(seconds: 50), error: -11800);
+      await settle();
+      expect(fake.loads, hasLength(2));
+      expect(fake.loads.last.initialPosition!.inSeconds, 50);
+      expect(hub.player.playing, isTrue);
+      expect(fake.plays, 1);
+      await hub.stop();
     });
   });
 
@@ -712,6 +941,30 @@ void main() {
       expect(l.shaky, isTrue);
       expect(calls.where((c) => c.method == 'notifyResult'), isEmpty);
       expect(Keep.names.keys, contains(IosLife.hintKey));
+    });
+
+    test('切回来：马上接着下断掉的，被限流等着的不提前去问', () async {
+      final v = VideoItem(
+        aid: 1,
+        bvid: 'BV1t',
+        title: '视频',
+        upMid: 9,
+        pubTs: 0,
+        upName: 'UP',
+      );
+      Job j(Duration d) => Job(v, JobKind.mp3)
+        ..state = JobState.waiting
+        ..retryAt = DateTime.now().add(d);
+      final near = j(const Duration(seconds: 8));
+      final far = j(const Duration(minutes: 3));
+      Batch.I.jobs
+        ..clear()
+        ..addAll([near, far]);
+      Batch.I.iosBack();
+      expect(near.backingOff, isFalse);
+      expect(far.backingOff, isTrue);
+      Batch.I.cancelAll();
+      Batch.I.jobs.clear();
     });
 
     test('FFmpeg 看门狗：到点没动静还是会停', () async {

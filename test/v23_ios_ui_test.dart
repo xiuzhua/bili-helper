@@ -1,31 +1,92 @@
 // iPhone 版的界面：左边缘划回去、刘海和底下横线、各种屏幕不溢出、
 // 做不了的设置不出现、「iPhone 版的不同」写清楚。不联网。
 // 安卓、电脑的样子由别的测试看着，这里只顺手确认没把它们带跑。
+import 'dart:async';
 import 'dart:io';
 
 import 'package:bili_helper/adapt.dart';
+import 'package:bili_helper/ai_study.dart';
 import 'package:bili_helper/api.dart';
 import 'package:bili_helper/batch.dart';
+import 'package:bili_helper/cast.dart';
+import 'package:bili_helper/login_api.dart';
 import 'package:bili_helper/login_watch.dart';
 import 'package:bili_helper/main.dart' show HomePage;
+import 'package:bili_helper/music.dart';
 import 'package:bili_helper/net_guard.dart';
+import 'package:bili_helper/notebook.dart';
+import 'package:bili_helper/pages/accounts_page.dart';
+import 'package:bili_helper/pages/ai_chat_page.dart';
+import 'package:bili_helper/pages/ai_learn_pages.dart';
+import 'package:bili_helper/pages/ai_summary_sheet.dart';
+import 'package:bili_helper/pages/ai_usage_page.dart';
+import 'package:bili_helper/pages/assist_page.dart';
+import 'package:bili_helper/pages/audio_page.dart';
+import 'package:bili_helper/pages/backup_page.dart';
+import 'package:bili_helper/pages/bedtime_page.dart';
+import 'package:bili_helper/pages/cache_page.dart';
+import 'package:bili_helper/pages/captcha_page.dart';
+import 'package:bili_helper/pages/cast_sheet.dart';
+import 'package:bili_helper/pages/clip_page.dart';
+import 'package:bili_helper/pages/cmt_scrape_page.dart';
+import 'package:bili_helper/pages/comments_page.dart';
+import 'package:bili_helper/pages/courses_page.dart';
+import 'package:bili_helper/pages/daily_sheet.dart';
+import 'package:bili_helper/pages/dev_page.dart';
+import 'package:bili_helper/pages/dl_stats_page.dart';
+import 'package:bili_helper/pages/downloads_page.dart';
+import 'package:bili_helper/pages/dsh_page.dart';
+import 'package:bili_helper/pages/edit_my_video_page.dart';
+import 'package:bili_helper/pages/episodes_page.dart';
+import 'package:bili_helper/pages/focus_page.dart';
 import 'package:bili_helper/pages/gaokao_page.dart';
+import 'package:bili_helper/pages/gesture_page.dart';
+import 'package:bili_helper/pages/guide_page.dart';
 import 'package:bili_helper/pages/home_tab.dart';
 import 'package:bili_helper/pages/ios_notes_page.dart';
+import 'package:bili_helper/pages/kw_subs_page.dart';
+import 'package:bili_helper/pages/lan_page.dart';
+import 'package:bili_helper/pages/learn_along_page.dart';
 import 'package:bili_helper/pages/lesson_page.dart';
+import 'package:bili_helper/pages/login_forms.dart';
+import 'package:bili_helper/pages/login_page.dart';
+import 'package:bili_helper/pages/me_page.dart';
+import 'package:bili_helper/pages/memory_page.dart';
 import 'package:bili_helper/pages/music_page.dart';
 import 'package:bili_helper/pages/notebook_page.dart';
+import 'package:bili_helper/pages/pgc_page.dart';
 import 'package:bili_helper/pages/plan_page.dart';
+import 'package:bili_helper/pages/player_page.dart';
+import 'package:bili_helper/pages/queue_sheet.dart';
 import 'package:bili_helper/pages/settings_page.dart';
+import 'package:bili_helper/pages/share_card_page.dart';
+import 'package:bili_helper/pages/share_page.dart';
+import 'package:bili_helper/pages/sleep_sheet.dart';
+import 'package:bili_helper/pages/stein_page.dart';
+import 'package:bili_helper/pages/study_page.dart';
 import 'package:bili_helper/pages/study_plan_page.dart';
+import 'package:bili_helper/pages/subs_page.dart';
 import 'package:bili_helper/pages/tasks_tab.dart';
 import 'package:bili_helper/pages/theme_page.dart';
+import 'package:bili_helper/pages/toy_page.dart';
+import 'package:bili_helper/pages/toy_play_page.dart';
+import 'package:bili_helper/pages/trouble_page.dart';
+import 'package:bili_helper/pages/up_rules_page.dart';
+import 'package:bili_helper/pages/up_select_page.dart';
+import 'package:bili_helper/pages/update_page.dart';
 import 'package:bili_helper/pages/ups_tab.dart';
+import 'package:bili_helper/pages/video_menu.dart';
+import 'package:bili_helper/pages/videos_page.dart';
+import 'package:bili_helper/pages/web_login_page.dart';
 import 'package:bili_helper/pages/words_page.dart';
+import 'package:bili_helper/pages/wrong_review_page.dart';
 import 'package:bili_helper/plat.dart';
 import 'package:bili_helper/store.dart';
 import 'package:bili_helper/theme_ctl.dart';
+import 'package:bili_helper/toy.dart';
 import 'package:bili_helper/ui.dart';
+import 'package:bili_helper/widgets.dart';
+import 'package:bili_helper/words.dart';
 import 'package:bili_helper/zh_ios.dart';
 import 'package:bili_helper/zh_text.dart';
 import 'package:dio/dio.dart';
@@ -33,7 +94,9 @@ import 'package:flutter/cupertino.dart' show CupertinoLocalizations;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
 
 final _ios = TargetPlatformVariant.only(TargetPlatform.iOS);
 final _nav = GlobalKey<NavigatorState>();
@@ -146,8 +209,8 @@ Map<String, dynamic> _arc(int i) => {
 
 bool _ready = false;
 
-/// 整个主页，接口全给假的
-Future<void> _shell(WidgetTester t, {double scale = 1}) async {
+/// 接口全给假的
+Future<void> _net(WidgetTester t) async {
   if (!_ready) {
     _ready = true;
     await t.runAsync(() => BiliApi.I.init());
@@ -173,13 +236,240 @@ Future<void> _shell(WidgetTester t, {double scale = 1}) async {
       ),
     );
   }
+}
+
+/// 整个主页
+Future<void> _shell(WidgetTester t, {double scale = 1}) async {
+  await _net(t);
   await t.pumpWidget(_app(const HomePage(), scale: scale));
   await _some(t, 8);
 }
 
+class _Web extends WebViewPlatform {
+  @override
+  PlatformWebViewController createPlatformWebViewController(
+    PlatformWebViewControllerCreationParams p,
+  ) => _WebCtl();
+  @override
+  PlatformNavigationDelegate createPlatformNavigationDelegate(
+    PlatformNavigationDelegateCreationParams p,
+  ) => _WebNav();
+  @override
+  PlatformWebViewWidget createPlatformWebViewWidget(
+    PlatformWebViewWidgetCreationParams p,
+  ) => _WebBox();
+}
+
+/// 网页控件收到过的话，最近的在后
+final _webCalls = <String>[];
+
+class _WebCtl
+    with MockPlatformInterfaceMixin
+    implements PlatformWebViewController {
+  @override
+  Future<bool> canGoBack() async => false;
+  @override
+  dynamic noSuchMethod(Invocation i) {
+    _webCalls.add('${i.memberName}'.split('"')[1]);
+    return Future<void>.value();
+  }
+}
+
+class _WebNav
+    with MockPlatformInterfaceMixin
+    implements PlatformNavigationDelegate {
+  static WebResourceErrorCallback? onErr;
+  @override
+  Future<void> setOnWebResourceError(WebResourceErrorCallback c) async =>
+      onErr = c;
+  @override
+  dynamic noSuchMethod(Invocation i) => Future<void>.value();
+}
+
+class _WebBox with MockPlatformInterfaceMixin implements PlatformWebViewWidget {
+  @override
+  Widget build(BuildContext context) => const SizedBox.expand();
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
+final _video = VideoItem(
+  aid: 1000,
+  bvid: 'BV1GJ411x7h7',
+  title: '一个标题有点长的视频，看看两行会不会挤出去呢呢呢呢呢呢呢呢呢呢呢呢呢',
+  upMid: 42,
+  upName: '一个名字很长很长的UP主',
+  pubTs: 1700000000,
+  duration: '12:34',
+  play: '1234567',
+);
+final _navInfo = NavInfo(
+  true,
+  123456789,
+  '一头名字有点长的小猪',
+  12.5,
+  level: 5,
+  curExp: 15000,
+  nextExp: 28800,
+);
+const _q = QuizQ('1 + 1 等于几？题目也可以很长很长很长很长很长', ['一', '二', '三', '四'], 1, '因为', 3);
+
+/// 一页一页推进来看的。iPhone 没有返回键，每一页都要自己有出路
+final _pages = <String, Widget Function()>{
+  '登录': () => const LoginPage(),
+  '网页登录': () => const WebLoginPage(),
+  '核对手机': () => const PhoneCheckPage(LoginPhoneCheck('a', 'b', 'risk', 'x')),
+  '人机验证': () => const CaptchaPage(Captcha('a', 'b', 'c')),
+  'AI 设置': () => const AiSettingsPage(),
+  '插件': () => const McpPage(),
+  '插件库': () => const DshHubPage(),
+  '记忆': () => const MemoryPage(),
+  '整篇改': () => const MemoryEditPage(),
+  '以前的记忆': () => const MemoryOldsPage(),
+  'Toy': () => const ToyHubPage(),
+  '玩 Toy': () => const ToyPlayPage(
+    work: ToyWork(
+      id: 1,
+      title: '一个名字很长很长很长很长的作品',
+      category: 'game',
+      plays: 3,
+      url: 'https://www.bilibili.com/toy/abc/',
+      slug: 'abc',
+    ),
+  ),
+  '分享页': () => const SharePage(
+    text: 'https://www.bilibili.com/video/BV1GJ411x7h7',
+    myMid: 1,
+  ),
+  '订阅': () => const SubsPage(),
+  '关键词订阅': () => const KwSubsPage(),
+  'UP 规则': () => const UpRulesPage(),
+  '更新': () => const UpdatePage(),
+  '出错记录': () => const TroublePage(),
+  '教程': () => const GuidePage(),
+  '说明': () => const ManualPage(),
+  '更新内容': () => const WhatsNewPage(),
+  '互传': () => const LanPage(),
+  '评论': () => CommentsPage(video: _video),
+  '抓评论': () => CmtScrapePage(video: _video),
+  '笔记本': () => NotebookPage(
+    Notebook('1', '一个名字很长很长很长很长很长的笔记本', [const NbSrc('BV1', '课一')]),
+  ),
+  '笔记本们': () => const NotebooksPage(),
+  '网课': () => LessonPage(_video, cid: 1),
+  '网课们': () => const LessonsPage(),
+  '课程': () => const CoursePage(seasonId: 1, title: '一门名字很长很长很长很长很长的课'),
+  '错题重做': () => WrongReviewPage(items: [WrongQ('BV1', 1, '课', _q, 1)]),
+  '错题本': () => const WrongBookPage(),
+  '统计': () => const DlStatsPage(),
+  '账号': () => const AccountsPage(),
+  '手势': () => const GesturePage(),
+  '开发者': () => const DevPage(),
+  '诊断': () => const DiagnosisPage(),
+  '视频搜索': () => const VideoSearchPage(keyword: '导数'),
+  '讲题': () => const TutorPage(seed: '怎么做'),
+  '拍题': () => const SnapPage(),
+  '复习音频': () => const ReviewAudioPage(),
+  '收藏整理': () => const FavSortPage(myMid: 1),
+  '网课视频': () => const CourseVidsPage(),
+  'AI 花费': () => const AiUsagePage(),
+  '工具箱': () => const AssistHubPage(),
+  '调研': () => const ResearchPage(topic: '导数'),
+  '本地找': () => const LocalSearchPage(),
+  '摘要': () => const DigestPage(),
+  '片段': () => ClipPage(video: _video),
+  '改稿件': () => EditMyVideoPage(video: _video),
+  '选集': () => EpisodesPage(
+    detail: VideoDetail(
+      video: _video,
+      pages: [
+        for (var i = 1; i < 30; i++)
+          VideoPart(cid: i, page: i, title: '第 $i 个分 P 的名字很长很长很长很长'),
+      ],
+    ),
+    myMid: 1,
+  ),
+  '选收藏夹': () => const PickCourseFoldersPage(myMid: 1),
+  '我的主页': () => MePage(nav: _navInfo, stat: const NavStat(12, 123456, 7)),
+  '收藏夹': () => const FolderPage(
+    folder: FavFolder(id: 1, title: '名字很长很长很长很长很长很长的收藏夹', count: 3),
+    myMid: 1,
+  ),
+  '歌单': () => const PlaylistPage(id: 'x'),
+  '歌': () => const SongListPage(
+    title: '我喜欢',
+    songs: [Song(title: '一首名字很长很长很长很长很长的歌', bvid: 'BV1')],
+  ),
+  '番剧': () => const PgcPage(seasonId: 1, title: '番'),
+  '互动视频': () => SteinPage(video: _video),
+  '学习这个': () => StudyPage(_video, cid: 1),
+  '选 UP': () => const UpSelectPage(myMid: 1),
+  'UP 投稿': () => VideosPage(
+    up: UpInfo(mid: 1, name: '一个名字特别特别特别长的 UP 主', face: ''),
+    myMid: 1,
+  ),
+  '背单词': () => const WordSessionPage(
+    cards: [WordCard('abandon', '放弃', ex: 'He abandoned it.')],
+    quiz: false,
+    title: '今天的词',
+  ),
+  '考单词': () => const WordSessionPage(
+    cards: [WordCard('abandon', '放弃')],
+    quiz: true,
+    title: '小测',
+  ),
+  '错词': () => const WrongWordsPage(),
+  '正在听': () => const AudioPage(),
+  '播放': () => PlayerPage.online(_video),
+  '放本地': () => const PlayerPage.file('/no/such.mp4'),
+  '分享卡片': () => ShareCardPage(video: _video),
+  '备份': () => const BackupPage(),
+  '合并缓存': () => const CachePage(),
+  '已下载': () => const DownloadsPage(),
+  '设置': () => const SettingsPage(),
+  '外观': () => const ThemePage(),
+  '不同': () => const IosNotesPage(),
+  '明天': () => const PlanPage(),
+  '高考': () => const GaokaoPage(),
+  '计划': () => const StudyPlanPage(),
+  '单词': () => const WordsPage(),
+  '听歌区': () => const MusicHomePage(),
+};
+
+/// 从底下弹出来的、中间弹出来的
+final _sheets = <String, Future<void> Function(BuildContext)>{
+  '视频菜单': (c) => videoMenu(c, _video, 1),
+  '投屏': (c) => showCastSheet(c, '一个很长很长的标题' * 4, const CastSource.file('/x')),
+  '定时': (c) => showSleepSheet(c),
+  '睡前': (c) => showBedtimeSheet(c, const []),
+  '睡前设置': (c) => showBedtimeSettings(c),
+  '睡前弹窗': (c) => showBedtimeDialog(c),
+  '专注': (c) => showFocusStart(c),
+  '队列': (c) => showQueueSheet(c),
+  '每日': (c) => showDaily(c),
+  '总结': (c) => showAiSummary(c, _video),
+  '查词': (c) => showWordSheet(c, 'abandon', 'He abandoned it.'),
+  '边看边测': (c) => showLiveQuizSettings(c),
+  '小测': (c) => showStopQuiz(
+    c,
+    qs: Future.value(const [_q, _q]),
+    bvid: 'BV1',
+    cid: 1,
+    title: '课',
+    range: '0:00 - 5:00',
+  ),
+  '新内容': (c) => showWhatsNew(c),
+  '下载': (c) => downloadFlow(c, [_video]),
+  '文件': (c) =>
+      fileSheet(c, title: '一个名字很长很长', paths: ['/a/一个名字很长很长很长很长很长的视频.mp4']),
+  '文件们': (c) => fileSheet(c, title: '两个', paths: ['/a/b.mp3', '/a/c.mp3']),
+  '全选中': (c) => confirmBatch(c, 3, [JobKind.video]),
+};
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() {
+    WebViewPlatform.instance = _Web();
     NetGuard.I.start();
     final dir = Directory.systemTemp.createTempSync('ios_ui').path;
     final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -217,13 +507,15 @@ void main() {
 
     Future<void> open(WidgetTester t, {bool still = false, Widget? w}) async {
       _screen(t, 393, 852, const EdgeInsets.only(top: 59, bottom: 34));
-      await t.pumpWidget(
-        _app(const Scaffold(body: Text('第一页')), still: still),
-      );
+      await t.pumpWidget(_app(const Scaffold(body: Text('第一页')), still: still));
       _nav.currentState!.push(
         MaterialPageRoute<void>(
           builder: (_) =>
-              w ?? const Scaffold(key: page, body: Center(child: Text('第二页'))),
+              w ??
+              const Scaffold(
+                key: page,
+                body: Center(child: Text('第二页')),
+              ),
         ),
       );
       await t.pumpAndSettle();
@@ -460,7 +752,9 @@ void main() {
 
   testWidgets('UP 页：只能一起下载，没有全部点赞 / 投币', (t) async {
     _screen(t, 393, 852, const EdgeInsets.only(top: 59, bottom: 34));
-    await t.pumpWidget(_app(Scaffold(body: UpsTab(myMid: 1, onGoTasks: () {}))));
+    await t.pumpWidget(
+      _app(Scaffold(body: UpsTab(myMid: 1, onGoTasks: () {}))),
+    );
     await _some(t);
     expect(_texts(t).where((s) => s.contains('投币')), isEmpty);
     await t.tap(find.text('一键处理全部'));
@@ -559,4 +853,226 @@ void main() {
     await t.pumpAndSettle();
     expect(f.hasFocus, isFalse);
   }, variant: _ios);
+
+  // ---------------- 每一页、每个弹窗都有出路 ----------------
+  for (final (name, w, h, pad, scale) in const [
+    ('SE 一代大字', 320.0, 568.0, EdgeInsets.only(top: 20), 1.3),
+    ('灵动岛', 393.0, 852.0, EdgeInsets.only(top: 59, bottom: 34), 1.0),
+    (
+      '灵动岛横屏',
+      852.0,
+      393.0,
+      EdgeInsets.only(left: 59, right: 59, bottom: 21),
+      1.0,
+    ),
+  ]) {
+    for (final e in _pages.entries) {
+      testWidgets('$name：${e.key}，看得见返回，划得回去', (t) async {
+        _screen(t, w, h, pad);
+        await _net(t);
+        await t.pumpWidget(
+          _app(const Scaffold(body: Text('第一页')), scale: scale),
+        );
+        final page = e.value();
+        unawaited(
+          _nav.currentState!.push(
+            MaterialPageRoute<void>(builder: (_) => page),
+          ),
+        );
+        await _some(t);
+        expect(t.takeException(), isNull, reason: '打开时');
+        expect(find.byWidget(page), findsOneWidget, reason: '自己关掉了');
+        final back = [
+          for (final f in [
+            find.byType(BackButton),
+            find.byType(CloseButton),
+            find.byTooltip('返回'),
+            find.byTooltip('收起'),
+            find.text('跳过'),
+          ])
+            ...f.hitTestable().evaluate(),
+        ];
+        expect(back, isNotEmpty, reason: '没有看得见、按得到的返回');
+        final r = t.getRect(find.byWidget(back.first.widget).first);
+        expect(r.top, greaterThanOrEqualTo(pad.top), reason: '返回在刘海底下');
+        final g = await t.startGesture(Offset(pad.left + 5, h * 0.6));
+        await g.moveBy(const Offset(30, 0));
+        await t.pump();
+        await g.moveBy(Offset(w * 0.7, 0));
+        await t.pump();
+        await g.up();
+        await _some(t);
+        expect(t.takeException(), isNull, reason: '划的时候');
+        if (find.byWidget(page).evaluate().isNotEmpty) {
+          // 要先退里面的网页、正在听自己用左右划：划不掉可以，按钮得管用
+          expect(['玩 Toy', '正在听'], contains(e.key), reason: '划不回去');
+          await t.tapAt(r.center);
+          await _some(t);
+          expect(find.byWidget(page), findsNothing, reason: '点了返回没反应');
+        }
+        await _close(t);
+        expect(t.takeException(), isNull, reason: '关掉时');
+      }, variant: _ios);
+    }
+
+    for (final e in _sheets.entries) {
+      testWidgets('$name：弹出「${e.key}」，不伸到刘海底下，关得掉', (t) async {
+        _screen(t, w, h, pad);
+        await _net(t);
+        await t.pumpWidget(
+          _app(const Scaffold(body: Text('第一页')), scale: scale),
+        );
+        unawaited(e.value(t.element(find.text('第一页'))));
+        await _some(t);
+        expect(t.takeException(), isNull);
+        expect(_nav.currentState!.canPop(), isTrue, reason: '没弹出来');
+        final sheet = find.byType(BottomSheet);
+        if (sheet.evaluate().isNotEmpty) {
+          final r = t.getRect(sheet.first);
+          expect(r.top, greaterThanOrEqualTo(pad.top), reason: '$r');
+          // 抓着上面那道横条往下拖
+          await t.dragFrom(Offset(r.center.dx, r.top + 22), Offset(0, h * 0.8));
+        } else {
+          // 中间弹出来的：总有个按钮
+          final b = find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byWidgetPredicate((x) => x is ButtonStyleButton),
+          );
+          await t.tap(b.hitTestable().last);
+        }
+        await _some(t);
+        expect(_nav.currentState!.canPop(), isFalse, reason: '关不掉');
+        expect(t.takeException(), isNull);
+        await _close(t);
+      }, variant: _ios);
+    }
+  }
+
+  group('划着返回，碰上别的事', () {
+    Future<Widget> open(WidgetTester t) async {
+      _screen(t, 393, 852, const EdgeInsets.only(top: 59, bottom: 34));
+      await t.pumpWidget(_app(const Scaffold(body: Text('第一页'))));
+      const page = Scaffold(body: Center(child: Text('第二页')));
+      unawaited(
+        _nav.currentState!.push(MaterialPageRoute<void>(builder: (_) => page)),
+      );
+      return page;
+    }
+
+    Future<TestGesture> drag(WidgetTester t, double dx) async {
+      final g = await t.startGesture(const Offset(6, 420));
+      await g.moveBy(const Offset(30, 0));
+      await t.pump();
+      await g.moveBy(Offset(dx, 0));
+      await t.pump();
+      return g;
+    }
+
+    testWidgets('页面还没推完就划：不理，也不出错', (t) async {
+      await open(t);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 120));
+      final g = await drag(t, 250);
+      await g.up();
+      await t.pumpAndSettle();
+      expect(find.text('第二页'), findsOneWidget);
+      expect(_nav.currentState!.userGestureInProgress, isFalse);
+      expect(t.takeException(), isNull);
+    }, variant: _ios);
+
+    testWidgets('划到一半页面自己关了（登录成功那种）：照样回到第一页', (t) async {
+      await open(t);
+      await t.pumpAndSettle();
+      final g = await drag(t, 60);
+      _nav.currentState!.pop();
+      await t.pump(const Duration(milliseconds: 50));
+      await g.up();
+      await t.pumpAndSettle();
+      expect(find.text('第二页'), findsNothing);
+      expect(find.text('第一页'), findsOneWidget);
+      expect(_nav.currentState!.userGestureInProgress, isFalse);
+      expect(t.takeException(), isNull);
+    }, variant: _ios);
+
+    testWidgets('划到一半弹了个框：框还在，页面也没卡在半路', (t) async {
+      await open(t);
+      await t.pumpAndSettle();
+      final g = await drag(t, 60);
+      unawaited(
+        showDialog<void>(
+          context: t.element(find.text('第二页')),
+          builder: (_) => const AlertDialog(title: Text('问一句')),
+        ),
+      );
+      await t.pump(const Duration(milliseconds: 50));
+      await g.up();
+      await t.pumpAndSettle();
+      expect(find.text('问一句'), findsOneWidget);
+      _nav.currentState!.pop();
+      await t.pumpAndSettle();
+      expect(t.getTopLeft(find.byType(Scaffold).last).dx, 0);
+      expect(_nav.currentState!.userGestureInProgress, isFalse);
+      expect(t.takeException(), isNull);
+    }, variant: _ios);
+  });
+
+  group('网页控件', () {
+    Future<void> open(WidgetTester t, Widget w) async {
+      _screen(t, 393, 852, const EdgeInsets.only(top: 59, bottom: 34));
+      await _net(t);
+      await t.pumpWidget(_app(const Scaffold(body: Text('第一页'))));
+      _webCalls.clear();
+      unawaited(
+        _nav.currentState!.push(MaterialPageRoute<void>(builder: (_) => w)),
+      );
+      await _some(t);
+    }
+
+    WebResourceError oops(int code) => WebResourceError(
+      errorCode: code,
+      description: '坏了',
+      isForMainFrame: true,
+    );
+
+    for (final (name, page, again) in [
+      ('网页登录', _pages['网页登录']!, '再试一次'),
+      ('玩 Toy', _pages['玩 Toy']!, '重试'),
+    ]) {
+      testWidgets('$name：跳转取消不算打不开；头一次没打开，再试是从头开', (t) async {
+        await open(t, page());
+        _WebNav.onErr!(oops(-999));
+        _WebNav.onErr!(oops(102));
+        await _some(t);
+        expect(find.text(again), findsNothing);
+        _WebNav.onErr!(oops(-1009));
+        await _some(t);
+        _webCalls.clear();
+        await t.tap(find.text(again));
+        await _some(t);
+        // 一次都没打开过的页面，reload 在 iPhone 上没反应
+        expect(_webCalls, contains('loadRequest'));
+        expect(_webCalls, isNot(contains('reload')));
+        expect(find.text(again), findsNothing);
+        await _close(t);
+      }, variant: _ios);
+    }
+
+    testWidgets('玩 Toy：另有一个直接关掉的', (t) async {
+      await open(t, _pages['玩 Toy']!());
+      await t.tap(find.byTooltip('不玩了'));
+      await _some(t);
+      expect(find.text('第一页'), findsOneWidget);
+      expect(_nav.currentState!.canPop(), isFalse);
+      await _close(t);
+    }, variant: _ios);
+
+    testWidgets('人机验证：信箱装好了才放网页', (t) async {
+      await open(t, _pages['人机验证']!());
+      expect(
+        _webCalls.indexOf('loadHtmlString'),
+        greaterThan(_webCalls.indexOf('addJavaScriptChannel')),
+      );
+      await _close(t);
+    }, variant: _ios);
+  });
 }

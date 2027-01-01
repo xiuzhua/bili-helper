@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../ui.dart';
+import '../plat.dart';
 import '../ai_study.dart';
 import '../api.dart';
 import '../md_view.dart';
@@ -817,7 +818,7 @@ class _NbDocsState extends State<_NbDocs> with AutomaticKeepAliveClientMixin {
                           _withSources(t),
                         );
                         if (context.mounted)
-                          toast(context, p == null ? '没有存储权限，没存上' : '存到了 $p');
+                          toast(context, p == null ? Plat.cantSave : '存到了 $p');
                       },
                 icon: const Icon(Icons.save_alt, size: 18),
                 label: const Text('存成文件'),

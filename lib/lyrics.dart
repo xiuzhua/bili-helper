@@ -10,6 +10,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'api.dart';
+import 'ios_home.dart';
 import 'keep.dart';
 import 'media.dart';
 import 'store.dart';
@@ -115,8 +116,11 @@ List<String> sideLyricPaths(String audioPath) {
 }
 
 class Lyrics {
-  static String _key(AudioEntry e) =>
-      sha1.convert(utf8.encode(e.id)).toString().substring(0, 16);
+  // iPhone 上本地歌的路径里有一串编号，每次更新、重签都会换：先去掉再算，不然导入的歌词就找不到了
+  static String _key(AudioEntry e) => sha1
+      .convert(utf8.encode(IosHome.swap(e.id, '')))
+      .toString()
+      .substring(0, 16);
 
   static Map<String, String> _map() =>
       Keep.map('lrcMap', (j) => j is String ? j : null);

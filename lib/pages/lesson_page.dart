@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
 import '../ai.dart';
+import '../plat.dart';
 import '../ai_study.dart';
 import '../api.dart';
 import '../lesson.dart';
@@ -246,7 +247,7 @@ class _LessonPageState extends State<LessonPage> {
                     note,
                   );
                   if (context.mounted) {
-                    toast(context, p == null ? '没有存储权限，没存上' : '存到了 $p');
+                    toast(context, p == null ? Plat.cantSave : '存到了 $p');
                   }
                 },
               ),
@@ -397,7 +398,7 @@ class _LessonsPageState extends State<LessonsPage> {
     final p = await StudyFiles.saveMd('网课笔记', b.toString());
     if (!mounted) return;
     setState(() => exporting = false);
-    toast(context, p == null ? '没有存储权限，没存上' : '$n 节课的小结存到了 $p');
+    toast(context, p == null ? Plat.cantSave : '$n 节课的小结存到了 $p');
   }
 
   @override

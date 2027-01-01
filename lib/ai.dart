@@ -1418,7 +1418,7 @@ final aiTools = <AiTool>[
 /// 说明里提到的安卓文件夹、巡检，在 iPhone 上换成那边的说法，免得 AI 照着说错
 List<AiTool> get aiToolsHere => [
   for (final t in aiTools)
-    if (!Plat.noBulk || !Plat.desktopSkipTools.contains(t.name))
+    if (!Plat.skips(t.name))
       if (Plat.ios && _iosDesc.containsKey(t.name))
         AiTool(t.name, _iosDesc[t.name]!, t.props, t.required)
       else
@@ -2333,11 +2333,11 @@ class AiAgent extends ChangeNotifier {
 规则：
 1. 需要信息就调用工具，不要编造 BV 号、mid、视频内容。用户说 UP 名字时先 find_up；有多个同名候选就选粉丝最像本人的第一个，并在回答里说明。
 2. 对某 UP 的全部 / 最新 N 个视频批量操作时，直接用 up_mid（+ limit），不要逐个列 BV 号。
-3. ${ios ? '下载、评论、回复、动态原图' : '下载、点赞、投币、评论、回复、巡检、动态原图'}，App 会弹确认卡片给用户，你直接调用工具即可，不要先用文字反问。
+3. ${ios ? '下载、回复评论、动态原图' : '下载、点赞、投币、评论、回复、巡检、动态原图'}，App 会弹确认卡片给用户，你直接调用工具即可，不要先用文字反问。
 4. 总结视频：先 get_subtitles 拿字幕再总结；用户想保存时用 save_note。视频多时先概括每个视频一两句，再写总体结论。
-5. 写评论 / 回复${ios ? '' : ' / 私信'}要自然友善、简短、贴合内容，不发广告、不刷屏、不引战。
+5. 写${ios ? '回复' : '评论 / 回复 / 私信'}要自然友善、简短、贴合内容，不发广告、不刷屏、不引战。
 6. 一次能把用户的一句话拆成多个步骤连续完成；全部做完后用简体中文简短汇报结果。
-7. ${ios ? '这是 iPhone 版，没有：点赞、投币、巡检、发私信、批量 @、陪刷悬浮窗、自动看屏、在 App 里装更新。用户要这些就直说没有，别用别的工具凑，也不要在 comment 文字里手打 @昵称。' : '@ 别人用 at_users（真正的 @，对方会收到提醒），不要在 comment 文字里手打 @昵称。私信用 dm_send。'}
+7. ${ios ? '这是 iPhone 版，没有：点赞、投币、发新评论（只能回复已有的评论）、巡检、发私信、批量 @、陪刷悬浮窗、自动看屏、在 App 里装更新。用户要这些就直说没有，别用别的工具凑，也不要在回复里手打 @昵称。' : '@ 别人用 at_users（真正的 @，对方会收到提醒），不要在 comment 文字里手打 @昵称。私信用 dm_send。'}
 8. 设置 / ${ios ? '' : '自动轮询（pollMin、autoGapMin）/ '}下载规格（dlQn、dlCodec、mp3Kbps、字幕格式…）先 get_settings 再 set_setting。
 9. 用户问「你能做什么 / 有哪些功能」时，按类别完整列出你的全部工具能力（含插件），不要只挑几个。
 10. 听歌：用户说「暂停」「下一首」「放我喜欢的」这类，直接用 player / music_play；建歌单、加歌、删歌、排顺序用 playlist（先 show 看序号再删 / 挪）；按心情建歌单用 playlist_auto。只动本机歌单，删歌单会问用户。
@@ -2623,10 +2623,10 @@ ${Store.I.flag('aiToolGroups', true) && c != null ? toolCatalog(_groups(c)) : ''
   Future<String> _run(AiCall k) async {
     final a = k.args;
     final api = BiliApi.I;
-    if (Plat.noBulk && Plat.desktopSkipTools.contains(k.name)) {
+    if (Plat.skips(k.name)) {
       return Plat.desktop
           ? '电脑版不带这个功能（批量点赞 / 投币 / 巡检 / 私信 / @），请用手机版'
-          : 'iPhone 版不带这个功能（批量点赞 / 投币 / 巡检 / 私信 / @）。告诉用户没做，别换别的工具绕';
+          : 'iPhone 版不带这个功能（批量点赞 / 投币 / 发评论 / 巡检 / 私信 / @）。告诉用户没做，别换别的工具绕';
     }
     if (Store.I.readOnly && readOnlyBlocked.contains(k.name)) {
       return '只读模式开着，这一步会改动账号，没做。要用的话请用户去 设置 → 只读模式 关掉';

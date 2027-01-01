@@ -217,6 +217,7 @@ class _DiscoverTabState extends State<DiscoverTab> with BackOnline {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: Plat.ios, // 别伸到刘海底下，不然抓不到上面那道横条、关不掉
       showDragHandle: true,
       builder: (_) => const DiscoverFilterSheet(),
     );

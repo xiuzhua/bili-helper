@@ -496,13 +496,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final was = _foreground;
     _foreground = state == AppLifecycleState.resumed;
     CrashWatch.mark(_foreground); // v1.8：下次打开时看是不是正用着就没了
     // v1.8：切到后台以后计时器不一定走得完，攒着的聊天现在就写进长记忆
     // iPhone 上切走几秒就被系统停住，问到一半会断、白花一次钱：留着，回来再写
-    if (state == AppLifecycleState.paused) {
-      unawaited(Plat.ios ? ClipPeek.mark() : AiMemory.I.flush());
+    if (state == AppLifecycleState.paused && !Plat.ios) {
+      unawaited(AiMemory.I.flush());
     }
+    // 一离开就记，不等 paused：只拉一下控制中心、弹个权限框不会走到 paused，
+    // 回来时却照样会看剪贴板，在喵载里自己复制的链接就会被问一遍
+    if (Plat.ios && was && !_foreground) unawaited(ClipPeek.mark());
     if (_foreground && !_introHold) {
       _checkClipboard();
       Online.I.poke(); // 刚才断着的话马上试一次，通了走 _onBack
@@ -1276,6 +1280,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final text = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: Plat.ios, // 别伸到刘海底下，不然抓不到上面那道横条、关不掉
       showDragHandle: true,
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       builder: (ctx) {

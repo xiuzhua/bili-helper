@@ -317,8 +317,10 @@ class Batch extends ChangeNotifier {
     _kick();
   }
 
-  /// 网又通了：没网停下的接着下，正等着重试的也不用等了
-  void netBack() {
+  /// 网又通了：没网停下的接着下，正等着重试的也不用等了。
+  /// [soon]：只管本来 10 秒内就要重试的；等得久的多半是被 B站 限流，提前去问只会更糟
+  void netBack({bool soon = false}) {
+    final by = DateTime.now().add(const Duration(seconds: 10));
     var n = 0;
     for (final j in jobs) {
       if (!j.kind.isDownload) continue;
@@ -330,7 +332,7 @@ class Batch extends ChangeNotifier {
         j.tries = 0;
         j.retryAt = null;
         n++;
-      } else if (j.backingOff) {
+      } else if (j.backingOff && (!soon || j.retryAt!.isBefore(by))) {
         j.retryAt = null;
         n++;
       }
@@ -344,7 +346,7 @@ class Batch extends ChangeNotifier {
   /// iPhone 从外面切回来：再跟系统要一次「切出去后多跑一会儿」，断掉的马上接着下
   void iosBack({bool online = true}) {
     if (_svcOn) unawaited(Native.svcStart('喵载', '正在下载'));
-    if (online) netBack();
+    if (online) netBack(soon: true);
   }
 
   /// 有没有在下 / 等着下的（不算暂停的）

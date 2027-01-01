@@ -44,8 +44,13 @@ final class MiaoSpeech: @unchecked Sendable {
     DispatchQueue.main.async {
       synth.write(u) { job.take($0) }
     }
-    // 一般一千字十几秒能读完；慢的多等一会
-    let ok = job.done.wait(timeout: .now() + .seconds(60 + s.count / 5)) == .success
+    // 一般一千字十几秒能读完；慢的多等一会。
+    // 一秒一秒地数：切出去被系统停住的时间不算，不然一回来就当超时了
+    var ok = false
+    for _ in 0..<(60 + s.count / 5) {
+      ok = job.done.wait(timeout: .now() + .seconds(1)) == .success
+      if ok { break }
+    }
     job.stop()
     DispatchQueue.main.async { _ = synth.stopSpeaking(at: .immediate) }
     return wav.close() && ok
@@ -58,6 +63,8 @@ private final class SpeechJob: @unchecked Sendable {
   private let wav: WavFile
   private let io = DispatchQueue(label: "miao.tts.io")
   private var ending: DispatchWorkItem?
+  private var left = 0  // 再安静几下（一下 0.4 秒）就当读完
+  private var heard = false
   private var over = false
 
   init(_ wav: WavFile) {
@@ -69,22 +76,29 @@ private final class SpeechJob: @unchecked Sendable {
   func take(_ b: AVAudioBuffer) {
     io.sync {
       if over { return }
-      ending?.cancel()
-      var wait = 0.8
       if let p = b as? AVAudioPCMBuffer, p.frameLength > 0 {
         wav.add(p)
-        wait = 12
+        heard = true
+        left = 30
+      } else {
+        left = heard ? 2 : 12
       }
-      let w = DispatchWorkItem { [weak self] in self?.finish() }
-      ending = w
-      io.asyncAfter(deadline: .now() + wait, execute: w)
+      tick()
     }
   }
 
-  private func finish() {
-    if over { return }
-    over = true
-    done.signal()
+  /// 一下一下地数，不定一个长闹钟：切出去被系统停住再回来时，长闹钟会马上响，只读了一半也当成读完了
+  private func tick() {
+    ending?.cancel()
+    let w = DispatchWorkItem { [weak self] in
+      guard let self = self, !self.over else { return }
+      self.left -= 1
+      if self.left > 0 { return self.tick() }
+      self.over = true
+      self.done.signal()
+    }
+    ending = w
+    io.asyncAfter(deadline: .now() + 0.4, execute: w)
   }
 
   func stop() {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api.dart';
+import '../plat.dart';
 import '../dsh.dart';
 import '../mcp.dart';
 import '../ui.dart';
@@ -188,6 +189,7 @@ class _DshHubPageState extends State<DshHubPage> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: Plat.ios, // 别伸到刘海底下，不然抓不到上面那道横条、关不掉
       showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: SingleChildScrollView(

@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../adapt.dart';
+import '../plat.dart';
 import '../ai.dart';
 import '../ai_daily.dart';
 import '../catfood.dart';
@@ -14,6 +15,7 @@ Future<DailyPick?> showDaily(BuildContext context, {AiDaily? daily}) =>
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
+      useSafeArea: Plat.ios, // 别伸到刘海底下，不然抓不到上面那道横条、关不掉
       constraints: const BoxConstraints(maxWidth: 560),
       builder: (_) => DailySheet(daily ?? AiDaily.I),
     );

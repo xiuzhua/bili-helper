@@ -138,6 +138,8 @@ class IosPlayable {
     final first = const {'webm', 'ogg', 'opus'}.contains(extOf(src));
     for (final aac in first ? const [true] : const [false, true]) {
       if (await run(args(src, '$out.part', aac: aac), '$out.part')) {
+        // 原样搬成功了也可能没声：MKV 里的 Opus 能装进 mp4，系统却不一定放得出来
+        if (!aac && out.endsWith('.mp4') && await hasOpusMp4('$out.part')) continue;
         await File('$out.part').rename(out);
         return out;
       }

@@ -341,6 +341,7 @@ class _AiChatViewState extends State<AiChatView> with WidgetsBindingObserver {
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
+      useSafeArea: Plat.ios, // 别伸到刘海底下，不然抓不到上面那道横条、关不掉
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) {
           final cs = Theme.of(ctx).colorScheme;
@@ -1483,8 +1484,8 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
             ),
           const SizedBox(height: 22),
           Text(
-            '${Plat.ios ? '安全说明：下载 / 评论 / 改设置都会先弹确认卡片；评论单次最多 20 条，按间隔慢慢发。' : '安全说明：下载 / 点赞 / 投币 / 评论 / @ / 私信 / 改设置都会先弹确认卡片；投币单次最多 10 个视频，评论最多 20 条、私信最多 10 条，按间隔慢慢发。'}'
-            '自动评论有被 B站 判定刷屏的风险，建议用小号、少量使用。',
+            '${Plat.ios ? '安全说明：下载 / 回复评论 / 改设置都会先弹确认卡片；回复单次最多 15 条，按间隔慢慢发。' : '安全说明：下载 / 点赞 / 投币 / 评论 / @ / 私信 / 改设置都会先弹确认卡片；投币单次最多 10 个视频，评论最多 20 条、私信最多 10 条，按间隔慢慢发。'}'
+            '${Plat.ios ? '回复得太多' : '自动评论'}有被 B站 判定刷屏的风险，建议用小号、少量使用。',
             style: TextStyle(
               fontSize: 12,
               color: cs.onSurfaceVariant,

@@ -118,6 +118,16 @@ class _WebLoginPageState extends State<WebLoginPage> {
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _look());
   }
 
+  /// iPhone 上头一次就没打开的页面，「重新加载」是没反应的（它还没有网址可以重来），要从头开
+  void _again() {
+    if (!Plat.ios) {
+      _c.reload();
+      return;
+    }
+    setState(() => _err = '');
+    unawaited(_c.loadRequest(_home));
+  }
+
   Future<void> _look() async {
     if (_busy || _over || !mounted) return;
     _busy = true;
@@ -169,7 +179,7 @@ class _WebLoginPageState extends State<WebLoginPage> {
                       sub: _err,
                       icon: Icons.wifi_off_rounded,
                       action: '再试一次',
-                      onAction: _c.reload,
+                      onAction: _again,
                     ),
                   ),
                 ),

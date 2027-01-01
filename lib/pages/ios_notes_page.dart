@@ -28,7 +28,7 @@ const iosNotes = <IosNote>[
   ),
   IosNote(
     Icons.thumb_up_off_alt_rounded,
-    '批量点赞、投币、巡检',
+    '批量点赞、投币、评论、@ 人，巡检',
     '替账号批量互动容易被 B站 限制，新做的版本都不带。电脑版也没有。',
     cant: true,
   ),
@@ -40,7 +40,17 @@ const iosNotes = <IosNote>[
   IosNote(
     Icons.folder_outlined,
     '下载的东西在「文件」App 里',
-    '打开系统自带的「文件」→ 我的 iPhone → 喵载。想放进相册，长按下好的视频或图片，点「存到相册」。',
+    '打开系统自带的「文件」→ 我的 iPhone → 喵载。想放进相册，在「已下载」里点那一条右边的「⋮」→「存到相册」。',
+  ),
+  IosNote(
+    Icons.movie_outlined,
+    '视频只存 MP4，存哪也不能选',
+    'iPhone 自带的播放器和相册都放不了 MKV；别的文件夹喵载也没法一直写。',
+  ),
+  IosNote(
+    Icons.notifications_paused_outlined,
+    '专注到点、睡前提醒',
+    '要喵载开着，或者正在放歌，才会弹。锁屏、切走以后不会响，回来才告诉你。',
   ),
   IosNote(
     Icons.ios_share_rounded,
@@ -92,7 +102,7 @@ class IosNotesPage extends StatelessWidget {
           group(false, z.study),
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-            child: Text('别的和安卓版一样：听歌、学习、AI、登录、下载都在。', style: Ty.sub(context)),
+            child: Text('别的跟安卓版差不多：听歌、学习、AI、登录、下载都在。', style: Ty.sub(context)),
           ),
         ],
       ),

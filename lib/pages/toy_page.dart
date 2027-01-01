@@ -256,7 +256,7 @@ class _ToyHubPageState extends State<ToyHubPage> with BackOnline {
             NetErr(_err, slim: true, onAgain: _more),
           Expanded(
             child: _items.isEmpty
-                ? Center(
+                ? CenterScroll(
                     child: _loading
                         ? const MzLoading()
                         : _err.isNotEmpty

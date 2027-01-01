@@ -511,16 +511,23 @@ class AudioHub {
     if (p == null || _loading > 0) return;
     final i = p.currentIndex, e = current, my = _seq;
     if (i == null || e == null || i >= _iosSrc.length) return;
-    if (!_iosHealed.add('$my:$i:${e.id}')) return;
-    final pos = p.position, was = p.playing;
+    final key = '$my:$i:${e.id}';
+    if (!_iosHealed.add(key)) return;
+    final pos = p.position;
     final f = await _iosLocal(e);
-    if (f == null || my != _seq || p.currentIndex != i) return;
+    if (my != _seq) return;
+    if (f == null || p.currentIndex != i || _loading > 0) {
+      _iosHealed.remove(key); // 没换上：下次放到它再来
+      return;
+    }
+    // 整首下来要一会儿：这期间还在放的话从现在的地方接
+    final at = p.processingState == ProcessingState.idle ? pos : p.position;
     _loading++;
     try {
       final l = [..._iosSrc]..[i] = AudioSource.file(f, tag: mediaItemOf(e));
       _iosSrc = l;
-      await p.setAudioSources(l, initialIndex: i, initialPosition: pos);
-      if (was && my == _seq) unawaited(p.play());
+      await p.setAudioSources(l, initialIndex: i, initialPosition: at);
+      // 不用再调 play：刚才在放的话换完自己接着放；中途按了暂停、定时停了就停着
     } catch (err) {
       Oops.note('听歌', '换成本地文件接着放，没成功', err);
     } finally {
@@ -538,6 +545,7 @@ class AudioHub {
     if (s is! UriAudioSource || s.uri.host != '127.0.0.1') return;
     final real = await LoopMedia.I.secondsOf(s.uri);
     if (real == null || real < 5 || p.currentIndex != i) return;
+    if (i >= _iosSrc.length || !identical(_iosSrc[i], s)) return; // 换了一串
     if ((d.inMilliseconds / 1000 - real).abs() > real * 0.1 + 5) {
       await _iosHeal();
     }

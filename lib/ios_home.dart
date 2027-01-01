@@ -73,7 +73,9 @@ class IosHome {
       final id = idOf(sup.path);
       if (id == null) return;
       final mark = File('${sup.path}/$markName');
-      final old = await mark.exists() ? (await mark.readAsString()).trim() : '';
+      final old = await mark.exists()
+          ? latin1.decode(await mark.readAsBytes()).trim()
+          : '';
       if (old == id) return;
       moved = old.isNotEmpty;
       final a = await fixPrefs(await SharedPreferences.getInstance(), id);

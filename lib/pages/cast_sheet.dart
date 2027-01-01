@@ -19,6 +19,7 @@ Future<void> showCastSheet(
   context: context,
   showDragHandle: true,
   isScrollControlled: true,
+  useSafeArea: Plat.ios, // 别伸到刘海底下，不然抓不到上面那道横条、关不掉
   constraints: const BoxConstraints(maxWidth: 560),
   builder: (_) => _CastPanel(title: title, src: src),
 );
@@ -90,7 +91,10 @@ class _CastPanelState extends State<_CastPanel> {
       _playing = true;
       if (Plat.ios) unawaited(rememberTv(d.location));
       _poll?.cancel();
-      _poll = Timer.periodic(const Duration(seconds: 2), (_) => _refresh());
+      // 还没投过去就把面板关了：别留一个没人停的钟
+      if (mounted) {
+        _poll = Timer.periodic(const Duration(seconds: 2), (_) => _refresh());
+      }
     } catch (e) {
       _err = Plat.ios && e is SocketException
           ? '投不过去：${e.message}'

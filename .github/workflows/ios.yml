@@ -90,7 +90,12 @@ jobs:
   # 在模拟器里真的打开，走一圈截图。没过不影响上面的 ipa
   simulator:
     runs-on: macos-26
-    timeout-minutes: 90
+    timeout-minutes: 45
+    # 三种屏幕各开一台 Mac 同时走，一台没过不耽误别的
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [island, small, ipad]
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -121,12 +126,12 @@ jobs:
           # 让屏幕上的键盘弹出来，好看它挡不挡东西
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
           system_profiler SPAudioDataType || true
-          python3 integration_test_ios/sim_run.py --app build/ios/iphonesimulator/Runner.app --out tour
+          python3 integration_test_ios/sim_run.py --app build/ios/iphonesimulator/Runner.app --out tour --kinds ${{ matrix.kind }}
 
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
-          name: miaozai-ios-tour-${{ github.run_number }}
+          name: miaozai-ios-tour-${{ matrix.kind }}-${{ github.run_number }}
           path: tour
           if-no-files-found: warn
           retention-days: 14

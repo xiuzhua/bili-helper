@@ -50,7 +50,7 @@ class AiToolGroup {
   String get say => Plat.ios
       ? switch (key) {
           'interact' =>
-            '取消赞、稍后再看、评论、回复、看私信（发不了）、看 @ 名单、改自己投稿的标题（每次都会在 App 里问用户）',
+            '取消赞、稍后再看、回复评论、看私信（发不了）、改自己投稿的标题（每次都会在 App 里问用户）',
           'settings' =>
             '读 / 改 App 设置（下载规格、睡前提醒、单词数量…）、我的数据（历史、收藏、投币过、点赞过、已下载、日志、统计）',
           _ => desc,
@@ -60,7 +60,7 @@ class AiToolGroup {
   /// 这台设备上真有的那几个
   List<String> get here => [
     for (final t in tools)
-      if (!Plat.ios || !Plat.desktopSkipTools.contains(t)) t,
+      if (!Plat.ios || !Plat.skips(t)) t,
   ];
 }
 

@@ -1570,7 +1570,7 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
               title: Text('下载存在哪'),
               subtitle: Text(
                 '系统自带的「文件」App → 我的 iPhone（或 iPad）→ 喵载。'
-                '想放进相册，在「已下载」里长按那个文件，点「存到相册」',
+                '想放进相册，在「已下载」里点那一条右边的「⋮」→「存到相册」',
               ),
             ),
           )

@@ -235,6 +235,7 @@ Future<void> songAboutSheet(BuildContext context, Song s) =>
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: Plat.ios, // 别伸到刘海底下，不然抓不到上面那道横条、关不掉
       showDragHandle: true,
       builder: (_) => FractionallySizedBox(heightFactor: 0.8, child: _About(s)),
     );

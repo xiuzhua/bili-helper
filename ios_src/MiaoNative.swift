@@ -61,6 +61,9 @@ final class MiaoNative: NSObject {
 
   func attach(_ messenger: FlutterBinaryMessenger) {
     MiaoNet.shared.start()
+    // 系统收走界面又重开时会换一个 Flutter 进来，这里会再走一遍：新的还没在听，链接先留着等它来取
+    dartReady = false
+    NotificationCenter.default.removeObserver(self)
     // 下载时离开喵载再回来，要重新跟系统要时间
     NotificationCenter.default.addObserver(
       self, selector: #selector(back), name: UIApplication.didBecomeActiveNotification, object: nil)
@@ -167,7 +170,11 @@ final class MiaoNative: NSObject {
       r.send(true)
     case "svcStop":
       svcOn = false
-      endTask()
+      // 紧跟着还有一条「下载完成」的通知要发，在后台时马上还给系统，通知可能还没发出去就被停住
+      Task { @MainActor in
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        if !self.svcOn { self.endTask() }
+      }
       r.send(true)
     case "notifyResult":
       MiaoNotify.shared.post(str("title"), str("text"), str("path"))

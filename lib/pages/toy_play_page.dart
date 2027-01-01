@@ -26,6 +26,7 @@ class _ToyPlayPageState extends State<ToyPlayPage> {
   String _err = '';
   bool _full = false;
   bool _landscape = false;
+  bool _wasTall = true; // 点「横屏玩」之前是竖着的
 
   @override
   void initState() {
@@ -61,7 +62,7 @@ class _ToyPlayPageState extends State<ToyPlayPage> {
     }
     // 退出时恢复：系统栏显示、方向跟随手机
     SysBars.show();
-    SystemChrome.setPreferredOrientations(const []);
+    _freeTurn(Plat.ios && _landscape && _wasTall);
     super.dispose();
   }
 
@@ -122,6 +123,26 @@ class _ToyPlayPageState extends State<ToyPlayPage> {
     }
   }
 
+  /// iPhone 上头一次就没打开的页面，「重新加载」是没反应的（它还没有网址可以重来），要从头开
+  Future<void> _again() async {
+    if (Plat.ios && (_err.isNotEmpty || await _c.currentUrl() == null)) {
+      if (mounted) setState(() => _err = '');
+      return _c.loadRequest(Uri.parse(widget.work.url));
+    }
+    await _c.reload();
+  }
+
+  /// 放开方向。iPhone 锁着竖屏时，光说「哪个方向都行」它会一直横着：先转回竖的，再放开
+  static Future<void> _freeTurn(bool upright) async {
+    if (upright) {
+      await SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.portraitUp,
+      ]);
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+    }
+    await SystemChrome.setPreferredOrientations(const []);
+  }
+
   Future<void> _toggleFull() async {
     setState(() => _full = !_full);
     _full ? SideInset.hold() : SideInset.release();
@@ -133,15 +154,15 @@ class _ToyPlayPageState extends State<ToyPlayPage> {
   }
 
   Future<void> _toggleLandscape() async {
+    if (!_landscape) {
+      _wasTall = MediaQuery.orientationOf(context) == Orientation.portrait;
+    }
     setState(() => _landscape = !_landscape);
-    await SystemChrome.setPreferredOrientations(
-      _landscape
-          ? const [
-              DeviceOrientation.landscapeLeft,
-              DeviceOrientation.landscapeRight,
-            ]
-          : const [],
-    );
+    if (!_landscape) return _freeTurn(Plat.ios && _wasTall);
+    await SystemChrome.setPreferredOrientations(const [
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
   }
 
   void _menu(String v) {
@@ -157,7 +178,7 @@ class _ToyPlayPageState extends State<ToyPlayPage> {
           context,
         ).showSnackBar(const SnackBar(content: Text('已复制链接')));
       case 'reload':
-        _c.reload();
+        _again();
       case 'land':
         _toggleLandscape();
     }
@@ -196,7 +217,7 @@ class _ToyPlayPageState extends State<ToyPlayPage> {
                         spacing: 8,
                         children: [
                           FilledButton(
-                            onPressed: _c.reload,
+                            onPressed: _again,
                             child: const Text('重试'),
                           ),
                           OutlinedButton(

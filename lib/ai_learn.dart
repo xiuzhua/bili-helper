@@ -969,7 +969,7 @@ class ReviewAudio {
         );
       }
     } else if (Tts.model.isEmpty) {
-      throw StateError('还没设语音合成模型。可以改用「手机自带朗读」');
+      throw StateError('还没设语音合成模型。可以改用「${Plat.ios ? '系统' : '手机'}自带朗读」');
     }
     onStatus?.call('AI 在写复习稿…');
     final text = await script(
@@ -1005,7 +1005,7 @@ class ReviewAudio {
       var dir = await Batch.destDir(JobKind.mp3);
       dir = '$dir/复习音频';
       if (!await Batch.ensureWritable(dir, ext: 'mp3')) {
-        throw StateError('没有存储权限，存不了');
+        throw StateError(Plat.ios ? Plat.cantSave : '没有存储权限，存不了');
       }
       final out = '$dir/${fileName(recs, DateTime.now())}';
       if (files.length == 1 && !sysTts) {

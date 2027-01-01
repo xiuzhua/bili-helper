@@ -102,7 +102,9 @@ class _GaokaoPageState extends State<GaokaoPage> {
                     // 小屏放大字时，右边这几行自己换行，不往外挤
                     Container(
                       constraints: BoxConstraints(
-                        maxWidth: MediaQuery.sizeOf(context).width * 0.58,
+                        maxWidth: Plat.ios
+                            ? MediaQuery.sizeOf(context).width * 0.58
+                            : double.infinity,
                       ),
                       padding: const EdgeInsets.only(bottom: 12),
                       child: Column(

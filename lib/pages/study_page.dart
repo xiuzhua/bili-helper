@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../online.dart';
+import '../plat.dart';
 import '../catfood.dart';
 import '../ui.dart';
 import '../ai.dart';
@@ -180,31 +181,33 @@ class _StudyPageState extends State<StudyPage> with BackOnline {
 
   Widget _noSub(StudySrc s) {
     final can = Study.asrModel.isNotEmpty;
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        msgView(
-          can
-              ? '这个视频没有字幕。可以先把音轨转成文字（用你 AI 服务的语音转文字，按时长计费），之后的功能都能用。'
-              : '这个视频没有字幕。在「AI 设置」里填上语音转文字模型（如 whisper-1）后，就能先把声音转成文字再学。',
-          action: can ? '转文字' : null,
-          onAction: can ? () => _load(asr: true) : null,
-        ),
-        // v1.5：没字幕也能读画面里的板书 / PPT
-        TextButton.icon(
-          icon: const Icon(Icons.photo_library_outlined),
-          label: const Text('先读画面里的板书 / PPT'),
-          onPressed: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => Scaffold(
-                appBar: HueBar((z) => z.study, title: const Text('读板书和 PPT')),
-                body: BoardView(s, jump: jump),
+    return CenterScroll(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          msgView(
+            can
+                ? '这个视频没有字幕。可以先把音轨转成文字（用你 AI 服务的语音转文字，按时长计费），之后的功能都能用。'
+                : '这个视频没有字幕。在「AI 设置」里填上语音转文字模型（如 whisper-1）后，就能先把声音转成文字再学。',
+            action: can ? '转文字' : null,
+            onAction: can ? () => _load(asr: true) : null,
+          ),
+          // v1.5：没字幕也能读画面里的板书 / PPT
+          TextButton.icon(
+            icon: const Icon(Icons.photo_library_outlined),
+            label: const Text('先读画面里的板书 / PPT'),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => Scaffold(
+                  appBar: HueBar((z) => z.study, title: const Text('读板书和 PPT')),
+                  body: BoardView(s, jump: jump),
+                ),
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -343,7 +346,7 @@ mixin _Gen<T extends StatefulWidget> on State<T> {
                     copyText?.call() ?? text,
                   );
                   if (context.mounted)
-                    toast(context, p == null ? '没有存储权限，没存上' : '存到了 $p');
+                    toast(context, p == null ? Plat.cantSave : '存到了 $p');
                 },
           icon: const Icon(Icons.save_alt, size: 18),
           label: const Text('存成文件'),

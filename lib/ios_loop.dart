@@ -28,6 +28,7 @@ class _Reg {
   final Future<List<String>> Function()? again;
   int good = 0; // 上次能用的是第几条
   DateTime? renewed;
+  Future<void>? renewing; // 正在重新拿：同时来的几个一起等，不各拿各的
   double? sec;
 }
 
@@ -127,7 +128,8 @@ class LoopMedia {
       final s = await Socket.connect(
         InternetAddress.loopbackIPv4,
         _port,
-        timeout: const Duration(milliseconds: 800),
+        // 口子没了会马上被拒；给长一点，免得刚切回来正忙时把好好的也当坏的关掉
+        timeout: const Duration(seconds: 3),
       );
       s.destroy();
       return true;
@@ -244,11 +246,22 @@ class LoopMedia {
     while (at <= b && !gone) {
       if (up == null) {
         if (++fails > 4) break;
+        // 换网、进电梯断几秒很常见：越等越久，一共等 7 秒多，别一下子就说放不了
+        if (fails > 1) {
+          await Future<void>.delayed(
+            Duration(milliseconds: 500 << min(fails - 1, 3)),
+          );
+          if (gone || res.connectionInfo == null) break;
+        }
         up = await _open(g, 'bytes=$at-$b');
         if (up == null) continue;
-        if (up.none || up.start != at) {
+        // 大小变了就不是同一个文件，接上去会坏
+        if (up.none ||
+            up.start != at ||
+            first.total > 0 && up.total > 0 && up.total != first.total) {
           up.drop();
           up = null;
+          g.good = (g.good + 1) % g.urls.length;
           continue;
         }
       }
@@ -259,6 +272,8 @@ class LoopMedia {
           try {
             res.add(c.length > room ? c.sublist(0, room) : c);
             await res.flush(); // 播放器不急着要，就慢点收
+            // 播放器挂断了上面也不报错，要自己看：不然会把整个文件白下完
+            if (res.connectionInfo == null) gone = true;
           } catch (_) {
             gone = true;
             break;
@@ -279,16 +294,20 @@ class LoopMedia {
   /// 线路挨个试；都不行就重新拿一遍地址再试一圈
   Future<_Up?> _open(_Reg g, String range) async {
     for (var round = 0; round < 2; round++) {
-      final n = g.urls.length, from = g.good;
+      final urls = g.urls; // 试到一半别的请求可能换了一批新的
+      final n = urls.length, from = g.good;
       for (var k = 0; k < n; k++) {
         final i = (from + k) % n;
-        final up = await _try(g, g.urls[i], range);
+        final up = await _try(g, urls[i], range);
         if (up != null) {
-          g.good = i;
+          if (identical(urls, g.urls)) g.good = i;
           return up;
         }
       }
-      if (round == 0) await _renew(g);
+      if (round > 0) break;
+      if (identical(urls, g.urls)) {
+        await (g.renewing ??= _renew(g).whenComplete(() => g.renewing = null));
+      }
     }
     return null;
   }

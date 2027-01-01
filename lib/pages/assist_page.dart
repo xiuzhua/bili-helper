@@ -202,17 +202,26 @@ class _ResearchPageState extends State<ResearchPage> {
           const SizedBox(height: 8),
           Row(
             children: [
-              const Text('读几个视频：'),
-              for (final n in const [4, 6, 8])
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: ChoiceChip(
-                    label: Text('$n'),
-                    selected: _n == n,
-                    onSelected: _busy ? null : (_) => setState(() => _n = n),
-                  ),
+              // 窄屏、字号大时自己换行，不把「开始」挤出去
+              Expanded(
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    const Text('读几个视频：'),
+                    for (final n in const [4, 6, 8])
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: ChoiceChip(
+                          label: Text('$n'),
+                          selected: _n == n,
+                          onSelected: _busy
+                              ? null
+                              : (_) => setState(() => _n = n),
+                        ),
+                      ),
+                  ],
                 ),
-              const Spacer(),
+              ),
               _busy
                   ? TextButton(
                       onPressed: () => _cancel?.cancel(),

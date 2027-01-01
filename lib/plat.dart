@@ -26,6 +26,12 @@ class Plat {
     'at_users',
   };
 
+  /// 这台设备上不给 AI 的工具。iPhone 上还少两样：成批发评论（任务队列不收，
+  /// 点了确认也发不出去）、看 @ 名单（没有地方建名单）。回复单条评论照样能用
+  static bool skips(String tool) =>
+      noBulk && desktopSkipTools.contains(tool) ||
+      ios && (tool == 'comment' || tool == 'at_lists');
+
   /// 提示里的手机话换成电脑话：长按 → 右键，手机里 → 电脑里；iPhone 上只换指名道姓的那句
   static String words(String s) => !desktop
       ? (ios ? s.replaceAll('这台手机', '这台 iPhone') : s)
@@ -33,6 +39,9 @@ class Plat {
             .replaceAll('长按', '右键')
             .replaceAll('这台手机', '这台电脑')
             .replaceAll('手机里', '电脑里');
+
+  /// 文件写不进去时说的话。iPhone 没有存储权限这回事，写不进多半是满了
+  static String get cantSave => ios ? '没存上，看看手机空间是不是满了' : '没有存储权限，没存上';
 
   /// Windows 路径统一成正斜杠：代码里到处用 '/' 拼路径、取文件名，Windows 本身也认正斜杠
   static String norm(String p) => p.replaceAll('\\', '/');

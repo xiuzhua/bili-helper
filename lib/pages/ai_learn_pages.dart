@@ -124,6 +124,7 @@ Future<void> showLiveAsk(
 }) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
+  useSafeArea: Plat.ios, // 别伸到刘海底下，不然抓不到上面那道横条、关不掉
   showDragHandle: true,
   builder: (ctx) {
     final m = MediaQuery.of(ctx);
@@ -949,6 +950,7 @@ Future<void> showWordSheet(
 }) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
+  useSafeArea: Plat.ios, // 别伸到刘海底下，不然抓不到上面那道横条、关不掉
   showDragHandle: true,
   builder: (_) => _WordSheet(word: word, sentence: sentence, src: src),
 );
@@ -1115,6 +1117,7 @@ class _SnapPageState extends State<SnapPage> {
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
+      useSafeArea: Plat.ios, // 别伸到刘海底下，不然抓不到上面那道横条、关不掉
       builder: (ctx) => SafeArea(
         child: SingleChildScrollView(
           child: Column(
