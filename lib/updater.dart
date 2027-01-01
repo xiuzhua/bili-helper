@@ -1,6 +1,7 @@
 // v1.5：检查更新。全走 GitHub 镜像：先读最新 Release 里的 latest.json（版本、更新说明、APK 名字和 SHA-256），
 // 有新版就提示；下载 APK 后核对 SHA-256，再打开系统安装界面（安卓不让偷偷装，最后那下「安装」要自己点）。
 // 镜像是第三方的：每个镜像挨个试，一个不通换下一个；镜像列表能在设置里改。
+// iPhone 版：苹果不许 App 自己装 ipa，所以不自动查、也不下载，只在更新页里告诉人去哪下、怎么装。
 // 不发任何用户信息：请求里没有 Cookie、账号、设备号，只有一个固定的 User-Agent。
 import 'dart:convert';
 import 'dart:io';
@@ -23,6 +24,9 @@ class UpdateInfo {
 
   /// 电脑版压缩包、安装包的名字（可能没有）
   final String win, setup;
+
+  /// iPhone 版的 ipa（可能没有：安卓出了新版，iPhone 版不一定同一天出）
+  final String ipa;
   const UpdateInfo({
     required this.tag,
     required this.version,
@@ -31,6 +35,7 @@ class UpdateInfo {
     this.sha256 = '',
     this.win = '',
     this.setup = '',
+    this.ipa = '',
   });
 
   static UpdateInfo? fromJson(Object? j) {
@@ -49,6 +54,7 @@ class UpdateInfo {
       sha256: RegExp(r'^[0-9a-f]{64}$').hasMatch(sha) ? sha : '',
       win: safe('${j['win'] ?? ''}'),
       setup: safe('${j['setup'] ?? ''}'),
+      ipa: safe('${j['ipa'] ?? ''}'),
     );
   }
 }
@@ -61,6 +67,9 @@ class Updater {
 
   /// 仓库主页。换了仓库的话，android_src/MainActivity.kt 的 openLink 也要跟着改
   static const repoUrl = 'https://github.com/$repo';
+
+  /// 放安装包的那一页，iPhone 版从这里下 ipa
+  static const releasesUrl = '$repoUrl/releases';
 
   /// 默认的镜像（前缀 + 完整的 GitHub 地址）。都是常见的公共 GitHub 加速站，哪个不通就换下一个
   static const defaultMirrors = [
@@ -172,8 +181,9 @@ class Updater {
     return (info, '');
   }
 
-  /// 打开 App 时：一天最多自动看一次
+  /// 打开 App 时：一天最多自动看一次。iPhone 上装不了，弹出来也没用，不自动看
   bool dueToday({DateTime? now}) =>
+      !Plat.ios &&
       auto && Store.I.str('updLastCheck', '') != dayKey(now ?? DateTime.now());
 
   /// 下载 APK 到缓存目录，核对 SHA-256。镜像挨个试；核对不上的删掉换下一个
@@ -182,6 +192,7 @@ class Updater {
     void Function(double p)? onProgress,
     CancelToken? cancel,
   }) async {
+    if (Plat.ios) throw StateError('iPhone 装不了安卓的安装包');
     if (info.apk.isEmpty) throw StateError('这个版本没有安卓安装包');
     if (info.sha256.isEmpty) throw StateError('这个版本没给校验值，为了安全不下载');
     final dir = Directory('${(await getTemporaryDirectory()).path}/update');

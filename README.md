@@ -10,6 +10,17 @@ B站 视频下载、听歌和学习工具，有安卓版和 Windows 测试版。
 
 **电脑版（测试，v1.2.0 起）**：Windows 10 / 11（64 位）。有安装包和压缩包两种，存档通用。安装包：Releases 里的 `miaozai-vX.Y.Z-setup.exe`，或 Actions 里的 `miaozai-setup-…`，只装给自己用，不要管理员权限；没买签名证书，Windows 第一次会拦一下，点「更多信息」→「仍要运行」。压缩包：Releases 里的 `bili-helper-vX.Y.Z-windows-x64.zip`，或 Actions 里的 `bili-helper-windows-…`，解压后双击 `bili_helper.exe`。不登录也能用；不支持 Windows 7 / 8（Flutter 3.20 起不再支持）。
 
+**iPhone / iPad 版（测试）**：iOS 15 以上。没有苹果的付费开发者账号，所以给的是没签名的 ipa，要在电脑上用自己的 Apple ID 签了才能装。还没在真机上试过。
+
+1. 在 Actions 的「编译 iPhone 版」里下载 `miaozai-ios-….ipa`
+2. 电脑上装 [Sideloadly](https://sideloadly.io)。Windows 还要装苹果官网下载的 iTunes 和 iCloud（微软商店里的那种不行，装过的先卸掉）
+3. 数据线连上手机，点「信任」，把 ipa 拖进 Sideloadly，填 Apple ID，点 Start
+4. 手机上：设置 → 通用 → VPN 与设备管理，信任自己的 Apple ID；iOS 16 以上还要到 设置 → 隐私与安全性 → 开发者模式 打开，手机会重启一次
+
+免费的 Apple ID 签一次管 7 天，到期点不开了就用同一个 Apple ID 再签一次，装在原来的上面，东西都还在；别先删掉喵载，一删下载和设置就都没了。同时最多装 3 个这样签的 App。
+
+和安卓版不一样的地方：没有悬浮窗和画中画，没有自动点赞投币、批量 @，切到后台大约半分钟后下载会停（回来接着下）。别的 App 可以用 `miaozai://open?url=链接` 把链接交给喵载，「快捷指令」里能用。
+
 ## 使用说明
 
 App 里也有：设置 → 帮助，能看新手教程、使用说明和更新内容。
@@ -96,6 +107,8 @@ App 里也有：设置 → 帮助，能看新手教程、使用说明和更新�
 | `DownloadService.kt` | 下载时的前台服务（常驻通知 + 唤醒锁 + Wi-Fi 锁） |
 | `SecureStore.kt` | Android Keystore AES-256-GCM 加解密（登录 Cookie） |
 | `MediaCaps.kt` | 查询本机 AVC / HEVC / AV1 解码能力 |
+
+iPhone 版一样：`ios/` 由 `flutter create` 生成，`ios_src/patch.py` 接入 Swift 代码、权限说明、图标，`ios_src/pack.py` 检查并打包（`.github/workflows/ios.yml`，推送 `pingguo` 分支时跑，不用密钥）。同时会在三台模拟器里把 App 走一遍并截图，见 `integration_test_ios/`。
 
 编译前会先跑 `flutter test test/`（纯离线：wbi 签名向量、日志打码、分享解析、加密 Cookie 迁移、本地假 CDN 上的多连接 / 续传 / 回退），测试不过不出包。
 

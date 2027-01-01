@@ -2,7 +2,7 @@
 // 记录从三个地方来：
 //  1. 安卓层没接住的异常：崩的那一刻 CrashCatcher.kt 写的 native_crash.log
 //  2. C++ 库崩了、卡死：安卓 11 起系统会记，打开时去要（鸿蒙 3、4 也算安卓 12）
-//  3. 更老的系统和电脑：正用着就没了，又没留下别的记录，那就只能记「突然关掉了」
+//  3. 更老的系统、电脑和 iPhone：正用着就没了，又没留下别的记录，那就只能记「突然关掉了」
 // 全都只存在本机。发不发、发给谁，都是用户自己在系统的分享里选，App 不连任何服务器。
 import 'dart:async';
 import 'dart:convert';
@@ -12,6 +12,7 @@ import 'dart:typed_data';
 import 'package:path_provider/path_provider.dart';
 
 import 'devtools.dart';
+import 'ios_home.dart';
 import 'native.dart';
 import 'oops.dart';
 import 'plat.dart';
@@ -126,13 +127,15 @@ class CrashWatch {
     return n;
   }
 
-  /// 正用着就没了、又没有别的记录：老系统（安卓 10 及以下）和电脑只能看出这个
+  /// 正用着就没了、又没有别的记录：老系统（安卓 10 及以下）、电脑和 iPhone 只能看出这个
   static Future<bool> _vanished(Map<String, Object?> last) async {
     if (last['front'] != true) return false;
     final boot = (last['boot'] as num?)?.toInt() ?? 0;
     // 中间重启过手机（没电、关机）：不是喵载的错
     if (_boot > 0 && boot > 0 && (_boot - boot).abs() > 60000) return false;
-    if (!Plat.desktop) {
+    // 刚更新、重签过：装的时候系统会把开着的关掉，不算
+    if (Plat.ios && IosHome.moved) return false;
+    if (!Plat.desktop && !Plat.ios) {
       final sdk = (await Native.device()).sdk;
       if (sdk <= 0 || sdk >= 30) return false; // 新系统有自己的记录，那里没有就是没崩
     }

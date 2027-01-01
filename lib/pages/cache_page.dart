@@ -57,7 +57,7 @@ class _CachePageState extends State<CachePage> {
 
   /// 安卓 11 起，缓存这类文件要「所有文件访问」才读得到。先说清楚再跳设置页；返回 true = 刚给了权限
   Future<bool> _askAllFiles() async {
-    if (Plat.desktop || !mounted) return false;
+    if (Plat.desktop || Plat.ios || !mounted) return false;
     try {
       final st = await Permission.manageExternalStorage.status;
       // restricted：安卓 10 及以下没有这个权限
@@ -91,7 +91,7 @@ class _CachePageState extends State<CachePage> {
   }
 
   Future<void> _pickDir() async {
-    if (!Plat.desktop) {
+    if (!Plat.desktop && !Plat.ios) {
       try {
         if (!(await Permission.storage.isGranted))
           await Permission.storage.request();
@@ -186,10 +186,14 @@ class _CachePageState extends State<CachePage> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: Text(
-              '在 B站 App 里缓存好的视频，可以在这里合成普通 mp4。\n'
-              '安卓 10 及以下：直接选「Android/data/tv.danmaku.bili/download」。\n'
-              '安卓 11 起系统不让 App 读那里，先用电脑或文件管理器把整个文件夹拷出来，再选拷出来的文件夹；读不到就用「选文件」，'
-              '把 video.m4s、audio.m4s（和 entry.json）一起挑上。电脑客户端的缓存也能合。',
+              Plat.ios
+                  ? 'iPhone 上拿不到 B站 App 自己的缓存（系统不让 App 互相看文件）。\n'
+                        '电脑客户端或安卓手机的缓存可以：先拷到「文件」App 里，再点「选文件」，'
+                        '把同一个视频的 video.m4s、audio.m4s（和 entry.json）一起挑上，合成普通 mp4。'
+                  : '在 B站 App 里缓存好的视频，可以在这里合成普通 mp4。\n'
+                        '安卓 10 及以下：直接选「Android/data/tv.danmaku.bili/download」。\n'
+                        '安卓 11 起系统不让 App 读那里，先用电脑或文件管理器把整个文件夹拷出来，再选拷出来的文件夹；读不到就用「选文件」，'
+                        '把 video.m4s、audio.m4s（和 entry.json）一起挑上。电脑客户端的缓存也能合。',
               style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
             ),
           ),
@@ -199,11 +203,13 @@ class _CachePageState extends State<CachePage> {
               spacing: 8,
               runSpacing: 8,
               children: [
-                FilledButton.icon(
-                  onPressed: _busy ? null : _pickDir,
-                  icon: const Icon(Icons.folder_open),
-                  label: const Text('选文件夹'),
-                ),
+                // iPhone 上选了文件夹也读不了里面的东西
+                if (!Plat.ios)
+                  FilledButton.icon(
+                    onPressed: _busy ? null : _pickDir,
+                    icon: const Icon(Icons.folder_open),
+                    label: const Text('选文件夹'),
+                  ),
                 OutlinedButton.icon(
                   onPressed: _busy ? null : _pickFiles,
                   icon: const Icon(Icons.file_open_outlined),

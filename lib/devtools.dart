@@ -12,6 +12,7 @@ import 'logsafe.dart';
 import 'native.dart';
 import 'online.dart';
 import 'oops.dart';
+import 'plat.dart';
 import 'store.dart';
 import 'version.dart';
 
@@ -141,16 +142,24 @@ class CacheInfo {
       Directory('${(await getApplicationSupportDirectory()).path}/dl_parts');
 
   /// (临时文件字节, 没下完的半成品字节)
-  static Future<(int, int)> sizes() async =>
-      (await _size(await getTemporaryDirectory()), await _size(await _parts()));
+  static Future<(int, int)> sizes() async {
+    var tmp = 0;
+    for (final d in await _temps()) {
+      tmp += await _size(d);
+    }
+    return (tmp, await _size(await _parts()));
+  }
+
+  /// 临时目录。iPhone 上有两个：选文件时系统拷进来的那份在另一个里
+  static Future<List<Directory>> _temps() async => [
+    await getTemporaryDirectory(),
+    if (Platform.isIOS) Directory.systemTemp,
+  ];
 
   /// 清缓存。keepParts：有下载在跑 / 暂停时留着半成品，免得断点续传失效
   static Future<int> clear({bool keepParts = true}) async {
     var freed = 0;
-    final dirs = [
-      await getTemporaryDirectory(),
-      if (!keepParts) await _parts(),
-    ];
+    final dirs = [...await _temps(), if (!keepParts) await _parts()];
     for (final d in dirs) {
       if (!await d.exists()) continue;
       await for (final e in d.list(followLinks: false)) {
@@ -194,6 +203,8 @@ Future<String> exportText({bool forAuthor = false}) async {
     b.writeln(
       d.desktop
           ? 'Windows ${d.release}'
+          : Plat.ios
+          ? '${d.model} · iOS ${d.release}'
           : '${d.manufacturer} ${d.model} · 安卓 ${d.release}（API ${d.sdk}）'
                 '${d.harmony.isEmpty ? '' : ' · ${d.harmony}'}',
     );

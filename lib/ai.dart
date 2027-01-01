@@ -1414,6 +1414,25 @@ final aiTools = <AiTool>[
   ...aiMoreTools,
 ];
 
+/// 这台设备上真能用的工具。电脑版、iPhone 版不带批量互动那几样；
+/// 说明里提到的安卓文件夹、巡检，在 iPhone 上换成那边的说法，免得 AI 照着说错
+List<AiTool> get aiToolsHere => [
+  for (final t in aiTools)
+    if (!Plat.noBulk || !Plat.desktopSkipTools.contains(t.name))
+      if (Plat.ios && _iosDesc.containsKey(t.name))
+        AiTool(t.name, _iosDesc[t.name]!, t.props, t.required)
+      else
+        t,
+];
+
+const _iosDesc = {
+  'save_note': '把文字（如总结）存成 Markdown 文件，用户在系统的「文件」App → 我的 iPhone → 喵载 里能找到',
+  'get_settings': '读取 App 全部设置（批量间隔、下载画质编码码率字幕、加速、睡前提醒…），带可选值范围',
+  'dsh_plugins':
+      '在 Dsh 插件库（DeepSeek Harness 社区插件市场 dsh-plugin.org）里搜插件：返回名字、简介、Star、仓库、电脑上的安装命令。'
+      'DSH 插件跑在电脑上，iPhone 装不了；标了「MCP 桥接」的装到电脑后，可以在 App 里连过来给你用',
+};
+
 // ----------------------------- 可被 AI 读写的设置 -----------------------------
 
 class AiSetting {
@@ -1860,6 +1879,33 @@ final aiSettings = <AiSetting>[
   ),
 ];
 
+/// iPhone 版没有的设置：巡检、自动点赞投币、安卓的播放卡片样式；
+/// 还有 iPhone 放不了的 MKV、换不了的下载目录、关不掉的自动换编码
+const _notOnIos = {
+  'autoLike',
+  'autoCoin',
+  'coinPerDay',
+  'coinPerVideo',
+  'coinReserve',
+  'perUp',
+  'maxPerRun',
+  'autoGapMin',
+  'pollMin',
+  'dailyTask',
+  'atTemplate',
+  'notifStyle',
+  'dlContainer',
+  'mkvSubs',
+  'mkvDanmaku',
+  'dlSubDirs',
+  'dlAutoCodec',
+};
+
+List<AiSetting> get aiSettingsHere => [
+  for (final s in aiSettings)
+    if (!Plat.ios || !_notOnIos.contains(s.key)) s,
+];
+
 String toolLabel(AiCall c) {
   final more = moreToolLabel(c);
   if (more != null) return more;
@@ -2282,20 +2328,21 @@ class AiAgent extends ChangeNotifier {
             .text ??
         '';
     final mem = memoryPrompt?.call(lastUser, c) ?? '';
-    return '''你是「喵载」App 里的 AI 助理，运行在用户手机上，用工具帮用户操作 B站${userName.isEmpty ? '' : '（当前登录账号：$userName）'}。
+    final ios = Plat.ios;
+    return '''你是「喵载」App 里的 AI 助理，运行在用户${ios ? '的 iPhone ' : '手机'}上，用工具帮用户操作 B站${userName.isEmpty ? '' : '（当前登录账号：$userName）'}。
 规则：
 1. 需要信息就调用工具，不要编造 BV 号、mid、视频内容。用户说 UP 名字时先 find_up；有多个同名候选就选粉丝最像本人的第一个，并在回答里说明。
 2. 对某 UP 的全部 / 最新 N 个视频批量操作时，直接用 up_mid（+ limit），不要逐个列 BV 号。
-3. 下载、点赞、投币、评论、回复、巡检、动态原图，App 会弹确认卡片给用户，你直接调用工具即可，不要先用文字反问。
+3. ${ios ? '下载、评论、回复、动态原图' : '下载、点赞、投币、评论、回复、巡检、动态原图'}，App 会弹确认卡片给用户，你直接调用工具即可，不要先用文字反问。
 4. 总结视频：先 get_subtitles 拿字幕再总结；用户想保存时用 save_note。视频多时先概括每个视频一两句，再写总体结论。
-5. 写评论 / 回复 / 私信要自然友善、简短、贴合内容，不发广告、不刷屏、不引战。
+5. 写评论 / 回复${ios ? '' : ' / 私信'}要自然友善、简短、贴合内容，不发广告、不刷屏、不引战。
 6. 一次能把用户的一句话拆成多个步骤连续完成；全部做完后用简体中文简短汇报结果。
-7. @ 别人用 at_users（真正的 @，对方会收到提醒），不要在 comment 文字里手打 @昵称。私信用 dm_send。
-8. 设置 / 自动轮询（pollMin、autoGapMin）/ 下载规格（dlQn、dlCodec、mp3Kbps、字幕格式…）先 get_settings 再 set_setting。
+7. ${ios ? '这是 iPhone 版，没有：点赞、投币、巡检、发私信、批量 @、陪刷悬浮窗、自动看屏、在 App 里装更新。用户要这些就直说没有，别用别的工具凑，也不要在 comment 文字里手打 @昵称。' : '@ 别人用 at_users（真正的 @，对方会收到提醒），不要在 comment 文字里手打 @昵称。私信用 dm_send。'}
+8. 设置 / ${ios ? '' : '自动轮询（pollMin、autoGapMin）/ '}下载规格（dlQn、dlCodec、mp3Kbps、字幕格式…）先 get_settings 再 set_setting。
 9. 用户问「你能做什么 / 有哪些功能」时，按类别完整列出你的全部工具能力（含插件），不要只挑几个。
 10. 听歌：用户说「暂停」「下一首」「放我喜欢的」这类，直接用 player / music_play；建歌单、加歌、删歌、排顺序用 playlist（先 show 看序号再删 / 挪）；按心情建歌单用 playlist_auto。只动本机歌单，删歌单会问用户。
 11. 只有页面能做的事（只下载一段、抓取评论、主题、备份、切换账号…）用 open_page 打开，告诉用户点哪里。
-App 功能一览：首页概览（等级、硬币、每日任务、巡检）、UP 主批量处理（点赞 / 投币 / 下载 / @ / 动态原图）、发现（推荐 / 热门 / 搜索）、任务队列、我的主页（历史 / 投币 / 点赞 / 收藏 / 合集）、已下载、听歌区（歌单、自动合集、睡前模式、歌词）、学习（专注模式、高考打卡、单词卡、网课笔记、学习笔记本、错题本、AI 帮你学）、只下载一段、抓取评论、B站 分享链接直达、设置。${Mcp.servers.any((s) => s.on && s.tools.isNotEmpty) ? '\n已接入插件：${Mcp.servers.where((s) => s.on && s.tools.isNotEmpty).map((s) => s.name).join('、')}（工具名以 mcp_ 开头）。' : ''}
+App 功能一览：首页概览（等级、硬币${ios ? '' : '、每日任务、巡检'}）、UP 主批量处理（${ios ? '下载 / 动态原图' : '点赞 / 投币 / 下载 / @ / 动态原图'}）、发现（推荐 / 热门 / 搜索）、任务队列、我的主页（历史 / 投币 / 点赞 / 收藏 / 合集）、已下载、听歌区（歌单、自动合集、睡前模式、歌词）、学习（专注模式、高考打卡、单词卡、网课笔记、学习笔记本、错题本、AI 帮你学）、只下载一段、抓取评论、B站 分享链接直达、设置。${Mcp.servers.any((s) => s.on && s.tools.isNotEmpty) ? '\n已接入插件：${Mcp.servers.where((s) => s.on && s.tools.isNotEmpty).map((s) => s.name).join('、')}（工具名以 mcp_ 开头）。' : ''}
 ${Store.I.flag('aiToolGroups', true) && c != null ? toolCatalog(_groups(c)) : ''}
 今天是 ${now.year}-${now.month}-${now.day}。$mem${CatFood.on ? CatFood.aiPersona : ''}''';
   }
@@ -2406,11 +2453,8 @@ ${Store.I.flag('aiToolGroups', true) && c != null ? toolCatalog(_groups(c)) : ''
     var ok = false;
     _status('思考中…');
     try {
-      // v1.4：电脑版不给 AI 批量互动类工具
-      final all = [
-        for (final t in aiTools)
-          if (!Plat.desktop || !Plat.desktopSkipTools.contains(t.name)) t,
-      ];
+      // v1.4：电脑版、iPhone 版不给 AI 批量互动类工具
+      final all = aiToolsHere;
       // v1.6：工具按组按需加载。用户这句话的意思、这段对话用过的工具会自动打开对应的组；
       // 其它组模型要用时先 open_tools。关掉开关就和以前一样全带上
       final open = _groups(c);
@@ -2579,8 +2623,10 @@ ${Store.I.flag('aiToolGroups', true) && c != null ? toolCatalog(_groups(c)) : ''
   Future<String> _run(AiCall k) async {
     final a = k.args;
     final api = BiliApi.I;
-    if (Plat.desktop && Plat.desktopSkipTools.contains(k.name)) {
-      return '电脑版不带这个功能（批量点赞 / 投币 / 巡检 / 私信 / @），请用手机版';
+    if (Plat.noBulk && Plat.desktopSkipTools.contains(k.name)) {
+      return Plat.desktop
+          ? '电脑版不带这个功能（批量点赞 / 投币 / 巡检 / 私信 / @），请用手机版'
+          : 'iPhone 版不带这个功能（批量点赞 / 投币 / 巡检 / 私信 / @）。告诉用户没做，别换别的工具绕';
     }
     if (Store.I.readOnly && readOnlyBlocked.contains(k.name)) {
       return '只读模式开着，这一步会改动账号，没做。要用的话请用户去 设置 → 只读模式 关掉';
@@ -2595,7 +2641,7 @@ ${Store.I.flag('aiToolGroups', true) && c != null ? toolCatalog(_groups(c)) : ''
         final grp = aiGroupOf('$g');
         if (grp == null) continue;
         if (c != null) _groups(c).add(grp.key);
-        got.add('${grp.name}：${grp.tools.join('、')}');
+        got.add('${grp.name}：${grp.here.join('、')}');
       }
       if (got.isEmpty) {
         return '没有这样的组。有：${aiToolGroups.map((g) => g.key).join('、')}';
@@ -3182,15 +3228,18 @@ ${Store.I.flag('aiToolGroups', true) && c != null ? toolCatalog(_groups(c)) : ''
       case 'get_settings':
         final dir = Store.I.dlDir;
         return [
-          for (final s in aiSettings)
+          for (final s in aiSettingsHere)
             '${s.key} = ${s.get()} | ${s.label} | ${s.range}',
-          'dlDir = ${dir.isEmpty ? '（默认：视频 Movies/、MP3 Music/、图片 Pictures/ 下的 ${Batch.album}）' : dir} | 下载目录 | 只能在设置页里选',
+          if (Plat.ios)
+            '下载目录 = 喵载自己的文件夹（系统「文件」App → 我的 iPhone → 喵载），换不了'
+          else
+            'dlDir = ${dir.isEmpty ? '（默认：视频 Movies/、MP3 Music/、图片 Pictures/ 下的 ${Batch.album}）' : dir} | 下载目录 | 只能在设置页里选',
           'AI 模型 = ${AiConfig.current.provider.label} · ${AiConfig.current.label} | 只能在设置页里改',
         ].join('\n');
 
       case 'set_setting':
         final ch = ((a['changes'] as Map?) ?? const {}).cast<String, dynamic>();
-        final by = {for (final s in aiSettings) s.key: s};
+        final by = {for (final s in aiSettingsHere) s.key: s};
         final bad = [
           for (final k in ch.keys)
             if (!by.containsKey(k)) k,

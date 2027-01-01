@@ -4,6 +4,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import '../plat.dart';
 import '../theme.dart';
 import '../theme_ctl.dart';
 import '../adapt.dart';
@@ -24,7 +25,7 @@ class _ThemePageState extends State<ThemePage> {
     super.initState();
     t.addListener(_changed);
     // 每次打开都重新取一次壁纸色（可能刚换过壁纸），顺便知道这台手机支不支持
-    t.refreshWallpaper();
+    if (!Plat.ios) t.refreshWallpaper();
   }
 
   @override
@@ -80,7 +81,10 @@ class _ThemePageState extends State<ThemePage> {
     final showSeed =
         p.style == AppStyle.custom || p.style == AppStyle.wallpaper;
     const modes = [ThemeMode.system, ThemeMode.light, ThemeMode.dark];
-    const all = AppStyle.values;
+    final all = [
+      for (final s in AppStyle.values)
+        if (ThemeCtl.fit(s) == s) s, // iPhone 读不到壁纸，不给选
+    ];
     return Scaffold(
       appBar: HueBar((z) => z.data, title: const Text('外观')),
       body: Align(

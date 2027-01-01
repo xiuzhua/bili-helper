@@ -99,7 +99,11 @@ class _GaokaoPageState extends State<GaokaoPage> {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    Padding(
+                    // 小屏放大字时，右边这几行自己换行，不往外挤
+                    Container(
+                      constraints: BoxConstraints(
+                        maxWidth: MediaQuery.sizeOf(context).width * 0.58,
+                      ),
                       padding: const EdgeInsets.only(bottom: 12),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
@@ -108,6 +112,7 @@ class _GaokaoPageState extends State<GaokaoPage> {
                           const SizedBox(height: 6),
                           Text(
                             e == null ? '还没设考试' : '距离${e.name}',
+                            textAlign: TextAlign.end,
                             style: Ty.title(context, 18, color: on),
                           ),
                           if (e != null) ...[
@@ -115,6 +120,7 @@ class _GaokaoPageState extends State<GaokaoPage> {
                             Text(
                               '${e.at.year}.${e.at.month}.${e.at.day}'
                               '${days > 0 ? ' · 约 ${(days / 7).floor()} 周' : ''}',
+                              textAlign: TextAlign.end,
                               style: TextStyle(
                                 color: on.withValues(alpha: 0.84),
                                 fontSize: 13,

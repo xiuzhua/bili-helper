@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../batch.dart';
 import '../kw_subs.dart';
+import '../plat.dart';
 import '../sched.dart';
 import '../store.dart';
 import '../subs.dart';
@@ -51,7 +52,8 @@ List<String> planLines({
 }) {
   return [
     if (readOnly) '只读模式开着：点赞、投币、评论这类操作都会被拦下',
-    patrol == null ? '定时巡检：没开' : '定时巡检（$patrolLabel）：${whenText(patrol, now)}',
+    if (!Plat.ios)
+      patrol == null ? '定时巡检：没开' : '定时巡检（$patrolLabel）：${whenText(patrol, now)}',
     if (upOn + kwOn == 0)
       '订阅检查：没有开着的订阅'
     else
@@ -59,7 +61,9 @@ List<String> planLines({
     if (waiting > 0) '还有 $waiting 个任务排着队，App 开着就会接着下',
     if (paused > 0) '$paused 个任务暂停着，要你手动继续',
     if (waiting == 0 && paused == 0) '下载队列是空的',
-    '提醒：手机上要 App 开着（或在后台没被清掉）才会到点跑，电脑上缩到托盘也会跑',
+    Plat.ios
+        ? '提醒：iPhone 上要喵载开着才会到点跑，切走了就等下次打开'
+        : '提醒：手机上要 App 开着（或在后台没被清掉）才会到点跑，电脑上缩到托盘也会跑',
   ];
 }
 

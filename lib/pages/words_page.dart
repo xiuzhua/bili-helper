@@ -509,7 +509,7 @@ class _WordSessionPageState extends State<WordSessionPage>
 
   WordCard? get _cur => _i < _queue.length ? _queue[_i] : null;
 
-  bool get _still => MediaQuery.disableAnimationsOf(context);
+  bool get _still => calm(context);
 
   void _prep() {
     final c = _cur;

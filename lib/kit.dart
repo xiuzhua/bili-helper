@@ -19,6 +19,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'catfood.dart';
+import 'plat.dart';
 import 'sys_bars.dart';
 import 'tabby.dart';
 import 'ui.dart';
@@ -51,7 +52,10 @@ abstract final class Mo {
 }
 
 /// 系统里关了动画：不做位移和循环动画
-bool calm(BuildContext c) => MediaQuery.maybeDisableAnimationsOf(c) ?? false;
+bool calm(BuildContext c) =>
+    (MediaQuery.maybeDisableAnimationsOf(c) ?? false) ||
+    // iPhone 的「减弱动态效果」走的是另一个开关
+    (Plat.ios && (MediaQuery.maybeReduceMotionOf(c) ?? false));
 
 /// 字：标题、数字、按钮用得意黑（暖纸 / 奶杏用衬线），其余用系统字体
 abstract final class Ty {
@@ -761,6 +765,18 @@ class MzHead extends StatelessWidget {
         Stack(
           clipBehavior: Clip.none, // 色块要比字多铺一截，垫到 over 后面去
           children: [
+            // iPhone 的列表能往下拽开一大截，上面多铺一块同样的颜色，不露缝
+            if (Plat.ios)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: -900,
+                height: 901,
+                child: AnnotatedRegion<SystemUiOverlayStyle>(
+                  value: headBars(context, t.on),
+                  child: ColoredBox(color: t.bg),
+                ),
+              ),
             Positioned(
               left: 0,
               right: 0,

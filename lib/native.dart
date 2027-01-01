@@ -9,13 +9,15 @@ import 'plat.dart';
 import 'win.dart';
 import 'desk_shell.dart';
 
-/// 和安卓原生代码（android_src/MainActivity.kt）打交道：打开 / 分享 / 删除文件、读系统信息
+/// 和安卓原生代码（android_src/MainActivity.kt）打交道：打开 / 分享 / 删除文件、读系统信息。
+/// iPhone 上由 Swift 那边用同样的名字接着；系统根本没有的东西（画中画、多播锁…）这里直接不问
 class Native {
   static const _c = MethodChannel('bili_helper/files');
 
   /// 让相册 / 音乐 App 马上看到新文件
   static Future<void> scan(List<String> paths) async {
-    if (paths.isEmpty || Plat.desktop) return;
+    // iPhone 没有相册扫描这一说，想进相册要自己存（saveToPhotos）
+    if (paths.isEmpty || Plat.desktop || Plat.ios) return;
     try {
       await _c.invokeMethod('scan', {'paths': paths});
     } catch (e) {
@@ -110,6 +112,7 @@ class Native {
   /// 系统壁纸的主色（ARGB）。安卓 7 ~ 8.0、拿不到、或者不是安卓时返回 null。
   /// source：system = 安卓 12+ 系统取色；wallpaper = 安卓 8.1 ~ 11 从壁纸算的
   static Future<({int color, String source})?> wallpaperColor() async {
+    if (Plat.ios) return null; // 系统不给
     try {
       final m = await _c.invokeMapMethod<String, dynamic>('wallpaperColor');
       final v = m?['color'];
@@ -181,6 +184,7 @@ class Native {
 
   static Future<bool> pipSupported() async {
     if (Plat.desktop) return true; // 电脑版：缩成置顶小窗
+    if (Plat.ios) return false; // 按钮不出来
     try {
       return await _c.invokeMethod<bool>('pipSupported') ?? false;
     } catch (_) {
@@ -195,6 +199,7 @@ class Native {
       if (ok) inPip.value = true;
       return ok;
     }
+    if (Plat.ios) return false;
     _listen();
     try {
       return await _c.invokeMethod<bool>('pipEnter', {'w': w, 'h': h}) ?? false;
@@ -212,7 +217,7 @@ class Native {
   }
 
   static Future<void> pipArm(bool on, {int w = 16, int h = 9}) async {
-    if (Plat.desktop) return; // 电脑没有 Home 键，不自动进小窗
+    if (Plat.desktop || Plat.ios) return; // 电脑没有 Home 键，不自动进小窗
     _listen();
     try {
       await _c.invokeMethod('pipArm', {'on': on, 'w': w, 'h': h});
@@ -242,7 +247,7 @@ class Native {
 
   /// 媒体音量加 / 减一格，返回现在是百分之几。电脑版、调不了时返回 null
   static Future<int?> volumeStep(bool up) async {
-    if (Plat.desktop) return null;
+    if (Plat.desktop || Plat.ios) return null;
     try {
       return await _c.invokeMethod<int>('volumeStep', {'up': up});
     } catch (_) {
@@ -252,6 +257,7 @@ class Native {
 
   // ---------- v1.3.0：投屏找设备要临时打开多播 ----------
   static Future<void> multicastLock(bool on) async {
+    if (Plat.ios) return;
     try {
       await _c.invokeMethod('multicastLock', {'on': on});
     } catch (_) {}
@@ -285,6 +291,7 @@ class Native {
   /// pct：0~100，-1 = 不确定进度
   static Future<void> svcUpdate(String title, String text, int pct) async {
     if (Plat.desktop) return DeskShell.progress(pct); // 任务栏图标上的进度
+    if (Plat.ios) return; // 没有常驻的进度通知
     try {
       await _c.invokeMethod('svcUpdate', {
         'title': title,
@@ -329,7 +336,7 @@ class Native {
 
   // ---------- 电池优化 ----------
   static Future<bool> batteryIgnored() async {
-    if (Plat.desktop) return true;
+    if (Plat.desktop || Plat.ios) return true; // iPhone 没有这个开关
     try {
       return await _c.invokeMethod<bool>('batteryIgnored') ?? true;
     } catch (_) {
@@ -339,6 +346,7 @@ class Native {
 
   /// 返回 null = 已弹出系统对话框；'list' = 弹的是列表页（要自己找到本 App）；其他 = 错误
   static Future<String?> requestBattery() async {
+    if (Plat.ios) return null;
     try {
       final r = await _c.invokeMethod<String>('requestBattery');
       return (r == null || r.isEmpty) ? null : r;
@@ -397,7 +405,7 @@ class Native {
 
   /// 打开后这个窗口截不了屏、录不了屏（截出来是黑的）
   static Future<void> secureScreen(bool on) async {
-    if (Plat.desktop) return;
+    if (Plat.desktop || Plat.ios) return; // iPhone 不让 App 挡截屏
     try {
       await _c.invokeMethod('secureScreen', {'on': on});
     } catch (e) {
@@ -436,7 +444,7 @@ class Native {
 
   /// [since] 以后系统记下的闪退、卡死（安卓 11 起才有）
   static Future<List<Map<String, Object?>>> exits(int since) async {
-    if (Plat.desktop) return const [];
+    if (Plat.desktop || Plat.ios) return const [];
     try {
       final l = await _c.invokeListMethod<Map>('exits', {'since': since});
       return [for (final m in l ?? const <Map>[]) m.cast<String, Object?>()];
@@ -446,7 +454,45 @@ class Native {
     }
   }
 
-  // ---------- 登录信息加密（Android Keystore） ----------
+  // ---------- iPhone 才有的 ----------
+
+  /// 存进系统相册（第一次会问要不要允许）。返回 null = 存好了，否则是原因
+  static Future<String?> saveToPhotos(String path, {bool video = false}) async {
+    if (!Plat.ios) return '这台设备用不到';
+    try {
+      final r = await _c.invokeMethod<String>('saveToPhotos', {
+        'path': path,
+        'video': video,
+      });
+      return (r == null || r.isEmpty) ? null : r;
+    } on PlatformException catch (e) {
+      return '没存上：${e.message}';
+    } catch (e) {
+      return '没存上：$e';
+    }
+  }
+
+  /// 剪贴板里像不像有链接。只问系统，不读内容，不会弹「允许粘贴」
+  static Future<bool> clipHint() async {
+    if (!Plat.ios) return false;
+    try {
+      return await _c.invokeMethod<bool>('clipHint') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 剪贴板换过几次（系统记的数，复制一次就变）。问不到是 0
+  static Future<int> clipCount() async {
+    if (!Plat.ios) return 0;
+    try {
+      return (await _c.invokeMethod<num>('clipCount'))?.toInt() ?? 0;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  // ---------- 登录信息加密（Android Keystore，iPhone 是钥匙串） ----------
   static bool? _secureOk;
 
   /// 本机 Keystore 能不能正常加解密（有些魔改系统会坏，坏了就退回明文存储）

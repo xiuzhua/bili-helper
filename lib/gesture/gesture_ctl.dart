@@ -76,7 +76,7 @@ class LivePlayer implements PlayerHands {
         return '下一首';
       case GestureAct.louder || GestureAct.softer:
         final up = a == GestureAct.louder;
-        // 手机上调系统的媒体音量，和按音量键一样；电脑上调喵载自己的
+        // 安卓上调系统的媒体音量，和按音量键一样；电脑、iPhone 上调喵载自己的
         final pct = await Native.volumeStep(up);
         if (pct != null) return '音量 $pct%';
         final now = v != null ? v.value.volume : hub.player.volume;
@@ -146,7 +146,8 @@ class GestureCtl extends ChangeNotifier with WidgetsBindingObserver {
   bool get testing => _pages > 0;
 
   static Future<bool> _askSystem(bool ask) async {
-    if (!Platform.isAndroid) return true; // 电脑的摄像头权限在系统设置里管
+    // 电脑的摄像头权限在系统设置里管
+    if (!Platform.isAndroid && !Platform.isIOS) return true;
     if (await Permission.camera.isGranted) return true;
     return ask && await Permission.camera.request().isGranted;
   }
@@ -334,7 +335,9 @@ class GestureCtl extends ChangeNotifier with WidgetsBindingObserver {
   static String plain(Object e) {
     final s = '$e'.toLowerCase();
     if (s.contains('没找到')) return '没找到摄像头';
-    if (s.contains('denied') || s.contains('permission')) {
+    if (s.contains('denied') ||
+        s.contains('permission') ||
+        s.contains('restricted')) {
       return Plat.desktop ? '系统没让喵载用摄像头' : '没有摄像头权限';
     }
     if (s.contains('in use') || s.contains('inuse') || s.contains('busy')) {

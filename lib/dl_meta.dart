@@ -216,6 +216,9 @@ class MuxPlan {
   final String? cover; // 封面图（jpg / png）
   final List<MuxSub> subs; // 只有 MKV 才放
 
+  /// HEVC 标成 hvc1（iPhone 只认这种）。画面不是 HEVC 时不能开，FFmpeg 会报错
+  final bool hvc1;
+
   const MuxPlan({
     required this.video,
     required this.out,
@@ -225,6 +228,7 @@ class MuxPlan {
     this.meta,
     this.cover,
     this.subs = const [],
+    this.hvc1 = false,
   });
 
   bool get hasExtras => meta != null || cover != null || subs.isNotEmpty;
@@ -236,6 +240,7 @@ class MuxPlan {
     audios: audios ?? this.audios,
     mkv: mkv,
     flac: flac,
+    hvc1: hvc1,
   );
 }
 
@@ -297,6 +302,8 @@ List<String> muxArgs(MuxPlan p) {
     a.addAll(['-map_metadata', '$metaIdx', '-map_chapters', '$metaIdx']);
 
   a.addAll(['-c', 'copy']);
+  // 只标画面那条：封面图也算一条「视频」，一起标会出错
+  if (p.hvc1 && !p.mkv) a.addAll(['-tag:v:0', 'hvc1']);
   if (p.flac && !p.mkv) a.addAll(['-strict', '-2']);
 
   if (p.audios.length > 1) {

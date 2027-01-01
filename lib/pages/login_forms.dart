@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import '../adapt.dart';
 import '../login_api.dart';
 import '../native.dart';
+import '../plat.dart';
 import '../ui.dart';
 import '../widgets.dart' show toast;
 import 'captcha_page.dart';
@@ -347,7 +348,9 @@ class LoginRules extends StatelessWidget {
     return Column(
       children: [
         Text(
-          '没注册过的手机号，用验证码登录会直接开一个新号。\n账号和密码只发给 B站，喵载不存；这两页截不了图。',
+          // iPhone 不让 App 拦截屏，不能说截不了
+          '没注册过的手机号，用验证码登录会直接开一个新号。\n账号和密码只发给 B站，喵载不存；'
+          '${Plat.ios ? '这两页别截图，也别录屏。' : '这两页截不了图。'}',
           textAlign: TextAlign.center,
           style: Ty.sub(context),
         ),

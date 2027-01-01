@@ -8,6 +8,7 @@ import 'api.dart';
 import 'keep.dart';
 import 'logsafe.dart';
 import 'oops.dart';
+import 'plat.dart';
 import 'safe_prefs.dart';
 import 'usage.dart';
 
@@ -200,8 +201,14 @@ class Store {
   set dlConcurrency(int v) => _p.setInt('dlConcurrency', v);
 
   /// 自定义下载目录；空 = 视频 / 图片进相册「B站小助手」，MP3 进 Music/B站小助手
-  String get dlDir => _p.getString('dlDir') ?? '';
-  set dlDir(String v) => _p.setString('dlDir', v);
+  /// iPhone 上别的文件夹只有当时能写，下次打开就没权限了，所以固定放喵载自己的文件夹，不认这一项
+  String get dlDir => canPickDlDir ? _p.getString('dlDir') ?? '' : '';
+  set dlDir(String v) {
+    if (canPickDlDir) _p.setString('dlDir', v);
+  }
+
+  /// 能不能自己选下载目录（设置里那一行出不出现）
+  static bool get canPickDlDir => !Plat.ios;
 
   /// 自定义目录下按类型分子文件夹（视频 / 音乐 / 封面 / 头像）
   bool get dlSubDirs => _p.getBool('dlSubDirs') ?? true;
@@ -221,7 +228,12 @@ class Store {
 
   // ---------- v1.2.0：转码提速 ----------
   /// 只要音频时存成什么：mp3 = 转 MP3 / m4a = 原样 AAC 不转码（最快）
-  String get audioFmt => _p.getString('audioFmt') == 'm4a' ? 'm4a' : 'mp3';
+  /// iPhone 上没选过就用 M4A：不用转码，切出去也不怕转到一半被停
+  String get audioFmt {
+    final v = _p.getString('audioFmt') ?? (Plat.ios ? 'm4a' : 'mp3');
+    return v == 'm4a' ? 'm4a' : 'mp3';
+  }
+
   set audioFmt(String v) =>
       _p.setString('audioFmt', v == 'm4a' ? 'm4a' : 'mp3');
 
@@ -322,8 +334,11 @@ class Store {
   set dmFontPct(int v) => _p.setInt('dmFontPct', v);
 
   /// 视频封装格式：mp4（兼容最好）/ mkv（能把字幕、弹幕一起封进去）
-  String get dlContainer => _p.getString('dlContainer') ?? 'mp4';
+  /// iPhone 自带的播放器、相册都不认 MKV，只做 MP4
+  String get dlContainer =>
+      canMkv ? _p.getString('dlContainer') ?? 'mp4' : 'mp4';
   set dlContainer(String v) => _p.setString('dlContainer', v);
+  static bool get canMkv => !Plat.ios;
 
   /// MKV 里顺带封 CC 字幕
   bool get mkvSubs => _p.getBool('mkvSubs') ?? true;

@@ -10,6 +10,7 @@ import 'package:dio/dio.dart';
 
 import 'native.dart';
 import 'oops.dart';
+import 'plat.dart';
 import 'store.dart';
 import 'study_merge.dart';
 import 'version.dart';
@@ -382,6 +383,8 @@ Map<String, Object> parseBackup(String text) {
     final v = e['v'];
     final want = backupKeep(k) ? backupTypeOf(k) : null;
     if (want == null || v == null || '${e['t']}' != want) continue;
+    // 别的设备上的文件夹，iPhone 上没有也选不了；自动点赞投币这版也不带
+    if (Plat.ios && const {'dlDir', 'autoLike', 'autoCoin'}.contains(k)) continue;
     final ok = switch (want) {
       'b' => v is bool,
       'i' => v is int,

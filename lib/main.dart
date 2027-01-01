@@ -12,6 +12,7 @@ import 'tray.dart';
 import 'accounts.dart';
 import 'pages/player_page.dart';
 import 'api.dart';
+import 'clip_peek.dart';
 import 'app_font.dart';
 import 'batch.dart';
 import 'crash_watch.dart';
@@ -84,9 +85,13 @@ import 'float_main.dart';
 import 'online.dart';
 import 'gesture/gesture_ctl.dart';
 import 'gesture/gesture_veil.dart';
+import 'ios_home.dart';
+import 'zh_ios.dart';
 
 Future<void> main([List<String> args = const []]) async {
   WidgetsFlutterBinding.ensureInitialized();
+  // iPhone 每次更新，App 的文件夹都会换地方：存着的旧路径先改对，别的才好读
+  if (Plat.ios) await IosHome.fix();
   if (Plat.desktop) {
     DeskShell.init(appNav); // 提醒、拖文件、播放键
     DeskShell.onEnd = DeskTray.I.wrapUp; // 关机时先存好
@@ -130,7 +135,7 @@ Future<void> main([List<String> args = const []]) async {
     MaterialPageRoute(builder: (_) => PlayerPage.online(v, start: start)),
   );
   await step('陪刷', () async {
-    TalkCtl.onTile = _tileTalk;
+    if (TalkCtl.can) TalkCtl.onTile = _tileTalk;
     await TalkCtl.init();
   });
   await step('AI 插件', () async {
@@ -259,7 +264,9 @@ class BiliHelperApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         locale: zhLocale,
         supportedLocales: const [zhLocale],
-        localizationsDelegates: zhDelegates,
+        // iPhone 上长按出来的「粘贴」「全选」、拖一下收键盘，要另外配
+        localizationsDelegates: Plat.ios ? zhIosDelegates : zhDelegates,
+        scrollBehavior: Plat.ios ? const IosScroll() : null,
         theme: t.theme(Brightness.light),
         darkTheme: t.theme(Brightness.dark),
         themeMode: t.prefs.mode,
@@ -492,7 +499,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _foreground = state == AppLifecycleState.resumed;
     CrashWatch.mark(_foreground); // v1.8：下次打开时看是不是正用着就没了
     // v1.8：切到后台以后计时器不一定走得完，攒着的聊天现在就写进长记忆
-    if (state == AppLifecycleState.paused) unawaited(AiMemory.I.flush());
+    // iPhone 上切走几秒就被系统停住，问到一半会断、白花一次钱：留着，回来再写
+    if (state == AppLifecycleState.paused) {
+      unawaited(Plat.ios ? ClipPeek.mark() : AiMemory.I.flush());
+    }
     if (_foreground && !_introHold) {
       _checkClipboard();
       Online.I.poke(); // 刚才断着的话马上试一次，通了走 _onBack
@@ -511,6 +521,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // 安卓 10+ 要等窗口拿到焦点才读得到剪贴板
       await Future.delayed(const Duration(milliseconds: 500));
       if (!mounted || !_foreground) return;
+      if (Plat.ios) return await _askClip();
       final data = await Clipboard.getData(Clipboard.kTextPlain);
       final text = data?.text?.trim() ?? '';
       final key = clipKey(text);
@@ -548,6 +559,48 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     } finally {
       _clipBusy = false;
     }
+  }
+
+  /// iPhone：先问一句，点了才去读（一读，系统就会弹「允许粘贴」）
+  Future<void> _askClip() async {
+    if (ModalRoute.of(context)?.isCurrent == false) return; // 在别的页，回主页再问
+    if (!await ClipPeek.worth() || !mounted) return;
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: const Text('刚才复制的像是个链接'),
+        content: const Text(
+          '要看看是不是 B站 的吗？\n\n点「看看」以后，系统会问能不能粘贴，点「允许粘贴」就行。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Store.I.clipDetect = false;
+              Navigator.pop(ctx, false);
+            },
+            child: const Text('别再问'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('不用'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('看看'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final text =
+        (await Clipboard.getData(Clipboard.kTextPlain))?.text?.trim() ?? '';
+    if (!mounted) return;
+    if (clipKey(text).isNotEmpty || pgcIdsOf(text) != null) {
+      return _openShare(text);
+    }
+    toast(context, text.isEmpty ? '没读到，可能是刚才没允许粘贴' : '这个不是 B站 的链接');
   }
 
   // ---------------- 新手教程 / 更新公告（v1.7.2） ----------------
@@ -657,7 +710,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       }
       _bedCheck();
     });
-    final m = Store.I.pollMin;
+    final m = Plat.ios ? 0 : Store.I.pollMin; // iPhone 版不带巡检
     if (m == _pollMin && (_poll != null || m <= 0)) return;
     _poll?.cancel();
     _poll = null;
@@ -824,7 +877,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   /// v1.3：到了设定的时刻就巡检一次（当天只跑一次；错过了就等下次打开 App 补上）
   Future<void> _schedIfDue() async {
-    if (_introHold) return;
+    if (_introHold || Plat.ios) return;
     if (!_foreground || !_live || Store.I.selectedUps.isEmpty) return;
     final now = DateTime.now();
     if (!PatrolSchedule.load().due(now, Store.I.str('pollAtLast', ''))) return;
@@ -833,6 +886,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Future<void> _autoRunIfDue() async {
+    if (Plat.ios) return;
     await _schedIfDue();
     if (!_live || Store.I.selectedUps.isEmpty) return;
     final gapMin = Store.I.autoGapMin;
@@ -1313,7 +1367,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final t = d?.text?.trim() ?? '';
     if (!mounted) return;
     if (t.isEmpty) {
-      toast(context, '剪贴板是空的，先去复制一个链接');
+      toast(
+        context,
+        Plat.ios ? '没读到东西：剪贴板是空的，或者刚才没允许粘贴' : '剪贴板是空的，先去复制一个链接',
+      );
       return;
     }
     final link = parseShare(t).isNotEmpty || pgcIdsOf(t) != null;
@@ -2227,7 +2284,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   ),
                   const SizedBox(height: 28),
                   Text(
-                    Plat.desktop
+                    Plat.noBulk
                         ? '视频下载 · 搜索 · AI 助手\n不登录也能先逛逛'
                         : '自动点赞投币 · 批量处理 · 视频下载\n建议用小号登录',
                     textAlign: TextAlign.center,

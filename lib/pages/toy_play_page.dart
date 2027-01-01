@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../native.dart';
+import '../plat.dart';
 import '../toy.dart';
 import '../adapt.dart';
 import '../sys_bars.dart';
@@ -42,6 +43,8 @@ class _ToyPlayPageState extends State<ToyPlayPage> {
           onWebResourceError: (e) {
             // 只管整页打不开；图片、统计脚本之类加载失败不打扰
             if (e.isForMainFrame != true || !mounted) return;
+            // iPhone：换了网址、被我们拦下的跳转也会报「出错」，不是真的打不开
+            if (Plat.ios && (e.errorCode == -999 || e.errorCode == 102)) return;
             setState(() => _err = '打不开（${e.errorCode}）：${e.description}');
           },
           onNavigationRequest: _onNav,
@@ -210,7 +213,8 @@ class _ToyPlayPageState extends State<ToyPlayPage> {
           ),
         if (_full)
           Positioned(
-            right: 8,
+            // iPhone 横过来，刘海可能在右边
+            right: 8 + (Plat.ios ? MediaQuery.paddingOf(context).right : 0),
             top: MediaQuery.paddingOf(context).top + 8,
             child: Material(
               color: Colors.black45,
@@ -249,6 +253,13 @@ class _ToyPlayPageState extends State<ToyPlayPage> {
                   overflow: TextOverflow.ellipsis,
                 ),
                 actions: [
+                  // 左上角的返回是先退作品里的网页。iPhone 没有别的出路，另给一个直接关掉的
+                  if (Plat.ios)
+                    IconButton(
+                      tooltip: '不玩了',
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
                   IconButton(
                     tooltip: '全屏',
                     icon: const Icon(Icons.fullscreen),

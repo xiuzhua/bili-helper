@@ -111,6 +111,7 @@ List<String> clipArgs({
   required double from,
   required double to,
   required String out,
+  bool hvc1 = false,
 }) {
   String s(double x) => (x < 0 ? 0 : x).toStringAsFixed(3);
   return [
@@ -134,6 +135,7 @@ List<String> clipArgs({
     if (audio != null) ...['-map', '1:a:0'],
     '-c',
     'copy',
+    if (hvc1) ...['-tag:v:0', 'hvc1'], // iPhone 只认这种标法
     '-avoid_negative_ts',
     'make_zero',
     '-movflags',

@@ -17,8 +17,10 @@ import 'batch.dart';
 import 'danmaku.dart';
 import 'dl_rules.dart';
 import 'ff.dart';
+import 'ios_mp4.dart';
 import 'native.dart';
 import 'oops.dart';
+import 'plat.dart';
 import 'store.dart';
 
 /// 一个能读的文件（文件夹里的真实文件，或从系统选择器挑的）
@@ -377,6 +379,7 @@ List<String> cacheMuxArgs({
   required String out,
   String title = '',
   String artist = '',
+  bool hvc1 = false,
 }) {
   final a = <String>[];
   if (concatList != null) {
@@ -388,6 +391,7 @@ List<String> cacheMuxArgs({
       a.addAll(['-i', audio, '-map', '0:v:0', '-map', '1:a:0']);
   }
   a.addAll(['-c', 'copy']);
+  if (hvc1) a.addAll(['-tag:v:0', 'hvc1']); // iPhone 只认这种标法
   if (title.isNotEmpty) a.addAll(['-metadata', 'title=$title']);
   if (artist.isNotEmpty) a.addAll(['-metadata', 'artist=$artist']);
   a.addAll(['-movflags', '+faststart', '-y', out]);
@@ -473,7 +477,7 @@ class CacheMerger {
         .fold<List<int>>(<int>[], (a, b) => a..addAll(b));
     final pc = hasPcHeader(head);
     if (!pc && f.path != null) return f.path!;
-    if (!pc && f.uri != null) {
+    if (!pc && f.uri != null && !Plat.ios) {
       try {
         final s = await FFmpegKitConfig.getSafParameterForRead(f.uri!);
         if (s != null && s.isNotEmpty) return s;
@@ -506,7 +510,9 @@ class CacheMerger {
     final sub = groupSubdir(group: p.group, on: st.dlGroupDirs);
     if (sub.isNotEmpty) dir = '$dir/$sub';
     if (!await Batch.ensureWritable(dir)) {
-      throw StateError('存不进 ${await Batch.prettyDir(dir)}，给一下存储权限');
+      throw StateError(
+        '存不进 ${await Batch.prettyDir(dir)}，${Plat.ios ? '看看手机空间是不是满了' : '给一下存储权限'}',
+      );
     }
     final name = p.fileName;
     final target = '$dir/$name';
@@ -531,6 +537,7 @@ class CacheMerger {
           out: outTmp,
           title: p.title,
           artist: p.owner,
+          hvc1: Plat.ios && await isHevcMp4(v),
         );
       } else {
         final ins = <String>[];
@@ -555,6 +562,7 @@ class CacheMerger {
       final f = File(outTmp);
       if (!await f.exists() || await f.length() < 1024)
         throw StateError('合成出来是空的，缓存可能没下完');
+      if (Plat.ios) await fixHevcTag(outTmp);
       if (await File(target).exists()) await File(target).delete();
       try {
         await f.rename(target);

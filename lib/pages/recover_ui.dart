@@ -52,7 +52,7 @@ Future<int> recoverDownloads(BuildContext context) async {
   if (!context.mounted) return r.added;
   var added = r.added;
   // 重装以后，安卓不让新装的 App 看以前那次存的文件，要「所有文件访问」才看得到
-  if (!Plat.desktop && (r.blind || added == 0)) {
+  if (!Plat.desktop && !Plat.ios && (r.blind || added == 0)) {
     var granted = true;
     try {
       granted = await Permission.manageExternalStorage.isGranted;

@@ -318,7 +318,7 @@ class DlRecover {
     return (
       added: recs.length,
       seen: files.length,
-      blind: files.isEmpty && dirExists && !Plat.desktop,
+      blind: files.isEmpty && dirExists && !Plat.desktop && !Plat.ios,
     );
   }
 

@@ -15,6 +15,9 @@ import 'clip.dart';
 import 'danmaku.dart';
 import 'dl_meta.dart';
 import 'ff.dart';
+import 'ios_home.dart';
+import 'ios_life.dart';
+import 'ios_mp4.dart';
 import 'plat.dart';
 import 'dl_rules.dart';
 import 'dl_guard.dart';
@@ -97,6 +100,7 @@ class Job {
   bool mergeRedl = false; // v1.5.2：因为合并失败已经整个重下过一次了
   DateTime? retryAt; // 等到这个时间再自动重试
   bool waitNet = false; // 没网才停下的：网一通自己接着下
+  int slept = 0; // iPhone：切出去被系统停过几次（不算失败）
 
   /// 在等自动重试（还没到点）
   bool get backingOff =>
@@ -230,6 +234,7 @@ class Batch extends ChangeNotifier {
   /// App 启动时调用：把上次没下完的下载恢复成「已暂停」
   Future<void> restore() async {
     DlGuard.sink ??= (l) => unawaited(Store.I.addLog(l));
+    IosLife.I.start();
     for (final m in Store.I.pendingJobs) {
       try {
         final k = JobKind.values.byName('${m['k']}');
@@ -336,6 +341,12 @@ class Batch extends ChangeNotifier {
     _kick();
   }
 
+  /// iPhone 从外面切回来：再跟系统要一次「切出去后多跑一会儿」，断掉的马上接着下
+  void iosBack({bool online = true}) {
+    if (_svcOn) unawaited(Native.svcStart('喵载', '正在下载'));
+    if (online) netBack();
+  }
+
   /// 有没有在下 / 等着下的（不算暂停的）
   bool get downloading => jobs.any(
     (j) =>
@@ -365,13 +376,14 @@ class Batch extends ChangeNotifier {
   String _sessLast = '';
 
   Future<void> _svcBegin() async {
-    if (_svcOn || !Store.I.dlNotify) return;
+    // iPhone：不要通知也得跟系统说一声，切出去才能多跑半分钟
+    if (_svcOn || !Store.I.dlNotify && !Plat.ios) return;
     _svcOn = true;
     _sessOk = 0;
     _sessFail = 0;
     _sessLast = '';
     // 电脑版：任务栏图标上显示进度，全下完弹提醒，不用要权限
-    if (!Plat.desktop) {
+    if (!Plat.desktop && Store.I.dlNotify) {
       try {
         // 安卓 13+ 发通知要权限；不给也能下载，只是看不到通知栏进度
         if (await Permission.notification.isDenied)
@@ -417,6 +429,7 @@ class Batch extends ChangeNotifier {
     if (!_svcOn) return;
     _svcOn = false;
     Native.svcStop();
+    if (!Store.I.dlNotify && Plat.ios) return;
     if (_sessOk + _sessFail > 0) {
       Native.notifyResult(
         _sessFail == 0 ? '下载完成' : '下载结束，有 $_sessFail 个失败',
@@ -477,7 +490,7 @@ class Batch extends ChangeNotifier {
     final writes =
         k == JobKind.like || k == JobKind.coin || k == JobKind.comment;
     if (writes && Store.I.readOnly) return false; // v1.3：只读模式
-    return !Plat.desktop || !writes;
+    return !Plat.noBulk || !writes; // iPhone 版也不带
   }
 
   /// [qn] / [afmt]：这批任务自己的清晰度 / 音频格式（v1.5，0 / '' = 按设置）；
@@ -1082,6 +1095,10 @@ class Batch extends ChangeNotifier {
     return out.isEmpty ? 'untitled' : out;
   }
 
+  /// 文件名（不带扩展名）。iPhone 上一个名字最多 255 个字节（一个汉字 3 个），太长就从标题后面截
+  static String _stem(String base, String suffix) =>
+      Plat.ios ? fitStem(base, suffix) : '$base$suffix';
+
   static String _baseName(VideoItem v) {
     final st = Store.I;
     final name = switch (st.dlNaming) {
@@ -1139,8 +1156,13 @@ class Batch extends ChangeNotifier {
     _ => '',
   };
 
-  /// 内部存储根目录（/storage/emulated/0）；v1.4 电脑版：「下载」文件夹（C:/Users/你/Downloads）
+  /// 这一类放在叫什么的文件夹里（电脑版、iPhone 版；设了下载目录时也是）
+  static String subName(JobKind k) => _sub(k).isEmpty ? '封面' : _sub(k);
+
+  /// 内部存储根目录（/storage/emulated/0）；v1.4 电脑版：「下载」文件夹（C:/Users/你/Downloads）；
+  /// iPhone 版：喵载自己的「文稿」，在「文件」App 里看得到
   static Future<String> _sdRoot() async {
+    if (Plat.ios) return (await getApplicationDocumentsDirectory()).path;
     if (Plat.desktop) {
       final d = await getDownloadsDirectory();
       return Plat.norm(
@@ -1178,6 +1200,7 @@ class Batch extends ChangeNotifier {
       };
       return '$root/$album/$sub';
     }
+    if (Plat.ios) return '$root/$album/${subName(k)}';
     return switch (k) {
       JobKind.video => '$root/Movies/$album',
       JobKind.mp3 => '$root/Music/$album',
@@ -1216,13 +1239,21 @@ class Batch extends ChangeNotifier {
       }
       return (path, '弹幕放不进视频文件夹（安卓 11 起那里只收视频），改存到 $where');
     } catch (e) {
-      return (null, '弹幕没存上：视频文件夹和弹幕文件夹都写不进，去系统设置给本 App 存储权限');
+      return (
+        null,
+        Plat.ios
+            ? '弹幕没存上：看看手机空间是不是满了'
+            : '弹幕没存上：视频文件夹和弹幕文件夹都写不进，去系统设置给本 App 存储权限',
+      );
     }
   }
 
   /// 给人看的位置
   static Future<String> prettyDir(String dir) async =>
-      dir.replaceFirst(await _sdRoot(), Plat.desktop ? '下载' : '手机存储');
+      dir.replaceFirst(
+        await _sdRoot(),
+        Plat.desktop ? '下载' : (Plat.ios ? IosHome.place : '手机存储'),
+      );
 
   /// 往某个文件夹写东西前确认有权限：先试写；不行就要「存储」权限，再不行要「所有文件访问」。
   /// 同时下好几个时只弹一次权限框
@@ -1257,7 +1288,8 @@ class Batch extends ChangeNotifier {
     }
 
     if (await probe()) return true;
-    if (!ask || Plat.desktop) return false; // 电脑上没有存储权限这一说，写不进就是没权限
+    // 电脑、iPhone 上没有存储权限这一说，写不进就是写不进
+    if (!ask || Plat.desktop || Plat.ios) return false;
     try {
       if (!(await Permission.storage.isGranted))
         await Permission.storage.request();
@@ -1352,6 +1384,15 @@ class Batch extends ChangeNotifier {
           j.state = JobState.paused;
           j.waitNet = true;
           j.msg = '没网，连上会自己接着下 · ${(j.progress * 100).round()}%';
+        } else if (Plat.ios && net && IosLife.I.shaky && j.slept < 40) {
+          // 切出去时系统把网掐了：不算失败，也不耗重试次数，半成品接着用
+          j.slept++;
+          j.retryAt = DateTime.now().add(
+            Duration(seconds: IosLife.I.away ? 8 : 2),
+          );
+          j.state = JobState.waiting;
+          j.msg = '切出去时断了一下，马上接着下 · ${(j.progress * 100).round()}%';
+          _armRetry();
         } else if (j.state == JobState.failed &&
             !j.stop &&
             err != null &&
@@ -1542,7 +1583,8 @@ class Batch extends ChangeNotifier {
   Future<String> _codecFor(int qn) async {
     final st = Store.I;
     final want = st.dlCodec;
-    if (!st.dlAutoCodec || want == 'avc') return want;
+    // iPhone 上解不了的编码 App 里、相册里都放不了，所以总是自动换
+    if (want == 'avc' || !st.dlAutoCodec && !Plat.ios) return want;
     final (w, h) = qn >= 120
         ? (3840, 2160)
         : (qn >= 80 ? (1920, 1080) : (1280, 720));
@@ -1555,7 +1597,7 @@ class Batch extends ChangeNotifier {
     if (pick != want && !_codecNoted) {
       _codecNoted = true;
       await st.addLog(
-        '本机 ${w}x$h 硬解不了 ${want.toUpperCase()}，自动改下 ${pick.toUpperCase()}（设置里可关）',
+        '本机 ${w}x$h 硬解不了 ${want.toUpperCase()}，自动改下 ${pick.toUpperCase()}${Plat.ios ? '' : '（设置里可关）'}',
       );
     }
     return pick;
@@ -1669,7 +1711,9 @@ class Batch extends ChangeNotifier {
     if (!await ensureWritable(dir, ext: ext)) {
       throw ApiError(
         -1,
-        '写不进 ${dir.split('/').last}：去系统设置给本 App「存储 / 所有文件访问」权限，或在设置里换个目录',
+        Plat.ios
+            ? '写不进「${dir.split('/').last}」文件夹：看看手机空间是不是满了'
+            : '写不进 ${dir.split('/').last}：去系统设置给本 App「存储 / 所有文件访问」权限，或在设置里换个目录',
       );
     }
     return dir;
@@ -1903,7 +1947,6 @@ class Batch extends ChangeNotifier {
     final tmp = '${await _partsDir()}/${j.partPrefix}';
     final parts = await _parts(j);
     final dir = await _dirFor(j, JobKind.video, multi: parts.length > 1);
-    final base = '${_baseName(j.v)}${j.nameTag}';
     final wantQn = j.qn > 0 ? j.qn : st.dlQn; // v1.5：任务自己挑的清晰度
     var qNote = '';
     var label = '';
@@ -1944,7 +1987,7 @@ class Batch extends ChangeNotifier {
     }
     for (var i = 0; i < parts.length; i++) {
       final (cid, suffix) = parts[i];
-      final stem = '$base$suffix';
+      final stem = _stem(_baseName(j.v), '${j.nameTag}$suffix');
       final name = '$stem.$ext';
       if (st.dlSkipExist && await File('$dir/$name').exists()) {
         j.files.add('$dir/$name');
@@ -2061,6 +2104,7 @@ class Batch extends ChangeNotifier {
             meta: ex.meta,
             cover: ex.cover,
             subs: ex.subs,
+            hvc1: Plat.ios && await isHevcMp4(vPath),
           );
           // 一步步退：全部 → 去掉封面 / 字幕 / 章节 → （双音轨时）只留 AAC
           final plans = <MuxPlan>[
@@ -2177,6 +2221,7 @@ class Batch extends ChangeNotifier {
             out,
           ]);
         }
+        if (Plat.ios) await fixHevcTag(out); // 老式分段拼出来的也管
         where = await _deliver(j, File(out), name, dir);
         saved++;
         ok = true;
@@ -2203,7 +2248,7 @@ class Batch extends ChangeNotifier {
     final nfo = !st.dlNfo
         ? ''
         : nfoFail
-        ? ' · NFO 没写进去（要给「所有文件访问」权限）'
+        ? ' · NFO 没写进去${Plat.ios ? '' : '（要给「所有文件访问」权限）'}'
         : ' · 已写 NFO';
     j.msg =
         '$label${mkv ? ' MKV' : ''} · 已存到$where${parts.length > 1 ? ' · $saved 个分P' : ''}'
@@ -2221,7 +2266,7 @@ class Batch extends ChangeNotifier {
     final parts = await _parts(j);
     final (cid, _) = parts.first;
     final dir = await _dirFor(j, JobKind.video);
-    final name = '${_baseName(j.v)}${j.nameTag}.mp4';
+    final name = '${_stem(_baseName(j.v), j.nameTag)}.mp4';
     final wantQn = j.qn > 0 ? j.qn : st.dlQn;
     j.msg = '获取地址…';
     _tick(force: true);
@@ -2321,6 +2366,7 @@ class Batch extends ChangeNotifier {
           from: from,
           to: to,
           out: out,
+          hvc1: Plat.ios && await isHevcMp4(vPath),
         ),
       );
       final of = File(out);
@@ -2473,7 +2519,6 @@ class Batch extends ChangeNotifier {
     final parts = await _parts(j);
     final (dir, dirNote) = await _danmakuDir(j, fmts, multi: parts.length > 1);
     if (dirNote.isNotEmpty) await st.addLog('「${j.v.title}」$dirNote');
-    final base = _baseName(j.v);
     VideoMeta? meta;
     try {
       meta = await api.videoMeta(bvid: j.v.bvid, aid: j.v.aid);
@@ -2492,7 +2537,8 @@ class Batch extends ChangeNotifier {
       j.msg = '$pre取弹幕…';
       j.progress = i / parts.length;
       _tick(force: true);
-      final names = {for (final f in fmts) f: '$base$suffix.$f'};
+      final stem = _stem(_baseName(j.v), suffix);
+      final names = {for (final f in fmts) f: '$stem.$f'};
       if (st.dlSkipExist &&
           await Future.wait(
             names.values.map((n) => File('$dir/$n').exists()),
@@ -2577,7 +2623,9 @@ class Batch extends ChangeNotifier {
     if (!await ensureWritable(fb, ext: 'ass')) {
       throw ApiError(
         -1,
-        '弹幕放不进视频文件夹，也写不进 ${fb.split('/').last}：去系统设置给本 App「存储 / 所有文件访问」权限，或在设置里换个目录',
+        Plat.ios
+            ? '写不进「${fb.split('/').last}」文件夹：看看手机空间是不是满了'
+            : '弹幕放不进视频文件夹，也写不进 ${fb.split('/').last}：去系统设置给本 App「存储 / 所有文件访问」权限，或在设置里换个目录',
       );
     }
     return (fb, '视频文件夹放不了弹幕文件（安卓 11 起那里只收视频），改存到这里');
@@ -2677,7 +2725,6 @@ class Batch extends ChangeNotifier {
     final fmts = st.subFormats.isEmpty ? {'txt'} : st.subFormats;
     final dir = await _prepare(JobKind.subtitle);
     final parts = await _parts(j);
-    final base = _baseName(j.v);
     var saved = 0;
     var noSub = 0;
     var where = '';
@@ -2712,7 +2759,7 @@ class Batch extends ChangeNotifier {
       }
       final title = suffix.isEmpty ? j.v.title : '${j.v.title}$suffix';
       for (final f in fmts) {
-        final name = '$base$suffix.$f';
+        final name = '${_stem(_baseName(j.v), suffix)}.$f';
         final file = File('$dir/$name');
         if (st.dlSkipExist && await file.exists()) {
           j.files.add(file.path);
@@ -2766,7 +2813,6 @@ class Batch extends ChangeNotifier {
       JobKind.mp3,
       multi: parts.length > 1,
     ); // MP3 一定有文件夹
-    final base = '${_baseName(j.v)}${j.nameTag}';
     final kbps = st.mp3Kbps;
     final o = AudioOpts(
       kbps: kbps,
@@ -2780,7 +2826,7 @@ class Batch extends ChangeNotifier {
     var where = '';
     for (var i = 0; i < parts.length; i++) {
       final (cid, suffix) = parts[i];
-      final name = '$base$suffix.$ext';
+      final name = '${_stem(_baseName(j.v), '${j.nameTag}$suffix')}.$ext';
       if (st.dlSkipExist && await File('$dir/$name').exists()) {
         j.files.add('$dir/$name');
         continue;
@@ -3005,7 +3051,7 @@ class Batch extends ChangeNotifier {
     if (!['jpg', 'jpeg', 'png', 'gif', 'webp'].contains(ext)) ext = 'jpg';
     final base = j.kind == JobKind.face
         ? safeName('${j.v.upName}_${j.v.upMid}')
-        : _baseName(j.v);
+        : _stem(_baseName(j.v), '');
     final name = '$base.$ext';
     if (st.dlSkipExist && await File('$dir/$name').exists()) {
       j.files.add('$dir/$name');

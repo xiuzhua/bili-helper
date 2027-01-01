@@ -15,6 +15,8 @@ import '../ai_study.dart';
 import '../lesson.dart';
 import '../learn_along.dart';
 import '../cast.dart';
+import '../ios_loop.dart';
+import '../ios_playable.dart';
 import '../media.dart';
 import '../native.dart';
 import '../plat.dart';
@@ -190,9 +192,24 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
             last = e; // 主地址不行换备用
           }
         }
+        if (Plat.ios && src.urls.isNotEmpty) {
+          // 系统播放器自己连不上：换成经过本机中转再试一次
+          try {
+            final u = await LoopMedia.I.add(
+              src.urls,
+              headers: BiliApi.playHeaders(v.bvid),
+              ext: 'mp4',
+            );
+            await _open(VideoPlayerController.networkUrl(u));
+            return;
+          } catch (e) {
+            last = e;
+          }
+        }
         throw last ?? ApiError(-1, '没有能放的地址');
       } else {
         if (!await File(widget.path).exists()) throw ApiError(-1, '文件已经不在了');
+        if (Plat.ios) return await _openIos();
         await _open(VideoPlayerController.file(File(widget.path)));
       }
     } on ApiError catch (e) {
@@ -203,6 +220,18 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
             ? '放不了：${friendly(e)}\n（先下载好的话，没网也能看）'
             : '放不了：${friendly(e)}\n（可以在「更多」里用其它 App 打开）',
       );
+    }
+  }
+
+  /// iPhone：MKV、FLV 先换成 MP4，HEVC 标错的改好；还是打不开就重新封装一次再试
+  Future<void> _openIos() async {
+    final f = await IosPlayable.video(widget.path);
+    try {
+      await _open(VideoPlayerController.file(File(f)));
+    } catch (_) {
+      if (f != widget.path) rethrow;
+      final again = await IosPlayable.video(widget.path, force: true);
+      await _open(VideoPlayerController.file(File(again)));
     }
   }
 
@@ -539,6 +568,8 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
       return;
     }
     final land = c.value.aspectRatio > 1;
+    final wasTall = MediaQuery.orientationOf(context) == Orientation.portrait;
+    _full++;
     if (land) {
       await SystemChrome.setPreferredOrientations([
         DeviceOrientation.landscapeLeft,
@@ -558,10 +589,22 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
       );
     } finally {
       SideInset.release();
+      _full--;
+    }
+    // iPhone 锁着竖屏时，光说「哪个方向都行」它会一直横着：先转回竖的，再放开
+    if (Plat.ios && land && wasTall) {
+      await SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+      ]);
+      await SysBars.show();
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      if (_full > 0) return; // 这一会儿又进了全屏
     }
     await SystemChrome.setPreferredOrientations([]);
     await SysBars.show();
   }
+
+  int _full = 0; // 正在全屏里
 
   @override
   Widget build(BuildContext context) {

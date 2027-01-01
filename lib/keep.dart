@@ -215,6 +215,9 @@ class Keep {
     'dlHist': '下载记录',
     'pendingJobs': '没下完的下载',
     'usageDays': '每天用量',
+    'iosBgHint': '后台下载说过一声',
+    'clipCount': '剪贴板看到第几版',
+    'castHosts': '投过的电视',
     'accounts': '切换账号列表',
   };
 

@@ -263,7 +263,7 @@ class _BreathDotsState extends State<BreathDots>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (calm(context)) {
       _c
         ..stop()
         ..value = 0.5;

@@ -85,7 +85,7 @@ class _UpsTabState extends State<UpsTab> {
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(title, style: Theme.of(ctx).textTheme.titleMedium),
               ),
-              if (!Plat.desktop) ...[
+              if (!Plat.noBulk) ...[
                 ListTile(
                   leading: const Icon(Icons.thumb_up_alt_outlined),
                   title: const Text('全部点赞'),
@@ -176,6 +176,8 @@ class _UpsTabState extends State<UpsTab> {
                             Text(
                               ups.isEmpty
                                   ? '还没挑'
+                                  : Plat.ios
+                                  ? '${ups.length} 位 · 看投稿、批量下载'
                                   : '${ups.length} 位 · 自动点赞 / 投币 / 下载',
                               style: TextStyle(
                                 fontSize: 13.5,
@@ -224,7 +226,9 @@ class _UpsTabState extends State<UpsTab> {
                       if (ups.isEmpty)
                         MzEmpty(
                           title: '还没选 UP',
-                          sub: '从关注列表里挑几个，\n新视频就能一起点赞、投币、下载',
+                          sub: Plat.ios
+                              ? '从关注列表里挑几个，\n投稿就能在这里看、一起下载'
+                              : '从关注列表里挑几个，\n新视频就能一起点赞、投币、下载',
                           icon: Icons.people_alt_rounded,
                           sticker: 'search',
                           hue: context.mz.music,
@@ -302,7 +306,7 @@ class _UpsTabState extends State<UpsTab> {
                       BigNum(ups.length, suffix: ' 位 UP', size: 30),
                       const SizedBox(height: 2),
                       Text(
-                        '全部点赞 / 投币 / 下载，一次排进队列',
+                        Plat.ios ? '投稿全部下载，一次排进队列' : '全部点赞 / 投币 / 下载，一次排进队列',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -373,7 +377,9 @@ class _UpsTabState extends State<UpsTab> {
                       ),
                     ),
                     const SizedBox(height: 4),
-                    noCoin.contains(u.mid)
+                    Plat.ios
+                        ? Text('UID ${u.mid}', style: Ty.sub(context))
+                        : noCoin.contains(u.mid)
                         ? Pill(
                             '只点赞',
                             color: cs.outline,

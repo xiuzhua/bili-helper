@@ -4,6 +4,8 @@
 // - 登录快过期的提醒文字
 // - 按收藏夹 / 合集分文件夹、合集按顺序编号
 
+import 'dart:convert';
+
 import 'api.dart';
 
 /// 看文件开头几个字节认图片格式：jpg / png / webp / gif；认不出返回 null
@@ -95,6 +97,29 @@ String cleanName(String s, {int maxLen = 80}) {
   // 文件夹名不能以点结尾 / 只有点
   out = out.replaceAll(RegExp(r'\.+$'), '');
   return out.isEmpty ? 'untitled' : out;
+}
+
+/// 标题 + 尾巴（清晰度、第几 P）拼成文件名，一共不超过 [maxBytes] 个字节。
+/// 太长先截标题，尾巴留着，不然几个分 P 会变成同一个名字
+String fitStem(String base, String suffix, {int maxBytes = 220}) {
+  final tail = cutBytes(suffix, maxBytes ~/ 2);
+  final room = maxBytes - utf8.encode(tail).length;
+  final head = cutBytes(base, room).trimRight();
+  return '$head$tail';
+}
+
+/// 截到 [max] 个字节以内，不会把一个字截成半个
+String cutBytes(String s, int max) {
+  final b = StringBuffer();
+  var n = 0;
+  for (final r in s.runes) {
+    if (r >= 0xD800 && r <= 0xDFFF) continue; // 之前截剩的半个表情
+    final c = String.fromCharCode(r);
+    n += utf8.encode(c).length;
+    if (n > max) break;
+    b.write(c);
+  }
+  return '$b';
 }
 
 /// 合集编号：99 个以内补成两位（01），100 个起补成三位（001），文件管理器里按名字排就是合集顺序

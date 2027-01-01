@@ -1,0 +1,132 @@
+name: 编译 iPhone 版（没签名的 ipa）
+
+# 只在 pingguo 分支上跑，和安卓、Windows 的编译互不影响。不用任何密钥
+on:
+  push:
+    branches: [pingguo]
+    paths-ignore: ['docs/**', 'tools/**', 'README.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # permission_handler 只编进用得到的权限。它平时自己去翻 Info.plist，翻得早了、翻错地方都会一样也编不进去，
+  # 所以这里直接写明
+  PERMISSION_CAMERA: '1'
+  PERMISSION_PHOTOS: '1'
+  PERMISSION_PHOTOS_ADD_ONLY: '1'
+  PERMISSION_NOTIFICATIONS: '1'
+
+jobs:
+  # 原来的测试和代码检查。main 分支上由 build.yml 跑，这个分支要自己跑
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: subosito/flutter-action@v2.23.0
+        with:
+          channel: stable
+          flutter-version: 3.50.2
+          cache: true
+      - name: 改工程的脚本对不对
+        run: python3 ios_src/test_patch.py "$(dirname "$(dirname "$(readlink -f "$(command -v flutter)")")")/packages/flutter_tools/templates"
+      - name: 拉依赖
+        run: flutter pub get
+      - name: 离线测试
+        run: flutter test test/
+      - name: 代码检查
+        if: always()
+        run: flutter analyze --no-fatal-infos
+
+  ipa:
+    runs-on: macos-26 # M 系列芯片，默认 Xcode 26.6（ffmpeg、模拟器都要 arm64）
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: subosito/flutter-action@v2.23.0
+        with:
+          channel: stable
+          flutter-version: 3.50.2
+          cache: true
+
+      # 插件用 Swift Package Manager 接（Flutter 3.50 默认就是），不用 CocoaPods：
+      # 所有带原生代码的插件都支持，ffmpeg 和认手的库按写死的校验码下载
+      - name: 生成 iOS 工程（仓库里只放 Dart 源码）
+        run: |
+          xcodebuild -version
+          flutter --version
+          flutter config --enable-swift-package-manager
+          flutter create --platforms=ios --org com.xiuzhu --project-name bili_helper .
+          rm -f test/widget_test.dart
+          flutter pub get
+
+      - name: 接上 iPhone 版自己的部分
+        run: |
+          python3 ios_src/patch.py
+          for k in CAMERA PHOTOS PHOTOS_ADD_ONLY NOTIFICATIONS; do launchctl setenv "PERMISSION_$k" 1; done
+          test ! -f ios/Podfile || echo "::warning::有插件不支持 Swift Package Manager，这次混着 CocoaPods 编"
+
+      - name: 编译
+        run: flutter build ios --release --no-codesign --build-number=${{ github.run_number }}
+
+      - name: 检查、打包
+        run: python3 ios_src/pack.py build/ios/iphoneos/Runner.app out/miaozai-ios-${{ github.run_number }}.ipa
+
+      # 直接传 ipa，不再套一层 zip，下载下来就能拖进 Sideloadly
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          path: out/miaozai-ios-${{ github.run_number }}.ipa
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+  # 在模拟器里真的打开，走一圈截图。没过不影响上面的 ipa
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: subosito/flutter-action@v2.23.0
+        with:
+          channel: stable
+          flutter-version: 3.50.2
+          cache: true
+
+      - name: 生成 iOS 工程
+        run: |
+          flutter config --enable-swift-package-manager
+          flutter create --platforms=ios --org com.xiuzhu --project-name bili_helper .
+          rm -f test/widget_test.dart
+          flutter pub get
+          python3 ios_src/patch.py
+          for k in CAMERA PHOTOS PHOTOS_ADD_ONLY NOTIFICATIONS; do launchctl setenv "PERMISSION_$k" 1; done
+
+      # 认手的库只有 arm64 的模拟器版，不写明会连 x86_64 一起编，就编不过
+      - name: 编模拟器版
+        env:
+          FLUTTER_XCODE_ARCHS: arm64
+          FLUTTER_XCODE_ONLY_ACTIVE_ARCH: 'NO'
+        run: flutter build ios --simulator --debug -t integration_test_ios/app_tour.dart
+
+      - name: 走一圈
+        run: |
+          # 让屏幕上的键盘弹出来，好看它挡不挡东西
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          system_profiler SPAudioDataType || true
+          python3 integration_test_ios/sim_run.py --app build/ios/iphonesimulator/Runner.app --out tour
+
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: miaozai-ios-tour-${{ github.run_number }}
+          path: tour
+          if-no-files-found: warn
+          retention-days: 14

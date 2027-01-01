@@ -4,7 +4,9 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 
 import 'dl_guard.dart';
+import 'ios_playable.dart';
 import 'native.dart';
+import 'plat.dart';
 import 'store.dart';
 
 /// v1.4：边听边存（参考 bmsc）。在线「只听声音」时，后台顺手把音轨存到 App 自己的目录，
@@ -89,7 +91,17 @@ class AudioCache {
           final got = await part.length();
           // 网断了会只下一半：长度对不上就不留
           if (got > 0 && (rs.contentLength <= 0 || got == rs.contentLength)) {
-            await part.rename('${d.path}/$n');
+            // iPhone：B站 给的是一片一片的，重新装成普通 m4a，时长和拖进度才准
+            final flat = '${d.path}/$n.flat.part';
+            if (Plat.ios &&
+                await IosPlayable.run(
+                  IosPlayable.audioArgs(part.path, flat),
+                  flat,
+                )) {
+              await File(flat).rename('${d.path}/$n');
+            } else {
+              await part.rename('${d.path}/$n');
+            }
             await trim();
             return;
           }

@@ -46,6 +46,7 @@ class _EditMyVideoPageState extends State<EditMyVideoPage> {
     final files = await FilePicker.pickFiles(
       type: FileType.image,
       dialogTitle: '选新封面',
+      darwinOptions: jpegOnIos,
     );
     if (files.isEmpty) return;
     final out = await compute(

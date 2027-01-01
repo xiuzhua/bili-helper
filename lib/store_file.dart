@@ -11,6 +11,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'ios_home.dart';
 import 'keep.dart';
 import 'oops.dart';
 import 'plat.dart';
@@ -83,6 +84,7 @@ class StoreFile {
       Oops.note('存档', l);
     }
     _pending.clear();
+    if (IosHome.trouble.isNotEmpty) Oops.note('存档', IosHome.trouble);
     try {
       final d = await _dir();
       final good = await _readGood(d);

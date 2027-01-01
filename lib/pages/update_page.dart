@@ -22,6 +22,7 @@ Future<void> autoCheckUpdate(BuildContext context) async {
 
 /// 有新版：看更新说明，下载并安装 / 以后再说 / 跳过这个版本
 Future<void> showUpdateDialog(BuildContext context, UpdateInfo info) async {
+  if (Plat.ios) return openReleases(context); // 装不了，只能去网页下
   final a = await showDialog<String>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -77,6 +78,22 @@ Future<void> showUpdateDialog(BuildContext context, UpdateInfo info) async {
     return;
   }
   await _downloadAndInstall(context, info);
+}
+
+/// iPhone 版：用浏览器打开放安装包的那一页
+Future<void> openReleases(BuildContext context) async {
+  final e = await Native.openLink(Updater.releasesUrl);
+  if (e != null && context.mounted) toast(context, '没打开：$e');
+}
+
+/// 查完以后在 iPhone 上怎么说。安卓出了新版，iPhone 版不一定有，分开说清楚
+String iosUpdateSay(UpdateInfo? info, String err) {
+  if (info == null) {
+    return err.isEmpty ? '已经是最新版了 ✓' : '查不到：$err。过一会儿再试，或者直接去 GitHub 看';
+  }
+  return info.ipa.isEmpty
+      ? '安卓版出到 ${info.version} 了，iPhone 版的还没放上来'
+      : '有新版 ${info.version}，去 GitHub 下 ${info.ipa}';
 }
 
 Future<void> _downloadAndInstall(BuildContext context, UpdateInfo info) async {
@@ -145,7 +162,11 @@ class UpdateTile extends StatelessWidget {
       size: 38,
     ),
     title: const Text('检查更新'),
-    subtitle: Text('现在是 $appVersion · 走 GitHub 镜像'),
+    subtitle: Text(
+      Plat.ios
+          ? '现在是 $appVersion · 新版要自己去 GitHub 下'
+          : '现在是 $appVersion · 走 GitHub 镜像',
+    ),
     trailing: Icon(
       Icons.chevron_right_rounded,
       size: 20,
@@ -177,13 +198,15 @@ class _UpdatePageState extends State<UpdatePage> {
     if (!mounted) return;
     setState(() {
       _busy = false;
-      _msg = info != null
+      _msg = Plat.ios
+          ? iosUpdateSay(info, err)
+          : info != null
           ? '有新版 ${info.version}'
           : err.isEmpty
           ? '已经是最新版了 ✓'
           : '查不到：$err。可能镜像都不通，过一会儿再试，或者换个镜像';
     });
-    if (info != null) await showUpdateDialog(context, info);
+    if (info != null && !Plat.ios) await showUpdateDialog(context, info);
   }
 
   Future<void> _editMirrors() async {
@@ -253,29 +276,40 @@ class _UpdatePageState extends State<UpdatePage> {
                     const SizedBox(height: 8),
                     Text(_msg),
                   ],
+                  if (Plat.ios) ...[
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      key: const ValueKey('iosReleases'),
+                      icon: const Icon(Icons.open_in_new_rounded),
+                      label: const Text('去 GitHub 下载页'),
+                      onPressed: () => openReleases(context),
+                    ),
+                  ],
                 ],
               ),
             ),
           ),
+          if (Plat.ios) const _IosHow(),
           Card(
             child: Column(
               children: [
-                SwitchListTile(
-                  title: const Text('打开 App 时自动检查'),
-                  subtitle: const Text('一天最多看一次，有新版才提示'),
-                  value: Updater.auto,
-                  onChanged: (v) async {
-                    await Updater.setAuto(v);
-                    setState(() {});
-                  },
-                ),
+                if (!Plat.ios)
+                  SwitchListTile(
+                    title: const Text('打开 App 时自动检查'),
+                    subtitle: const Text('一天最多看一次，有新版才提示'),
+                    value: Updater.auto,
+                    onChanged: (v) async {
+                      await Updater.setAuto(v);
+                      setState(() {});
+                    },
+                  ),
                 ListTile(
                   title: const Text('镜像'),
                   subtitle: Text(Updater.mirrors.join('\n')),
                   trailing: const Icon(Icons.edit_outlined),
                   onTap: _editMirrors,
                 ),
-                if (Updater.skipped.isNotEmpty)
+                if (Updater.skipped.isNotEmpty && !Plat.ios)
                   ListTile(
                     title: Text('跳过了 ${Updater.skipped}'),
                     trailing: TextButton(
@@ -292,9 +326,12 @@ class _UpdatePageState extends State<UpdatePage> {
           Padding(
             padding: const EdgeInsets.all(12),
             child: Text(
-              '检查和下载都走第三方的 GitHub 镜像，不直连 GitHub。请求里不带账号、Cookie 和设备信息；'
-              'GitHub 只会给安装包记一个下载次数。下好的安装包会先核对 Release 里写的 SHA-256，'
-              '对不上就删掉；签名不是同一个的安装包，安卓本来也装不上。',
+              Plat.ios
+                  ? '「现在检查」走第三方的 GitHub 镜像，只问一句最新版是多少。请求里不带账号、Cookie 和设备信息。'
+                        '「去 GitHub 下载页」是用浏览器打开的，打不开就换个网再试。'
+                  : '检查和下载都走第三方的 GitHub 镜像，不直连 GitHub。请求里不带账号、Cookie 和设备信息；'
+                        'GitHub 只会给安装包记一个下载次数。下好的安装包会先核对 Release 里写的 SHA-256，'
+                        '对不上就删掉；签名不是同一个的安装包，安卓本来也装不上。',
               style: TextStyle(
                 color: cs.onSurfaceVariant,
                 fontSize: 12.5,
@@ -306,4 +343,35 @@ class _UpdatePageState extends State<UpdatePage> {
       ),
     );
   }
+}
+
+/// iPhone 版怎么更新：苹果不许 App 自己装自己，照实说
+class _IosHow extends StatelessWidget {
+  const _IosHow();
+
+  static const _steps = [
+    '苹果不让 App 自己装新版，所以要你动手：',
+    '1. 点上面的「去 GitHub 下载页」，下最新那版里的 .ipa 文件',
+    '2. 用当初装喵载的那个工具（AltStore、SideStore、爱思助手、TrollStore 这类）再装一次，盖在原来的上面',
+    '3. 别先删喵载。删了，下好的东西和记录就都没了；盖着装都还在',
+    '用免费的 Apple ID 签的，七天一到会打不开，用同一个工具再签一次就好，东西不会丢',
+  ];
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('新版怎么装', style: Theme.of(context).textTheme.titleMedium),
+          for (final s in _steps)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(s, style: const TextStyle(height: 1.5)),
+            ),
+        ],
+      ),
+    ),
+  );
 }

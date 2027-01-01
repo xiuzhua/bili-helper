@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'api.dart';
 import 'plat.dart';
 import 'batch.dart';
+import 'ios_home.dart';
+import 'ios_mp4.dart';
 import 'media.dart';
 import 'native.dart';
 import 'net_guard.dart';
@@ -712,7 +714,7 @@ class SelectionBar extends StatelessWidget {
                                 ],
                               ),
                             ),
-                          if (!Plat.desktop) ...[
+                          if (!Plat.noBulk) ...[
                             item(
                               Icons.thumb_up_alt_outlined,
                               '点赞',
@@ -726,7 +728,7 @@ class SelectionBar extends StatelessWidget {
                           ],
                           if (onStudy != null)
                             item(Icons.school_outlined, '学习', onStudy!),
-                          if (onAt != null && !Plat.desktop)
+                          if (onAt != null && !Plat.noBulk)
                             item(Icons.alternate_email, '@ 名单', onAt!),
                         ],
                       ),
@@ -785,7 +787,11 @@ String playText(String p) {
 String dlDesc(JobKind k) {
   final st = Store.I;
   final custom = st.dlDir.isNotEmpty;
-  String where(String def) => custom ? '自定义目录' : def;
+  String where(String def) => Plat.ios
+      ? '${IosHome.place}/${Batch.album}/${Batch.subName(k)}'
+      : custom
+      ? '自定义目录'
+      : def;
   return switch (k) {
     JobKind.video =>
       '${qnLabel(st.dlQn)} ${st.dlCodec.toUpperCase()} ${st.dlContainer.toUpperCase()}'
@@ -1214,6 +1220,13 @@ Future<DlPlan?> pickDlPlan(
                               )
                             : const SizedBox.shrink(),
                       ),
+                      if (Plat.ios)
+                        const ListTile(
+                          dense: true,
+                          leading: Icon(Icons.info_outline_rounded),
+                          title: Text('切出去会停一停'),
+                          subtitle: Text('大约半分钟后系统会让喵载停下，回来自己接着下；边放歌边下就不会停'),
+                        ),
                       // v1.5：用流量时（电脑没有流量卡）
                       if (!Plat.desktop)
                         ListTile(
@@ -1351,6 +1364,8 @@ Future<bool> confirmBatch(
     lines.add(
       Plat.desktop
           ? '窗口缩到托盘也会继续下；中途退出的话，下次打开在「任务」里点继续就能接着下。'
+          : Plat.ios
+          ? '切到后台大约半分钟就会停，回来会自己接着下（边放歌边下就不会停）；中途被关掉的话，下次打开在「任务」里点继续。'
           : '切到后台 / 锁屏也会继续下（通知栏会挂一条进度）；中途被杀掉的话，下次打开在「任务」里点继续就能接着下。',
     );
   }
@@ -1537,8 +1552,52 @@ void toast(BuildContext context, String s, {VoidCallback? goTasks}) {
 
 String fileName(String path) => path.split('/').last;
 
-String prettyPath(String path) =>
-    path.replaceFirst('/storage/emulated/0', '手机存储');
+String prettyPath(String path) => Plat.ios
+    ? IosHome.pretty(path)
+    : path.replaceFirst('/storage/emulated/0', '手机存储');
+
+// ---------------- iPhone：存到相册 ----------------
+
+const _photoExt = {
+  'mp4',
+  'mov',
+  'm4v',
+  'jpg',
+  'jpeg',
+  'png',
+  'gif',
+  'webp',
+  'heic',
+};
+
+/// 能不能存进 iPhone 的相册（别的系统上相册本来就看得到下载的东西，用不到）
+bool canSaveToPhotos(String path) =>
+    Plat.ios && _photoExt.contains(extOf(path));
+
+/// 把 [paths] 里相册收的那些都存进去，存完说一声
+Future<void> savePhotos(BuildContext context, List<String> paths) async {
+  var ok = 0;
+  String? why;
+  for (final p in paths.where(canSaveToPhotos)) {
+    final video = isVideoPath(p);
+    if (video) await fixHevcTag(p); // 标错的 HEVC 相册不收
+    final e = await Native.saveToPhotos(p, video: video);
+    if (e == null) {
+      ok++;
+    } else {
+      why ??= e;
+    }
+  }
+  if (!context.mounted) return;
+  toast(
+    context,
+    why == null
+        ? (ok > 1 ? '$ok 个都存到相册了' : '存到相册了')
+        : ok == 0
+        ? why
+        : '存好 $ok 个，剩下的没存上：$why',
+  );
+}
 
 /// v1.2.0：视频 / 音频在 App 里放，其它文件交给手机里的 App
 Future<void> openFile(
@@ -1617,6 +1676,8 @@ Future<bool> deleteFiles(BuildContext context, List<String> paths) async {
       context,
       n == paths.length
           ? '已删除'
+          : Plat.ios
+          ? '删掉 $n 个，${paths.length - n} 个没删掉，过会儿再试'
           : '删掉 $n 个，${paths.length - n} 个删不掉（可能需要「所有文件访问」权限）',
     );
   }
@@ -1673,7 +1734,9 @@ Future<void> fileSheet(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 24),
                   leading: const Icon(Icons.open_in_new),
                   title: const Text('用其它 App 打开'),
-                  subtitle: Text(Plat.words('用手机里的播放器 / 相册 / 音乐打开')),
+                  subtitle: Text(
+                    Plat.ios ? '先预览，再从右上角分享给别的 App' : Plat.words('用手机里的播放器 / 相册 / 音乐打开'),
+                  ),
                   onTap: () {
                     Navigator.pop(ctx);
                     openFileExternal(context, paths.first);
@@ -1707,6 +1770,22 @@ Future<void> fileSheet(
                     },
                   ),
               ],
+              if (paths.any(canSaveToPhotos))
+                ListTile(
+                  key: const ValueKey('toPhotos'),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+                  leading: const Icon(Icons.add_photo_alternate_outlined),
+                  title: Text(
+                    paths.where(canSaveToPhotos).length > 1
+                        ? '存到相册（${paths.where(canSaveToPhotos).length} 个）'
+                        : '存到相册',
+                  ),
+                  subtitle: const Text('下载的东西在「文件」App 里，相册里要的话再存一份'),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    savePhotos(context, paths);
+                  },
+                ),
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 24),
                 leading: const Icon(Icons.share_outlined),
@@ -1730,8 +1809,12 @@ Future<void> fileSheet(
                 ),
                 onTap: () {
                   Navigator.pop(ctx);
-                  Clipboard.setData(ClipboardData(text: paths.join('\n')));
-                  toast(context, '已复制，可以在「文件管理」里按这个位置找');
+                  final l = Plat.ios ? paths.map(prettyPath) : paths;
+                  Clipboard.setData(ClipboardData(text: l.join('\n')));
+                  toast(
+                    context,
+                    Plat.ios ? '已复制，在「文件」App 里按这个位置找' : '已复制，可以在「文件管理」里按这个位置找',
+                  );
                 },
               ),
               ListTile(

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../online.dart';
 import 'net_err.dart';
 import '../api.dart';
+import '../plat.dart';
 import '../store.dart';
 import '../ui.dart';
 
@@ -125,12 +126,14 @@ class _UpSelectPageState extends State<UpSelectPage> with BackOnline {
                         ),
                         title: Text(u.name),
                         subtitle: Text(
-                          picked && noCoin ? '只点赞，不投币' : 'UID ${u.mid}',
+                          picked && noCoin && !Plat.ios
+                              ? '只点赞，不投币'
+                              : 'UID ${u.mid}',
                         ),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            if (picked)
+                            if (picked && !Plat.ios)
                               IconButton(
                                 tooltip: noCoin
                                     ? '当前：只点赞，点一下恢复投币'

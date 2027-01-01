@@ -10,7 +10,7 @@ import '../ui.dart';
 import '../desk_keys.dart';
 
 /// 动画时长；系统开了「减弱动态效果」就是 0
-Duration calmMs(BuildContext c, int ms) => MediaQuery.disableAnimationsOf(c)
+Duration calmMs(BuildContext c, int ms) => calm(c)
     ? Duration.zero
     : Duration(milliseconds: ms);
 
@@ -584,7 +584,7 @@ class _PaperBurstState extends State<PaperBurst>
     super.didChangeDependencies();
     if (!_started) {
       _started = true;
-      if (!MediaQuery.disableAnimationsOf(context)) _c.forward();
+      if (!calm(context)) _c.forward();
     }
   }
 

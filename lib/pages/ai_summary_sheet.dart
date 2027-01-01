@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../ai.dart';
 import '../ai_text.dart';
+import '../adapt.dart';
 import '../api.dart';
 import '../media.dart';
 import '../store.dart';
@@ -178,7 +179,7 @@ class _SummaryViewState extends State<_SummaryView> {
     final mineOk = AiConfig.current.ready;
     return ListView(
       controller: widget.scroll,
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+      padding: padHome(context, const EdgeInsets.fromLTRB(20, 0, 20, 24)),
       children: [
         Text(widget.video.title, style: Ty.card(context)),
         const SizedBox(height: 4),

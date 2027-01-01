@@ -26,7 +26,9 @@ class Runner {
     void Function(String)? onProgress,
     Future<bool> Function(List<String> plan)? confirm,
   }) async {
-    if (Plat.desktop) return '电脑版不带自动点赞投币，巡检请用手机版';
+    if (Plat.noBulk) {
+      return Plat.desktop ? '电脑版不带自动点赞投币，巡检请用手机版' : 'iPhone 版不带自动点赞投币和巡检';
+    }
     if (Store.I.readOnly) return '只读模式开着，巡检不点赞也不投币（设置里可以关）';
     if (running) return '正在巡检中，别急嘛';
     running = true;

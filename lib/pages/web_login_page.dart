@@ -13,6 +13,7 @@ import '../adapt.dart';
 import '../api.dart';
 import '../login_renew.dart';
 import '../native.dart';
+import '../plat.dart';
 import '../secret_screen.dart';
 import '../ui.dart';
 
@@ -46,6 +47,10 @@ bool webLoginMayGo(String url) {
   return u.scheme == 'https' &&
       (u.host == 'bilibili.com' || u.host.endsWith('.bilibili.com'));
 }
+
+/// iPhone 的网页控件把「这次跳转被取消了」也当出错报上来：-999 是换了别的页，
+/// 102 是喵载自己不让它跳（比如网页想自己打开 B站 App）。页面还好好的，不算打不开
+bool webLoginNoise(int code) => code == -999 || code == 102;
 
 class WebLoginPage extends StatefulWidget {
   const WebLoginPage({super.key});
@@ -81,11 +86,16 @@ class _WebLoginPageState extends State<WebLoginPage> {
           onPageFinished: (_) => _look(),
           onWebResourceError: (e) {
             if (e.isForMainFrame != true || !mounted) return;
+            if (Plat.ios && webLoginNoise(e.errorCode)) return;
             setState(() => _err = '打不开（${e.errorCode}）：${e.description}');
           },
           onNavigationRequest: (r) {
             if (!r.isMainFrame || webLoginMayGo(r.url)) {
               return NavigationDecision.navigate;
+            }
+            // iPhone 上网页一打开就想跳 B站 App，不是人点的，拦下就好，不用提醒
+            if (Plat.ios && !r.url.startsWith('http')) {
+              return NavigationDecision.prevent;
             }
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(

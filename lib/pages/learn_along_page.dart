@@ -102,7 +102,10 @@ class _StopQuizState extends State<StopQuiz> {
         ].length;
         return ListView(
           controller: widget.controller,
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          padding: padHome(
+            context,
+            const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          ),
           children: [
             Text(
               '刚看完 ${widget.range}，做两道小题 ✍️',

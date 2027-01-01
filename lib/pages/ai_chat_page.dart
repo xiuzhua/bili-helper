@@ -14,6 +14,7 @@ import '../ai_img.dart';
 import '../ai_next.dart';
 import '../batch.dart';
 import '../mcp.dart';
+import '../plat.dart';
 import 'image_viewer.dart';
 import '../store.dart';
 import '../ui.dart';
@@ -1316,7 +1317,7 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
             hue: context.mz.ai,
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 13),
             child: Text(
-              'App 直接从手机请求你填的接口，不经过任何中转服务器。Key 用手机 Keystore 加密保存。',
+              'App 直接从手机请求你填的接口，不经过任何中转服务器。Key 用${Plat.ios ? '系统钥匙串' : '手机 Keystore '}加密保存。',
               style: TextStyle(
                 fontSize: 13,
                 color: context.mz.ai.ink,
@@ -1482,7 +1483,7 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
             ),
           const SizedBox(height: 22),
           Text(
-            '安全说明：下载 / 点赞 / 投币 / 评论 / @ / 私信 / 改设置都会先弹确认卡片；投币单次最多 10 个视频，评论最多 20 条、私信最多 10 条，按间隔慢慢发。'
+            '${Plat.ios ? '安全说明：下载 / 评论 / 改设置都会先弹确认卡片；评论单次最多 20 条，按间隔慢慢发。' : '安全说明：下载 / 点赞 / 投币 / 评论 / @ / 私信 / 改设置都会先弹确认卡片；投币单次最多 10 个视频，评论最多 20 条、私信最多 10 条，按间隔慢慢发。'}'
             '自动评论有被 B站 判定刷屏的风险，建议用小号、少量使用。',
             style: TextStyle(
               fontSize: 12,
@@ -2053,10 +2054,10 @@ Future<void> copyMenu(BuildContext context, String text) =>
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => Scaffold(
+                    builder: (c) => Scaffold(
                       appBar: HueBar((z) => z.ai, title: const Text('选择文字')),
                       body: SingleChildScrollView(
-                        padding: const EdgeInsets.all(16),
+                        padding: padHome(c, const EdgeInsets.all(16)),
                         child: SelectableText(
                           text,
                           style: const TextStyle(fontSize: 16, height: 1.6),

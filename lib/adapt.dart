@@ -4,10 +4,16 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import 'plat.dart';
+
 /// 列表的内边距，底部再加上系统导航条的高度。
 /// ListView 自己写了 padding 就不会自动避让，三键导航的手机上最后一行会被挡住
 EdgeInsets padSafe(BuildContext context, EdgeInsets p) =>
     p.copyWith(bottom: p.bottom + MediaQuery.paddingOf(context).bottom);
+
+/// iPhone 底下那条横线占 34 高：原来没避让的地方，在 iPhone 上让一让。别的系统原样
+EdgeInsets padHome(BuildContext context, EdgeInsets p) =>
+    Plat.ios ? padSafe(context, p) : p;
 
 /// 窗口比 [max] 宽时，左右各该留多少白
 double wideSide(BuildContext context, double max) =>
@@ -85,6 +91,17 @@ class SheetScroll extends StatelessWidget {
     ),
     child: SingleChildScrollView(child: child),
   );
+}
+
+/// iPhone 的滚动习惯：拖一下列表就收起键盘。
+/// 数字键盘上没有回车，也没有收起键，不这样就一直挡着下半屏
+class IosScroll extends MaterialScrollBehavior {
+  const IosScroll();
+
+  @override
+  ScrollViewKeyboardDismissBehavior getKeyboardDismissBehavior(
+    BuildContext context,
+  ) => ScrollViewKeyboardDismissBehavior.onDrag;
 }
 
 /// 居中的提示、空状态：放得下就居中，横屏、分屏、大字号放不下就能滚

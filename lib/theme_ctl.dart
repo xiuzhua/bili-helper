@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'native.dart';
+import 'plat.dart';
 import 'store.dart';
 import 'theme.dart';
 import 'ui.dart' show appTheme;
@@ -41,7 +42,7 @@ class ThemeCtl extends ChangeNotifier with WidgetsBindingObserver {
       }
     }
     _prefs = ThemePrefs(
-      style: AppStyle.parse(st.str('themeStyle')),
+      style: fit(AppStyle.parse(st.str('themeStyle'))),
       mode: parseThemeMode(st.str('themeMode')),
       pureBlack: st.flag('pureBlack'),
       seed: _parseSeed(st.str('themeSeed')),
@@ -59,7 +60,12 @@ class ThemeCtl extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  /// iPhone 读不到壁纸：从安卓备份里带来的「壁纸取色」换成自选色，颜色和安卓上拿不到壁纸时一样
+  static AppStyle fit(AppStyle s) =>
+      Plat.ios && s == AppStyle.wallpaper ? AppStyle.custom : s;
+
   Future<void> update(ThemePrefs p) async {
+    if (Plat.ios) p = p.copyWith(style: fit(p.style));
     if (p == _prefs) return;
     _prefs = p;
     notifyListeners();

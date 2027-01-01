@@ -48,7 +48,9 @@ class TasksTab extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(2, 12, 2, 0),
               child: Text(
                 '同时下 ${Store.I.dlConcurrency} 个 · 每个 ${Store.I.dlConns} 条连接'
-                '${Store.I.dlNotify
+                '${Plat.ios
+                    ? ' · 切走一会儿会停，回来接着下'
+                    : Store.I.dlNotify
                     ? Plat.desktop
                           ? ' · 缩到托盘也会继续'
                           : ' · 切到后台也会继续（看通知栏）'

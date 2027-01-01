@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 
 import 'api.dart';
 import 'keep.dart';
+import 'plat.dart';
 import 'store.dart';
 
 /// 「2026-12-20」这样的日期键（本机时间）
@@ -121,7 +122,9 @@ class StudyFocus extends ChangeNotifier {
 
   /// 结束，把这次的分钟数记进今天
   Future<int> stop() async {
-    final mins = elapsed.inMinutes;
+    var mins = elapsed.inMinutes;
+    // iPhone 一锁屏喵载的钟就停，等回来可能早过了点：只算定好的那么久，不把睡觉的时间也算进去
+    if (Plat.ios && plannedMin > 0 && mins > plannedMin) mins = plannedMin;
     final s = startedAt;
     await Store.I.setFlag('focusOn', false);
     await Store.I.setInteger('focusStart', 0);

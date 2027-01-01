@@ -2,6 +2,7 @@
 // 喵载 v1.4 改动：通知栏和锁屏加「快退 / 快进」按钮（参考 bmsc 的做法）。原许可证见 LICENSE-just_audio_background。
 // 喵载 v1.6 改动：「上一首 / 下一首」一直在（没有下一首时绕回第一首，没有上一首时回到开头），
 // 收起时显示「上一首 / 暂停 / 下一首」；时长未知时快退快进不再崩。
+// 喵载 iPhone 版改动：锁屏上「上一首 / 下一首」和「快退 / 快进」只能二选一，一串歌给前者，单首给后者。
 // ignore_for_file: type=lint
 import 'dart:async';
 import 'dart:math';
@@ -12,6 +13,8 @@ import 'package:flutter/services.dart';
 import 'package:just_audio_platform_interface/just_audio_platform_interface.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:synchronized/synchronized.dart';
+
+import '../plat.dart';
 
 export 'package:audio_service/audio_service.dart' show MediaItem;
 
@@ -819,21 +822,24 @@ class _PlayerAudioHandler extends BaseAudioHandler
   /// Broadcasts the current state to all clients.
   void _broadcastState() {
     // v1.6：展开时 上一首 / 快退 / 暂停 / 快进 / 下一首（系统最多画 5 个，关闭靠暂停后划掉）
-    final controls = [
-      MediaControl.skipToPrevious,
-      MediaControl.rewind,
-      if (_playing) MediaControl.pause else MediaControl.play,
-      MediaControl.fastForward,
-      MediaControl.skipToNext,
-      MediaControl.stop,
-    ];
+    final controls = Plat.ios
+        ? iosControls(playing: _playing, many: currentQueue.length > 1)
+        : [
+            MediaControl.skipToPrevious,
+            MediaControl.rewind,
+            if (_playing) MediaControl.pause else MediaControl.play,
+            MediaControl.fastForward,
+            MediaControl.skipToNext,
+            MediaControl.stop,
+          ];
     playbackState.add(
       playbackState.nvalue!.copyWith(
         controls: controls,
         systemActions: {
           MediaAction.seek,
-          MediaAction.seekForward,
-          MediaAction.seekBackward,
+          // iPhone 上开了这两个，长按「下一首」会变成快进，和切歌抢
+          if (!Plat.ios) MediaAction.seekForward,
+          if (!Plat.ios) MediaAction.seekBackward,
         },
         // v1.6：收起时（锁屏上大多是收起的样子）显示 上一首 / 播放暂停 / 下一首
         androidCompactActionIndices: compactIndices(controls),
@@ -866,6 +872,14 @@ class _PlayerAudioHandler extends BaseAudioHandler
     );
   }
 }
+
+/// iPhone 锁屏、控制中心的按钮。「快退 / 快进」一开，系统就不画「上一首 / 下一首」了
+List<MediaControl> iosControls({required bool playing, required bool many}) => [
+  if (many) MediaControl.skipToPrevious else MediaControl.rewind,
+  if (playing) MediaControl.pause else MediaControl.play,
+  if (many) MediaControl.skipToNext else MediaControl.fastForward,
+  MediaControl.stop,
+];
 
 /// v1.6：收起时显示哪几个按钮：上一首、播放 / 暂停、下一首（最多 3 个）
 List<int> compactIndices(List<MediaControl> controls) => [

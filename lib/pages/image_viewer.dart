@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../batch.dart';
 import '../native.dart';
+import '../plat.dart';
 import '../adapt.dart';
 import '../desk_keys.dart';
 
@@ -102,6 +103,11 @@ class _ImageViewerState extends State<ImageViewer> {
 
   Future<void> _save() async {
     final msg = ScaffoldMessenger.of(context);
+    if (Plat.ios) {
+      final e = await Native.saveToPhotos(widget.paths[_i]);
+      msg.showSnackBar(SnackBar(content: Text(e ?? '存到相册了')));
+      return;
+    }
     try {
       final dir = await Batch.destDir(JobKind.cover);
       await Directory(dir).create(recursive: true);

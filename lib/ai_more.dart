@@ -27,6 +27,7 @@ import 'music.dart';
 import 'notebook.dart';
 import 'sleep_timer.dart';
 import 'song_meta.dart';
+import 'plat.dart';
 import 'study_focus.dart';
 import 'study_plan.dart';
 import 'words.dart';
@@ -44,6 +45,23 @@ class AiToolGroup {
   /// 用户这句话里有这些词，就不用模型先 open_tools，直接带上这组
   final RegExp hint;
   const AiToolGroup(this.key, this.name, this.desc, this.tools, this.hint);
+
+  /// 这台设备上怎么说：iPhone 版没有点赞投币、巡检那几样，别让 AI 当成有
+  String get say => Plat.ios
+      ? switch (key) {
+          'interact' =>
+            '取消赞、稍后再看、评论、回复、看私信（发不了）、看 @ 名单、改自己投稿的标题（每次都会在 App 里问用户）',
+          'settings' =>
+            '读 / 改 App 设置（下载规格、睡前提醒、单词数量…）、我的数据（历史、收藏、投币过、点赞过、已下载、日志、统计）',
+          _ => desc,
+        }
+      : desc;
+
+  /// 这台设备上真有的那几个
+  List<String> get here => [
+    for (final t in tools)
+      if (!Plat.ios || !Plat.desktopSkipTools.contains(t)) t,
+  ];
 }
 
 /// 每次都带的：找东西、放东西、打开页面、开工具组
@@ -179,7 +197,7 @@ String toolCatalog(Set<String> open) {
   );
   for (final g in aiToolGroups) {
     b.writeln(
-      '- ${g.key}（${g.name}${open.contains(g.key) ? '，已打开' : ''}）：${g.desc}',
+      '- ${g.key}（${g.name}${open.contains(g.key) ? '，已打开' : ''}）：${g.say}',
     );
   }
   b.write('找不到对应工具的功能，用 open_page 打开那个页面让用户自己点（比如只下载一段、抓取评论、主题、备份）。');

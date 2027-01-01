@@ -105,13 +105,6 @@ class _CaptchaPageState extends State<CaptchaPage> {
     _c = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.transparent)
-      ..addJavaScriptChannel(
-        'Miao',
-        onMessageReceived: (m) {
-          if (m.message.contains('"ready"')) _wait?.cancel();
-          _done(readCaptcha(widget.q, m.message));
-        },
-      )
       ..setNavigationDelegate(
         NavigationDelegate(
           // 这一页只放验证，不让它把整页带去别的地方
@@ -122,11 +115,29 @@ class _CaptchaPageState extends State<CaptchaPage> {
               ? NavigationDecision.navigate
               : NavigationDecision.prevent,
         ),
-      )
-      ..loadHtmlString(
-        captchaHtml(widget.q, 'function(s){Miao.postMessage(s)}'),
       );
+    final box = _c.addJavaScriptChannel(
+      'Miao',
+      onMessageReceived: (m) {
+        if (m.message.contains('"ready"')) _wait?.cancel();
+        _done(readCaptcha(widget.q, m.message));
+      },
+    );
+    // iPhone 上信箱要过一会儿才装好，网页先开了就找不到它，验证结果交不回来
+    if (Plat.ios) {
+      unawaited(
+        box.then((_) {
+          if (mounted) _load();
+        }, onError: (Object _) => _done(captchaDead)),
+      );
+    } else {
+      _load();
+    }
   }
+
+  void _load() => _c.loadHtmlString(
+    captchaHtml(widget.q, 'function(s){Miao.postMessage(s)}'),
+  );
 
   void _done(Object? r) {
     if (r == null || _over || !mounted) return;

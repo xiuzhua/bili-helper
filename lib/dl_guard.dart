@@ -7,6 +7,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'oops.dart';
+import 'plat.dart';
 
 /// 空间不够。不值得自动重试：再试也还是满的
 class NoSpace implements Exception {
@@ -104,8 +105,14 @@ class StallWatch {
 
   void _arm() {
     _t?.cancel();
+    final at = DateTime.now();
     _t = Timer(limit, () {
       if (_closed) return;
+      // iPhone 切出去会整个停住，停着的时间也走表：比说好的晚太多就是刚醒过来，从头再等
+      if (Plat.ios &&
+          DateTime.now().difference(at) > limit + const Duration(seconds: 3)) {
+        return _arm();
+      }
       fired = true;
       _closed = true;
       onStall();

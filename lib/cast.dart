@@ -9,7 +9,11 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'native.dart';
+import 'plat.dart';
+import 'store.dart';
 
 const _ssdpAddr = '239.255.255.250';
 const _ssdpPort = 1900;
@@ -87,10 +91,152 @@ DlnaDevice? parseDescription(String xml, String location) {
   );
 }
 
-/// 找局域网里能投屏的设备（大约 [wait] 秒）
+// ---------------- iPhone 怎么找电视 ----------------
+// 安卓、电脑是朝整个局域网喊一声（组播），电视自己应。iPhone 要苹果单独批准才许这么喊，
+// 自己签名装的 App 批不到。所以改成拿着同一个 Wi-Fi 里的地址，一家一家去问。
+// 有的电视只认喊话、不理单独问，那就找不到，得老实说
+
+/// 手机在 Wi-Fi 里的地址。[nets] 是（网卡名, 地址）
+String? pickLanIp(Iterable<(String, String)> nets, {bool? ios}) {
+  final iphone = ios ?? Plat.ios;
+  String? any;
+  for (final (name, ip) in nets) {
+    if (!isPrivateIp(ip)) continue;
+    if (iphone) {
+      // en0 是 Wi-Fi，bridge 是开给别人连的热点。流量（pdp_ip）、VPN（utun）也会给内网地址，不能当成 Wi-Fi
+      if (name == 'en0') return ip;
+      if (name.startsWith('en') || name.startsWith('bridge')) any ??= ip;
+      continue;
+    }
+    if (name.startsWith('wlan') ||
+        name.startsWith('ap') ||
+        name.startsWith('eth')) {
+      return ip;
+    }
+    any ??= ip;
+  }
+  return any;
+}
+
+/// 家里、宿舍里用的那几段地址
+bool isPrivateIp(String ip) =>
+    RegExp(r'^\d+\.\d+\.\d+\.\d+$').hasMatch(ip) &&
+    (ip.startsWith('192.168.') ||
+        ip.startsWith('10.') ||
+        RegExp(r'^172\.(1[6-9]|2\d|3[01])\.').hasMatch(ip));
+
+/// 同一个 Wi-Fi 里挨家挨户的地址，不算自己
+List<String> neighbours(String ip) {
+  final p = ip.split('.');
+  final me = int.parse(p[3]);
+  final top = ip.startsWith('172.20.10.') ? 14 : 254; // 自己开的热点就这么几个位置
+  return [
+    for (var i = 1; i <= top; i++)
+      if (i != me) '${p[0]}.${p[1]}.${p[2]}.$i',
+  ];
+}
+
+const _tvKey = 'castHosts';
+
+/// 投成功过的电视，下次先问它们
+Future<void> rememberTv(String location) async {
+  final l = Store.I.list(_tvKey);
+  await Store.I.setList(_tvKey, [
+    location,
+    for (final x in l)
+      if (x != location) x,
+  ].take(5).toList());
+}
+
+/// 单独问一家：你能投屏吗。应了就把介绍页的地址交给 [got]。
+/// 每家用一个自己的口子：问一个没人的地址，系统会报错，Dart 会顺手把口子关掉，
+/// 大家共用一个的话，后面的就全问不成了
+@visibleForTesting
+Future<void> knock(
+  String ip,
+  void Function(String location) got, {
+  int port = _ssdpPort,
+  Duration wait = const Duration(milliseconds: 900),
+}) async {
+  RawDatagramSocket? sock;
+  try {
+    final s = sock = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+    s.listen((e) {
+      if (e != RawSocketEvent.read) return;
+      final d = s.receive();
+      if (d == null) return;
+      final h = parseSsdp(utf8.decode(d.data, allowMalformed: true));
+      final loc = h['location'] ?? '';
+      if (loc.startsWith('http')) got(loc);
+    }, onError: (Object _) {});
+    // 有的电视认喊话时的那个名头，有的认自己的地址，两种都问一遍
+    for (final (host, want) in [
+      ('$_ssdpAddr:$_ssdpPort', avTransport),
+      ('$ip:$port', 'urn:schemas-upnp-org:device:MediaRenderer:1'),
+    ]) {
+      s.send(
+        utf8.encode(
+          'M-SEARCH * HTTP/1.1\r\n'
+          'HOST: $host\r\n'
+          'MAN: "ssdp:discover"\r\n'
+          'MX: 1\r\n'
+          'ST: $want\r\n\r\n',
+        ),
+        InternetAddress(ip),
+        port,
+      );
+      await Future.delayed(const Duration(milliseconds: 250));
+    }
+    await Future.delayed(wait);
+  } catch (_) {
+    // 这家问不了就算了，接着问别家
+  } finally {
+    sock?.close();
+  }
+}
+
+Future<List<DlnaDevice>> _askAround(bool all) async {
+  final ip = await CastServer.lanIp();
+  if (ip == null) throw const SocketException('手机没连 Wi-Fi，找不了电视');
+  List<DlnaDevice> sorted(Iterable<DlnaDevice?> l) {
+    final m = <String, DlnaDevice>{};
+    for (final d in l) {
+      if (d != null) m[d.controlUrl] = d;
+    }
+    return m.values.toList()..sort((a, b) => a.name.compareTo(b.name));
+  }
+
+  final old = [
+    for (final l in Store.I.list(_tvKey))
+      if (isPrivateIp(Uri.tryParse(l)?.host ?? '')) l,
+  ];
+  final known = sorted(await Future.wait(old.map(_describe)));
+  if (!all && known.isNotEmpty) return known;
+  final locations = <String>{};
+  final pending = <Future<DlnaDevice?>>[];
+  void got(String l) {
+    if (locations.length >= 64 || !isPrivateIp(Uri.tryParse(l)?.host ?? '')) {
+      return;
+    }
+    if (locations.add(l)) pending.add(_describe(l));
+  }
+
+  // 老系统、有那张批准的，喊一声也行，顺便试试
+  final todo = [_ssdpAddr, ...neighbours(ip)];
+  // 一次 64 家：口子开太多，系统不给
+  for (var i = 0; i < todo.length; i += 64) {
+    await Future.wait(todo.skip(i).take(64).map((h) => knock(h, got)));
+  }
+  return sorted([...known, ...await Future.wait(pending)]);
+}
+
+/// 找局域网里能投屏的设备（大约 [wait] 秒）。
+/// [all]：只有 iPhone 用，false = 投过的电视应了就不再挨个问
 Future<List<DlnaDevice>> discoverDlna({
   Duration wait = const Duration(seconds: 4),
+  bool all = true,
 }) async {
+  if (Plat.ios) return _askAround(all);
   await Native.multicastLock(true);
   final found = <String, DlnaDevice>{};
   final locations = <String>{};
@@ -294,31 +440,19 @@ class CastServer {
   /// 局域网 IP（优先 Wi-Fi 那张网卡）
   static Future<String?> lanIp() async {
     final list = await NetworkInterface.list(type: InternetAddressType.IPv4);
-    String? any;
-    for (final n in list) {
-      for (final a in n.addresses) {
-        if (a.isLoopback) continue;
-        final ip = a.address;
-        final private =
-            ip.startsWith('192.168.') ||
-            ip.startsWith('10.') ||
-            RegExp(r'^172\.(1[6-9]|2\d|3[01])\.').hasMatch(ip);
-        if (!private) continue;
-        if (n.name.startsWith('wlan') ||
-            n.name.startsWith('ap') ||
-            n.name.startsWith('eth')) {
-          return ip;
-        }
-        any ??= ip;
-      }
-    }
-    return any;
+    return pickLanIp([
+      for (final n in list)
+        for (final a in n.addresses)
+          if (!a.isLoopback) (n.name, a.address),
+    ]);
   }
 
   /// 登记一个东西，返回电视能访问的地址
   Future<String> serve(CastSource s) async {
     final ip = await lanIp();
     if (ip == null) throw const SocketException('手机没连 Wi-Fi，投不了');
+    // iPhone 切出去久了，系统会把开着的口子收走，留着的也是坏的：每次投都重开
+    if (Plat.ios) await close();
     final srv = _srv ??= await _start();
     final token = List.generate(
       16,

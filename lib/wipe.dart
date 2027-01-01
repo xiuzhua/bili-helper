@@ -57,6 +57,7 @@ Future<void> wipeAllData() async {
   } catch (_) {}
   try {
     dirs.add(await getTemporaryDirectory());
+    if (Platform.isIOS) dirs.add(Directory.systemTemp); // iPhone 有两个临时目录
   } catch (_) {}
   await wipeDirContents(dirs);
 }

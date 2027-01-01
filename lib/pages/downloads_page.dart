@@ -116,6 +116,12 @@ class _DownloadsPageState extends State<DownloadsPage> {
                 title: const Text('批量重命名'),
                 onTap: () => Navigator.pop(c, 'rename'),
               ),
+              if (_pathsOf(_picked).any(canSaveToPhotos))
+                ListTile(
+                  leading: const Icon(Icons.add_photo_alternate_outlined),
+                  title: const Text('存到相册'),
+                  onTap: () => Navigator.pop(c, 'photos'),
+                ),
               ListTile(
                 leading: const Icon(Icons.audiotrack_outlined),
                 title: const Text('转成 MP3（原文件保留）'),
@@ -128,7 +134,9 @@ class _DownloadsPageState extends State<DownloadsPage> {
     );
     if (!mounted || what == null) return;
     final rs = _picked;
-    if (what == 'rename') {
+    if (what == 'photos') {
+      await savePhotos(context, _pathsOf(rs));
+    } else if (what == 'rename') {
       final ctl = TextEditingController(
         text: Store.I.str('renamePattern', '{up} - {title}'),
       );
@@ -358,7 +366,9 @@ class _DownloadsPageState extends State<DownloadsPage> {
                       sticker: 'download',
                       hue: context.mz.down,
                       title: _kind.isEmpty ? '还没有下载记录' : '这一类还没有',
-                      sub: '重装过 App 的话，文件可能还在下载目录里',
+                      sub: Plat.ios
+                          ? '下好的都在「文件」App 的喵载文件夹里。删掉喵载，它们也会一起没了'
+                          : '重装过 App 的话，文件可能还在下载目录里',
                       action: '从下载目录找回记录',
                       actionIcon: Icons.manage_search_rounded,
                       onAction: _recover,
@@ -432,7 +442,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
                       ),
                       const SizedBox(width: 8),
                       IconButton.outlined(
-                        tooltip: '重命名 / 转 MP3',
+                        tooltip: Plat.ios ? '存到相册 / 重命名 / 转 MP3' : '重命名 / 转 MP3',
                         icon: const Icon(Icons.more_horiz),
                         onPressed: _moreSel,
                       ),

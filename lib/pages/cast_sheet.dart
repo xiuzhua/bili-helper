@@ -1,10 +1,12 @@
 // v1.3.0：投屏面板：找设备 → 选一台 → 投过去后能暂停 / 拖进度 / 停止
 import 'dart:async';
+import 'dart:io' show SocketException;
 
 import 'package:flutter/material.dart';
 
 import '../cast.dart';
 import '../media.dart';
+import '../plat.dart';
 import '../adapt.dart';
 import '../ui.dart';
 import 'now_widgets.dart';
@@ -41,7 +43,7 @@ class _CastPanelState extends State<_CastPanel> {
   @override
   void initState() {
     super.initState();
-    _search();
+    _search(all: false);
   }
 
   @override
@@ -50,17 +52,27 @@ class _CastPanelState extends State<_CastPanel> {
     super.dispose();
   }
 
-  Future<void> _search() async {
+  static const _none = '没找到能投屏的设备。确认电视 / 盒子和手机连的是同一个 Wi-Fi，电视上的投屏（DLNA）开着。';
+
+  /// iPhone 找电视的办法受限制，找不到不一定是电视的问题，把话说全
+  static const _noneIos =
+      '没找到能投屏的设备。\n'
+      '· 系统问「查找本地网络上的设备」时要点允许。刚点的话，再找一次。\n'
+      '· 电视和 iPhone 要连同一个 Wi-Fi，电视上的投屏（DLNA）开着。\n'
+      '· iPhone 只许挨个地址去问，有的电视不理，这种喵载找不到。\n'
+      '电视支持苹果的隔空播放，就用 控制中心 → 屏幕镜像，一样能投。';
+
+  /// [all]：挨个找一遍；false 时投过的电视还在就直接用（只对 iPhone 有用）
+  Future<void> _search({bool all = true}) async {
     setState(() {
       _searching = true;
       _err = '';
     });
     try {
-      _devs = await discoverDlna();
-      if (_devs.isEmpty)
-        _err = '没找到能投屏的设备。确认电视 / 盒子和手机连的是同一个 Wi-Fi，电视上的投屏（DLNA）开着。';
+      _devs = await discoverDlna(all: all);
+      if (_devs.isEmpty) _err = Plat.ios ? _noneIos : _none;
     } catch (e) {
-      _err = '找设备出错：$e';
+      _err = Plat.ios && e is SocketException ? e.message : '找设备出错：$e';
     }
     if (mounted) setState(() => _searching = false);
   }
@@ -76,10 +88,13 @@ class _CastPanelState extends State<_CastPanel> {
       await c.load(url, widget.title, mime: widget.src.mime);
       _ctl = c;
       _playing = true;
+      if (Plat.ios) unawaited(rememberTv(d.location));
       _poll?.cancel();
       _poll = Timer.periodic(const Duration(seconds: 2), (_) => _refresh());
     } catch (e) {
-      _err = '投不过去：$e';
+      _err = Plat.ios && e is SocketException
+          ? '投不过去：${e.message}'
+          : '投不过去：$e';
     }
     if (mounted) setState(() => _searching = false);
   }
@@ -205,7 +220,13 @@ class _CastPanelState extends State<_CastPanel> {
                   onPressed: _searching ? null : _search,
                 ),
                 const SizedBox(height: 10),
-                Text('手机要保持亮屏、App 开着，电视才能一直拿到画面。', style: small),
+                Text(
+                  Plat.ios
+                      ? '投的时候 iPhone 要亮着屏、停在喵载里，锁屏或者切走电视就断了。'
+                            '怕它自己黑，先去 设置 → 显示与亮度 → 自动锁定 调长一点。'
+                      : '手机要保持亮屏、App 开着，电视才能一直拿到画面。',
+                  style: small,
+                ),
               ] else ...[
                 SeekBar(
                   position: _pos,

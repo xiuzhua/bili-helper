@@ -10,6 +10,7 @@ import '../api.dart';
 import '../gaokao.dart';
 import '../lesson.dart';
 import '../store.dart';
+import '../plat.dart';
 import '../study_focus.dart';
 import '../ui.dart';
 import '../widgets.dart';
@@ -107,6 +108,8 @@ Future<bool> showFocusStart(BuildContext context) async {
                     set(() {});
                   },
                 ),
+                if (Plat.ios && mins > 0)
+                  Text('锁屏以后到点不会响，回来时会告诉你', style: Ty.sub(ctx)),
                 const SizedBox(height: 8),
                 MzButton(
                   mins == 0 ? '开始（不限时）' : '开始专注 $mins 分钟',

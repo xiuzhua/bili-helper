@@ -65,6 +65,11 @@ class FloatState {
 
 class TalkCtl {
   TalkCtl._();
+
+  /// 这台机器能不能陪刷。iPhone 不让一个 App 浮在别的 App 上面，也不让它看别的 App 的屏幕，
+  /// 所以 iPhone 版没有这个功能：入口都藏起来，那条通道也不碰
+  static bool get can => !Plat.ios;
+  static const cant = 'iPhone 不让 App 浮在别的 App 上面，这里没有陪刷悬浮窗';
   static const ch = MethodChannel('bili_helper/float');
 
   /// 电脑上的面板看这个
@@ -81,6 +86,7 @@ class TalkCtl {
   /// main() 里调一次
   static Future<void> init() async {
     await TalkCfg.load();
+    if (!can) return;
     final t = Talk.I;
     t.skin = TalkSkin.pack;
     t.memory = AiMemory.I.prompt;
@@ -144,6 +150,7 @@ class TalkCtl {
   }
 
   static Future<FloatState> state() async {
+    if (!can) return const FloatState();
     if (Plat.desktop) {
       return FloatState(on: on.value, overlay: true, mic: true, usage: true);
     }
@@ -154,19 +161,24 @@ class TalkCtl {
     }
   }
 
-  static Future<void> overlayPage() => ch.invokeMethod('overlay');
-  static Future<void> popupPage() => ch.invokeMethod('popup');
-  static Future<void> usagePage() => ch.invokeMethod('usage');
+  static Future<void> overlayPage() => _go('overlay');
+  static Future<void> popupPage() => _go('popup');
+  static Future<void> usagePage() => _go('usage');
   static Future<bool> askMic() async =>
-      await ch.invokeMethod<bool>('askMic') ?? false;
+      can && (await ch.invokeMethod<bool>('askMic') ?? false);
   static Future<bool> openBili() async =>
-      await ch.invokeMethod<bool>('bili') ?? false;
+      can && (await ch.invokeMethod<bool>('bili') ?? false);
 
   /// 主界面退到后面，露出原来在看的东西
-  static Future<void> back() => ch.invokeMethod('back');
+  static Future<void> back() => _go('back');
+
+  static Future<void> _go(String m) async {
+    if (can) await ch.invokeMethod<void>(m);
+  }
 
   /// 开。返回空串 = 开好了，别的 = 为什么没开
   static Future<String> open() async {
+    if (!can) return cant;
     if (on.value) return '';
     if (Plat.desktop) {
       if (!await Win.talkEnter()) return '小窗没缩成，再点一次试试';

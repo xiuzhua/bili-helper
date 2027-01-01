@@ -18,6 +18,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 
 import 'backup.dart';
+import 'plat.dart';
 import 'store.dart';
 
 class LanPayload {
@@ -161,12 +162,18 @@ class LanSender {
     for (final i in await NetworkInterface.list(
       type: InternetAddressType.IPv4,
     )) {
+      if (Plat.ios && !wifiOnIos(i.name)) continue;
       for (final a in i.addresses) {
         if (!a.isLoopback && !a.isLinkLocal) out.add(a.address);
       }
     }
     return out;
   }
+
+  /// iPhone 上哪块网卡能让同一个 Wi-Fi 里的设备连过来：en 是 Wi-Fi，bridge 是自己开的热点。
+  /// 手机流量、VPN 的地址别的设备连不上，写出来只会让人白试
+  static bool wifiOnIos(String name) =>
+      name.startsWith('en') || name.startsWith('bridge');
 
   Future<void> start() async {
     await stop();

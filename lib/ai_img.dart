@@ -6,6 +6,11 @@ import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 
+/// iPhone 拍的照片是 HEIC，Dart 这边认不出来。选的时候就让系统转成 JPEG；别的系统不看这个
+const jpegOnIos = DarwinOptions(
+  assetRepresentationMode: DarwinAssetRepresentationMode.compatible,
+);
+
 class AiImages {
   AiImages._();
 
@@ -41,6 +46,7 @@ class AiImages {
     final files = await FilePicker.pickFiles(
       type: FileType.image,
       dialogTitle: '选要发给 AI 的图片',
+      darwinOptions: jpegOnIos,
     );
     return add([for (final f in files) () => f.xFile.readAsBytes()]);
   }

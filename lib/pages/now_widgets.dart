@@ -95,7 +95,7 @@ mixin SlowTick<T extends StatefulWidget> on State<T>, WidgetsBindingObserver {
         wantTick &&
         _front &&
         TickerMode.valuesOf(context).enabled &&
-        !MediaQuery.disableAnimationsOf(context);
+        !calm(context);
     if (on && _t == null) {
       _t = Timer.periodic(tickEvery, (_) => beat.value++);
     } else if (!on && _t != null) {
@@ -521,7 +521,7 @@ class PlayOrb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final still = MediaQuery.disableAnimationsOf(context);
+    final still = calm(context);
     final color = this.color ?? context.mz.fur;
     final onColor = this.onColor ?? context.mz.onFur;
     return Tooltip(
@@ -901,7 +901,7 @@ class NowRoute<T> extends PageRoute<T> {
     Animation<double> b,
     Widget child,
   ) {
-    if (MediaQuery.disableAnimationsOf(context))
+    if (calm(context))
       return FadeTransition(opacity: a, child: child);
     return AnimatedBuilder(
       animation: a,

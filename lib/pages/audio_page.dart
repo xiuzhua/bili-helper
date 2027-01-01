@@ -9,6 +9,7 @@ import '../catfood.dart';
 import '../cover_tone.dart';
 import '../media.dart';
 import '../music.dart';
+import '../plat.dart';
 import '../ui.dart';
 import 'lyrics_view.dart';
 import 'music_page.dart';
@@ -867,7 +868,7 @@ class _AudioPageState extends State<AudioPage> {
                 item(
                   'stop',
                   Icons.stop_circle_outlined,
-                  '停止并关掉通知',
+                  Plat.ios ? '停止播放' : '停止并关掉通知',
                   AudioHub.backgroundReady
                       ? '不停的话，切到后台或锁屏会接着放'
                       : '这台手机没开成后台播放，切走后可能会停',

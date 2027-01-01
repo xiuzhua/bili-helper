@@ -114,7 +114,7 @@ class LyricsPeek extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final still = MediaQuery.disableAnimationsOf(context);
+    final still = calm(context);
     return ListenableBuilder(
       listenable: ctl,
       builder: (context, _) {
@@ -296,7 +296,7 @@ class _LyricsViewState extends State<LyricsView> {
     final far = _shown < 0 || (i - _shown).abs() > 12;
     _shown = i;
     final to = _target(i);
-    if (jump || far || MediaQuery.disableAnimationsOf(context)) {
+    if (jump || far || calm(context)) {
       _sc.jumpTo(to);
     } else {
       _sc.animateTo(
@@ -420,7 +420,7 @@ class _LyricsViewState extends State<LyricsView> {
     }
     final st = Ty.title(context, widget.size, height: 1.4);
     final cur = ctl.index;
-    final still = MediaQuery.disableAnimationsOf(context);
+    final still = calm(context);
     return LayoutBuilder(
       builder: (context, box) {
         _view = box.maxHeight;

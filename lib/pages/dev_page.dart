@@ -8,9 +8,11 @@ import '../devtools.dart';
 import '../gesture/gesture_ctl.dart';
 import '../logsafe.dart';
 import '../native.dart';
+import '../plat.dart';
 import '../store.dart';
 import '../talk.dart';
 import '../talk_cfg.dart';
+import '../talk_host.dart';
 import '../widgets.dart';
 import '../adapt.dart';
 import '../ui.dart';
@@ -149,6 +151,8 @@ class _DevPageState extends State<DevPage> {
               subtitle: Text(
                 GestureCtl.I.enabled
                     ? '开着：放歌、放视频时认手势'
+                    : Plat.ios
+                    ? '关着。对着摄像头比手势，暂停、切歌、调音量。还没在 iPhone 上试过'
                     : '关着。对着摄像头比手势，暂停、切歌、调音量',
               ),
               trailing: const Icon(Icons.chevron_right_rounded),
@@ -160,22 +164,25 @@ class _DevPageState extends State<DevPage> {
                 if (mounted) setState(() {});
               },
             ),
-            ListTile(
-              key: const ValueKey('watchEntry'),
-              leading: const Icon(Icons.remove_red_eye_outlined),
-              title: const Text('自动看屏陪聊'),
-              subtitle: Text(
-                TalkCfg.auto ? '打开了：悬浮窗里点「自动看」就开始' : '关着。每秒看一眼屏幕，画面变了 AI 自己接一句',
+            if (TalkCtl.can)
+              ListTile(
+                key: const ValueKey('watchEntry'),
+                leading: const Icon(Icons.remove_red_eye_outlined),
+                title: const Text('自动看屏陪聊'),
+                subtitle: Text(
+                  TalkCfg.auto
+                      ? '打开了：悬浮窗里点「自动看」就开始'
+                      : '关着。每秒看一眼屏幕，画面变了 AI 自己接一句',
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () async {
+                  await Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(builder: (_) => const WatchPage()),
+                  );
+                  if (mounted) setState(() {});
+                },
               ),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () async {
-                await Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(builder: (_) => const WatchPage()),
-                );
-                if (mounted) setState(() {});
-              },
-            ),
           ]),
           _sec('日志', [
             ListTile(

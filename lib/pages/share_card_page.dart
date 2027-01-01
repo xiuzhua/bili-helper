@@ -10,6 +10,7 @@ import '../api.dart';
 import '../batch.dart';
 import '../media.dart';
 import '../native.dart';
+import '../plat.dart';
 import '../ui.dart';
 import '../widgets.dart';
 import '../adapt.dart';
@@ -72,7 +73,10 @@ class _ShareCardPageState extends State<ShareCardPage> {
     try {
       final f = await _render();
       if (f == null) throw Exception('没画出来');
-      if (save) {
+      if (save && Plat.ios) {
+        final e = await Native.saveToPhotos(f.path);
+        if (mounted) toast(context, e ?? '存到相册了');
+      } else if (save) {
         final dir = '${await Batch.destDir(JobKind.cover)}/分享卡片';
         await Directory(dir).create(recursive: true);
         final out = File('$dir/${Batch.safeName(v.title, maxLen: 40)}.png');

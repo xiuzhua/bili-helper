@@ -210,8 +210,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                     const SizedBox(height: 20),
                     _bento(context),
                     const SizedBox(height: 16),
-                    _patrolCard(context),
-                    const SizedBox(height: 18),
+                    ..._patrol(context, 18),
                     _logCard(context),
                   ]),
                 ),
@@ -225,8 +224,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
               const SizedBox(height: 12),
               _shortcuts(context),
               const SizedBox(height: 16),
-              _patrolCard(context),
-              const SizedBox(height: 24),
+              ..._patrol(context, 24),
               _numbers(context),
               const SizedBox(height: 18),
               _logCard(context),
@@ -418,8 +416,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
       _queueCard(context),
       _accountCard(context),
       _todayCard(context),
-      _totalCard(context),
-      _patrolPlanCard(context),
+      // 送了多少赞和币、巡检计划：iPhone 版没有这些
+      if (!Plat.ios) _totalCard(context),
+      if (!Plat.ios) _patrolPlanCard(context),
     ];
     return LayoutBuilder(
       builder: (context, c) {
@@ -1121,15 +1120,16 @@ class _HomeDashboardState extends State<HomeDashboard> {
             z.find,
             () => widget.onTab(2),
           ),
-          (
-            Icons.alternate_email_rounded,
-            '@ 名单',
-            z.ai,
-            () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => AtListsPage(myMid: nav.mid)),
+          if (!Plat.ios)
+            (
+              Icons.alternate_email_rounded,
+              '@ 名单',
+              z.ai,
+              () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => AtListsPage(myMid: nav.mid)),
+              ),
             ),
-          ),
           (Icons.person_rounded, '我的主页', z.data, _openMe),
         ])
           Expanded(
@@ -1138,6 +1138,23 @@ class _HomeDashboardState extends State<HomeDashboard> {
       ],
     );
   }
+
+  /// 巡检那张卡，后面空 [gap]。iPhone 版不带巡检，只在有话要说时（比如没问到登录状态）留一条
+  List<Widget> _patrol(BuildContext context, double gap) => [
+    if (!Plat.ios) ...[
+      _patrolCard(context),
+      SizedBox(height: gap),
+    ] else if (widget.status.isNotEmpty) ...[
+      MzCard(
+        child: Text(
+          widget.status,
+          key: const ValueKey('homeStatus'),
+          style: Ty.sub(context),
+        ),
+      ),
+      SizedBox(height: gap),
+    ],
+  ];
 
   /// 自动巡检
   Widget _patrolCard(BuildContext context) {
@@ -1271,10 +1288,17 @@ class _HomeDashboardState extends State<HomeDashboard> {
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Row(
             children: [
-              n('累计点赞', st.totalLikes),
-              slash(),
-              n('累计投币', st.totalCoins),
-              slash(),
+              if (Plat.ios) ...[
+                n('喜欢的歌', Music.I.liked.length),
+                slash(),
+                n('歌单', Music.I.playlists.length),
+                slash(),
+              ] else ...[
+                n('累计点赞', st.totalLikes),
+                slash(),
+                n('累计投币', st.totalCoins),
+                slash(),
+              ],
               n('累计下载', st.totalDownloads),
             ],
           ),

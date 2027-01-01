@@ -1,6 +1,7 @@
 // v1.2.0：App 内播放
 //  - 视频：video_player（安卓上是 ExoPlayer，比 media_kit 小得多，老手机友好）
 //  - 音频：just_audio + just_audio_background，切到后台、锁屏也接着放，通知栏能控制
+//  - iPhone 版：都是系统的 AVPlayer。在线的音轨走本机中转（ios_loop.dart），它不认的格式先换（ios_playable.dart）
 //  - v1.4 电脑版：video_player_win / just_audio_windows（都用 Windows 自带的 Media Foundation 解码）
 import 'dart:async';
 import 'dart:io';
@@ -12,6 +13,8 @@ import 'third_party/just_audio_bg.dart';
 
 import 'api.dart';
 import 'audio_cache.dart';
+import 'ios_loop.dart';
+import 'ios_playable.dart';
 import 'oops.dart';
 import 'plat.dart';
 import 'sleep_timer.dart';
@@ -223,6 +226,7 @@ class AudioHub {
     // 安卓 9+ 没开明文流量会被拦，报「(0) Source error」。电脑版没这个限制，照旧
     final p = AudioPlayer(useProxyForRequestHeaders: Plat.desktop);
     DeskMedia.I.attach(p); // 电脑版：键盘播放键、系统的播放卡片
+    if (Plat.ios) _iosWatch(p);
     SleepTimer.I.register('audio', () async => p.pause());
     SleepTimer.I.registerVolume('audio', (v) => p.setVolume(v)); // v1.5：淡出
     p.positionDiscontinuityStream.listen((e) async {
@@ -332,17 +336,25 @@ class AudioHub {
             ? await AudioCache.hit(e.bvid, e.cid)
             : null;
         if (e.path.isNotEmpty || cached != null) {
-          final f = cached?.path ?? e.path;
+          var f = cached?.path ?? e.path;
           if (items.length > 1 && !File(f).existsSync()) {
             throw ApiError(-1, '文件不在了');
           }
+          // iPhone 不认的格式先换；后面那些等真放到、放不了再换，免得一串等很久
+          if (Plat.ios && i == start) f = await IosPlayable.audio(f);
           sources.add(AudioSource.file(f, tag: tag));
         } else {
           final urls =
               pre[i] ?? sortCdn(await BiliApi.I.audioUrls(e.bvid, e.cid));
           if (urls.isEmpty) throw ApiError(-1, '这个视频没有音轨');
-          alt[sources.length] = urls.skip(1).toList();
-          sources.add(_online(urls.first, e.bvid, tag));
+          if (Plat.ios) {
+            // 几条线路都交给中转；中转也放不了，再试一次直接放
+            alt[sources.length] = [urls.first];
+            sources.add(await _iosOnline(urls, e, tag));
+          } else {
+            alt[sources.length] = urls.skip(1).toList();
+            sources.add(_online(urls.first, e.bvid, tag));
+          }
           // v1.4：边听边存，下次再听直接放本地
           fill.add(
             () => AudioCache.fill(
@@ -365,6 +377,7 @@ class AudioHub {
     at = at.clamp(0, kept.length - 1);
     // v1.4：主地址放不了就换备用地址再试（B站 每条音轨一般给 1～3 个 CDN）。
     // v1.4-D：一串里开头那首所有地址都不行，就跳过它放下一首
+    final whole = <String>{}; // iPhone：已经试过「整首下来再放」的
     _loading++;
     try {
       for (var tries = 0; ; tries++) {
@@ -385,6 +398,17 @@ class AudioHub {
               (sources[at] as UriAudioSource).tag,
             );
             continue;
+          }
+          if (Plat.ios && whole.add(kept[at].id)) {
+            final f = await _iosLocal(kept[at]);
+            if (stale()) return;
+            if (f != null) {
+              sources[at] = AudioSource.file(
+                f,
+                tag: (sources[at] as UriAudioSource).tag,
+              );
+              continue;
+            }
           }
           if (kept.length <= 1) rethrow;
           await Store.I.addLog('播放列表跳过《${kept[at].title}》：放不了');
@@ -409,6 +433,7 @@ class AudioHub {
       if (stale()) return;
       lastSkipped = skipped;
       queue = List.unmodifiable(kept);
+      _iosSrc = sources;
       changed.value++;
       // v1.4-D：每次换一串都回到顺序播放；听歌区自己再按它的播放方式设（Music.play），
       // 不然在听歌区开了单曲循环，回头放视频的音轨也会一直循环
@@ -421,6 +446,7 @@ class AudioHub {
     }
     _gen++; // 新的一串从头算听歌次数
     unawaited(player.play());
+    if (Plat.ios) unawaited(_iosLength());
     // 边听边存一首一首来，不和正在放的抢网速，也不会一下把缓存挤爆
     unawaited(() async {
       for (final f in fill) {
@@ -430,6 +456,91 @@ class AudioHub {
         } catch (_) {}
       }
     }());
+  }
+
+  // ---------------- iPhone ----------------
+
+  /// 正在放的这一串（换其中一首时要整串重新交给播放器）
+  List<AudioSource> _iosSrc = const [];
+  final _iosHealed = <String>{};
+
+  void _iosWatch(AudioPlayer p) {
+    // 停久了系统会把中转的口子收走：一点播放先看看还在不在
+    p.playingStream.listen((on) {
+      if (on) unawaited(LoopMedia.I.wake());
+    });
+    p.errorStream.listen((_) => unawaited(_iosHeal()));
+    p.durationStream.listen((_) => unawaited(_iosLength()));
+  }
+
+  Future<UriAudioSource> _iosOnline(
+    List<String> urls,
+    AudioEntry e,
+    Object? tag,
+  ) async {
+    try {
+      final u = await LoopMedia.I.add(
+        urls,
+        headers: BiliApi.playHeaders(e.bvid),
+        again: () async => sortCdn(await BiliApi.I.audioUrls(e.bvid, e.cid)),
+      );
+      return AudioSource.uri(u, tag: tag);
+    } catch (_) {
+      return _online(urls.first, e.bvid, tag); // 中转开不了就直接放
+    }
+  }
+
+  /// 换成一定放得了的本地文件：在线的整首下来重新装，本地的换格式。不行返回 null
+  Future<String?> _iosLocal(AudioEntry e) async {
+    try {
+      if (e.path.isNotEmpty) return await IosPlayable.audio(e.path, force: true);
+      return await IosPlayable.fetchAudio(
+        '${e.bvid}_${e.cid}',
+        sortCdn(await BiliApi.I.audioUrls(e.bvid, e.cid)),
+        BiliApi.playHeaders(e.bvid),
+      );
+    } catch (err) {
+      await Store.I.addLog('《${e.title}》换成能放的格式没成功：${Oops.text(err)}');
+      return null;
+    }
+  }
+
+  /// 放着放着出错了（中间某一首不认、断太久）：把这一首换成本地文件，从刚才的地方接着放。一首只试一次
+  Future<void> _iosHeal() async {
+    final p = _p;
+    if (p == null || _loading > 0) return;
+    final i = p.currentIndex, e = current, my = _seq;
+    if (i == null || e == null || i >= _iosSrc.length) return;
+    if (!_iosHealed.add('$my:$i:${e.id}')) return;
+    final pos = p.position, was = p.playing;
+    final f = await _iosLocal(e);
+    if (f == null || my != _seq || p.currentIndex != i) return;
+    _loading++;
+    try {
+      final l = [..._iosSrc]..[i] = AudioSource.file(f, tag: mediaItemOf(e));
+      _iosSrc = l;
+      await p.setAudioSources(l, initialIndex: i, initialPosition: pos);
+      if (was && my == _seq) unawaited(p.play());
+    } catch (err) {
+      Oops.note('听歌', '换成本地文件接着放，没成功', err);
+    } finally {
+      _loading--;
+    }
+  }
+
+  /// 系统报的总长和文件自己写的差太多（一片一片的文件有时会算成两倍）：换成本地文件，时长才准
+  Future<void> _iosLength() async {
+    final p = _p;
+    if (p == null || _loading > 0) return;
+    final i = p.currentIndex, d = p.duration;
+    if (i == null || d == null || i >= _iosSrc.length) return;
+    final s = _iosSrc[i];
+    if (s is! UriAudioSource || s.uri.host != '127.0.0.1') return;
+    final real = await LoopMedia.I.secondsOf(s.uri);
+    if (real == null || real < 5 || p.currentIndex != i) return;
+    if ((d.inMilliseconds / 1000 - real).abs() > real * 0.1 + 5) {
+      await _iosHeal();
+    }
   }
 
   /// 上次 play() 跳过了几首放不了的

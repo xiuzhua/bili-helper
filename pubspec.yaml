@@ -9,9 +9,11 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  dio: ^5.11.1
-  cookie_jar: ^4.0.9
-  dio_cookie_manager: ^3.5.0
+  # 这三样钉住版本：登录全靠它们。cookie_jar 4.1.0（2026-12-31 出的）改了存法、加了锁，
+  # 会让测试卡死，也没在喵载上试过，先不跟
+  dio: 5.11.1
+  cookie_jar: 4.0.9
+  dio_cookie_manager: 3.5.0
   path_provider: ^2.1.6
   shared_preferences: ^2.5.6
   qr_flutter: ^4.1.0

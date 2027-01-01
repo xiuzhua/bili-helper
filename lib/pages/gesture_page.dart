@@ -173,6 +173,14 @@ class _GesturePageState extends State<GesturePage> {
               ),
               style: Ty.sub(context),
             ),
+            if (Plat.ios) ...[
+              const SizedBox(height: Sp.s),
+              Text(
+                '还没在 iPhone 上试过：认不准、发烫、费电都有可能。不对劲就关掉它，再告诉作者一声。'
+                '竖排方向锁定开着的话，要竖着拿。音量调的是喵载自己的，不是手机的。',
+                style: Ty.sub(context),
+              ),
+            ],
             const SizedBox(height: Sp.s),
             Text(
               '认手的模型来自 Google MediaPipe（Apache 2.0）',

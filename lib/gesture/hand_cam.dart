@@ -1,4 +1,7 @@
 // 摄像头：手机用 Flutter 官方的 camera，电脑版由 camera_desktop 接上，用法一样。
+// 三边给的画面不一样：安卓是横着的 YUV，要自己转正；电脑、iPhone 是正的 BGRA。
+// iPhone 那边是插件让系统把每一帧转好了才给（看过 camera_avfoundation 的源码，没上真机试过），
+// 前摄的画面还左右翻过，预览和给出来的一样翻
 // 只拿画面流，不拍照、不录像、不开麦克风，画面看完就扔，哪里都不存
 import 'dart:async';
 import 'dart:io';
@@ -176,7 +179,7 @@ class RealCam implements HandCam {
     );
   }
 
-  /// 画面要顺时针转几个 90° 才正。电脑给的本来就是正的。
+  /// 画面要顺时针转几个 90° 才正。电脑、iPhone 给的本来就是正的，[phone] 是 false。
   /// [sensor] 传感器装歪了多少度，[hold] 手机现在怎么拿着
   static int turnOf({
     required bool phone,
@@ -234,5 +237,6 @@ class RealCam implements HandCam {
   @override
   bool get flipped =>
       !Plat.desktop &&
+      !Plat.ios &&
       _c?.description.lensDirection == CameraLensDirection.front;
 }

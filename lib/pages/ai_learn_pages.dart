@@ -1149,6 +1149,7 @@ class _SnapPageState extends State<SnapPage> {
     final files = await FilePicker.pickFiles(
       type: FileType.image,
       dialogTitle: '选一张题目照片',
+      darwinOptions: jpegOnIos,
     );
     if (files.isEmpty) return;
     try {
@@ -1458,9 +1459,9 @@ class _ReviewAudioPageState extends State<ReviewAudioPage> {
           Wrap(
             spacing: 8,
             children: [
-              for (final (k, t) in const [
+              for (final (k, t) in [
                 ('auto', '自动'),
-                ('system', '手机自带朗读'),
+                ('system', Plat.ios ? '系统自带朗读' : '手机自带朗读'),
                 ('ai', 'AI 语音'),
               ])
                 ChoiceChip(
@@ -1480,6 +1481,10 @@ class _ReviewAudioPageState extends State<ReviewAudioPage> {
             sysTts
                 ? (_sys == null
                       ? '在看手机有没有朗读引擎…'
+                      : Plat.ios
+                      ? (sysOk && _sys!.$2
+                            ? '用系统自带的朗读：不花钱，声音没 AI 的自然。'
+                            : '没找到中文的声音。到系统设置里搜「朗读」，在「声音」里下一个中文的，或者换成 AI 语音。')
                       : !sysOk
                       ? '这台手机没找到能用的朗读引擎。可以在系统设置「文字转语音」里装一个，或者换成 AI 语音。'
                       : _sys!.$2

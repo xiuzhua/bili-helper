@@ -1,5 +1,5 @@
 // v1.7.2：新手教程和使用说明的文字。界面在 pages/guide_page.dart。
-// 写的都是界面上真有的按钮名；改了按钮名记得回来改这里。电脑版没有的功能不写给电脑版看。
+// 写的都是界面上真有的按钮名；改了按钮名记得回来改这里。电脑版、iPhone 版没有的功能不写给他们看。
 import 'package:flutter/material.dart';
 
 import 'plat.dart';
@@ -15,8 +15,8 @@ class GuideStep {
   final List<String> points;
 }
 
-List<GuideStep> guideSteps({bool? desktop}) {
-  final pc = desktop ?? Plat.desktop;
+List<GuideStep> guideSteps({bool? desktop, bool? ios}) {
+  final pc = desktop ?? Plat.desktop, apple = !pc && (ios ?? Plat.ios);
   return [
     GuideStep(Icons.qr_code_scanner_rounded, 'hi', '先登录，不登录也能逛', [
       if (pc)
@@ -29,7 +29,10 @@ List<GuideStep> guideSteps({bool? desktop}) {
     ]),
     GuideStep(Icons.search_rounded, 'search', '找到想要的视频', [
       '主页上面的搜索框：输入关键词，或者粘贴 B站 链接、BV 号',
-      if (!pc) '在 B站 App 里点分享，选「喵载下载 / @」，直接带着视频过来',
+      if (apple)
+        '在 B站 App 里点分享 →「复制链接」，再打开喵载，它会问你要不要看看'
+      else if (!pc)
+        '在 B站 App 里点分享，选「喵载下载 / @」，直接带着视频过来',
       '在「发现」里点一下视频是选中，一次能叼走好几个；长按有预览、只听声音这些',
     ]),
     GuideStep(Icons.download_rounded, 'download', '挑好格式再下载', [
@@ -39,20 +42,27 @@ List<GuideStep> guideSteps({bool? desktop}) {
     ]),
     GuideStep(Icons.headphones_rounded, 'audio', '下好的在哪，怎么听', [
       '侧栏的「已下载」里全都有，点一下打开，长按可以多选、分享、删除',
-      pc ? '文件在系统「下载」文件夹的「B站小助手」里' : '视频在相册的「B站小助手」里，音频在手机的 Music 文件夹里',
+      pc
+          ? '文件在系统「下载」文件夹的「B站小助手」里'
+          : apple
+          ? '文件在系统「文件」App → 我的 iPhone → 喵载。想放进相册，长按它点「存到相册」'
+          : '视频在相册的「B站小助手」里，音频在手机的 Music 文件夹里',
       '${pc ? '侧栏的「听歌区」' : '底部的「听歌」'}能建歌单、随机放，睡前还能定时慢慢停，安心睡喵',
     ]),
     GuideStep(Icons.menu_rounded, 'ok', '其他功能都在侧栏', [
       pc ? '左边侧栏里有学习、听歌、我的主页；设置在最下面' : '点左上角菜单打开侧栏：UP 主、已下载、我的主页；设置在最下面',
-      if (!pc) '自动点赞、自动投币默认都关着，想用再去 设置 → 自动化 打开',
+      if (apple)
+        '有几样和安卓版不一样，设置 → 帮助 → iPhone 版的不同 里都写着'
+      else if (!pc)
+        '自动点赞、自动投币默认都关着，想用再去 设置 → 自动化 打开',
       '忘了怎么用也没事喵，去 设置 → 帮助 看使用说明，也能重看这个教程',
     ]),
   ];
 }
 
 /// 使用说明：一节标题 + 一段 MdView 认得的文字（标题、列表、粗体）
-List<(IconData, String, String)> manualSections({bool? desktop}) {
-  final pc = desktop ?? Plat.desktop;
+List<(IconData, String, String)> manualSections({bool? desktop, bool? ios}) {
+  final pc = desktop ?? Plat.desktop, apple = !pc && (ios ?? Plat.ios);
   return [
     (
       Icons.qr_code_scanner_rounded,
@@ -73,8 +83,12 @@ List<(IconData, String, String)> manualSections({bool? desktop}) {
       [
         '**找视频**',
         '- 主页输入框里打关键词，或者粘贴 B站 链接、BV 号',
-        if (!pc) '- 在 B站 App 点分享，选「喵载下载 / @」',
-        '- 复制了 B站 链接再打开喵载，会问你要不要解析',
+        if (!pc && !apple) '- 在 B站 App 点分享，选「喵载下载 / @」',
+        if (apple) ...[
+          '- 在 B站 App 点分享 →「复制链接」，再打开喵载，会问你要不要看看',
+          '- 点了「看看」，系统还会问能不能粘贴，点「允许粘贴」',
+        ] else
+          '- 复制了 B站 链接再打开喵载，会问你要不要解析',
         '',
         '**下载**',
         '- 点一下选中视频，再点「下载」',
@@ -95,15 +109,19 @@ List<(IconData, String, String)> manualSections({bool? desktop}) {
         '',
         if (pc)
           '默认放在系统「下载」文件夹的「B站小助手」里，按视频、音乐、封面、字幕分好'
-        else ...[
+        else if (apple) ...[
+          '在 App 外面看：打开系统自带的「文件」→ 我的 iPhone → 喵载',
+          '想放进相册：长按下好的视频或图片，点「存到相册」',
+          '',
+          '**删掉喵载，这些文件也会一起没了**。换手机、重装之前，先把要留的存到相册，或者在「文件」里拷去别的地方',
+        ] else ...[
           '默认放在手机存储的这些文件夹：',
           '- 视频：`Movies/B站小助手`',
           '- 音频：`Music/B站小助手`',
           '- 封面、头像：`Pictures/B站小助手`',
           '- 字幕、弹幕：`Documents/B站小助手`',
         ],
-        '',
-        '想换地方：设置 → 下载 → 下载目录',
+        if (!apple) ...['', '想换地方：设置 → 下载 → 下载目录'],
       ].join('\n'),
     ),
     (
@@ -114,7 +132,10 @@ List<(IconData, String, String)> manualSections({bool? desktop}) {
         '- ${pc ? '侧栏「听歌区」' : '底部「听歌」'}放的是下载好的音频，能随机放、建歌单',
         '- 长按视频能「加到歌单」',
         '- 听歌区的「睡前模式」会放安静的歌，到点慢慢变小声再停',
-        if (!pc) '- 通知栏的播放卡片不好看：设置 → 后台与通知 → 播放卡片样式，换一种试试',
+        if (apple)
+          '- 锁屏、控制中心里能暂停、切歌，切出去也接着放'
+        else if (!pc)
+          '- 通知栏的播放卡片不好看：设置 → 后台与通知 → 播放卡片样式，换一种试试',
       ].join('\n'),
     ),
     (
@@ -139,10 +160,10 @@ List<(IconData, String, String)> manualSections({bool? desktop}) {
         '- Key 要自己去 AI 服务商那里申请，花的钱也由他们收',
         '- 点主页最上面的标题，能在普通模式和 AI 模式之间切换',
         '- 可以直接说：「下载这个视频的 MP3」「放点安静的歌」「总结一下这个视频」',
-        '- 评论、私信这类操作，AI 会先问你，你确认了才做',
+        '- ${apple ? '评论、回复' : '评论、私信'}这类操作，AI 会先问你，你确认了才做',
       ].join('\n'),
     ),
-    if (!pc)
+    if (!pc && !apple)
       (
         Icons.autorenew_rounded,
         '自动点赞和投币',
@@ -163,7 +184,11 @@ List<(IconData, String, String)> manualSections({bool? desktop}) {
       [
         '- 换设备前：设置 → 订阅与工具 → 备份与恢复。备份里**没有**登录信息和 AI 的 Key，换好以后要重新填',
         '- 设置 → 检查更新 可以手动看有没有新版',
-        pc ? '- 有新版会打开浏览器下载压缩包，解压后用新的' : '- 新版下好后，最后那下「安装」要你自己点',
+        pc
+            ? '- 有新版会打开浏览器下载压缩包，解压后用新的'
+            : apple
+            ? '- 苹果不让 App 自己装新版：去 GitHub 下 ipa，用当初的工具再装一次，盖在原来的上面。别先删喵载'
+            : '- 新版下好后，最后那下「安装」要你自己点',
       ].join('\n'),
     ),
     (
@@ -173,7 +198,17 @@ List<(IconData, String, String)> manualSections({bool? desktop}) {
         '**为什么下不了 4K、1080P60？**',
         '这些一般要大会员。拿不到时会自动换成能拿到的最高清晰度',
         '',
-        if (!pc) ...[
+        if (apple) ...[
+          '**锁屏、切走以后下载停了？**',
+          'iPhone 只让喵载在后面再跑大约半分钟。下好的部分都留着，回来接着下。同时在听歌的话，后台也能继续下',
+          '',
+          '**下着下着要用流量，停了？**',
+          '看 设置 → 下载 → 用手机流量时，选的是不是只用 Wi-Fi',
+          '',
+          '**过了几天打不开了？**',
+          '用免费 Apple ID 签的，七天到期。用当初的工具再签一次就好，别删喵载，东西都还在',
+          '',
+        ] else if (!pc) ...[
           '**锁屏以后下载变慢，或者停了？**',
           '去 设置 → 后台与通知，关掉电池优化。小米、华为还要在系统里允许喵载自启动',
           '',
@@ -185,7 +220,9 @@ List<(IconData, String, String)> manualSections({bool? desktop}) {
         '到任务页点「继续」，会接着下',
         '',
         '**重装以后「已下载」是空的？**',
-        '文件还在的话，进「已下载」，点「从下载目录找回记录」',
+        apple
+            ? 'iPhone 上删掉喵载，下好的文件也跟着删了，找不回来。盖着装新版不会丢'
+            : '文件还在的话，进「已下载」，点「从下载目录找回记录」',
         '',
         '**搜不到设置在哪？**',
         '设置首页最上面有搜索框，直接搜「弹幕」「目录」这样的词',

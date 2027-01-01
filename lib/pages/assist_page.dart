@@ -13,6 +13,7 @@ import '../media.dart';
 import '../music.dart';
 import '../native.dart';
 import '../store.dart';
+import '../talk_host.dart';
 import '../widgets.dart';
 import 'ai_usage_page.dart';
 import 'audio_page.dart';
@@ -67,13 +68,14 @@ class AssistHubPage extends StatelessWidget {
                 '一个题目 → 搜 B站 → 读字幕 → 带出处的调研报告',
                 const ResearchPage(),
               ),
-              tile(
-                Icons.picture_in_picture_alt_rounded,
-                z.music,
-                '陪刷悬浮窗',
-                '刷 B站 时浮在旁边，打字、说话都能聊，点一下看一眼屏幕',
-                const TalkPage(),
-              ),
+              if (TalkCtl.can)
+                tile(
+                  Icons.picture_in_picture_alt_rounded,
+                  z.music,
+                  '陪刷悬浮窗',
+                  '刷 B站 时浮在旁边，打字、说话都能聊，点一下看一眼屏幕',
+                  const TalkPage(),
+                ),
               tile(
                 Icons.manage_search_rounded,
                 z.find,

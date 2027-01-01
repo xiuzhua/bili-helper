@@ -2,7 +2,9 @@
 import 'dart:io';
 
 import 'batch.dart';
+import 'dl_rules.dart';
 import 'ff.dart';
+import 'plat.dart';
 import 'store.dart';
 
 /// 按格式生成新文件名（不含扩展名）。可用 {up} {title} {date} {label} {n}
@@ -15,7 +17,8 @@ String renameFor(String pattern, DlRecord r, int n) {
       .replaceAll('{date}', '${d.year}${two(d.month)}${two(d.day)}')
       .replaceAll('{label}', r.label)
       .replaceAll('{n}', n.toString().padLeft(2, '0'));
-  final out = Batch.safeName(s.trim(), maxLen: 120);
+  var out = Batch.safeName(s.trim(), maxLen: 120);
+  if (Plat.ios) out = cutBytes(out, 220).trim(); // 一个名字最多 255 个字节
   return out.isEmpty ? 'file$n' : out;
 }
 

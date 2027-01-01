@@ -33,6 +33,7 @@ import 'ai_usage_page.dart';
 import 'backup_page.dart';
 import 'cache_page.dart';
 import 'guide_page.dart';
+import 'ios_notes_page.dart';
 import 'dev_page.dart';
 import 'subs_page.dart';
 import 'theme_page.dart';
@@ -78,6 +79,23 @@ Hue hueOf(BuildContext c, SettingsCat cat) => switch (cat) {
   SettingsCat.background => c.mz.study,
   SettingsCat.device => c.mz.data,
 };
+
+/// 分类底下那行小字。iPhone 版没有的东西不写
+String catSummary(SettingsCat c) => !Plat.ios
+    ? c.summary
+    : switch (c) {
+        SettingsCat.download => '画质、格式、弹幕、存在哪、加速',
+        SettingsCat.tools => '订阅 UP 主、边听边存、备份恢复、合并缓存',
+        SettingsCat.background => '下载完通知、切到后台会怎样',
+        SettingsCat.device => '本机信息、只读模式、登录信息、退出登录',
+        _ => c.summary,
+      };
+
+/// iPhone 版不带自动点赞投币、巡检，那一类整个不出现
+List<SettingsCat> catsHere(List<SettingsCat> l) => [
+  for (final c in l)
+    if (!Plat.ios || c != SettingsCat.auto) c,
+];
 
 /// 设置首页上分成三组卡片
 const settingsHubGroups = <(String, List<SettingsCat>)>[
@@ -138,7 +156,7 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
       AiConfig.current.ready
           ? '${AiConfig.current.provider.label} · ${AiConfig.current.label}'
           : '未配置 · ${c.summary}',
-    _ => c.summary,
+    _ => catSummary(c),
   };
 
   Future<void> _open(SettingsCat c, bool wide) async {
@@ -155,7 +173,9 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
 
   Widget _catTile(SettingsCat c, bool wide) => MzRow(
     key: ValueKey('cat_${c.name}'),
-    icon: c.icon,
+    icon: Plat.ios && c == SettingsCat.device
+        ? Icons.phone_iphone_rounded
+        : c.icon,
     hue: hueOf(context, c),
     title: c.label,
     sub: _summary(c),
@@ -165,6 +185,16 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
 
   /// v1.7.2：教程、说明、更新内容，搜索也找得到
   List<SettingItem> _help() => [
+    if (Plat.ios)
+      _link(
+        Icons.phone_iphone_rounded,
+        'iPhone 版的不同',
+        '哪些做不了、哪些要换个用法',
+        () => _push(const IosNotesPage()),
+        keys: '苹果 iOS iPad 悬浮窗 画中画 小窗 后台 投屏 相册 文件 7 天 重签 巡检 点赞 投币 分享',
+        key: const ValueKey('iosNotes'),
+        hue: context.mz.find,
+      ),
     _link(
       Icons.flag_outlined,
       '新手教程',
@@ -236,7 +266,7 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
         if (settingMatches(_query, it.text)) it.w,
     ];
     if (help.isNotEmpty) out.add(section('帮助', help));
-    for (final c in SettingsCat.values) {
+    for (final c in catsHere(SettingsCat.values)) {
       for (final g in groupsOf(c)) {
         final hit = [
           for (final it in g.items)
@@ -261,7 +291,7 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
                 const SizedBox(height: 14),
               ],
               Text(
-                '没找到「$_query」相关的设置，换个说法试试，比如「弹幕」「目录」「投币」',
+                '没找到「$_query」相关的设置，换个说法试试，比如「弹幕」「目录」「${Plat.ios ? '字体' : '投币'}」',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   height: 1.6,
@@ -317,7 +347,11 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
 
   List<Widget> _hub(bool wide) => [
     for (final (title, cats) in settingsHubGroups)
-      section(title, [for (final c in cats) _catTile(c, wide)], rows: true),
+      section(
+        Plat.ios && cats.contains(SettingsCat.auto) ? '工具与通知' : title,
+        [for (final c in catsHere(cats)) _catTile(c, wide)],
+        rows: true,
+      ),
     section('帮助', [for (final it in _help()) it.w]), // v1.7.2
     section('更新', [const UpdateTile()]), // v1.5
     aboutLine(),
@@ -1004,7 +1038,7 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
     SettingsCat.look => _look(),
     SettingsCat.ai => _ai(),
     SettingsCat.download => _download(),
-    SettingsCat.auto => _auto(),
+    SettingsCat.auto => Plat.ios ? const [] : _auto(),
     SettingsCat.tools => _tools(),
     SettingsCat.background => _background(),
     SettingsCat.device => _device(),
@@ -1018,7 +1052,7 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         '${ThemeCtl.I.prefs.style.label} · ${themeModeLabel(ThemeCtl.I.prefs.mode)}'
             '${ThemeCtl.I.prefs.pureBlack ? ' · 纯黑' : ''}',
         () => _push(const ThemePage()),
-        keys: '外观 配色 颜色 深色 暗色 夜间 纯黑 壁纸取色',
+        keys: '外观 配色 颜色 深色 暗色 夜间 纯黑${Plat.ios ? '' : ' 壁纸取色'}',
         key: const ValueKey('themeEntry'),
       ),
     ]),
@@ -1069,7 +1103,9 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         Icons.font_download_outlined,
         '自定义字体',
         st.fontName.isEmpty || AppFont.family.isEmpty
-            ? Plat.words('默认：Noto Serif + 思源宋体。点这里从手机里选 .ttf / .otf，整个 App 都换')
+            ? Plat.ios
+                  ? '默认：Noto Serif + 思源宋体。点这里从「文件」里选 .ttf / .otf，整个 App 都换'
+                  : Plat.words('默认：Noto Serif + 思源宋体。点这里从手机里选 .ttf / .otf，整个 App 都换')
             : '正在用「${st.fontName}」· 点这里换一个',
         _pickFont,
         keys: '字体 字形 宋体 ttf otf',
@@ -1102,14 +1138,16 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         () => _push(const AiSettingsPage()),
         keys: 'Key 密钥 DeepSeek Claude OpenAI Dsh 插件库',
       ),
-      _link(
-        Icons.picture_in_picture_alt_outlined,
-        '陪刷悬浮窗',
-        TalkCtl.on.value ? '正在旁边陪着' : '刷 B站 时浮在旁边：打字、说话都能聊，点一下看一眼屏幕',
-        () => _push(const TalkPage()),
-        keys: '悬浮窗 小窗 陪刷 识屏 截屏 看屏幕 语音 说话 听写 实时 小球',
-        key: const ValueKey('talkEntry'),
-      ),
+      // 苹果不许 App 浮在别的 App 上面
+      if (!Plat.ios)
+        _link(
+          Icons.picture_in_picture_alt_outlined,
+          '陪刷悬浮窗',
+          TalkCtl.on.value ? '正在旁边陪着' : '刷 B站 时浮在旁边：打字、说话都能聊，点一下看一眼屏幕',
+          () => _push(const TalkPage()),
+          keys: '悬浮窗 小窗 陪刷 识屏 截屏 看屏幕 语音 说话 听写 实时 小球',
+          key: const ValueKey('talkEntry'),
+        ),
       _switch(
         '主页用 AI 对话模式',
         '关掉就是原来的概览页；主页标题也能点开切换',
@@ -1156,7 +1194,9 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
       ),
       _switch(
         '多步操作先给我看计划',
-        'AI 一次要下载、改设置、点赞等两样以上时，先列出来让你勾选',
+        Plat.ios
+            ? 'AI 一次要下载、改设置等两样以上时，先列出来让你勾选'
+            : 'AI 一次要下载、改设置、点赞等两样以上时，先列出来让你勾选',
         st.flag('aiPlan', true),
         (v) => st.setFlag('aiPlan', v),
         icon: Icons.checklist_outlined,
@@ -1183,6 +1223,16 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
       SettingItem('AI 插件 MCP 远程插件 插件市场 自动压缩上下文 摘要 token', AiExtraTiles()),
     ]),
   ];
+
+  /// iPhone 版没有「自动化」那一类，它挪到「本机与账号」里
+  SettingItem _readOnly() => _switch(
+    '只读模式',
+    Plat.ios
+        ? '开着时不点赞、不投币、不评论，AI 也不能做这些。只看和下载'
+        : '开着时不点赞、不投币、不评论、不发私信，巡检也停；AI 也不能做这些。只看和下载',
+    st.readOnly,
+    (v) => st.setFlag('readOnly', v),
+  );
 
   List<SettingGroup> _auto() => [
     SettingGroup('自动点赞 / 投币', [
@@ -1252,12 +1302,7 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         (v) => st.pollMin = v,
       ),
       _scheduleTile(),
-      _switch(
-        '只读模式',
-        '开着时不点赞、不投币、不评论、不发私信，巡检也停；AI 也不能做这些。只看和下载',
-        st.readOnly,
-        (v) => st.setFlag('readOnly', v),
-      ),
+      _readOnly(),
       _switch(
         '自动做每日任务',
         '巡检时顺手完成「观看」「分享」，各 +5 经验',
@@ -1415,13 +1460,15 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         ),
       ]),
       SettingGroup('封装 / 媒体库', [
-        _dropdown<String>(
-          '视频格式',
-          'MKV 能把字幕、弹幕一起封进去；相册 / 车机放不了就选 MP4',
-          st.dlContainer,
-          const {'mp4': 'MP4 兼容', 'mkv': 'MKV 全能'},
-          (v) => st.dlContainer = v,
-        ),
+        // iPhone 上固定 MP4：自带的播放器和相册都放不了 MKV
+        if (Store.canMkv)
+          _dropdown<String>(
+            '视频格式',
+            'MKV 能把字幕、弹幕一起封进去；相册 / 车机放不了就选 MP4',
+            st.dlContainer,
+            const {'mp4': 'MP4 兼容', 'mkv': 'MKV 全能'},
+            (v) => st.dlContainer = v,
+          ),
         if (st.dlContainer == 'mkv') ...[
           _switch(
             'MKV 里封字幕',
@@ -1450,7 +1497,7 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         ),
         _switch(
           '写 NFO（Jellyfin / Emby / Kodi）',
-          '视频旁边放同名 .nfo 和海报，媒体库直接认出标题、简介、UP、标签。安卓 11+ 要给「所有文件访问」',
+          '视频旁边放同名 .nfo 和海报，媒体库直接认出标题、简介、UP、标签${Plat.ios ? '' : '。安卓 11+ 要给「所有文件访问」'}',
           st.dlNfo,
           (v) => st.dlNfo = v,
         ),
@@ -1466,7 +1513,9 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         ),
         _switch(
           '弹幕存到视频旁边',
-          '和视频同名，MX / VLC 等播放器自动加载；安卓 11+ 要给「所有文件访问」',
+          Plat.ios
+              ? '和视频同名，VLC 这类播放器能自动加载'
+              : '和视频同名，MX / VLC 等播放器自动加载；安卓 11+ 要给「所有文件访问」',
           st.dmBesideVideo,
           (v) => st.dmBesideVideo = v,
         ),
@@ -1512,32 +1561,46 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
           6,
           (v) => st.dlConcurrency = v,
         ),
-        SettingItem(
-          '下载目录 文件夹 路径 存到哪 恢复默认',
-          ListTile(
-            title: const Text('下载目录'),
-            subtitle: Text(
-              st.dlDir.isEmpty
-                  ? Plat.desktop
-                        ? '默认：「下载\\${Batch.album}」里的 视频 / 音乐 / 封面… 文件夹'
-                        : '默认：视频 → Movies/${Batch.album}，MP3 → Music/${Batch.album}，图片 → Pictures/${Batch.album}（相册 / 音乐 App 都能看到）'
-                  : st.dlDir,
+        // iPhone 上只能存在喵载自己的文件夹里，没得选，告诉他去哪找
+        if (Plat.ios)
+          const SettingItem(
+            '下载目录 文件夹 路径 存到哪 文件 App 相册',
+            ListTile(
+              key: ValueKey('iosDlDir'),
+              title: Text('下载存在哪'),
+              subtitle: Text(
+                '系统自带的「文件」App → 我的 iPhone（或 iPad）→ 喵载。'
+                '想放进相册，在「已下载」里长按那个文件，点「存到相册」',
+              ),
             ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (st.dlDir.isNotEmpty)
-                  IconButton(
-                    tooltip: '恢复默认',
-                    icon: const Icon(Icons.restart_alt),
-                    onPressed: () => setState(() => st.dlDir = ''),
-                  ),
-                const Icon(Icons.folder_open),
-              ],
+          )
+        else
+          SettingItem(
+            '下载目录 文件夹 路径 存到哪 恢复默认',
+            ListTile(
+              title: const Text('下载目录'),
+              subtitle: Text(
+                st.dlDir.isEmpty
+                    ? Plat.desktop
+                          ? '默认：「下载\\${Batch.album}」里的 视频 / 音乐 / 封面… 文件夹'
+                          : '默认：视频 → Movies/${Batch.album}，MP3 → Music/${Batch.album}，图片 → Pictures/${Batch.album}（相册 / 音乐 App 都能看到）'
+                    : st.dlDir,
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (st.dlDir.isNotEmpty)
+                    IconButton(
+                      tooltip: '恢复默认',
+                      icon: const Icon(Icons.restart_alt),
+                      onPressed: () => setState(() => st.dlDir = ''),
+                    ),
+                  const Icon(Icons.folder_open),
+                ],
+              ),
+              onTap: _pickDir,
             ),
-            onTap: _pickDir,
           ),
-        ),
         if (Plat.desktop)
           _switch(
             '关窗口时缩到托盘',
@@ -1607,7 +1670,7 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
           st.dlSkipExist,
           (v) => st.dlSkipExist = v,
         ),
-        if (st.dlDir.isNotEmpty)
+        if (st.dlDir.isNotEmpty && !Plat.ios)
           _switch(
             '按类型分文件夹',
             '视频 / 音乐 / 封面 / 头像 各放一个子文件夹',
@@ -1634,7 +1697,7 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         _link(
           Icons.bar_chart,
           '统计',
-          '每天流量和投币、最常看的 UP 主、下载按月数一数',
+          '每天流量${Plat.ios ? '' : '和投币'}、最常看的 UP 主、下载按月数一数',
           () => Navigator.push(
             context,
             MaterialPageRoute(builder: (_) => const DlStatsPage()),
@@ -1669,12 +1732,13 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
           st.dlSpeedTest,
           (v) => st.dlSpeedTest = v,
         ),
-        _switch(
-          '按手机能力自动换编码',
-          '选了 HEVC / AV1 但这台手机硬解不了时，自动换成能流畅放的编码',
-          st.dlAutoCodec,
-          (v) => st.dlAutoCodec = v,
-        ),
+        if (!Plat.ios) // iPhone 上一直是开的
+          _switch(
+            '按手机能力自动换编码',
+            '选了 HEVC / AV1 但这台手机硬解不了时，自动换成能流畅放的编码',
+            st.dlAutoCodec,
+            (v) => st.dlAutoCodec = v,
+          ),
         const SettingItem('本机解码能力 硬解 软解 AVC HEVC AV1 4K', _CodecTile()),
       ]),
     ];
@@ -1691,14 +1755,15 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
       ),
     ]),
     SettingGroup('播放', [
-      _switch(
-        '按 Home 键自动小窗',
-        '在 App 里看视频时切出去，自动变成画中画小窗（系统要支持）',
-        st.flag('pipAuto', true),
-        (v) => st.setFlag('pipAuto', v),
-        icon: Icons.picture_in_picture_alt_outlined,
-        keys: '画中画 小窗 悬浮',
-      ),
+      if (!Plat.ios)
+        _switch(
+          '按 Home 键自动小窗',
+          '在 App 里看视频时切出去，自动变成画中画小窗（系统要支持）',
+          st.flag('pipAuto', true),
+          (v) => st.setFlag('pipAuto', v),
+          icon: Icons.picture_in_picture_alt_outlined,
+          keys: '画中画 小窗 悬浮',
+        ),
       _switch(
         '边听边存',
         '只听声音时顺手存一份，再听不用联网；最多占 300 MB，满了先删最久没听的',
@@ -1731,13 +1796,17 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
       _link(
         Icons.merge_type,
         '合并 B站 缓存',
-        '把从 B站 App 缓存目录拷出来的文件夹合成 mp4',
+        Plat.ios
+            ? '把从安卓手机、电脑拷来的 B站 缓存文件夹合成 mp4。苹果不让直接读 B站 App 里的'
+            : '把从 B站 App 缓存目录拷出来的文件夹合成 mp4',
         () => _push(const CachePage()),
         keys: '离线缓存 download 合成',
       ),
       _switch(
         '识别剪贴板里的 B站 链接',
-        '打开 / 切回 App 时，剪贴板里有没问过的链接就问一句要不要解析',
+        Plat.ios
+            ? '打开 / 切回喵载时，发现刚复制了链接就问一句。点了「看看」，iPhone 还会问能不能粘贴，点允许就行'
+            : '打开 / 切回 App 时，剪贴板里有没问过的链接就问一句要不要解析',
         st.clipDetect,
         (v) => st.clipDetect = v,
         icon: Icons.content_paste_search_outlined,
@@ -1756,9 +1825,35 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         st.dlNotify,
         (v) => st.dlNotify = v,
       ),
+      if (Plat.ios)
+        _link(
+          Icons.notifications_active_outlined,
+          '没弹通知？',
+          '到系统设置里把喵载的通知打开',
+          () async {
+            final r = await Native.appSettings();
+            if (r != null && mounted) _snack('打不开系统设置：$r');
+          },
+          keys: '通知 权限 横幅 声音',
+        ),
     ]),
+    if (Plat.ios)
+      const SettingGroup('切到后台', [
+        SettingItem(
+          '后台 锁屏 下载 停 继续 被杀',
+          ListTile(
+            key: ValueKey('iosBack'),
+            leading: Icon(Icons.pause_circle_outline_rounded),
+            title: Text('下载会停一停'),
+            subtitle: Text(
+              '锁屏或切走大约半分钟后，iPhone 会让喵载停下。下好的部分都留着，回来接着下。'
+              '同时在听歌的话，后台也能继续下',
+            ),
+          ),
+        ),
+      ]),
     // v1.7.1：通知栏 / 锁屏的播放卡片
-    if (!Plat.desktop)
+    if (!Plat.desktop && !Plat.ios)
       SettingGroup('听歌的通知栏', [
         _link(
           Icons.queue_music_rounded,
@@ -1769,7 +1864,7 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
           key: const ValueKey('notifStyle'),
         ),
       ]),
-    if (!Plat.desktop)
+    if (!Plat.desktop && !Plat.ios)
       const SettingGroup('后台运行', [
         SettingItem('电池优化 后台 被杀 锁屏 应用详情 启动管理 自启动 华为 小米 OPPO', _BatteryTile()),
       ]),
@@ -1810,9 +1905,12 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
 
   List<SettingGroup> _device() => [
     SettingGroup('本机 / 兼容性', [
-      const SettingItem('本机信息 手机型号 系统 安卓 鸿蒙 兼容 API', _DeviceTile()),
       SettingItem(
-        '登录信息存储 加密 密钥库 Keystore Cookie 安全',
+        Plat.ios ? '本机信息 手机型号 系统 iOS 兼容' : '本机信息 手机型号 系统 安卓 鸿蒙 兼容 API',
+        const _DeviceTile(),
+      ),
+      SettingItem(
+        '登录信息存储 加密 密钥库 ${Plat.ios ? '钥匙串 Keychain' : 'Keystore'} Cookie 安全',
         ListTile(
           leading: Icon(
             BiliApi.I.cookieEncrypted
@@ -1824,13 +1922,18 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
             BiliApi.I.cookieEncrypted
                 ? Plat.desktop
                       ? '已用 Windows 数据保护（DPAPI）按你的 Windows 账号加密，拷到别的电脑解不开'
+                      : Plat.ios
+                      ? '已加密保存，钥匙放在系统的钥匙串里，只有这台设备解得开'
                       : '已用系统密钥库（Android Keystore）加密保存，换手机 / 拷文件也拿不走'
+                : Plat.ios
+                ? '系统的钥匙串用不了，登录信息按普通文件保存（只有喵载能读）'
                 : '这台手机的系统密钥库不可用，登录信息按普通文件保存（只有本 App 能读）',
           ),
         ),
       ),
     ]),
     SettingGroup('账号', [
+      if (Plat.ios) _readOnly(),
       _link(
         Icons.switch_account_outlined,
         '切换账号',
@@ -2050,6 +2153,21 @@ class _DeviceTile extends StatelessWidget {
             title: const Text('本机信息'),
             subtitle: Text(
               '${d.release}\n电脑版：下载默认存到「下载\\${Batch.album}」，合并 / 转 MP3 用自带的 ffmpeg',
+              style: const TextStyle(height: 1.5),
+            ),
+            isThreeLine: true,
+          );
+        }
+        if (Plat.ios) {
+          final pad = d.model.toLowerCase().contains('ipad');
+          return ListTile(
+            leading: Icon(
+              pad ? Icons.tablet_mac_rounded : Icons.phone_iphone_rounded,
+            ),
+            title: const Text('本机信息'),
+            subtitle: Text(
+              '${d.model} · ${pad ? 'iPadOS' : 'iOS'} ${d.release}\n'
+              '下载存在「文件」App → 我的 ${pad ? 'iPad' : 'iPhone'} → 喵载，不用给权限',
               style: const TextStyle(height: 1.5),
             ),
             isThreeLine: true,

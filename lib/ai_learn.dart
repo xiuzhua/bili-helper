@@ -25,6 +25,7 @@ import 'ff.dart';
 import 'keep.dart';
 import 'lesson.dart';
 import 'native.dart';
+import 'plat.dart';
 import 'store.dart';
 import 'tex.dart';
 import 'words.dart';
@@ -962,7 +963,9 @@ class ReviewAudio {
       final (ok, _) = await Native.ttsStatus();
       if (!ok) {
         throw StateError(
-          '这台手机没有能用的语音朗读引擎。可以在系统设置里装一个（比如「讯飞语记」「谷歌语音服务」），或者在 AI 设置里填语音合成模型',
+          Plat.ios
+              ? '系统朗读用不了。可以去 设置 → 辅助功能 → 朗读内容 → 声音 里下载一个中文的声音，或者在 AI 设置里填语音合成模型'
+              : '这台手机没有能用的语音朗读引擎。可以在系统设置里装一个（比如「讯飞语记」「谷歌语音服务」），或者在 AI 设置里填语音合成模型',
         );
       }
     } else if (Tts.model.isEmpty) {
@@ -988,7 +991,9 @@ class ReviewAudio {
         if (sysTts) {
           final f = '${tmp.path}/$i.wav';
           if (!await Native.ttsToFile(p, f, rate: sysRate)) {
-            throw StateError('手机自带朗读没读出来（第 ${i + 1} 段）。换个朗读引擎，或者改用 AI 语音试试');
+            throw StateError(
+              '手机自带朗读没读出来（第 ${i + 1} 段）。${Plat.ios ? '换个声音' : '换个朗读引擎'}，或者改用 AI 语音试试',
+            );
           }
           files.add(f);
         } else {

@@ -8,6 +8,7 @@ import 'ai.dart';
 import 'keep.dart';
 import 'native.dart';
 import 'oops.dart';
+import 'plat.dart';
 import 'store.dart';
 
 /// 单独填的一家：看图 eye / 听写 ear / 语音模型 live
@@ -94,8 +95,8 @@ class TalkCfg {
 
   // ---- 自动看屏陪聊（开发者选项里，默认关）----
 
-  /// 关了开发者选项就跟着关
-  static bool get auto => _b('auto') && Store.I.devMode;
+  /// 关了开发者选项就跟着关；iPhone 上看不了别的 App 的屏幕，一直是关的
+  static bool get auto => _b('auto') && Store.I.devMode && !Plat.ios;
 
   /// 只在 B站 里看，切走了一张都不截
   static bool get autoOnly => _b('autoOnly', true);

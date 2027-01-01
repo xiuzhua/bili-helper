@@ -10,6 +10,7 @@ import 'package:ffmpeg_kit_flutter_new_audio/ffprobe_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/return_code.dart';
 
 import 'dl_guard.dart';
+import 'ios_loop.dart';
 import 'plat.dart';
 import 'store.dart';
 
@@ -122,6 +123,7 @@ class Ff {
     void Function(double sec)? onTime,
     Duration stall,
   ) async {
+    if (Plat.ios) args = await LoopMedia.I.localize(args); // 读 https 的
     final finished = Completer<void>();
     var stalled = false;
     int? id;

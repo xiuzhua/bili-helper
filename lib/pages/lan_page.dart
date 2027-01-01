@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import 'import_confirm.dart';
 import '../lan_sync.dart';
+import '../plat.dart';
 import 'player_page.dart';
 import '../adapt.dart';
 import '../ui.dart';
@@ -15,7 +16,7 @@ class LanPage extends StatefulWidget {
   State<LanPage> createState() => _LanPageState();
 }
 
-class _LanPageState extends State<LanPage> {
+class _LanPageState extends State<LanPage> with WidgetsBindingObserver {
   final _tx = LanSender();
   List<String> _ips = const [];
   String _event = '';
@@ -28,13 +29,23 @@ class _LanPageState extends State<LanPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _tx.onEvent = (m) {
       if (mounted) setState(() => _event = m);
     };
   }
 
+  /// iPhone 上切走、锁屏以后，系统会把等着连的口子收走，页面却还写着能连：干脆停掉说一声
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (!Plat.ios || s != AppLifecycleState.paused || !_tx.running) return;
+    _tx.stop();
+    setState(() => _event = '刚才离开了喵载，发送已经停了。要接着发就再点一次');
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _tx.stop();
     _addr.dispose();
     _code.dispose();
@@ -61,7 +72,12 @@ class _LanPageState extends State<LanPage> {
     try {
       _got = await lanFetch(_addr.text, _code.text);
     } catch (e) {
-      _err = e is FormatException ? e.message : '连不上：请确认两台在同一个 Wi-Fi，对方页面开着';
+      _err = e is FormatException
+          ? e.message
+          : Plat.ios
+          ? '连不上。看看两台是不是在同一个 Wi-Fi、对方页面开没开着。'
+                '系统问「查找本地网络上的设备」时要点允许，点错了去 设置 → 隐私与安全性 → 本地网络 里打开喵载'
+          : '连不上：请确认两台在同一个 Wi-Fi，对方页面开着';
     }
     if (mounted) setState(() => _busy = false);
   }
@@ -117,13 +133,21 @@ class _LanPageState extends State<LanPage> {
           const SizedBox(height: 16),
           Text('发送（这台给别的设备）', style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 8),
-          if (!_tx.running)
+          if (!_tx.running) ...[
             FilledButton.icon(
               onPressed: _send,
               icon: const Icon(Icons.wifi_tethering),
               label: const Text('开始发送'),
-            )
-          else ...[
+            ),
+            if (Plat.ios)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  _event.isNotEmpty ? _event : '发的时候把喵载开在前面，切走或者锁屏就停了',
+                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
+                ),
+              ),
+          ] else ...[
             for (final ip in _ips)
               SelectableText(
                 '地址：$ip:${_tx.port}',

@@ -2,6 +2,7 @@
 // —— 暖赭石 / 石墨灰渐变头部、扇形叠放的票根卡片、大号数字、刻度尺、磨砂胶囊底栏
 import 'dart:math' as math;
 
+import 'package:flutter/cupertino.dart' show CupertinoRouteTransitionMixin;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -56,10 +57,17 @@ class Pal {
 const serif = 'BiliSerif';
 const serifFallback = ['BiliSerifCJK'];
 
+/// iPhone 上字体里没有的字用苹方简体补。不指名的话，可能拿日文字形来画「直、骨、门」，
+/// 中等粗细的字也容易不匀
+const iosFont = ['PingFang SC'];
+
 /// v1.2.0：用户自选了字体就整个 App 都用它，缺的字再找默认字体
 String get titleFont => AppFont.family.isEmpty ? serif : AppFont.family;
-List<String> get titleFallback =>
-    AppFont.family.isEmpty ? serifFallback : const [serif, ...serifFallback];
+List<String> get titleFallback => [
+  if (AppFont.family.isNotEmpty) serif,
+  ...serifFallback,
+  if (Plat.ios) ...iosFont,
+];
 
 /// 得意黑（Smiley Sans，atelierAnchor，SIL OFL 1.1）：斜 8 度的窄黑体，常用汉字都有
 const smiley = 'SmileySans';
@@ -76,6 +84,8 @@ TextStyle titleStyle(
         fontFamily: smiley,
         fontFamilyFallback: Plat.desktop
             ? const ['Microsoft YaHei UI', 'Microsoft YaHei']
+            : Plat.ios
+            ? iosFont
             : null,
         fontSize: size,
         fontWeight: FontWeight.w400, // 只有一个字重，要粗体会被硬加粗发糊
@@ -124,6 +134,8 @@ ThemeData appTheme(
         ? titleFallback
         : Plat.desktop
         ? const ['Microsoft YaHei UI', 'Microsoft YaHei']
+        : Plat.ios
+        ? iosFont
         : null,
   );
   final serifed = l.tints.serifTitle;
@@ -361,7 +373,10 @@ ThemeData appTheme(
     pageTransitionsTheme: PageTransitionsTheme(
       builders: {
         for (final p in TargetPlatform.values)
-          p: const SmoothPageTransitionsBuilder(),
+          // iPhone 没有返回键，要能从左边往右划回去
+          p: Plat.ios
+              ? const SmoothPageTransitionsBuilder(swipeBack: true)
+              : const SmoothPageTransitionsBuilder(),
       },
     ),
   );
@@ -390,7 +405,10 @@ double _easeOf(Animation<double> a) {
 /// 翻页转场：一道斜的毛色条纹从右往左扫过去，扫到哪新页面就露到哪；
 /// 旧页面往左让一点、暗一点。返回时整个倒着放。
 class SmoothPageTransitionsBuilder extends PageTransitionsBuilder {
-  const SmoothPageTransitionsBuilder();
+  const SmoothPageTransitionsBuilder({this.swipeBack = false});
+
+  /// iPhone：按住屏幕左边往右划，页面跟着手指走，松手就返回
+  final bool swipeBack;
 
   // 老机器（小米6）优化：整页不做透明度、不缩放；裁剪用不带抗锯齿的多边形（边被条纹盖着，
   // 看不出毛边），不开离屏层；页面内容包 RepaintBoundary，动画期间只挪位置不重绘内容
@@ -408,6 +426,17 @@ class SmoothPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
+    if (swipeBack) {
+      // 只借系统那一套「左边缘往右划」的手势：能不能划、松手该回去还是该退出，都由它管。
+      // 动画给的是定住的，页面怎么动还是下面自己画
+      child = CupertinoRouteTransitionMixin.buildPageTransitions<T>(
+        route,
+        context,
+        kAlwaysCompleteAnimation,
+        kAlwaysDismissedAnimation,
+        child,
+      );
+    }
     if (calm(context)) return FadeTransition(opacity: animation, child: child);
     final z = context.mz;
     return AnimatedBuilder(
@@ -415,8 +444,16 @@ class SmoothPageTransitionsBuilder extends PageTransitionsBuilder {
       child: RepaintBoundary(child: child),
       // 注意：每一帧的组件结构必须一样，不然页面状态会被重建
       builder: (context, child) {
-        final e = _easeOf(animation);
-        final s = _easeOf(secondaryAnimation);
+        // 手指划着返回：整页跟着手指平移，左边镶一条毛色的边，不放条纹
+        final drag =
+            swipeBack && (route.navigator?.userGestureInProgress ?? false);
+        final e = drag ? 1.0 : _easeOf(animation);
+        final s = drag
+            ? secondaryAnimation.value
+            : _easeOf(secondaryAnimation);
+        final away = drag
+            ? MediaQuery.sizeOf(context).width * (1 - animation.value)
+            : 0.0;
         // 条纹扫到左边之前内容就得站稳，不然左边会露一条旧页面
         final k = (1 - e / 0.7).clamp(0.0, 1.0);
         return CustomPaint(
@@ -427,11 +464,14 @@ class SmoothPageTransitionsBuilder extends PageTransitionsBuilder {
             clipper: SlashClip(e),
             clipBehavior: e < 1 ? Clip.hardEdge : Clip.none,
             child: Transform.translate(
-              offset: Offset(44 * k * k - 30 * s, 0),
+              offset: Offset(away + 44 * k * k - 30 * s, 0),
               child: DecoratedBox(
                 position: DecorationPosition.foreground,
                 decoration: BoxDecoration(
                   color: Colors.black.withValues(alpha: 0.22 * s),
+                  border: away > 0
+                      ? Border(left: BorderSide(color: z.fur, width: 4))
+                      : null,
                 ),
                 child: child,
               ),
@@ -1334,7 +1374,8 @@ class HeadLap extends StatelessWidget {
             Positioned(
               left: -400,
               right: -400,
-              top: -60,
+              // iPhone 的列表能往下拽开一大截，多铺一些才不会露出缝
+              top: Plat.ios ? -900 : -60,
               bottom: child == null ? -10 : -bite,
               child: ColoredBox(color: t.bg),
             ),

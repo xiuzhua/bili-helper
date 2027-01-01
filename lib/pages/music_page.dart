@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../plat.dart';
 import '../ai.dart';
+import '../ai_img.dart';
 import '../api.dart';
 import '../catfood.dart';
 import '../cover_tone.dart';
@@ -286,7 +287,7 @@ class _AboutState extends State<_About> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+      padding: padHome(context, const EdgeInsets.fromLTRB(24, 0, 24, 24)),
       children: [
         Row(
           children: [
@@ -588,7 +589,7 @@ class _LikeButtonState extends State<LikeButton>
         final now = await Music.I.toggleLike(widget.song);
         if (!mounted) return;
         setState(() {});
-        if (now && !MediaQuery.disableAnimationsOf(this.context))
+        if (now && !calm(this.context))
           _pop.forward(from: 0);
       },
     );
@@ -1464,6 +1465,7 @@ Future<String?> _pickCover(BuildContext context, Playlist p) async {
     final files = await FilePicker.pickFiles(
       type: FileType.image,
       dialogTitle: '选歌单封面',
+      darwinOptions: jpegOnIos,
     );
     if (files.isEmpty) return null;
     final dir = Directory(
