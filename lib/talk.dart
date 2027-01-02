@@ -1135,7 +1135,7 @@ ${watch.on ? '（TA 开着「自动看屏」：TA 每次说话你都会收到当
     if (had != null && had.ready) return had;
     final c = TalkCfg.voice;
     if (!c.ready) {
-      _err('语音模型还没填好。打开喵载 → 设置 → AI 助手 → 陪刷悬浮窗 → 实时语音通话');
+      _err('实时语音模型还没填好。打开喵载 → 设置 → AI 助手 → 陪刷悬浮窗 → 实时语音通话');
       return null;
     }
     _to(TalkPhase.linking);
@@ -1182,7 +1182,7 @@ ${watch.on ? '（TA 开着「自动看屏」：TA 每次说话你都会收到当
       await l.close();
       if (run != _run) return null;
       _to(TalkPhase.idle);
-      _err(e is TalkFail ? e.why : '语音模型接不上：${Oops.text(e)}');
+      _err(e is TalkFail ? e.why : '实时语音模型接不上：${Oops.text(e)}');
       return null;
     }
   }
