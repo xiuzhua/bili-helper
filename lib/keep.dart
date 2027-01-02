@@ -197,6 +197,8 @@ class Keep {
     'aiDay': '隔天推荐的日子',
     'talkCfg': '陪刷设置',
     'talkKeys': '陪刷单独填的 Key',
+    'voiceCfg': '语音朗读设置',
+    'voiceKeys': '语音朗读的 Key',
     'talkUse': '陪刷用量',
     'talkAuto': '自动看屏用量',
     'mcpServers': 'AI 插件',
@@ -222,7 +224,13 @@ class Keep {
   };
 
   /// 里面有登录信息 / Key 的
-  static const secret = {'accounts', 'mcpSecrets', 'mcpServers', 'talkKeys'};
+  static const secret = {
+    'accounts',
+    'mcpSecrets',
+    'mcpServers',
+    'talkKeys',
+    'voiceKeys',
+  };
 
   static String labelOf(String key) => names[key] ?? key;
 
@@ -378,6 +386,8 @@ class Keep {
   static void beforeWrite(String key, Object? old) {
     if (!names.containsKey(key) || !_checked.add(key)) return;
     if (old is! String || old.isEmpty || key == 'mcpSecrets') return;
+    // 加密过的 Key 本来就不是 JSON，不是坏了
+    if (secret.contains(key) && RegExp('^[ep]:').hasMatch(old)) return;
     try {
       jsonDecode(old);
     } catch (_) {

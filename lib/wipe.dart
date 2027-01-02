@@ -17,6 +17,7 @@ import 'store.dart';
 import 'talk_cfg.dart';
 import 'talk_host.dart';
 import 'talk_watch.dart';
+import 'voice_cfg.dart';
 import 'whats_new.dart';
 
 /// 删掉 [dirs] 里的全部内容（目录本身留着）。返回删掉的条目数；单个删不掉的跳过
@@ -49,6 +50,7 @@ Future<void> wipeAllData() async {
   WatchUse.reset(); // 自动看屏花了多少的数
   AiConfig.current = AiConfig(); // 内存里的 Key 也扔掉
   await TalkCfg.load(); // 存档已经空了，读一遍就是全忘掉
+  await VoiceSet.load();
   final dirs = <Directory>[];
   try {
     dirs.add(
