@@ -4,6 +4,7 @@ import 'dart:io';
 import 'batch.dart';
 import 'dl_rules.dart';
 import 'ff.dart';
+import 'local_songs.dart';
 import 'plat.dart';
 import 'store.dart';
 
@@ -49,9 +50,10 @@ String freePath(
 }
 
 class DlTools {
-  /// 返回 (改成功个数, 失败个数)
+  /// 返回 (改成功个数, 失败个数)。用户自己的歌不改名，不算失败
   static Future<(int, int)> rename(List<DlRecord> rs, String pattern) async {
     var ok = 0, bad = 0;
+    final mine = await LocalSongs.I.keep([for (final r in rs) ...r.paths]);
     final changed = <String, List<String>>{};
     for (var i = 0; i < rs.length; i++) {
       final r = rs[i];
@@ -62,7 +64,7 @@ class DlTools {
         // 同一条记录里有多个文件（字幕、封面）时，扩展名不同就不会撞名
         final target = freePath(_dir(p), base, ext);
         try {
-          if (target == p) {
+          if (target == p || mine.contains(p)) {
             np.add(p);
             continue;
           }

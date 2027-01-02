@@ -255,7 +255,7 @@ class ContinueCard extends StatelessWidget {
     final h = tallFor(context, 196).clamp(196.0, 252.0);
     final z = context.mz;
     return ToneBuilder(
-      cover: song.cover,
+      cover: artOf(song),
       builder: (context, tone, _, _) {
         final deep = Tone.of(tone.accent, Brightness.dark);
         return Semantics(
@@ -276,7 +276,7 @@ class ContinueCard extends StatelessWidget {
                     children: [
                       ExcludeSemantics(
                         child: NowCover(
-                          cover: song.cover,
+                          cover: artOf(song),
                           tone: deep,
                           radius: 0,
                           decode: 520,

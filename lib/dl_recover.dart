@@ -4,13 +4,17 @@
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'dart:convert';
 
 import 'batch.dart';
 import 'dl_guard.dart';
 import 'ff.dart';
+import 'local_songs.dart';
 import 'plat.dart';
+import 'song_tags.dart';
 import 'store.dart';
+import 'win.dart';
 
 /// 扫到的一个文件
 class FoundFile {
@@ -34,6 +38,12 @@ class FoundMeta {
   });
   bool get isEmpty => title.isEmpty && up.isEmpty && bvid.isEmpty;
 }
+
+/// 文件还在、里面又没有喵载记号的歌
+Set<String> unmarkedSongs(List<String> paths) => {
+  for (final p in paths)
+    if (File(p).existsSync() && !DlRecover.songMark(p).$1) p,
+};
 
 class DlRecover {
   static const _video = {
@@ -176,6 +186,41 @@ class DlRecover {
   static String idOf(String path) =>
       'found_${sha1.convert(utf8.encode(path)).toString().substring(0, 16)}';
 
+  /// 一首歌是不是喵载存的：下载、转换时写进去的专辑名，或者视频链接。
+  /// 返回 (是喵载的, 标签里的专辑)。看不出来时是 (false, '')
+  static (bool, String) songMark(String path) {
+    // 还在网盘上的，一读就会整首下回来
+    if (Win.cloudOnly(path)) return (false, '');
+    final album = readSongTags(path).album;
+    if (album == Batch.album) return (true, album);
+    RandomAccessFile? f;
+    try {
+      f = File(path).openSync();
+      final head = latin1.decode(f.readSync(131072));
+      return (head.contains(RegExp(r'video/BV[0-9A-Za-z]{10}')), album);
+    } catch (_) {
+      return (false, album);
+    } finally {
+      f?.closeSync();
+    }
+  }
+
+  static Map<String, (bool, String)> _marks(List<String> paths) => {
+    for (final p in paths) p: songMark(p),
+  };
+
+  /// 下载目录里混着的、用户自己的歌：不能记成喵载下的，不然会跟着被改名、被删。
+  /// 写着别的专辑的肯定不是；什么都没写的，在「本地歌」里扫到过的也不算
+  static Future<Set<String>> theirSongs(List<String> paths) async {
+    if (paths.isEmpty) return const {};
+    await LocalSongs.I.load();
+    final marks = await compute(_marks, paths);
+    return {
+      for (final MapEntry(key: p, value: (ours, album)) in marks.entries)
+        if (!ours && (album.isNotEmpty || LocalSongs.I.info(p) != null)) p,
+    };
+  }
+
   /// 纯函数：扫到的文件 → 新记录（已经有记录的路径跳过）。
   /// [metaOf] 给出某个文件的已知信息（nfo、元数据），没有就只看文件名
   static List<DlRecord> build(
@@ -285,6 +330,11 @@ class DlRecover {
       for (final f in files)
         if (!known.contains(f.path) && kindOf(f.path) != null && f.size > 0) f,
     ];
+    final theirs = await theirSongs([
+      for (final f in todo)
+        if (kindOf(f.path) == 'mp3' && fromName(f.path).bvid.isEmpty) f.path,
+    ]);
+    todo.removeWhere((f) => theirs.contains(f.path));
     final meta = <String, FoundMeta>{};
     final byBase = <String, String>{};
     for (final f in files) {

@@ -1858,7 +1858,8 @@ Future<void> shareFiles(BuildContext context, List<String> paths) async {
 /// 确认后删除文件，返回是否删了
 Future<bool> deleteFiles(BuildContext context, List<String> paths) async {
   if (paths.isEmpty) return false;
-  final theirs = paths.where(LocalSongs.I.isMine).length;
+  final theirs = (await LocalSongs.I.keep(paths)).length;
+  if (!context.mounted) return false;
   if (theirs > 0) {
     toast(context, '里面有 $theirs 首是你自己存的歌，喵载不删。真要删，去文件管理里删');
     return false;

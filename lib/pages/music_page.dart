@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -13,6 +14,7 @@ import '../ai_img.dart';
 import '../api.dart';
 import '../catfood.dart';
 import '../cover_tone.dart';
+import '../local_scan.dart' show missingFiles;
 import '../md_view.dart';
 import '../media.dart';
 import '../music.dart';
@@ -887,7 +889,13 @@ class _MusicHomePageState extends State<MusicHomePage> {
             song: first,
             now: now,
             playing: playing,
-            label: now ? '正在听' : (_recent.isEmpty ? '最新下载' : '上次听到'),
+            label: now
+                ? '正在听'
+                : _recent.isNotEmpty
+                ? '上次听到'
+                : _src.info(first.path)?.own == false
+                ? '本地歌'
+                : '最新下载',
             onOpen: () {
               if (now) {
                 openAudioPage(context);
@@ -1371,13 +1379,7 @@ Future<void> editPlaylist(BuildContext context, Playlist p) async {
                   // 这次对话框里先挑过一张又换了，前一张没用了
                   final prev = cover;
                   set(() => cover = c);
-                  if (prev != p.cover &&
-                      prev != c &&
-                      prev.contains('playlist_covers')) {
-                    try {
-                      await File(prev).delete();
-                    } catch (_) {}
-                  }
+                  if (prev != p.cover && prev != c) await _dropCover(prev);
                 },
                 child: Column(
                   children: [
@@ -1417,17 +1419,8 @@ Future<void> editPlaylist(BuildContext context, Playlist p) async {
     ),
   );
   // v1.4-D：自己挑的封面图，按了保存才删旧的；取消就把刚挑的删掉
-  Future<void> drop(String path) async {
-    if (path.isEmpty || path == p.cover || !path.contains('playlist_covers')) {
-      return;
-    }
-    try {
-      await File(path).delete();
-    } catch (_) {}
-  }
-
   if (ok != true) {
-    await drop(cover);
+    if (cover != p.cover) await _dropCover(cover);
     return;
   }
   final old = p.cover;
@@ -1435,11 +1428,19 @@ Future<void> editPlaylist(BuildContext context, Playlist p) async {
   p.desc = desc.text.trim();
   p.cover = cover;
   await Music.I.savePlaylist(p);
-  if (old != cover && old.contains('playlist_covers')) {
-    try {
-      await File(old).delete();
-    } catch (_) {}
-  }
+  if (old != cover) await _dropCover(old);
+}
+
+Future<Directory> _coverDir() async => Directory(
+  '${(await getApplicationSupportDirectory()).path}/playlist_covers',
+);
+
+/// 删掉从相册挑来、现在没用了的封面。只删喵载自己拷的那份，封面也可能是用户歌旁边的图
+Future<void> _dropCover(String path) async {
+  try {
+    final dir = (await _coverDir()).path;
+    if (path.startsWith('$dir/')) await File(path).delete();
+  } catch (_) {}
 }
 
 /// 选封面：用歌单里某首的封面，或者从相册挑一张；返回空串 = 用第一首的
@@ -1501,9 +1502,7 @@ Future<String?> _pickCover(BuildContext context, Playlist p) async {
       darwinOptions: jpegOnIos,
     );
     if (files.isEmpty) return null;
-    final dir = Directory(
-      '${(await getApplicationSupportDirectory()).path}/playlist_covers',
-    );
+    final dir = await _coverDir();
     await dir.create(recursive: true);
     final f = File(
       '${dir.path}/${p.id}_${DateTime.now().millisecondsSinceEpoch}.img',
@@ -1530,6 +1529,9 @@ class _PlaylistPageState extends State<PlaylistPage> {
   Playlist? _p;
   bool _edit = false;
 
+  /// 找不到文件的歌：挪走了、删了、U 盘拔了
+  Set<String> _gone = const {};
+
   @override
   void initState() {
     super.initState();
@@ -1540,6 +1542,17 @@ class _PlaylistPageState extends State<PlaylistPage> {
     if (!mounted) return;
     final l = Music.I.playlists.where((x) => x.id == widget.id);
     setState(() => _p = l.isEmpty ? null : l.first);
+    unawaited(_check());
+  }
+
+  Future<void> _check() async {
+    final paths = [
+      for (final s in _p?.songs ?? const <Song>[])
+        if (s.local) s.path,
+    ];
+    if (paths.isEmpty) return;
+    final gone = await compute(missingFiles, paths);
+    if (mounted && !setEquals(gone, _gone)) setState(() => _gone = gone);
   }
 
   Future<void> _save() async {
@@ -1643,7 +1656,12 @@ class _PlaylistPageState extends State<PlaylistPage> {
       header: ListHeader(
         title: p.name,
         note: p.desc,
-        meta: '${p.songs.length} 首 · ${p.sort.label}',
+        meta: [
+          '${p.songs.length} 首',
+          if (_gone.isNotEmpty)
+            '${p.songs.where((s) => _gone.contains(s.path)).length} 首找不到文件',
+          p.sort.label,
+        ].join(' · '),
         toneCover: tone,
         cover: (s) =>
             MixCover(own: p.cover, songs: p.songs, size: s, radius: 22),
@@ -1673,6 +1691,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
       ),
       songs: songs,
       plays: plays,
+      gone: _gone,
       onRemove: (s) async {
         p.songs.removeWhere((x) => x.id == s.id);
         await _save();
@@ -1749,6 +1768,9 @@ class SongsScaffold extends StatefulWidget {
   final Widget empty;
   final List<Song> songs;
   final Map<String, int> plays;
+
+  /// 找不到文件的位置
+  final Set<String> gone;
   final ValueChanged<Song>? onRemove;
   const SongsScaffold({
     super.key,
@@ -1759,6 +1781,7 @@ class SongsScaffold extends StatefulWidget {
     required this.empty,
     required this.songs,
     required this.plays,
+    this.gone = const {},
     this.onRemove,
   });
   @override
@@ -1825,6 +1848,7 @@ class _SongsScaffoldState extends State<SongsScaffold> {
                         plays: widget.plays[s.id] ?? 0,
                         now: s.id == now,
                         playing: playing,
+                        note: widget.gone.contains(s.path) ? '找不到文件' : '',
                         onTap: () => playSongs(context, widget.songs, start: i),
                         onRemove: widget.onRemove == null
                             ? null
