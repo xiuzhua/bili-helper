@@ -14,7 +14,9 @@ import 'ai_cache.dart';
 import 'api.dart';
 import 'dl_recover.dart';
 import 'keep.dart';
+import 'local_songs.dart';
 import 'media.dart';
+import 'plat.dart';
 import 'song_meta.dart';
 import 'store.dart';
 
@@ -208,7 +210,7 @@ class Music {
 
   // ------------------------- 曲库 -------------------------
 
-  /// 下载过的音频（已下载记录里 MP3 那几类，文件还在的）。[exists] 测试时换掉
+  /// 下载过的音频（已下载记录里 MP3 那几类，文件还在的），加上扫到的本地歌。[exists] 测试时换掉
   List<Song> library({bool Function(String)? exists}) {
     final ok = exists ?? (p) => File(p).existsSync();
     final seen = <String>{};
@@ -240,6 +242,7 @@ class Music {
         );
       }
     }
+    out.addAll(LocalSongs.I.extra([for (final s in out) s.path]));
     out.sort((a, b) => b.ts.compareTo(a.ts));
     return out;
   }
@@ -458,20 +461,30 @@ class Music {
 
   // ------------------------- 自动合集 -------------------------
 
-  /// 按曲库算的合集：最近下载、最常听、我喜欢、学习时听、按 UP（≥2 首）、按文件夹（≥2 首）
+  /// 扫了本地歌以后，按歌手、按文件夹各最多这么多个合集（几千首能分出几百个，首数多的在前）
+  static const maxGroups = 60;
+
+  /// 按曲库算的合集：最近下载、本地歌曲、最常听、我喜欢、学习时听、按 UP（≥2 首）、按文件夹（≥2 首）
   List<AutoMix> autoMixes(List<Song> lib, {DateTime? now}) {
     final t = now ?? DateTime.now();
     final p = plays;
     final out = <AutoMix>[AutoMix('all', '全部歌曲', '${lib.length} 首', lib)];
+    final mine = LocalSongs.I.mineOf(lib);
+    final mineIds = {for (final s in mine) s.id};
     final recent = lib
         .where(
           (s) =>
+              !mineIds.contains(s.id) &&
               t.millisecondsSinceEpoch - s.ts <
-              const Duration(days: 30).inMilliseconds,
+                  const Duration(days: 30).inMilliseconds,
         )
         .toList();
     if (recent.isNotEmpty)
       out.add(AutoMix('recent', '最近下载', '30 天里下的 ${recent.length} 首', recent));
+    if (mine.isNotEmpty)
+      out.add(
+        AutoMix('local', '本地歌曲', Plat.words('手机里扫到的 ${mine.length} 首'), mine),
+      );
     final most = sortSongs(
       lib.where((s) => (p[s.id] ?? 0) > 0).toList(),
       SongSort.plays,
@@ -498,13 +511,17 @@ class Music {
       }
       final keys = m.keys.where((k) => m[k]!.length >= 2).toList()
         ..sort((a, b) => m[b]!.length.compareTo(m[a]!.length));
-      for (final k in keys) {
+      for (final k in mine.isEmpty ? keys : keys.take(maxGroups)) {
         out.add(AutoMix('$prefix:$k', k, '$sub · ${m[k]!.length} 首', m[k]!));
       }
     }
 
     group('up', (s) => s.artist, 'UP / 歌手');
-    final root = _mp3Root(lib);
+    // 本地歌不算：歌最多的那个文件夹正是用户自己分好的，不能当成下载目录藏掉
+    final root = _mp3Root([
+      for (final s in lib)
+        if (!mineIds.contains(s.id)) s,
+    ]);
     group('dir', (s) => s.folder == root ? '' : s.folder, '文件夹');
     return out;
   }
@@ -577,9 +594,17 @@ class Music {
 
   // ------------------------- 播放 -------------------------
 
+  /// 第几次点播放
+  int _playSeq = 0;
+
   /// 放一串歌，按播放方式设好循环 / 随机
   Future<void> play(List<Song> songs, {int start = 0, PlayMode? mode}) async {
     if (songs.isEmpty) return;
+    final my = ++_playSeq;
+    if (LocalSongs.I.songs.isNotEmpty) {
+      songs = await LocalSongs.I.withCovers(songs, start);
+      if (my != _playSeq) return; // 找封面的工夫又点了别的
+    }
     await AudioHub.I.play([for (final s in songs) s.entry], start: start);
     // 「随机放全部」这类一次性的随机不改记住的播放方式
     await applyMode(mode ?? this.mode, save: mode == null);
@@ -615,7 +640,7 @@ class Music {
   }) async {
     final c = AiConfig.current.light;
     if (!c.ready) throw StateError(AiConfig.notReadyWhy);
-    if (lib.isEmpty) throw StateError('曲库是空的，先下载几首 MP3');
+    if (lib.isEmpty) throw StateError('曲库是空的，先下载几首 MP3，或者扫一下本地的歌');
     final pool = lib.length > 400
         ? (lib.toList()..shuffle(Random(want.hashCode))).take(400).toList()
         : lib;

@@ -15,6 +15,7 @@ import 'api.dart';
 import 'audio_cache.dart';
 import 'ios_loop.dart';
 import 'ios_playable.dart';
+import 'local_songs.dart';
 import 'oops.dart';
 import 'plat.dart';
 import 'sleep_timer.dart';
@@ -109,6 +110,16 @@ class AudioEntry {
     if (!needMeta) {
       final t = cleanSongTitle(title);
       return t == title ? this : copyWith(title: t);
+    }
+    // 扫到的本地歌标签早读好了。它们本来就没有下载记录，一首首去翻，几千首连着放会卡
+    final l = LocalSongs.I.songAt(path);
+    if (l != null) {
+      final file = title.isEmpty || title == path.split(RegExp(r'[/\\]')).last;
+      return copyWith(
+        title: cleanSongTitle(file ? l.title : title),
+        artist: artist.isEmpty ? l.artist : artist,
+        cover: cover.isEmpty ? l.cover : cover,
+      );
     }
     final m = SongMetaFinder.of(path);
     final named = title.isEmpty || title == path.split(RegExp(r'[/\\]')).last;
@@ -329,6 +340,11 @@ class AudioHub {
     var at = 0, skipped = 0;
     for (var i = 0; i < items.length; i++) {
       final e = items[i];
+      // 本地歌一放就是几千首，下面要挨个看文件在不在：隔一会儿让界面喘口气
+      if (i % 300 == 299) {
+        await Future<void>.delayed(Duration.zero);
+        if (stale()) return;
+      }
       if (i == start) at = kept.length;
       final tag = mediaItemOf(e);
       try {

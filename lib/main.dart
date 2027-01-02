@@ -18,6 +18,7 @@ import 'batch.dart';
 import 'crash_watch.dart';
 import 'dl_recover.dart';
 import 'pages/assist_page.dart';
+import 'local_songs.dart';
 import 'media.dart';
 import 'music.dart';
 import 'notebook.dart';
@@ -143,6 +144,7 @@ Future<void> main([List<String> args = const []]) async {
     await Mcp.loadSecrets();
   });
   await step('没下完的下载', Batch.I.restore); // 上次没下完的下载恢复成「已暂停」
+  unawaited(LocalSongs.I.load()); // 上次扫到的本地歌，不等它
   SafePrefs.onSaveFail = _saveFailed;
   runApp(const BiliHelperApp());
   // v1.8：不忙了再抄一份好好的设置，一天一次

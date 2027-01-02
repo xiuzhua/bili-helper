@@ -6,6 +6,7 @@ import 'plat.dart';
 import 'batch.dart';
 import 'ios_home.dart';
 import 'ios_mp4.dart';
+import 'local_songs.dart';
 import 'media.dart';
 import 'native.dart';
 import 'net_guard.dart';
@@ -1645,6 +1646,11 @@ Future<void> shareFiles(BuildContext context, List<String> paths) async {
 /// 确认后删除文件，返回是否删了
 Future<bool> deleteFiles(BuildContext context, List<String> paths) async {
   if (paths.isEmpty) return false;
+  final theirs = paths.where(LocalSongs.I.isMine).length;
+  if (theirs > 0) {
+    toast(context, '里面有 $theirs 首是你自己存的歌，喵载不删。真要删，去文件管理里删');
+    return false;
+  }
   final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(

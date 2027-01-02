@@ -45,6 +45,7 @@ class IosHome {
     'audio_cache',
     'covers',
     'playlist_covers',
+    'local_covers',
     'fonts',
     'ai_img',
     'ai_cache',

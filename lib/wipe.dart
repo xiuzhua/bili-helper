@@ -11,6 +11,7 @@ import 'ai.dart';
 import 'ai_daily.dart';
 import 'api.dart';
 import 'batch.dart';
+import 'local_songs.dart';
 import 'memory.dart';
 import 'oops.dart';
 import 'store.dart';
@@ -44,6 +45,7 @@ Future<void> wipeAllData() async {
   await BiliApi.I.logout(); // 先注销服务器上的登录，再删本机 Cookie
   await Store.I.wipeAll();
   await WhatsNew.markFresh(); // v1.7.2：和刚装好一样，再给一次新手教程
+  await LocalSongs.I.forget(); // 只忘掉扫到了哪些，歌的文件不动
   AiMemory.I.forget();
   AiDaily.I.forget(); // 今天挑好的三个视频
   WatchUse.reset(); // 自动看屏花了多少的数
@@ -54,6 +56,10 @@ Future<void> wipeAllData() async {
     dirs.add(
       await getApplicationSupportDirectory(),
     ); // Cookie、AI 图片、分段、歌词、字体、崩溃记录
+  } catch (_) {}
+  try {
+    // 安卓上手挑的歌另留了一份在喵载自己的文件夹里（原来的那首不动）
+    if (Platform.isAndroid) dirs.add(Directory(await LocalSongs.keepDir()));
   } catch (_) {}
   try {
     dirs.add(await getTemporaryDirectory());
