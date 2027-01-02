@@ -191,100 +191,104 @@ class _EpisodesPageState extends State<EpisodesPage> {
   Widget build(BuildContext context) {
     final both = d.inSeason && d.multiPart;
     final total = _tab == _Tab.season ? d.episodes.length : d.pages.length;
-    return Scaffold(
-      appBar: HueBar(
-        (z) => z.home,
-        title: Text(_count > 0 ? '已选 $_count 个' : '选集'),
-        leading: _count > 0
-            ? IconButton(icon: const Icon(Icons.close), onPressed: _clearSel)
+    return PickBack(
+      picking: _count > 0,
+      onClear: _clearSel,
+      child: Scaffold(
+        appBar: HueBar(
+          (z) => z.home,
+          title: Text(_count > 0 ? '已选 $_count 个' : '选集'),
+          leading: _count > 0
+              ? IconButton(icon: const Icon(Icons.close), onPressed: _clearSel)
+              : null,
+        ),
+        body: Column(
+          children: [
+            HintBar(
+              [
+                _count > 0 ? '点一行接着选，清空后点开就看' : '点开就看，勾小框选中',
+                _tab == _Tab.season
+                    ? '合集「${d.seasonTitle.isEmpty ? '未命名' : d.seasonTitle}」共 $total 个视频'
+                    : '「${d.video.title}」共 $total P',
+              ].join(' · '),
+            ),
+            if (both)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                child: SegmentedButton<_Tab>(
+                  segments: [
+                    ButtonSegment(
+                      value: _Tab.season,
+                      icon: const Icon(Icons.video_library_outlined),
+                      label: Text('合集 ${d.episodes.length}'),
+                    ),
+                    ButtonSegment(
+                      value: _Tab.parts,
+                      icon: const Icon(Icons.view_list_outlined),
+                      label: Text('本视频分P ${d.pages.length}'),
+                    ),
+                  ],
+                  selected: {_tab},
+                  showSelectedIcon: false,
+                  onSelectionChanged: (s) => setState(() => _tab = s.first),
+                ),
+              ),
+            if (total > 12)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                child: TextField(
+                  controller: _kw,
+                  decoration: InputDecoration(
+                    hintText: '按标题筛选，比如：第3集 / 下',
+                    isDense: true,
+                    prefixIcon: const Icon(Icons.filter_list),
+                    suffixIcon: _filter.isEmpty
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.clear),
+                            onPressed: () => setState(() {
+                              _kw.clear();
+                              _filter = '';
+                            }),
+                          ),
+                  ),
+                  onChanged: (s) => setState(() => _filter = s.trim()),
+                ),
+              ),
+            HDrag(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                child: Row(
+                  children: [
+                    _chip(
+                      _filter.isEmpty ? '全选' : '全选筛出的',
+                      () => _selectVisible(true),
+                    ),
+                    _chip('全不选', () => _selectVisible(false)),
+                    _chip('反选', _invert),
+                    if (_tab == _Tab.season &&
+                        _curIdx >= 0 &&
+                        _curIdx < d.episodes.length - 1)
+                      _chip('这集之后的', _afterCurrent),
+                  ],
+                ),
+              ),
+            ),
+            const Divider(height: 1),
+            Expanded(child: _tab == _Tab.season ? _seasonList() : _partList()),
+          ],
+        ),
+        bottomNavigationBar: _count > 0
+            ? SelectionBar(
+                onAct: _act,
+                onDownload: _download,
+                onAt: _at,
+                onStudy: () => studyPicked(context, _picked),
+                count: _tab == _Tab.season ? _count : 1,
+              )
             : null,
       ),
-      body: Column(
-        children: [
-          HintBar(
-            [
-              _count > 0 ? '点一行接着选，清空后点开就看' : '点开就看，勾小框选中',
-              _tab == _Tab.season
-                  ? '合集「${d.seasonTitle.isEmpty ? '未命名' : d.seasonTitle}」共 $total 个视频'
-                  : '「${d.video.title}」共 $total P',
-            ].join(' · '),
-          ),
-          if (both)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-              child: SegmentedButton<_Tab>(
-                segments: [
-                  ButtonSegment(
-                    value: _Tab.season,
-                    icon: const Icon(Icons.video_library_outlined),
-                    label: Text('合集 ${d.episodes.length}'),
-                  ),
-                  ButtonSegment(
-                    value: _Tab.parts,
-                    icon: const Icon(Icons.view_list_outlined),
-                    label: Text('本视频分P ${d.pages.length}'),
-                  ),
-                ],
-                selected: {_tab},
-                showSelectedIcon: false,
-                onSelectionChanged: (s) => setState(() => _tab = s.first),
-              ),
-            ),
-          if (total > 12)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-              child: TextField(
-                controller: _kw,
-                decoration: InputDecoration(
-                  hintText: '按标题筛选，比如：第3集 / 下',
-                  isDense: true,
-                  prefixIcon: const Icon(Icons.filter_list),
-                  suffixIcon: _filter.isEmpty
-                      ? null
-                      : IconButton(
-                          icon: const Icon(Icons.clear),
-                          onPressed: () => setState(() {
-                            _kw.clear();
-                            _filter = '';
-                          }),
-                        ),
-                ),
-                onChanged: (s) => setState(() => _filter = s.trim()),
-              ),
-            ),
-          HDrag(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-              child: Row(
-                children: [
-                  _chip(
-                    _filter.isEmpty ? '全选' : '全选筛出的',
-                    () => _selectVisible(true),
-                  ),
-                  _chip('全不选', () => _selectVisible(false)),
-                  _chip('反选', _invert),
-                  if (_tab == _Tab.season &&
-                      _curIdx >= 0 &&
-                      _curIdx < d.episodes.length - 1)
-                    _chip('这集之后的', _afterCurrent),
-                ],
-              ),
-            ),
-          ),
-          const Divider(height: 1),
-          Expanded(child: _tab == _Tab.season ? _seasonList() : _partList()),
-        ],
-      ),
-      bottomNavigationBar: _count > 0
-          ? SelectionBar(
-              onAct: _act,
-              onDownload: _download,
-              onAt: _at,
-              onStudy: () => studyPicked(context, _picked),
-              count: _tab == _Tab.season ? _count : 1,
-            )
-          : null,
     );
   }
 

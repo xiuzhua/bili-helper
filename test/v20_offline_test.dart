@@ -434,6 +434,11 @@ void main() {
       await _login(t);
       await _open(t);
       expect(offText, findsOneWidget);
+      // 发现页第一次翻到才去要：没网时翻过去看一眼，再回主页等
+      for (final i in [1, 0]) {
+        t.widget<MzDock>(find.byType(MzDock)).onTap(i);
+        await _settle(t, 4);
+      }
       expect(find.byType(NetErr, skipOffstage: false), findsWidgets);
       _net.mode = Net.ok;
       await t.pump(const Duration(seconds: 5));

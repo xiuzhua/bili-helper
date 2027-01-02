@@ -3,6 +3,7 @@
 import 'dart:io';
 
 import 'package:bili_helper/api.dart';
+import 'package:bili_helper/backup.dart';
 import 'package:bili_helper/batch.dart';
 import 'package:bili_helper/login_watch.dart';
 import 'package:bili_helper/main.dart' show HomePage;
@@ -122,22 +123,19 @@ void _size(WidgetTester t, double w, double h) {
   addTearDown(t.view.reset);
 }
 
-Widget _app(
-  Widget home, {
-  double scale = 1,
-  Brightness b = Brightness.light,
-}) => MaterialApp(
-  theme: appTheme(b),
-  builder: (c, child) => MediaQuery(
-    data: MediaQuery.of(c).copyWith(
-      textScaler: TextScaler.linear(scale),
-      padding: const EdgeInsets.only(top: 28, bottom: 16),
-      viewPadding: const EdgeInsets.only(top: 28, bottom: 16),
-    ),
-    child: child!,
-  ),
-  home: home,
-);
+Widget _app(Widget home, {double scale = 1, Brightness b = Brightness.light}) =>
+    MaterialApp(
+      theme: appTheme(b),
+      builder: (c, child) => MediaQuery(
+        data: MediaQuery.of(c).copyWith(
+          textScaler: TextScaler.linear(scale),
+          padding: const EdgeInsets.only(top: 28, bottom: 16),
+          viewPadding: const EdgeInsets.only(top: 28, bottom: 16),
+        ),
+        child: child!,
+      ),
+      home: home,
+    );
 
 int _went = -1; // 点「更多」去了第几个标签
 
@@ -213,6 +211,7 @@ void main() {
     _size(t, 360, 800);
     await _open(t);
     await t.tap(_v(102));
+    await t.tap(_v(102), warnIfMissed: false); // 手快连点两下，也只开一个
     await _wait(t);
     final p = t.widget<PlayerPage>(find.byType(PlayerPage));
     expect(p.video?.bvid, 'BV推荐102');
@@ -250,7 +249,7 @@ void main() {
 
   testWidgets('发现页的筛选、屏蔽词在这里一样管用；全挡住了说一声', (t) async {
     _size(t, 360, 800);
-    Store.I.dfBlock = '阿婆 101 号';
+    Store.I.dfBlock = '101'; // 空格是分隔符，写「阿婆 101 号」等于三个词
     await _open(t);
     expect(_v(101), findsNothing);
     expect(_v(102), findsOneWidget);
@@ -259,6 +258,18 @@ void main() {
     await _open(t);
     expect(_title, findsNothing);
     expect(find.textContaining('筛选挡住了'), findsOneWidget);
+    await _close(t);
+  });
+
+  testWidgets('读屏念得出点了会播放；电脑上 Tab 过去按回车也能播', (t) async {
+    _size(t, 1000, 800);
+    await _open(t);
+    expect(find.bySemanticsLabel(RegExp('^播放[^]*推荐的视频 101')), findsOneWidget);
+    Focus.of(t.element(_v(101))).requestFocus();
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await _wait(t);
+    expect(find.byType(PlayerPage), findsOneWidget);
     await _close(t);
   });
 
@@ -393,11 +404,18 @@ void main() {
   testWidgets('切走再回来、主页重新建出来，都不重复去要；换了账号才要新的', (t) async {
     _size(t, 392, 850);
     await _open(t, const HomePage());
-    expect(_title, findsOneWidget);
-    final n = _rcmd; // 发现页自己也要过一次
-    final dock = find.byType(MzDock);
-    for (final i in [2, 3, 0]) {
-      t.widget<MzDock>(dock).onTap(i);
+    await _wait(t); // 开机那几步走完才轮到它
+    expect(find.byType(Cover), findsWidgets);
+    expect(_rcmd, 1, reason: '开机只问一次：发现页没翻到之前不要');
+    void go(int i) =>
+        t.widget<MzDock>(find.byType(MzDock)).onTap(i); // 0 主页 1 发现 4 任务
+    go(1);
+    await _wait(t);
+    expect(find.byType(VideoHero).hitTestable(), findsOneWidget);
+    final n = _rcmd;
+    expect(n, 2, reason: '第一次翻到发现页，它自己要一批');
+    for (final i in [4, 0, 1, 0]) {
+      go(i);
       await _wait(t, 3);
     }
     expect(_title, findsOneWidget);
@@ -410,6 +428,11 @@ void main() {
     await _wait(t);
     expect(_rcmd, n + 1);
     await _close(t);
+  });
+
+  test('主页不显示「在线看」：换设备时跟着备份走', () {
+    expect(backupKeep(HomeWatch.key), isTrue);
+    expect(backupTypeOf(HomeWatch.key), 'b');
   });
 
   for (final (w, h) in [(360.0, 800.0), (360.0, 640.0), (320.0, 568.0)]) {
@@ -462,11 +485,7 @@ void main() {
     _size(t, 1000, 800);
     await _open(t);
     final x = t.getTopLeft(_v(102)).dx;
-    await t.drag(
-      _v(102),
-      const Offset(-150, 0),
-      kind: PointerDeviceKind.mouse,
-    );
+    await t.drag(_v(102), const Offset(-150, 0), kind: PointerDeviceKind.mouse);
     await t.pump();
     expect(t.getTopLeft(_v(102)).dx, lessThan(x - 80));
     expect(find.byType(PlayerPage), findsNothing);

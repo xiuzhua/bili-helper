@@ -205,6 +205,16 @@ class _PickBox extends StatelessWidget {
     required this.inset,
     required this.onTap,
   });
+
+  /// 只在电脑上有悬停提示：手机上长按小框还是出那张卡的菜单
+  Widget _tip(Widget child) => Plat.desktop
+      ? Tooltip(
+          message: on ? '不选了' : '选中',
+          excludeFromSemantics: true,
+          child: child,
+        )
+      : child;
+
   @override
   Widget build(BuildContext context) => Semantics(
     container: true,
@@ -212,16 +222,18 @@ class _PickBox extends StatelessWidget {
     label: '选中：$title',
     child: Material(
       type: MaterialType.transparency,
-      child: InkResponse(
-        onTap: onTap,
-        radius: 24,
-        child: SizedBox.square(
-          dimension: 48,
-          child: Align(
-            alignment: Alignment.topRight,
-            child: Padding(
-              padding: EdgeInsets.only(top: inset, right: inset),
-              child: _Check(on),
+      child: _tip(
+        InkResponse(
+          onTap: onTap,
+          radius: 24,
+          child: SizedBox.square(
+            dimension: 48,
+            child: Align(
+              alignment: Alignment.topRight,
+              child: Padding(
+                padding: EdgeInsets.only(top: inset, right: inset),
+                child: _Check(on),
+              ),
             ),
           ),
         ),
@@ -231,9 +243,9 @@ class _PickBox extends StatelessWidget {
 }
 
 /// 封面左上角的小播放标：说明点一下就能看。勾选时收起来，因为那时点卡片是接着选
-class _PlayMark extends StatelessWidget {
+class PlayMark extends StatelessWidget {
   final double size;
-  const _PlayMark(this.size);
+  const PlayMark(this.size);
   @override
   Widget build(BuildContext context) => IgnorePointer(
     child: Container(
@@ -250,6 +262,38 @@ class _PlayMark extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// 勾着视频时按返回：先把勾的清掉，再按才真的退出去，免得挑了半天一下全没了。
+/// 一页里有好几个列表（我的主页）时用 [tab] 说自己是第几个，只有眼前这个算数
+class PickBack extends StatelessWidget {
+  final bool picking;
+  final VoidCallback onClear;
+  final int? tab;
+  final Widget child;
+  const PickBack({
+    super.key,
+    required this.picking,
+    required this.onClear,
+    this.tab,
+    required this.child,
+  });
+  @override
+  Widget build(BuildContext context) {
+    Widget pop(bool on) => PopScope(
+      canPop: !on,
+      onPopInvokedWithResult: (did, _) {
+        if (!did && on) onClear();
+      },
+      child: child,
+    );
+    final t = tab == null ? null : DefaultTabController.maybeOf(context);
+    if (t == null) return pop(picking);
+    return ListenableBuilder(
+      listenable: t,
+      builder: (_, _) => pop(picking && t.index == tab),
+    );
+  }
 }
 
 /// 读屏念的：点这张卡会怎样
@@ -318,7 +362,7 @@ class VideoCard extends StatelessWidget {
                   children: [
                     Cover(v, w: null, radius: 16),
                     if (!_picking)
-                      const Positioned(top: 8, left: 8, child: _PlayMark(25)),
+                      const Positioned(top: 8, left: 8, child: PlayMark(25)),
                     if (onPick case final pick?)
                       Positioned(
                         top: 0,
@@ -441,8 +485,15 @@ class VideoHero extends StatelessWidget {
           borderRadius: BorderRadius.circular(20),
           child: wide
               ? _wide(context)
-              : AspectRatio(
-                  aspectRatio: 16 / 9.4,
+              : SizedBox(
+                  // 大字时跟着长高，不然标题那块会顶到左上角的播放标
+                  height:
+                      width * 9.4 / 16 +
+                      60 *
+                          (MediaQuery.textScalerOf(context).scale(1) - 1).clamp(
+                            0.0,
+                            1.0,
+                          ),
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
@@ -505,7 +556,7 @@ class VideoHero extends StatelessWidget {
                         const Positioned(
                           top: 12,
                           left: 12,
-                          child: _PlayMark(34),
+                          child: PlayMark(34),
                         ),
                       _touch(),
                     ],
@@ -577,7 +628,7 @@ class VideoHero extends StatelessWidget {
             ],
           ),
           if (!_picking)
-            const Positioned(top: 12, left: 12, child: _PlayMark(34)),
+            const Positioned(top: 12, left: 12, child: PlayMark(34)),
           _touch(),
         ],
       ),
@@ -648,7 +699,7 @@ class VideoTile extends StatelessWidget {
                     children: [
                       Cover(v, w: 124, radius: 12),
                       if (!_picking)
-                        const Positioned(top: 6, left: 6, child: _PlayMark(23)),
+                        const Positioned(top: 6, left: 6, child: PlayMark(23)),
                       if (onPick case final pick?)
                         Positioned(
                           top: 0,
@@ -1956,7 +2007,9 @@ Future<void> fileSheet(
                   leading: const Icon(Icons.open_in_new),
                   title: const Text('用其它 App 打开'),
                   subtitle: Text(
-                    Plat.ios ? '先预览，再从右上角分享给别的 App' : Plat.words('用手机里的播放器 / 相册 / 音乐打开'),
+                    Plat.ios
+                        ? '先预览，再从右上角分享给别的 App'
+                        : Plat.words('用手机里的播放器 / 相册 / 音乐打开'),
                   ),
                   onTap: () {
                     Navigator.pop(ctx);

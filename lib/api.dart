@@ -276,12 +276,14 @@ class VideoDetail {
   final String seasonTitle; // 空 = 不在合集里
   final List<VideoItem> episodes; // 合集里的全部视频（按合集顺序）
   final List<String> episodeSections; // 和 episodes 一一对应：所在小节名
+  final String ogvUrl; // 其实是番剧 / 课程：它自己的网页；空 = 普通视频
   const VideoDetail({
     required this.video,
     required this.pages,
     this.seasonTitle = '',
     this.episodes = const [],
     this.episodeSections = const [],
+    this.ogvUrl = '',
   });
 
   bool get inSeason => episodes.length > 1;
@@ -1896,6 +1898,17 @@ class BiliApi {
     throw ApiError(-404, '这个视频看不了：可能已删除、下架或设了仅自己可见');
   }
 
+  /// 推荐、收藏里混着的番剧和课程，详情里会带一个「真正的页面」
+  static String ogvUrlOf(String url) {
+    final u = Uri.tryParse(url);
+    if (u == null ||
+        !(u.host == 'bilibili.com' || u.host.endsWith('.bilibili.com')))
+      return '';
+    return u.path.startsWith('/bangumi/') || u.path.startsWith('/cheese/')
+        ? u.replace(scheme: 'https').toString()
+        : '';
+  }
+
   /// 视频详情：本身 + 分P 列表 + 所属合集（字段对照 PiliPlus models_new/video/video_detail）
   Future<VideoDetail> videoDetail({String bvid = '', int aid = 0}) async {
     final d = await _get('$_api/x/web-interface/view', {
@@ -1951,6 +1964,7 @@ class BiliApi {
       seasonTitle: season == null ? '' : '${season['title'] ?? ''}',
       episodes: eps,
       episodeSections: secs,
+      ogvUrl: ogvUrlOf('${data['redirect_url'] ?? ''}'),
     );
   }
 

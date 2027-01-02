@@ -131,6 +131,7 @@ void main() {
       _app(Scaffold(body: FeedView(feed: feed, myMid: 1, showUp: true))),
     );
     await t.pump(const Duration(milliseconds: 600));
+    await t.pump(const Duration(milliseconds: 600)); // 卡片弹完才进读屏
     expect(find.byType(VideoCard), findsWidgets);
     await t.tap(find.bySemanticsLabel(RegExp('^选中：')).first);
     await t.pump(const Duration(milliseconds: 500));

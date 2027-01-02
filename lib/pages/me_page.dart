@@ -419,24 +419,28 @@ class _MePageState extends State<MePage> with BackOnline {
                   child: TabBarView(
                     children: [
                       FeedView(
+                        tab: 0,
                         feed: _history,
                         myMid: mid,
                         showUp: true,
                         empty: '还没有观看记录（或者历史记录被关掉了）',
                       ),
                       FeedView(
+                        tab: 1,
                         feed: _toView,
                         myMid: mid,
                         showUp: true,
                         empty: '稍后再看是空的',
                       ),
                       FeedView(
+                        tab: 2,
                         feed: _coins,
                         myMid: mid,
                         showUp: true,
                         empty: '最近没有投过币',
                       ),
                       FeedView(
+                        tab: 3,
                         feed: _likes,
                         myMid: mid,
                         showUp: true,
@@ -444,7 +448,12 @@ class _MePageState extends State<MePage> with BackOnline {
                       ),
                       FolderTab(mid: mid, collected: false),
                       FolderTab(mid: mid, collected: true),
-                      FeedView(feed: _posts, myMid: mid, empty: '还没有投稿'),
+                      FeedView(
+                        tab: 6,
+                        feed: _posts,
+                        myMid: mid,
+                        empty: '还没有投稿',
+                      ),
                       const CoursesTab(),
                       PgcFollowTab(mid: mid),
                     ],
@@ -484,8 +493,12 @@ class FeedView extends StatefulWidget {
   /// v1.4.0：从收藏夹 / 合集下载时放进同名子文件夹；[numbered] = 按列表顺序编号（合集用）
   final String group;
   final bool numbered;
+
+  /// 放在好几个标签里时是第几个（按返回时要知道眼前是不是它）
+  final int? tab;
   const FeedView({
     super.key,
+    this.tab,
     required this.feed,
     required this.myMid,
     this.showUp = false,
@@ -630,9 +643,7 @@ class _FeedViewState extends State<FeedView>
       if (_feed.note.isNotEmpty) _feed.note,
       if (_loadingAll) '· 正在加载全部…',
       if (!_loadingAll && _items.isNotEmpty)
-        selecting
-            ? '· 点卡片接着选，清空后点开就看'
-            : Plat.words('· 点开就看，勾小框选中，长按更多'),
+        selecting ? '· 点卡片接着选，清空后点开就看' : Plat.words('· 点开就看，勾小框选中，长按更多'),
     ].join(' ');
     final Widget body;
     if (_items.isEmpty && (_loading || _loadingAll)) {
@@ -746,67 +757,72 @@ class _FeedViewState extends State<FeedView>
         ),
       );
     }
-    return Stack(
-      children: [
-        Column(
-          children: [
-            HintBar(
-              hint,
-              actions: [
-                if (selecting)
-                  IconButton(
-                    tooltip: '取消选择',
-                    icon: const Icon(Icons.close_rounded),
-                    onPressed: () => setState(_sel.clear),
-                  ),
-                if (_loadingAll)
-                  TextButton(
-                    onPressed: () => setState(() => _loadingAll = false),
-                    child: const Text('停止'),
-                  )
-                else
-                  TextButton.icon(
-                    icon: const Icon(Icons.select_all, size: 18),
-                    label: Text(
-                      _items.isNotEmpty &&
-                              _sel.length == _items.length &&
-                              !_feed.hasMore
-                          ? '全不选'
-                          : '全选',
+    return PickBack(
+      picking: selecting,
+      tab: widget.tab,
+      onClear: () => setState(_sel.clear),
+      child: Stack(
+        children: [
+          Column(
+            children: [
+              HintBar(
+                hint,
+                actions: [
+                  if (selecting)
+                    IconButton(
+                      tooltip: '取消选择',
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: () => setState(_sel.clear),
                     ),
-                    onPressed: _items.isEmpty ? null : _selectAll,
+                  if (_loadingAll)
+                    TextButton(
+                      onPressed: () => setState(() => _loadingAll = false),
+                      child: const Text('停止'),
+                    )
+                  else
+                    TextButton.icon(
+                      icon: const Icon(Icons.select_all, size: 18),
+                      label: Text(
+                        _items.isNotEmpty &&
+                                _sel.length == _items.length &&
+                                !_feed.hasMore
+                            ? '全不选'
+                            : '全选',
+                      ),
+                      onPressed: _items.isEmpty ? null : _selectAll,
+                    ),
+                ],
+              ),
+              Expanded(child: body),
+            ],
+          ),
+          // 选中后，操作栏从底下弹上来
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: IgnorePointer(
+              ignoring: !selecting,
+              child: AnimatedSlide(
+                offset: selecting ? Offset.zero : const Offset(0, 1.5),
+                duration: const Duration(milliseconds: 380),
+                curve: selecting ? Curves.easeOutBack : Curves.easeInCubic,
+                child: AnimatedOpacity(
+                  opacity: selecting ? 1 : 0,
+                  duration: const Duration(milliseconds: 220),
+                  child: SelectionBar(
+                    onAct: _act,
+                    onDownload: _download,
+                    onAt: _at,
+                    onStudy: () => studyPicked(context, _picked),
+                    count: _sel.length,
                   ),
-              ],
-            ),
-            Expanded(child: body),
-          ],
-        ),
-        // 选中后，操作栏从底下弹上来
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: IgnorePointer(
-            ignoring: !selecting,
-            child: AnimatedSlide(
-              offset: selecting ? Offset.zero : const Offset(0, 1.5),
-              duration: const Duration(milliseconds: 380),
-              curve: selecting ? Curves.easeOutBack : Curves.easeInCubic,
-              child: AnimatedOpacity(
-                opacity: selecting ? 1 : 0,
-                duration: const Duration(milliseconds: 220),
-                child: SelectionBar(
-                  onAct: _act,
-                  onDownload: _download,
-                  onAt: _at,
-                  onStudy: () => studyPicked(context, _picked),
-                  count: _sel.length,
                 ),
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

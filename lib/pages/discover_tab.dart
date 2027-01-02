@@ -89,9 +89,20 @@ class _DiscoverTabState extends State<DiscoverTab> with BackOnline {
       if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 400)
         _more();
     });
-    _more();
     DiscoverTab.wantSearch.addListener(_onWantSearch);
     DiscoverTab.searchText.addListener(_onSearchText);
+  }
+
+  /// 第一次真的翻到这一页才去要推荐：开机时它藏在后面先建好了，
+  /// 那会儿主页的「在线看」已经要过一批，不用两边各问一次 B站
+  bool _asked = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_asked || !TickerMode.valuesOf(context).enabled) return;
+    _asked = true;
+    _more();
   }
 
   void _onSearchText() {
@@ -166,6 +177,11 @@ class _DiscoverTabState extends State<DiscoverTab> with BackOnline {
     if (s == _src) return;
     setState(() => _src = s);
     if (_items.isEmpty) _more();
+  }
+
+  Future<void> _menu(VideoItem v) async {
+    await videoMenu(context, v, widget.myMid);
+    if (mounted) setState(() {}); // 点了不感兴趣、屏蔽 UP 的马上拿掉
   }
 
   static OutlineInputBorder _pill(BuildContext c, bool on) =>
@@ -370,12 +386,12 @@ class _DiscoverTabState extends State<DiscoverTab> with BackOnline {
                 context,
                 HintBar(
                   selecting
-                      ? '已选 ${_sel.length} 个（可跨标签页）· 点卡片接着选，清空后点开就看'
+                      ? '已选 ${_sel.length} 个（可跨标签页）· 点卡片接着选'
                       : _filter.isOn
                       ? Plat.words(
-                          '显示 ${shown.length} / ${_items.length} 个（已筛选）· 点开就看，勾小框选中，长按更多',
+                          '筛出 ${shown.length} / ${_items.length} 个 · 点开就看',
                         )
-                      : Plat.words('点开就看 · 勾小框选中 · 长按更多'),
+                      : Plat.words('点开就看，勾框选中，长按更多'),
                   actions: [
                     if (selecting)
                       TextButton(
@@ -474,11 +490,7 @@ class _DiscoverTabState extends State<DiscoverTab> with BackOnline {
                                     onTap: () =>
                                         watchVideo(context, shown.first),
                                     onPick: () => pick(shown.first),
-                                    onLongPress: () => videoMenu(
-                                      context,
-                                      shown.first,
-                                      widget.myMid,
-                                    ),
+                                    onLongPress: () => _menu(shown.first),
                                   ),
                                 ),
                               ),
@@ -497,8 +509,7 @@ class _DiscoverTabState extends State<DiscoverTab> with BackOnline {
                                     picking: selecting,
                                     onTap: () => watchVideo(context, v),
                                     onPick: () => pick(v),
-                                    onLongPress: () =>
-                                        videoMenu(context, v, widget.myMid),
+                                    onLongPress: () => _menu(v),
                                   );
                                 },
                               ),

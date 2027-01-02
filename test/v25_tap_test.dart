@@ -45,7 +45,17 @@ class _Video extends VideoPlayerPlatform {
   final played = <String>[];
   final seeks = <Duration>[];
   final hold = <String, Completer<void>>{};
+  final dud = <String>{}; // 打不开，但不报错（电脑版就是这样）
+  final lines = <StreamController<VideoEvent>>[];
+  final paused = <String>[];
+  final speeds = <(String, double)>[];
+  final vols = <(String, double)>[];
   void reset() {
+    paused.clear();
+    dud.clear();
+    lines.clear();
+    speeds.clear();
+    vols.clear();
     opened.clear();
     played.clear();
     seeks.clear();
@@ -68,12 +78,16 @@ class _Video extends VideoPlayerPlatform {
   @override
   Stream<VideoEvent> videoEventsFor(int id) async* {
     await hold[opened[id - 1]]?.future;
+    final ok = !dud.contains(opened[id - 1]);
     yield VideoEvent(
       eventType: VideoEventType.initialized,
-      duration: const Duration(minutes: 10),
-      size: const Size(1920, 1080),
+      duration: ok ? const Duration(minutes: 10) : null,
+      size: ok ? const Size(1920, 1080) : null,
       rotationCorrection: 0,
     );
+    final more = StreamController<VideoEvent>();
+    lines.add(more);
+    yield* more.stream;
   }
 
   @override
@@ -81,11 +95,13 @@ class _Video extends VideoPlayerPlatform {
   @override
   Future<void> play(int id) async => played.add(opened[id - 1]);
   @override
-  Future<void> pause(int id) async {}
+  Future<void> pause(int id) async => paused.add(opened[id - 1]);
   @override
-  Future<void> setVolume(int id, double v) async {}
+  Future<void> setVolume(int id, double v) async =>
+      vols.add((opened[id - 1], v));
   @override
-  Future<void> setPlaybackSpeed(int id, double v) async {}
+  Future<void> setPlaybackSpeed(int id, double v) async =>
+      speeds.add((opened[id - 1], v));
   @override
   Future<void> seekTo(int id, Duration p) async => seeks.add(p);
   @override
@@ -148,6 +164,8 @@ Map<String, dynamic> _say(RequestOptions o) {
     if (i == 404) return {'code': -404, 'message': '啥都木有'};
     return ok({
       ..._arc(i),
+      if (i == 77)
+        'redirect_url': 'https://www.bilibili.com/bangumi/play/ep4567',
       'pages': [
         for (var n = 1; n < 3; n++)
           {'cid': i * 10 + n, 'page': n, 'part': '第 $n 节', 'duration': 600},
@@ -155,12 +173,20 @@ Map<String, dynamic> _say(RequestOptions o) {
     });
   }
   if (p.endsWith('wbi/playurl')) {
+    if ('${q['cid']}'.startsWith('77')) {
+      return {'code': -404, 'message': '啥都木有'};
+    }
+    if (_qnBad && q['qn'] == '32') return {'code': -400, 'message': '请求错误'};
     return ok({
-      'quality': 64,
-      'accept_quality': [64],
-      'accept_description': ['720P'],
+      'quality': int.parse('${q['qn']}'),
+      'accept_quality': [64, 32],
+      'accept_description': ['720P', '480P'],
       'durl': [
-        {'url': 'https://cdn.test/${q['cid']}.mp4'},
+        {
+          'url':
+              'https://cdn.test/${q['cid']}${q['qn'] == '64' ? '' : '_${q['qn']}'}.mp4',
+          'backup_url': ['https://cdn2.test/b${q['cid']}.mp4'],
+        },
       ],
     });
   }
@@ -168,6 +194,7 @@ Map<String, dynamic> _say(RequestOptions o) {
 }
 
 bool _ready = false;
+bool _qnBad = false; // 480P 拿不到
 
 Future<void> _some(WidgetTester t, [int n = 6]) async {
   for (var i = 0; i < n; i++) {
@@ -313,6 +340,7 @@ void main() {
     await KwSubs.setFound([for (var i = 1; i < 4; i++) KwHit('翻唱', _v(i))]);
     Batch.I.jobs.clear();
     _video.reset();
+    _qnBad = false;
   });
 
   group('每种列表', () {
@@ -400,6 +428,95 @@ void main() {
       await t.tap(find.text('在线看'));
       await _some(t);
       expect(find.byType(PlayerPage), findsOneWidget);
+      await _close(t);
+    });
+  });
+
+  group('返回和连点', () {
+    for (final (name, page, a, _) in _lists.skip(1)) {
+      testWidgets('$name：勾着的时候按返回先清掉，再按才退出去', (t) async {
+        await _open(t, const Scaffold());
+        unawaited(
+          t
+              .state<NavigatorState>(find.byType(Navigator).first)
+              .push(MaterialPageRoute<void>(builder: (_) => page())),
+        );
+        await _some(t);
+        await t.tap(_box(a));
+        await _some(t, 2);
+        expect(_picked(t), 1);
+        await t.binding.handlePopRoute();
+        await _some(t, 3);
+        expect(_picked(t), 0);
+        expect(find.text(a), findsOneWidget, reason: '还在这一页');
+        await t.binding.handlePopRoute();
+        await _some(t, 3);
+        expect(find.text(a), findsNothing);
+        await _close(t);
+      });
+    }
+
+    testWidgets('好几个标签：别的标签里勾着，不挡眼前这个的返回', (t) async {
+      final feeds = [
+        for (var k = 0; k < 2; k++)
+          PageFeed((_) async => ([_v(k * 10 + 1), _v(k * 10 + 2)], false, 2)),
+      ];
+      await _open(t, const Scaffold());
+      unawaited(
+        t
+            .state<NavigatorState>(find.byType(Navigator).first)
+            .push(
+              MaterialPageRoute<void>(
+                builder: (_) => DefaultTabController(
+                  length: 2,
+                  child: Scaffold(
+                    body: TabBarView(
+                      children: [
+                        for (var k = 0; k < 2; k++)
+                          FeedView(tab: k, feed: feeds[k], myMid: 1),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+      );
+      await _some(t);
+      await t.tap(_box('第 1 个视频'));
+      await _some(t, 2);
+      await t.fling(find.byType(TabBarView), const Offset(-300, 0), 1200);
+      await _some(t);
+      expect(find.text('第 11 个视频'), findsOneWidget);
+      await t.binding.handlePopRoute();
+      await _some(t, 3);
+      expect(find.byType(TabBarView), findsNothing);
+      await _close(t);
+    });
+
+    testWidgets('手快连点两下只开一个；看完回来还在原来滚到的地方', (t) async {
+      await _open(t, Scaffold(body: DiscoverTab(myMid: 1, onGoTasks: () {})));
+      await t.ensureVisible(find.text('第 7 个视频'));
+      await _some(t, 2);
+      final y = t.getTopLeft(find.text('第 7 个视频')).dy;
+      await t.tap(find.text('第 7 个视频'));
+      await t.tap(find.text('第 7 个视频'), warnIfMissed: false);
+      await _some(t);
+      await _back(t);
+      expect(find.byType(PlayerPage), findsNothing, reason: '退一次就回到列表');
+      expect(t.getTopLeft(find.text('第 7 个视频')).dy, y);
+      await _close(t);
+    });
+
+    testWidgets('发现页：长按点了不感兴趣，那张马上没有', (t) async {
+      await _open(t, Scaffold(body: DiscoverTab(myMid: 1, onGoTasks: () {})));
+      await t.longPress(find.text('第 2 个视频'));
+      await _some(t, 3);
+      await t.ensureVisible(find.text('不感兴趣'));
+      await _some(t, 1);
+      await t.tap(find.text('不感兴趣'));
+      await _some(t, 3);
+      expect(find.text('第 2 个视频'), findsNothing);
+      expect(find.text('第 3 个视频'), findsOneWidget);
       await _close(t);
     });
   });
@@ -647,6 +764,100 @@ void main() {
       await t.tap(find.byTooltip('返回'));
       await _some(t, 3);
       expect(find.byType(PlayerPage), findsNothing);
+      await _close(t);
+    });
+
+    testWidgets('番剧：说清楚是番剧，能去 B站 看；没放起来的不顶掉「上次看到」', (t) async {
+      final links = <String>[];
+      final m =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      const ch = MethodChannel('bili_helper/files');
+      m.setMockMethodCallHandler(ch, (c) async {
+        if (c.method == 'openLink') links.add('${(c.arguments as Map)['url']}');
+        return null;
+      });
+      addTearDown(() => m.setMockMethodCallHandler(ch, (_) async => null));
+      const mine = '{"bvid":"BV1test1","aid":1,"cid":12,"sec":200}';
+      await Store.I.setStr('lastPlay', mine);
+      await _open(t, PlayerPage.online(_v(77)), w: 320, h: 568);
+      expect(find.textContaining('这是番剧'), findsOneWidget);
+      await t.ensureVisible(find.text('去 B站 看'));
+      await _some(t, 1);
+      await t.tap(find.text('去 B站 看'));
+      await _some(t, 1);
+      expect(links, ['https://www.bilibili.com/bangumi/play/ep4567']);
+      await _close(t);
+      expect(Store.I.str('lastPlay'), mine);
+    });
+
+    testWidgets('换清晰度、换分P：倍速和静音跟着走；转圈时旧的不响', (t) async {
+      await _open(t, PlayerPage.online(_v(1)), h: 1800);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyM);
+      await t.sendKeyEvent(LogicalKeyboardKey.bracketRight);
+      await _some(t, 2);
+      final go = _video.hold['11_32.mp4'] = Completer<void>();
+      await t.tap(find.text('清晰度'));
+      await _some(t, 2);
+      await t.tap(find.text('480P'));
+      await _some(t, 3);
+      expect(_video.paused, contains('11.mp4'));
+      go.complete();
+      await _some(t, 3);
+      expect(_video.played.last, '11_32.mp4');
+      expect(_video.speeds, contains(('11_32.mp4', 1.25)));
+      expect(_video.vols.where((x) => x.$1 == '11_32.mp4').last.$2, 0);
+      await t.tap(find.text('第 2 节'));
+      await _some(t);
+      expect(_video.played.last, startsWith('12'));
+      expect(_video.speeds.last.$2, 1.25);
+      await _close(t);
+    });
+
+    testWidgets('电脑上打不开时不报错：换备用地址；都不行就说出来，不留一块黑', (t) async {
+      _video.dud.add('11.mp4');
+      await _open(t, PlayerPage.online(_v(1)));
+      expect(_video.played, ['b11.mp4']);
+      await _close(t);
+      _video.reset();
+      _video.dud.addAll(['11.mp4', 'b11.mp4']);
+      await _open(t, PlayerPage.online(_v(1)));
+      expect(_video.played, isEmpty);
+      expect(find.text('再试一次'), findsOneWidget);
+      expect(find.text('去 B站 看'), findsOneWidget);
+      await _close(t);
+    });
+
+    testWidgets('放到一半断了：说一声，再试一次从断的地方接着', (t) async {
+      await _open(t, PlayerPage.online(_v(1)));
+      await t.pump(const Duration(seconds: 1)); // 假播放器一直说放到 30 秒
+      await _some(t, 2);
+      _video.lines.last.addError(
+        PlatformException(code: 'VideoError', message: '断了'),
+      );
+      await _some(t, 2);
+      expect(find.textContaining('放到一半断了'), findsOneWidget);
+      expect(_video.seeks, isEmpty);
+      await t.tap(find.text('再试一次'));
+      await _some(t);
+      expect(_video.played, ['11.mp4', '11.mp4']);
+      expect(_video.seeks, [const Duration(seconds: 30)]);
+      await _close(t);
+    });
+
+    testWidgets('换清晰度没换成：有话说，能挑回原来那档', (t) async {
+      _qnBad = true;
+      await _open(t, PlayerPage.online(_v(1)), h: 1800);
+      await t.tap(find.text('清晰度'));
+      await _some(t, 2);
+      await t.tap(find.text('480P'));
+      await _some(t, 3);
+      expect(find.text('再试一次'), findsOneWidget);
+      await t.tap(find.text('清晰度'));
+      await _some(t, 2);
+      await t.tap(find.text('720P'));
+      await _some(t, 3);
+      expect(find.text('再试一次'), findsNothing);
+      expect(_video.played, ['11.mp4', '11.mp4']);
       await _close(t);
     });
 

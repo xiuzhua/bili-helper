@@ -86,6 +86,7 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
   int _cid = 0;
   PreviewSrc? _src;
   int _qn = 64;
+  String _ogvUrl = ''; // 其实是番剧 / 课程：去 B站 看时开这个
 
   bool get _online => widget.video != null;
   String get _title => _online
@@ -139,17 +140,17 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
 
   @override
   void dispose() {
-    // v1.3：记下最后看的视频和进度，给局域网「接着看」用
+    // v1.3：记下最后看的视频和进度，给局域网「接着看」用。
+    // 一次都没放起来的不算，别把真在看的那个顶掉
     final v = widget.video;
-    if (v != null && _cid > 0) {
+    if (v != null && _cid > 0 && !_firstOpen) {
       saveLastPlay({
         'bvid': v.bvid,
         'aid': v.aid,
         'title': v.title,
         'upName': v.upName,
         'cid': _cid,
-        // 没打开成功就留着原来的进度
-        'sec': _c?.value.position.inSeconds ?? _startAt,
+        'sec': _pos?.inSeconds ?? 0,
       });
     }
     _hintT?.cancel();
@@ -188,6 +189,7 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
           );
           if (gone()) return;
           _pages = d.pages;
+          _ogvUrl = d.ogvUrl;
           _cid = widget.cid > 0
               ? widget.cid
               : v.cids.isNotEmpty
@@ -252,6 +254,10 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
   /// B站 自己的说法（「啥都木有」）看不明白，换成人话
   String _why(ApiError e) => e.isRiskControl
       ? '被 B站 风控了（${e.code}），过一会儿再试'
+      : _ogvUrl.contains('/cheese/')
+      ? '这是 B站 的课程，喵载里放不了，去 B站 看吧\n买过的能下载：我的主页 → 已购课程'
+      : _ogvUrl.isNotEmpty
+      ? '这是番剧、影视，喵载里放不了，去 B站 看吧\n想下载：我的主页 → 追番'
       : switch (e.code) {
           -101 => '这个视频要登录才能看',
           -404 || 62002 || 62012 => '这个视频看不了：可能已删除、下架或设了仅自己可见',
@@ -276,9 +282,16 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
   /// [gone]：打开到一半人已经退出去、或者换了别的分P，就别再出声
   Future<void> _open(VideoPlayerController c, bool Function() gone) async {
     final old = _c;
-    final pos = old?.value.position;
+    final pos = _pos;
     try {
       await c.initialize();
+      // 电脑上打不开时不报错，只是没准备好：不拦住就是一块黑，备用地址也轮不到
+      if (!c.value.isInitialized && !gone()) {
+        throw ApiError(
+          -1,
+          _online ? '这个视频没打开。再试一次，还不行就先下载再看' : '这个文件打不开，可能格式不支持。用「别的 App」试试',
+        );
+      }
       if (gone()) {
         await c.dispose();
         return;
@@ -298,6 +311,8 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
       if (AudioHub.I.active && AudioHub.I.player.playing) {
         unawaited(AudioHub.I.player.pause());
       }
+      if (_speed != 1) await c.setPlaybackSpeed(_speed);
+      if (_vol != 1) await c.setVolume(_vol);
       c.addListener(_onTick);
       await c.play();
     } catch (_) {
@@ -327,6 +342,23 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
       next: _nextPart(),
     );
     await old?.dispose();
+  }
+
+  /// 现在放到哪。放到一半断掉的播放器会把位置清零，用断之前记下的
+  Duration? get _pos {
+    final v = _c?.value;
+    return v == null || v.isInitialized ? v?.position : _seen;
+  }
+
+  Duration _seen = Duration.zero;
+
+  /// 倍速、音量跟着走：换清晰度、换分P 都是新开一个播放器，不带过去就变回 1 倍、静音的又响了
+  double _speed = 1, _vol = 1;
+  void _keepKnobs() {
+    final v = _c?.value;
+    if (v == null || !v.isInitialized) return;
+    _speed = v.playbackSpeed;
+    _vol = v.volume;
   }
 
   /// 有下一P 时，去下一P（隔空手势用）
@@ -491,17 +523,21 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
 
   void _fail(String m) {
     if (mounted) {
-      _c?.pause(); // 换清晰度没换成：旧的那份别在后面接着响
       setState(() {
         _err = m;
         _loading = false;
       });
+      _c?.pause(); // 换清晰度没换成：旧的那份别在后面接着响
     }
   }
 
   void _onTick() {
     final v = _c?.value;
+    if (v != null && v.hasError && !_loading && _err.isEmpty && mounted) {
+      return _fail('放到一半断了，再试一次就从刚才那里接着放');
+    }
     if (v != null && v.isInitialized) {
+      _seen = v.position;
       // 定时关闭「播完这一个就停」
       final ended =
           v.duration > Duration.zero &&
@@ -582,6 +618,8 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
   }
 
   Future<void> _reload({int? qn, int? cid}) async {
+    _keepKnobs();
+    if (cid == null) unawaited(_c?.pause()); // 转圈时看不见画面，旧的那份就别再响、也别再往前走
     setState(() {
       _loading = true;
       _err = '';
@@ -589,6 +627,7 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
       if (cid != null) {
         _cid = cid;
         _startAt = 0;
+        _seen = Duration.zero;
         _resumed = false;
         _subs = null; // v1.5：换了分P，字幕重新读
         _c?.removeListener(_onTick);
@@ -647,6 +686,18 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
       inPlayer: true,
     );
     if (was && !did && mounted && identical(c, _c)) await c.play();
+  }
+
+  Future<void> _openOnBili() async {
+    final v = widget.video!;
+    final e = await Native.openLink(
+      _ogvUrl.isNotEmpty
+          ? _ogvUrl
+          : v.bvid.isEmpty
+          ? 'https://www.bilibili.com/video/av${v.aid}'
+          : v.webUrl,
+    );
+    if (e != null && mounted) toast(context, '打不开：$e');
   }
 
   Future<void> _fullscreen() async {
@@ -800,10 +851,14 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
             );
           }
           // 竖屏：画面钉在上面不跟着滚，看字幕、选分P 时一直看得见
-          final vh = math.min(
+          var vh = math.min(
             w / a,
             math.max(150.0, (h - top) * (a < 1 ? 0.58 : 0.62)),
           );
+          // 放不了时要写得下原因和两个按钮，字大就高一点
+          if (_err.isNotEmpty) {
+            vh = math.max(vh, math.min((h - top) * 0.6, tallFor(context, 210)));
+          }
           return Column(
             children: [
               ColoredBox(
@@ -872,46 +927,74 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
                       ),
                     ],
                   )
-                : SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(24, 44, 24, 16),
-                    child: Column(
-                      children: [
-                        if (CatFood.on)
-                          const ClipOval(child: CatSticker('oops', size: 84))
-                        else
-                          const Icon(
-                            Icons.error_outline_rounded,
-                            color: Colors.white70,
-                            size: 32,
-                          ),
-                        const SizedBox(height: 10),
-                        Text(
-                          _err,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13.5,
-                            height: 1.5,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 6),
-                        TextButton.icon(
-                          style: TextButton.styleFrom(
-                            foregroundColor: Colors.white,
-                          ),
-                          icon: const Icon(Icons.refresh_rounded, size: 19),
-                          label: const Text('再试一次'),
-                          onPressed: _retry,
-                        ),
-                      ],
-                    ),
-                  ),
+                : _oops(),
           ),
           Positioned(left: 4, top: 2, child: _backBtn(context)),
         ],
       ),
     );
   }
+
+  /// 放不了：为什么、接下来能干什么。两个按钮钉在下面，话再长也看得见
+  Widget _oops() => LayoutBuilder(
+    builder: (context, box) => Padding(
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 6),
+      child: Column(
+        children: [
+          Expanded(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.only(top: 40),
+                child: Column(
+                  children: [
+                    // 地方小就把位置让给字
+                    if (box.maxHeight > 260) ...[
+                      if (CatFood.on)
+                        const ClipOval(child: CatSticker('oops', size: 84))
+                      else
+                        const Icon(
+                          Icons.error_outline_rounded,
+                          color: Colors.white70,
+                          size: 32,
+                        ),
+                      const SizedBox(height: 10),
+                    ],
+                    Text(
+                      _err,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13.5,
+                        height: 1.5,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          fitText(
+            at: Alignment.center,
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _oopsBtn('再试一次', Icons.refresh_rounded, _retry),
+                if (_online)
+                  _oopsBtn('去 B站 看', Icons.open_in_new_rounded, _openOnBili),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _oopsBtn(String t, IconData i, VoidCallback f) => TextButton.icon(
+    style: TextButton.styleFrom(foregroundColor: Colors.white),
+    icon: Icon(i, size: 19),
+    label: Text(t),
+    onPressed: f,
+  );
 
   /// 一排带字的小按钮：原来标题栏上那些都在这
   Widget _toolRow(
@@ -1064,7 +1147,7 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
       padding:
           extra +
           EdgeInsets.only(
-            top: 16,
+            top: _online ? 8 : 16,
             bottom: 28 + MediaQuery.paddingOf(context).bottom,
           ),
       children: [
@@ -1074,11 +1157,16 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Text(
-                  _title,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: Ty.card(context),
+                // 只有一行时和右边的「更多」对齐，下面不空一截
+                child: Container(
+                  constraints: BoxConstraints(minHeight: _online ? 48 : 0),
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _title,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: Ty.card(context),
+                  ),
                 ),
               ),
               if (_online)
@@ -1091,7 +1179,7 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
           ),
         ),
         Padding(
-          padding: side + const EdgeInsets.only(top: 6, bottom: 12),
+          padding: side + EdgeInsets.only(top: _online ? 0 : 6, bottom: 12),
           child: Text(
             _online
                 ? [
