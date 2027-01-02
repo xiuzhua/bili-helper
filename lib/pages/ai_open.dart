@@ -24,6 +24,7 @@ import 'gaokao_page.dart';
 import 'guide_page.dart';
 import 'lan_page.dart';
 import 'lesson_page.dart';
+import 'local_music_page.dart';
 import 'memory_page.dart';
 import 'music_page.dart';
 import 'notebook_page.dart';
@@ -41,6 +42,7 @@ import 'words_page.dart';
 /// 页面名 → 中文（回给 AI 的话里用）
 const aiPageNames = {
   'music': '听歌区',
+  'local_music': '本地歌',
   'now_playing': '正在听',
   'playlist': '歌单',
   'downloads': '已下载',
@@ -103,6 +105,8 @@ Future<String> openAiPage(String page, Map<String, dynamic> a) async {
   switch (page) {
     case 'music':
       return push(const MusicHomePage());
+    case 'local_music':
+      return push(const LocalMusicPage());
     case 'now_playing':
       return push(const AudioPage());
     case 'playlist':

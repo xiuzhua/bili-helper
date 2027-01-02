@@ -1187,9 +1187,9 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
       _link(
         Icons.library_music_outlined,
         '听歌区',
-        '歌单、自动合集、AI 按心情挑歌',
+        '歌单、本地歌、AI 按心情挑歌',
         () => _push(const MusicHomePage()),
-        keys: '听歌 音乐 歌单 合集 MP3 喜欢 随机 循环',
+        keys: '听歌 音乐 歌单 合集 MP3 喜欢 随机 循环 本地歌 扫描 导入 m3u',
       ),
       _link(
         Icons.school_outlined,
