@@ -18,7 +18,7 @@ import 'version.dart';
 /// 会备份的设置项（只认这张表里的，导入时也只写这些，别的一律不碰）
 const backupKeys = <String>{
   // 外观
-  'themeMode', 'themeSeed', 'themeStyle', 'pureBlack',
+  'themeMode', 'themeSeed', 'themeStyle', 'pureBlack', 'homeWatch',
   // AI（不含 Key）
   'aiProv',
   'aiBase',
@@ -114,6 +114,7 @@ const backupTypes = <String, String>{
   'themeSeed': 's',
   'themeStyle': 's',
   'pureBlack': 'b',
+  'homeWatch': 'b',
   'aiProv': 's',
   'aiBase': 's',
   'aiModel': 's',
@@ -384,7 +385,8 @@ Map<String, Object> parseBackup(String text) {
     final want = backupKeep(k) ? backupTypeOf(k) : null;
     if (want == null || v == null || '${e['t']}' != want) continue;
     // 别的设备上的文件夹，iPhone 上没有也选不了；自动点赞投币这版也不带
-    if (Plat.ios && const {'dlDir', 'autoLike', 'autoCoin'}.contains(k)) continue;
+    if (Plat.ios && const {'dlDir', 'autoLike', 'autoCoin'}.contains(k))
+      continue;
     final ok = switch (want) {
       'b' => v is bool,
       'i' => v is int,

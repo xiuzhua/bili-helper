@@ -15,7 +15,6 @@ import '../store.dart';
 import '../study_focus.dart';
 import '../ui.dart';
 import '../widgets.dart';
-import 'player_page.dart';
 import 'video_menu.dart';
 
 /// 这一排的内容和开关。全 App 一份：主页和 AI 模式的「概览」看到的是同一批
@@ -57,14 +56,17 @@ class HomeWatch extends ChangeNotifier {
     final st = Store.I;
     final no = st.notInterested;
     return DiscoverFilter(
-      dur: st.dfDur,
-      minPlay: st.dfMinPlay,
-      block: st.dfBlock,
-      days: st.integer('dfDays'),
-    ).apply([
-      for (final v in _got)
-        if (!no.contains(v.bvid)) v,
-    ]).take(most).toList();
+          dur: st.dfDur,
+          minPlay: st.dfMinPlay,
+          block: st.dfBlock,
+          days: st.integer('dfDays'),
+        )
+        .apply([
+          for (final v in _got)
+            if (!no.contains(v.bvid)) v,
+        ])
+        .take(most)
+        .toList();
   }
 
   /// 该不该自己去要一批：还没要过、换了账号、上一批是半天前的。
@@ -236,11 +238,6 @@ class _HomeWatchRowState extends State<HomeWatchRow> with BackOnline {
     toast(context, '收起来了。想再放出来：设置 → 外观');
   }
 
-  void _play(VideoItem v) => Navigator.push(
-    context,
-    MaterialPageRoute(builder: (_) => PlayerPage.online(v)),
-  );
-
   Future<void> _menu(VideoItem v) async {
     await videoMenu(context, v, widget.mid);
     if (mounted) setState(() {}); // 点了不感兴趣、屏蔽 UP 的马上拿掉
@@ -366,7 +363,7 @@ class _HomeWatchRowState extends State<HomeWatchRow> with BackOnline {
         child: _WatchCard(
           l[i],
           key: ValueKey(l[i].aid),
-          onTap: () => _play(l[i]),
+          onTap: () => watchVideo(context, l[i]),
           onMenu: () => _menu(l[i]),
         ),
       ),
@@ -409,69 +406,58 @@ class _WatchCard extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => MzPress(
-    child: Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        onSecondaryTap: onMenu,
-        onLongPress: onMenu,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Stack(
-              children: [
-                Cover(v, w: null, radius: 14),
-                // 和发现页的卡一个样子
-                Positioned(
-                  top: 8,
-                  left: 8,
-                  child: Container(
-                    width: 25,
-                    height: 25,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.black.withValues(alpha: 0.42),
-                    ),
-                    child: const Icon(
-                      Icons.play_arrow_rounded,
-                      size: 18,
-                      color: Colors.white,
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    button: true,
+    label: '播放',
+    child: MzPress(
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          onSecondaryTap: onMenu,
+          onLongPress: onMenu,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Stack(
+                children: [
+                  Cover(v, w: null, radius: 14),
+                  // 和发现页的卡一个样子
+                  const Positioned(top: 8, left: 8, child: PlayMark(25)),
+                ],
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(3, 7, 3, 0),
+                  child: Text(
+                    v.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      height: 1.32,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
-              ],
-            ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(3, 7, 3, 0),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(3, 0, 3, 2),
                 child: Text(
-                  v.title,
-                  maxLines: 2,
+                  v.upName,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    height: 1.32,
-                    fontWeight: FontWeight.w600,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    height: 1.35,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(3, 0, 3, 2),
-              child: Text(
-                v.upName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  height: 1.35,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     ),

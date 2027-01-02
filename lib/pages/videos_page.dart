@@ -129,141 +129,146 @@ class _VideosPageState extends State<VideosPage> with BackOnline {
   Widget build(BuildContext context) {
     final total = _pager.total;
     final selecting = _sel.isNotEmpty;
-    return Scaffold(
-      extendBody: true,
-      appBar: HueBar(
-        (z) => z.home,
-        title: selecting
-            ? Text('已选 ${_sel.length} 个')
-            : Row(
-                children: [
-                  Avatar(widget.up.face, r: 14),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      widget.up.name,
-                      overflow: TextOverflow.ellipsis,
+    return PickBack(
+      picking: selecting,
+      onClear: () => setState(_sel.clear),
+      child: Scaffold(
+        extendBody: true,
+        appBar: HueBar(
+          (z) => z.home,
+          title: selecting
+              ? Text('已选 ${_sel.length} 个')
+              : Row(
+                  children: [
+                    Avatar(widget.up.face, r: 14),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        widget.up.name,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
+          leading: selecting
+              ? IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => setState(_sel.clear),
+                )
+              : null,
+          actions: [
+            if (!selecting)
+              IconButton(
+                tooltip: '下载动态里的原图',
+                icon: const Icon(Icons.photo_library_outlined),
+                onPressed: () async {
+                  final n = await dynImgFlow(context, widget.up);
+                  if (n != null && context.mounted) _done('已加入 $n 条动态的原图下载');
+                },
               ),
-        leading: selecting
-            ? IconButton(
-                icon: const Icon(Icons.close),
-                onPressed: () => setState(_sel.clear),
+            if (!selecting)
+              IconButton(
+                tooltip: '下载 UP 头像',
+                icon: const Icon(Icons.account_circle_outlined),
+                onPressed: _face,
+              ),
+            if (_loadingAll)
+              TextButton(
+                onPressed: () => setState(() => _loadingAll = false),
+                child: const Text('停止'),
+              )
+            else
+              TextButton.icon(
+                icon: const Icon(Icons.select_all),
+                label: const Text('全选'),
+                onPressed: _items.isEmpty ? null : _selectAll,
+              ),
+          ],
+        ),
+        body: Column(
+          children: [
+            HintBar(
+              [
+                total != null ? '共 $total 个投稿' : '已加载 ${_items.length} 个',
+                if (total != null) '已加载 ${_items.length}',
+                if (_pager.usingFallback) '（空间接口被拦，改用动态列表，可能缺少很老的视频）',
+                if (_loadingAll) '· 正在加载全部…',
+                if (!_loadingAll && _items.isNotEmpty)
+                  selecting
+                      ? '· 点卡片接着选，清空后点开就看'
+                      : Plat.words('· 点开就看，勾小框选中，长按更多'),
+              ].join('　'),
+            ),
+            if (_err.isNotEmpty && _items.isNotEmpty)
+              NetErr(_err, slim: true, onAgain: _more),
+            Expanded(
+              child: _items.isEmpty && _loading
+                  ? MzGridSkel(delegate: videoGridDelegate(context))
+                  : _items.isEmpty && _err.isNotEmpty
+                  ? CenterScroll(child: NetErr(_err, onAgain: _more))
+                  : _items.isEmpty
+                  ? const CenterScroll(
+                      child: MzEmpty(
+                        title: '这个 UP 还没有视频',
+                        icon: Icons.video_library_outlined,
+                      ),
+                    )
+                  : CustomScrollView(
+                      controller: _scroll,
+                      slivers: [
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                          sliver: SliverGrid.builder(
+                            gridDelegate: videoGridDelegate(context),
+                            itemCount: _items.length,
+                            itemBuilder: (_, i) {
+                              final v = _items[i];
+                              final on = _sel.contains(v.aid);
+                              return VideoCard(
+                                v,
+                                selected: on,
+                                extra: _doneTitles.contains(v.title)
+                                    ? '已下过'
+                                    : null,
+                                picking: selecting,
+                                onTap: () => watchVideo(context, v),
+                                onPick: () => setState(
+                                  () =>
+                                      on ? _sel.remove(v.aid) : _sel.add(v.aid),
+                                ),
+                                onLongPress: () =>
+                                    videoMenu(context, v, widget.myMid),
+                              );
+                            },
+                          ),
+                        ),
+                        SliverToBoxAdapter(
+                          child: listFooter(
+                            context,
+                            loading: _loading,
+                            end: !_pager.hasMore,
+                          ),
+                        ),
+                        SliverToBoxAdapter(
+                          child: SizedBox(
+                            height: MediaQuery.paddingOf(context).bottom + 16,
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          ],
+        ),
+        bottomNavigationBar: selecting
+            ? SelectionBar(
+                onAct: _act,
+                onDownload: _download,
+                onAt: _at,
+                onStudy: () => studyPicked(context, _picked),
+                count: _sel.length,
               )
             : null,
-        actions: [
-          if (!selecting)
-            IconButton(
-              tooltip: '下载动态里的原图',
-              icon: const Icon(Icons.photo_library_outlined),
-              onPressed: () async {
-                final n = await dynImgFlow(context, widget.up);
-                if (n != null && context.mounted) _done('已加入 $n 条动态的原图下载');
-              },
-            ),
-          if (!selecting)
-            IconButton(
-              tooltip: '下载 UP 头像',
-              icon: const Icon(Icons.account_circle_outlined),
-              onPressed: _face,
-            ),
-          if (_loadingAll)
-            TextButton(
-              onPressed: () => setState(() => _loadingAll = false),
-              child: const Text('停止'),
-            )
-          else
-            TextButton.icon(
-              icon: const Icon(Icons.select_all),
-              label: const Text('全选'),
-              onPressed: _items.isEmpty ? null : _selectAll,
-            ),
-        ],
       ),
-      body: Column(
-        children: [
-          HintBar(
-            [
-              total != null ? '共 $total 个投稿' : '已加载 ${_items.length} 个',
-              if (total != null) '已加载 ${_items.length}',
-              if (_pager.usingFallback) '（空间接口被拦，改用动态列表，可能缺少很老的视频）',
-              if (_loadingAll) '· 正在加载全部…',
-              if (!_loadingAll && _items.isNotEmpty)
-                selecting
-                    ? '· 点卡片接着选，清空后点开就看'
-                    : Plat.words('· 点开就看，勾小框选中，长按更多'),
-            ].join('　'),
-          ),
-          if (_err.isNotEmpty && _items.isNotEmpty)
-            NetErr(_err, slim: true, onAgain: _more),
-          Expanded(
-            child: _items.isEmpty && _loading
-                ? MzGridSkel(delegate: videoGridDelegate(context))
-                : _items.isEmpty && _err.isNotEmpty
-                ? CenterScroll(child: NetErr(_err, onAgain: _more))
-                : _items.isEmpty
-                ? const CenterScroll(
-                    child: MzEmpty(
-                      title: '这个 UP 还没有视频',
-                      icon: Icons.video_library_outlined,
-                    ),
-                  )
-                : CustomScrollView(
-                    controller: _scroll,
-                    slivers: [
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-                        sliver: SliverGrid.builder(
-                          gridDelegate: videoGridDelegate(context),
-                          itemCount: _items.length,
-                          itemBuilder: (_, i) {
-                            final v = _items[i];
-                            final on = _sel.contains(v.aid);
-                            return VideoCard(
-                              v,
-                              selected: on,
-                              extra: _doneTitles.contains(v.title)
-                                  ? '已下过'
-                                  : null,
-                              picking: selecting,
-                              onTap: () => watchVideo(context, v),
-                              onPick: () => setState(
-                                () => on ? _sel.remove(v.aid) : _sel.add(v.aid),
-                              ),
-                              onLongPress: () =>
-                                  videoMenu(context, v, widget.myMid),
-                            );
-                          },
-                        ),
-                      ),
-                      SliverToBoxAdapter(
-                        child: listFooter(
-                          context,
-                          loading: _loading,
-                          end: !_pager.hasMore,
-                        ),
-                      ),
-                      SliverToBoxAdapter(
-                        child: SizedBox(
-                          height: MediaQuery.paddingOf(context).bottom + 16,
-                        ),
-                      ),
-                    ],
-                  ),
-          ),
-        ],
-      ),
-      bottomNavigationBar: selecting
-          ? SelectionBar(
-              onAct: _act,
-              onDownload: _download,
-              onAt: _at,
-              onStudy: () => studyPicked(context, _picked),
-              count: _sel.length,
-            )
-          : null,
     );
   }
 }
