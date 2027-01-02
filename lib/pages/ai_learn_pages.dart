@@ -637,7 +637,7 @@ class _DiagnosisPageState extends State<DiagnosisPage> {
   }
 }
 
-/// 用一个词搜 B站 视频，点开就是在线预览（长按菜单里能学习 / 下载）
+/// 用一个词搜 B站 视频，点开就在线看（长按菜单里能学习 / 下载）
 class VideoSearchPage extends StatefulWidget {
   final String keyword;
   const VideoSearchPage({super.key, required this.keyword});

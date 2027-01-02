@@ -283,7 +283,7 @@ class _SummaryViewState extends State<_SummaryView> {
             children: [
               Expanded(
                 child: Text(
-                  '点时间可以从那里开始在线预览',
+                  '点时间就从那里开始在线看',
                   style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
                 ),
               ),

@@ -174,7 +174,7 @@ void main() {
     await _boot(t);
     _dock(t).onTap(1);
     await _settle(t);
-    await t.tap(find.text('第 2 个视频'));
+    await t.tap(find.bySemanticsLabel('选中：第 2 个视频'));
     await _settle(t);
     expect(find.byType(MzDock), findsNothing, reason: '选着视频，底栏该让给操作栏');
     await t.binding.handlePopRoute();

@@ -1,11 +1,13 @@
 // v1.3：关键词订阅 + 新发现（和 UP 订阅一起定时查，新视频弹通知，挑了再下）
 import 'package:flutter/material.dart';
 
+import '../ai.dart';
 import '../kw_subs.dart';
 import '../subs.dart';
 import '../widgets.dart';
 import '../adapt.dart';
 import '../ui.dart';
+import 'video_menu.dart';
 
 class KwSubsPage extends StatefulWidget {
   const KwSubsPage({super.key});
@@ -77,7 +79,7 @@ class _KwSubsPageState extends State<KwSubsPage> {
         padding: padWide(context, const EdgeInsets.fromLTRB(12, 12, 12, 96)),
         children: [
           Text(
-            '和 UP 订阅一起按同样的间隔查，只看订阅之后新发布的。关键词结果比较杂，所以不自动下载：有新的会弹通知，在下面挑着下。',
+            '和 UP 订阅一起按同样的间隔查，只看订阅之后新发布的。关键词结果比较杂，所以不自动下载：有新的会弹通知，在下面点开就能看，想要的勾上再下。',
             style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
           ),
           Row(
@@ -141,17 +143,18 @@ class _KwSubsPageState extends State<KwSubsPage> {
           if (hits.isEmpty)
             const MzEmpty(title: '还没有新视频', icon: Icons.travel_explore_rounded),
           for (final h in hits)
-            CheckboxListTile(
-              value: _sel.contains(h.v.bvid),
-              onChanged: (on) => setState(
-                () => on == true ? _sel.add(h.v.bvid) : _sel.remove(h.v.bvid),
+            PickRow(
+              title: h.v.title,
+              sub: '${h.v.upName} · 关键词「${h.kw}」',
+              selected: _sel.contains(h.v.bvid),
+              picking: _sel.isNotEmpty,
+              onTap: () => watchVideo(context, h.v),
+              onPick: () => setState(
+                () => _sel.contains(h.v.bvid)
+                    ? _sel.remove(h.v.bvid)
+                    : _sel.add(h.v.bvid),
               ),
-              title: Text(
-                h.v.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: Text('${h.v.upName} · 关键词「${h.kw}」'),
+              onLongPress: () => videoMenu(context, h.v, AiAgent.I.userMid),
             ),
         ],
       ),

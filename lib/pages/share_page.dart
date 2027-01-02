@@ -13,6 +13,7 @@ import 'pgc_page.dart';
 import 'video_menu.dart';
 import 'videos_page.dart';
 import 'notebook_page.dart';
+import '../plat.dart';
 
 /// 从 B站 App / 浏览器「分享 → 喵载」进来：认出里面的视频 / UP 主，直接下载、点赞、投币、@。
 /// 分享入口的做法参考 link-downloader（GPL-3.0）的 ACTION_SEND 处理。
@@ -134,6 +135,10 @@ class _SharePageState extends State<SharePage> with BackOnline {
     ),
   );
 
+  void _pick(VideoItem v) => setState(
+    () => _sel.contains(v.aid) ? _sel.remove(v.aid) : _sel.add(v.aid),
+  );
+
   /// 视频下面那条「在合集里 / 有好几 P → 选集」
   Widget _epBar(VideoDetail d) {
     final cs = Theme.of(context).colorScheme;
@@ -237,6 +242,9 @@ class _SharePageState extends State<SharePage> with BackOnline {
                 ),
               ),
             ),
+          // 进来就全勾着，不是自己一个个挑的：点卡片一直是看，要不要只看小框
+          if (_videos.isNotEmpty)
+            HintBar(Plat.words('点开就看 · 小框勾着的才下载 · 长按更多')),
           for (final v in _videos) ...[
             if (_videos.length == 1)
               Padding(
@@ -244,11 +252,8 @@ class _SharePageState extends State<SharePage> with BackOnline {
                 child: VideoHero(
                   v,
                   selected: _sel.contains(v.aid),
-                  onTap: () => setState(
-                    () => _sel.contains(v.aid)
-                        ? _sel.remove(v.aid)
-                        : _sel.add(v.aid),
-                  ),
+                  onTap: () => watchVideo(context, v),
+                  onPick: () => _pick(v),
                   onLongPress: () => videoMenu(context, v, widget.myMid),
                 ),
               )
@@ -257,11 +262,9 @@ class _SharePageState extends State<SharePage> with BackOnline {
                 v,
                 showUp: true,
                 selected: _sel.contains(v.aid),
-                onTap: () => setState(
-                  () => _sel.contains(v.aid)
-                      ? _sel.remove(v.aid)
-                      : _sel.add(v.aid),
-                ),
+                onTap: () => watchVideo(context, v),
+                onPick: () => _pick(v),
+                onLongPress: () => videoMenu(context, v, widget.myMid),
               ),
             if (_details[v.aid] case final d? when d.inSeason || d.multiPart)
               _epBar(d),

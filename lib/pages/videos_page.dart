@@ -191,7 +191,9 @@ class _VideosPageState extends State<VideosPage> with BackOnline {
               if (_pager.usingFallback) '（空间接口被拦，改用动态列表，可能缺少很老的视频）',
               if (_loadingAll) '· 正在加载全部…',
               if (!_loadingAll && _items.isNotEmpty)
-                Plat.words('· 长按视频可预览 / 分享 / 挑分P'),
+                selecting
+                    ? '· 点卡片接着选，清空后点开就看'
+                    : Plat.words('· 点开就看，勾小框选中，长按更多'),
             ].join('　'),
           ),
           if (_err.isNotEmpty && _items.isNotEmpty)
@@ -225,7 +227,9 @@ class _VideosPageState extends State<VideosPage> with BackOnline {
                               extra: _doneTitles.contains(v.title)
                                   ? '已下过'
                                   : null,
-                              onTap: () => setState(
+                              picking: selecting,
+                              onTap: () => watchVideo(context, v),
+                              onPick: () => setState(
                                 () => on ? _sel.remove(v.aid) : _sel.add(v.aid),
                               ),
                               onLongPress: () =>

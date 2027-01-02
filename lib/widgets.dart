@@ -174,24 +174,99 @@ class _Check extends StatelessWidget {
           shape: SlantBorder(
             radius: 8,
             side: BorderSide(
-              color: on ? z.onFur : Colors.white.withValues(alpha: 0.9),
-              width: on ? 2 : 1.5,
+              color: on ? z.onFur : Colors.white,
+              width: on ? 2 : 1.6,
             ),
           ),
-          color: on ? z.fur : Colors.black.withValues(alpha: 0.28),
+          color: on ? z.fur : Colors.black.withValues(alpha: 0.42),
         ),
-        child: on ? Icon(Icons.check_rounded, size: 17, color: z.onFur) : null,
+        // 没选时也留个淡淡的勾，看得出是能勾的
+        child: Icon(
+          Icons.check_rounded,
+          size: 17,
+          color: on ? z.onFur : Colors.white.withValues(alpha: 0.55),
+        ),
       ),
     );
   }
 }
 
+/// [_Check] 外面能点的那一块：比看到的大一圈（48×48），点它只选中，不会播放。
+/// [inset] 是勾选圈离右上角多远
+class _PickBox extends StatelessWidget {
+  final String title;
+  final bool on;
+  final double inset;
+  final VoidCallback onTap;
+  const _PickBox(
+    this.title, {
+    required this.on,
+    required this.inset,
+    required this.onTap,
+  });
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    checked: on,
+    label: '选中：$title',
+    child: Material(
+      type: MaterialType.transparency,
+      child: InkResponse(
+        onTap: onTap,
+        radius: 24,
+        child: SizedBox.square(
+          dimension: 48,
+          child: Align(
+            alignment: Alignment.topRight,
+            child: Padding(
+              padding: EdgeInsets.only(top: inset, right: inset),
+              child: _Check(on),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// 封面左上角的小播放标：说明点一下就能看。勾选时收起来，因为那时点卡片是接着选
+class _PlayMark extends StatelessWidget {
+  final double size;
+  const _PlayMark(this.size);
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Colors.black.withValues(alpha: 0.42),
+      ),
+      child: Icon(
+        Icons.play_arrow_rounded,
+        size: size * 0.72,
+        color: Colors.white,
+      ),
+    ),
+  );
+}
+
+/// 读屏念的：点这张卡会怎样
+String _tapLabel(bool picking, bool selected) => !picking
+    ? '播放'
+    : selected
+    ? '取消选中'
+    : '选中';
+
 /// 双列网格里的一张视频：大封面 + 两行标题 + UP / 时间，字直接写在底上，不再套白卡。
-/// 勾选块在封面右上角；勾上时封面包一圈毛色
+/// 点一下是 [onTap]（在线看），封面右上角的小框是 [onPick]（选中），勾上时封面包一圈毛色。
+/// [picking]：已经勾了至少一个，这时点整张卡也是接着勾。[onPick] 不给就没有小框
 class VideoCard extends StatelessWidget {
   final VideoItem v;
   final bool selected;
+  final bool picking;
   final VoidCallback onTap;
+  final VoidCallback? onPick;
   final VoidCallback? onLongPress;
   final bool showUp;
   final String? extra;
@@ -199,11 +274,16 @@ class VideoCard extends StatelessWidget {
     this.v, {
     super.key,
     required this.selected,
+    this.picking = false,
     required this.onTap,
+    this.onPick,
     this.onLongPress,
     this.showUp = false,
     this.extra,
   });
+
+  bool get _picking => picking && onPick != null;
+  VoidCallback get _tap => _picking ? onPick! : onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -214,12 +294,12 @@ class VideoCard extends StatelessWidget {
       ?extra,
     ].where((s) => s.isNotEmpty).join(' · ');
     final z = context.mz;
-    return MzPress(
+    final card = MzPress(
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
+          onTap: _tap,
           onSecondaryTap: onLongPress,
           onLongPress: onLongPress,
           child: Column(
@@ -236,7 +316,19 @@ class VideoCard extends StatelessWidget {
                 child: Stack(
                   children: [
                     Cover(v, w: null, radius: 16),
-                    Positioned(top: 8, right: 8, child: _Check(selected)),
+                    if (!_picking)
+                      const Positioned(top: 8, left: 8, child: _PlayMark(25)),
+                    if (onPick case final pick?)
+                      Positioned(
+                        top: 0,
+                        right: 0,
+                        child: _PickBox(
+                          v.title,
+                          on: selected,
+                          inset: 8,
+                          onTap: pick,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -269,26 +361,62 @@ class VideoCard extends StatelessWidget {
         ),
       ),
     );
+    return Semantics(
+      container: true,
+      button: true,
+      label: _tapLabel(_picking, selected),
+      child: card,
+    );
   }
 }
 
-/// 列表开头的一张大图：封面铺满，标题压在封面上。点、长按和 [VideoCard] 一样
+/// 列表开头的一张大图：封面铺满，标题压在封面上。点、勾、长按和 [VideoCard] 一样
 class VideoHero extends StatelessWidget {
   final VideoItem v;
   final bool selected;
+  final bool picking;
   final VoidCallback onTap;
+  final VoidCallback? onPick;
   final VoidCallback? onLongPress;
   const VideoHero(
     this.v, {
     super.key,
     required this.selected,
+    this.picking = false,
     required this.onTap,
+    this.onPick,
     this.onLongPress,
   });
 
+  bool get _picking => picking && onPick != null;
+  VoidCallback get _tap => _picking ? onPick! : onTap;
+
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) => capText(_card(context, box.maxWidth), max: 1.8),
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    button: true,
+    label: _tapLabel(_picking, selected),
+    child: LayoutBuilder(
+      builder: (context, box) =>
+          capText(_card(context, box.maxWidth), max: 1.8),
+    ),
+  );
+
+  /// 盖在最上面接手指的一层，勾选框也在里面
+  Widget _touch() => Material(
+    type: MaterialType.transparency,
+    child: InkWell(
+      onTap: _tap,
+      onSecondaryTap: onLongPress,
+      onLongPress: onLongPress,
+      child: switch (onPick) {
+        final pick? => Align(
+          alignment: Alignment.topRight,
+          child: _PickBox(v.title, on: selected, inset: 12, onTap: pick),
+        ),
+        null => null,
+      },
+    ),
   );
 
   /// [wide]：平板、电脑上封面放左边，标题放右边；手机上标题压在封面上
@@ -372,15 +500,13 @@ class VideoHero extends StatelessWidget {
                           ),
                         ),
                       ),
-                      Positioned(top: 12, right: 12, child: _Check(selected)),
-                      Material(
-                        type: MaterialType.transparency,
-                        child: InkWell(
-                          onTap: onTap,
-                          onSecondaryTap: onLongPress,
-                          onLongPress: onLongPress,
+                      if (!_picking)
+                        const Positioned(
+                          top: 12,
+                          left: 12,
+                          child: _PlayMark(34),
                         ),
-                      ),
+                      _touch(),
                     ],
                   ),
                 ),
@@ -449,15 +575,9 @@ class VideoHero extends StatelessWidget {
               ),
             ],
           ),
-          Positioned(top: 12, right: 12, child: _Check(selected)),
-          Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              onTap: onTap,
-              onSecondaryTap: onLongPress,
-              onLongPress: onLongPress,
-            ),
-          ),
+          if (!_picking)
+            const Positioned(top: 12, left: 12, child: _PlayMark(34)),
+          _touch(),
         ],
       ),
     );
@@ -468,11 +588,14 @@ class VideoHero extends StatelessWidget {
 SliverGridDelegate videoGridDelegate(BuildContext context) =>
     CardGridDelegate(MediaQuery.textScalerOf(context).scale(1));
 
-/// 列表里的一行（选集、分享页用）：圆角白卡 + 左封面 + 标题 + 信息，勾选圈压在封面上
+/// 列表里的一行（选集、分享页用）：圆角白卡 + 左封面 + 标题 + 信息，勾选圈压在封面上。
+/// 点、勾和 [VideoCard] 一样
 class VideoTile extends StatelessWidget {
   final VideoItem v;
   final bool selected;
+  final bool picking;
   final VoidCallback onTap;
+  final VoidCallback? onPick;
   final VoidCallback? onLongPress; // 长按：打开选集（合集 / 分P）
   final bool showUp;
   final String? extra;
@@ -480,16 +603,21 @@ class VideoTile extends StatelessWidget {
     this.v, {
     super.key,
     required this.selected,
+    this.picking = false,
     required this.onTap,
+    this.onPick,
     this.onLongPress,
     this.showUp = false,
     this.extra,
   });
 
+  bool get _picking => picking && onPick != null;
+  VoidCallback get _tap => _picking ? onPick! : onTap;
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Padding(
+    final row = Padding(
       padding: const EdgeInsets.fromLTRB(12, 5, 12, 5),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
@@ -508,7 +636,7 @@ class VideoTile extends StatelessWidget {
           type: MaterialType.transparency,
           child: InkWell(
             borderRadius: BorderRadius.circular(18),
-            onTap: onTap,
+            onTap: _tap,
             onSecondaryTap: onLongPress,
             onLongPress: onLongPress,
             child: Padding(
@@ -518,7 +646,19 @@ class VideoTile extends StatelessWidget {
                   Stack(
                     children: [
                       Cover(v, w: 124, radius: 12),
-                      Positioned(top: 5, right: 5, child: _Check(selected)),
+                      if (!_picking)
+                        const Positioned(top: 6, left: 6, child: _PlayMark(23)),
+                      if (onPick case final pick?)
+                        Positioned(
+                          top: 0,
+                          right: 0,
+                          child: _PickBox(
+                            v.title,
+                            on: selected,
+                            inset: 5,
+                            onTap: pick,
+                          ),
+                        ),
                     ],
                   ),
                   const SizedBox(width: 12),
@@ -558,6 +698,78 @@ class VideoTile extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+    return Semantics(
+      container: true,
+      button: true,
+      label: _tapLabel(_picking, selected),
+      child: row,
+    );
+  }
+}
+
+/// 没有封面的一行视频（分P、关键词新发现）：点一下看，右边的框选中。规矩和 [VideoCard] 一样
+class PickRow extends StatelessWidget {
+  final Widget? lead;
+  final String title;
+  final String sub;
+  final bool selected;
+  final bool picking;
+  final VoidCallback onTap;
+  final VoidCallback onPick;
+  final VoidCallback? onLongPress;
+  const PickRow({
+    super.key,
+    this.lead,
+    required this.title,
+    this.sub = '',
+    required this.selected,
+    required this.picking,
+    required this.onTap,
+    required this.onPick,
+    this.onLongPress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return GestureDetector(
+      onSecondaryTap: onLongPress,
+      child: ListTile(
+        tileColor: selected ? cs.primaryContainer.withValues(alpha: 0.5) : null,
+        leading: lead,
+        title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+        subtitle: picking && sub.isEmpty
+            ? null
+            : Row(
+                children: [
+                  if (!picking)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 2),
+                      child: Icon(
+                        Icons.play_arrow_rounded,
+                        size: 17,
+                        color: cs.primary,
+                        semanticLabel: '播放',
+                      ),
+                    ),
+                  Expanded(
+                    child: Text(
+                      sub,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+        trailing: Semantics(
+          container: true,
+          label: '选中：$title',
+          child: Checkbox(value: selected, onChanged: (_) => onPick()),
+        ),
+        onTap: picking ? onPick : onTap,
+        onLongPress: onLongPress,
       ),
     );
   }

@@ -27,14 +27,15 @@ import '../store.dart';
 import '../study_focus.dart';
 import '../widgets.dart';
 import 'ai_learn_pages.dart';
-import 'audio_page.dart';
 import 'clip_page.dart';
 import 'cast_sheet.dart';
 import 'lesson_page.dart';
 import 'learn_along_page.dart';
+import 'music_page.dart' show addToPlaylistSheet, songOfVideo;
 import 'sleep_sheet.dart';
 import 'now_widgets.dart' show EqBars;
 import 'video_controls.dart';
+import 'video_menu.dart';
 import '../ui.dart';
 import '../catfood.dart';
 import '../adapt.dart';
@@ -44,10 +45,10 @@ import '../desk_shell.dart';
 
 /// v1.2.0：App 内看视频。两种来源：
 ///  - 本地文件（下载好的 MP4 / MKV）
-///  - 在线预览：下载前先看一眼，用 B站 html5 档（音画合一的 MP4），可换清晰度和分P
+///  - 在线看：点一下视频就进来，不用先下载，用 B站 html5 档（音画合一的 MP4），可换清晰度和分P
 class PlayerPage extends StatefulWidget {
   final String path; // 本地文件
-  final VideoItem? video; // 在线预览
+  final VideoItem? video; // 在线看
   final String title;
 
   /// v1.3.0：从第几秒开始放（AI 总结里点时间跳过来）
@@ -80,7 +81,7 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
   String _err = '';
   bool _loading = true;
 
-  // 在线预览才有
+  // 在线看才有
   List<VideoPart> _pages = const [];
   int _cid = 0;
   PreviewSrc? _src;
@@ -92,6 +93,9 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
       : (widget.title.isEmpty ? fileName(widget.path) : widget.title);
 
   bool _firstOpen = true;
+  late int _startAt = widget.start; // 第一次打开从第几秒放
+  bool _resumed = false; // 接着上次看到的地方放
+  int _run = 0; // 第几次去取地址：连着换分P时，慢的那次到了也不许顶掉后来的
   bool _endSent = false; // 「播完这一个就停」只报一次
   bool _lessonChecked = false; // v1.5：看到九成时问一次要不要出课后小结
   bool _lessonAsk = false;
@@ -144,7 +148,8 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
         'title': v.title,
         'upName': v.upName,
         'cid': _cid,
-        'sec': _c?.value.position.inSeconds ?? 0,
+        // 没打开成功就留着原来的进度
+        'sec': _c?.value.position.inSeconds ?? _startAt,
       });
     }
     _hintT?.cancel();
@@ -158,7 +163,21 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
     super.dispose();
   }
 
+  /// 播放页只记着最后看的那一个：又点开它，就接着放
+  void _resume(VideoItem v) {
+    if (widget.cid > 0 || widget.start > 0 || v.cids.isNotEmpty) return;
+    final l = lastPlay();
+    if (l == null || v.bvid.isEmpty || l['bvid'] != v.bvid) return;
+    final cid = toInt(l['cid']);
+    if (!_pages.any((p) => p.cid == cid)) return;
+    _cid = cid;
+    _startAt = toInt(l['sec']);
+    _resumed = _startAt > 0;
+  }
+
   Future<void> _start() async {
+    final run = ++_run;
+    bool gone() => !mounted || run != _run;
     try {
       if (_online) {
         final v = widget.video!;
@@ -167,15 +186,18 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
             bvid: v.bvid,
             aid: v.bvid.isEmpty ? v.aid : 0,
           );
+          if (gone()) return;
           _pages = d.pages;
           _cid = widget.cid > 0
               ? widget.cid
               : v.cids.isNotEmpty
               ? v.cids.first
               : (_pages.isEmpty ? 0 : _pages.first.cid);
+          _resume(v);
         }
         if (_cid == 0) throw ApiError(-1, '没拿到分P信息');
         final src = await BiliApi.I.previewSrc(v.bvid, _cid, qn: _qn);
+        if (gone()) return;
         _src = src;
         _qn = src.qn;
         Object? last;
@@ -186,9 +208,11 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
                 Uri.parse(u),
                 httpHeaders: BiliApi.playHeaders(v.bvid),
               ),
+              gone,
             );
             return;
           } catch (e) {
+            if (gone()) return;
             last = e; // 主地址不行换备用
           }
         }
@@ -200,7 +224,8 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
               headers: BiliApi.playHeaders(v.bvid),
               ext: 'mp4',
             );
-            await _open(VideoPlayerController.networkUrl(u));
+            if (gone()) return;
+            await _open(VideoPlayerController.networkUrl(u), gone);
             return;
           } catch (e) {
             last = e;
@@ -209,12 +234,13 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
         throw last ?? ApiError(-1, '没有能放的地址');
       } else {
         if (!await File(widget.path).exists()) throw ApiError(-1, '文件已经不在了');
-        if (Plat.ios) return await _openIos();
-        await _open(VideoPlayerController.file(File(widget.path)));
+        if (Plat.ios) return await _openIos(gone);
+        await _open(VideoPlayerController.file(File(widget.path)), gone);
       }
     } on ApiError catch (e) {
-      _fail(e.message);
+      if (!gone()) _fail(_online ? _why(e) : e.message);
     } catch (e) {
+      if (gone()) return;
       _fail(
         _online
             ? '放不了：${friendly(e)}\n（先下载好的话，没网也能看）'
@@ -223,39 +249,75 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
     }
   }
 
+  /// B站 自己的说法（「啥都木有」）看不明白，换成人话
+  String _why(ApiError e) => e.isRiskControl
+      ? '被 B站 风控了（${e.code}），过一会儿再试'
+      : switch (e.code) {
+          -101 => '这个视频要登录才能看',
+          -404 || 62002 || 62012 => '这个视频看不了：可能已删除、下架或设了仅自己可见',
+          -403 || -10403 => '这个视频你的账号看不了：可能要大会员、要付费或有地区限制',
+          _ => e.message,
+        };
+
   /// iPhone：MKV、FLV 先换成 MP4，HEVC 标错的改好；还是打不开就重新封装一次再试
-  Future<void> _openIos() async {
+  Future<void> _openIos(bool Function() gone) async {
     final f = await IosPlayable.video(widget.path);
+    if (gone()) return;
     try {
-      await _open(VideoPlayerController.file(File(f)));
+      await _open(VideoPlayerController.file(File(f)), gone);
     } catch (_) {
       if (f != widget.path) rethrow;
       final again = await IosPlayable.video(widget.path, force: true);
-      await _open(VideoPlayerController.file(File(again)));
+      if (gone()) return;
+      await _open(VideoPlayerController.file(File(again)), gone);
     }
   }
 
-  Future<void> _open(VideoPlayerController c) async {
+  /// [gone]：打开到一半人已经退出去、或者换了别的分P，就别再出声
+  Future<void> _open(VideoPlayerController c, bool Function() gone) async {
     final old = _c;
     final pos = old?.value.position;
-    await c.initialize();
-    if (pos != null && pos > Duration.zero) {
-      await c.seekTo(pos);
-    } else if (_firstOpen && widget.start > 0) {
-      await c.seekTo(Duration(seconds: widget.start));
+    try {
+      await c.initialize();
+      if (gone()) {
+        await c.dispose();
+        return;
+      }
+      if (pos != null && pos > Duration.zero) {
+        await c.seekTo(pos);
+      } else if (_firstOpen && _startAt > 0) {
+        final at = Duration(seconds: _startAt);
+        // 上次已经看到最后了，这次从头来
+        if (_resumed && at > c.value.duration - const Duration(seconds: 15)) {
+          _resumed = false;
+        } else {
+          await c.seekTo(at);
+        }
+      }
+      // 正在听的歌先停，不然两边一起响
+      if (AudioHub.I.active && AudioHub.I.player.playing) {
+        unawaited(AudioHub.I.player.pause());
+      }
+      c.addListener(_onTick);
+      await c.play();
+    } catch (_) {
+      c.removeListener(_onTick);
+      c.dispose().ignore(); // 没建起来的播放器，收拾它可能一直等不到头，别等
+      rethrow;
     }
-    _firstOpen = false;
-    c.addListener(_onTick);
-    await c.play();
-    if (!mounted) {
+    if (gone()) {
+      c.removeListener(_onTick);
       await c.dispose();
       return;
     }
+    final resumed = _firstOpen && _resumed;
+    _firstOpen = false;
     setState(() {
       _c = c;
       _loading = false;
       _err = '';
     });
+    if (resumed) _say('接着上次的 ${mmss(_startAt)} 放');
     // 电脑版：键盘播放键管这个视频
     DeskMedia.I.video(
       c,
@@ -429,6 +491,7 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
 
   void _fail(String m) {
     if (mounted) {
+      _c?.pause(); // 换清晰度没换成：旧的那份别在后面接着响
       setState(() {
         _err = m;
         _loading = false;
@@ -521,9 +584,12 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
   Future<void> _reload({int? qn, int? cid}) async {
     setState(() {
       _loading = true;
+      _err = '';
       if (qn != null) _qn = qn;
       if (cid != null) {
         _cid = cid;
+        _startAt = 0;
+        _resumed = false;
         _subs = null; // v1.5：换了分P，字幕重新读
         _c?.removeListener(_onTick);
         _lessonChecked = false;
@@ -546,10 +612,41 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
   Future<void> _download() async {
     final v = widget.video!;
     final n = await downloadFlow(context, [
-      _pages.length > 1 ? v.withCids([_cid]) : v,
+      _pages.length > 1 && _cid > 0 ? v.withCids([_cid]) : v,
     ]);
     if (n == null || !mounted) return;
     toast(context, '已加入 $n 个下载任务');
+  }
+
+  /// 正在看的这一P（多P 的加歌单、只听声音都按它来）
+  VideoItem get _now {
+    final v = widget.video!;
+    return _cid > 0 ? v.withCids([_cid]) : v;
+  }
+
+  Future<void> _toPlaylist() async {
+    final s = await songOfVideo(context, _now);
+    if (s != null && mounted) await addToPlaylistSheet(context, [s]);
+  }
+
+  Future<void> _listen() async {
+    await _c?.pause();
+    if (mounted) await listenOnline(context, _now);
+  }
+
+  /// 长按视频的那份菜单。挑了别的事先停着；只是看一眼就关掉的，接着放
+  Future<void> _more() async {
+    final c = _c;
+    final was = c != null && c.value.isPlaying;
+    if (was) await c.pause();
+    if (!mounted) return;
+    final did = await videoMenu(
+      context,
+      _now,
+      AiAgent.I.userMid,
+      inPlayer: true,
+    );
+    if (was && !did && mounted && identical(c, _c)) await c.play();
   }
 
   Future<void> _fullscreen() async {
@@ -844,6 +941,13 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
                 label: '清晰度',
                 onTap: () => _pickQn(context, src),
               ),
+            if (_online)
+              VideoTool(
+                icon: Icons.playlist_add_rounded,
+                label: '加歌单',
+                tooltip: '加到歌单',
+                onTap: _toPlaylist,
+              ),
             ListenableBuilder(
               listenable: SleepTimer.I,
               builder: (context, _) {
@@ -965,12 +1069,25 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
           ),
       children: [
         Padding(
-          padding: side,
-          child: Text(
-            _title,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            style: Ty.card(context),
+          padding: EdgeInsets.only(left: Sp.page, right: _online ? 4 : Sp.page),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  _title,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: Ty.card(context),
+                ),
+              ),
+              if (_online)
+                IconButton(
+                  tooltip: '更多',
+                  icon: const Icon(Icons.more_vert_rounded),
+                  onPressed: _more,
+                ),
+            ],
           ),
         ),
         Padding(
@@ -979,13 +1096,43 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
             _online
                 ? [
                     if (widget.video!.upName.isNotEmpty) widget.video!.upName,
-                    '在线预览${src == null ? '' : ' ${qnLabel(src.qn)}'}',
+                    '在线看${src == null ? '' : ' ${qnLabel(src.qn)}'}',
                     if (_pages.length > 1) '共 ${_pages.length} P',
                   ].join(' · ')
                 : '手机里的视频',
             style: Ty.sub(context),
           ),
         ),
+        // 下载放在最上面：点进来看着喜欢就能下，不用往下翻
+        if (_online)
+          Padding(
+            padding: side + const EdgeInsets.only(bottom: 14),
+            child: Row(
+              children: [
+                Expanded(
+                  child: MzButton(
+                    _pages.length > 1 ? '下载这一P' : '下载',
+                    icon: Icons.download_rounded,
+                    wide: true,
+                    onTap: _download,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                    ),
+                    icon: const Icon(Icons.headphones_rounded, size: 20),
+                    label: FittedBox(
+                      child: Text(CatFood.cat ? '只听声音喵' : '只听声音'),
+                    ),
+                    onPressed: _listen,
+                  ),
+                ),
+              ],
+            ),
+          ),
         _toolRow(context, c, src),
         if (_online && _lessonAsk)
           Padding(
@@ -1139,55 +1286,8 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
           ),
         if (_online) ...[
           Padding(
-            padding: side + const EdgeInsets.only(top: 18),
-            child: Row(
-              children: [
-                Expanded(
-                  child: MzButton(
-                    _pages.length > 1 ? '下载这一P' : '下载',
-                    icon: Icons.download_rounded,
-                    wide: true,
-                    onTap: _download,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 48),
-                    ),
-                    icon: const Icon(Icons.headphones_rounded, size: 20),
-                    label: FittedBox(
-                      child: Text(CatFood.cat ? '只听声音喵' : '只听声音'),
-                    ),
-                    onPressed: () async {
-                      await _c?.pause();
-                      final v = widget.video!;
-                      try {
-                        await AudioHub.I.play([
-                          AudioEntry(
-                            id: '${v.bvid}_$_cid',
-                            title: v.title,
-                            artist: v.upName,
-                            cover: v.cover,
-                            bvid: v.bvid,
-                            cid: _cid,
-                          ),
-                        ]);
-                        if (context.mounted) openAudioPage(context);
-                      } catch (e) {
-                        if (context.mounted)
-                          toast(context, '放不了：${friendly(e)}');
-                      }
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: side + const EdgeInsets.only(top: 10),
-            child: Text('预览用的是网页小窗那档画质；正式下载按设置里的清晰度来。', style: Ty.sub(context)),
+            padding: side + const EdgeInsets.only(top: 16),
+            child: Text('在线看用的是网页小窗那档画质；下载按设置里的清晰度来。', style: Ty.sub(context)),
           ),
           if (_pages.length > 1) ...[
             MzSection(

@@ -2107,7 +2107,7 @@ class BiliApi {
     final durl = ((data['durl'] as List?) ?? const [])
         .whereType<Map>()
         .toList();
-    if (durl.isEmpty) throw ApiError(-1, '这个视频没有能直接预览的地址');
+    if (durl.isEmpty) throw ApiError(-1, '这个视频在线放不了：可能要付费，或者是番剧');
     final first = durl.first;
     final urls = [
       '${first['url'] ?? ''}',
