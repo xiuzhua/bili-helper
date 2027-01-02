@@ -198,6 +198,16 @@ class CardGridDelegate extends SliverGridDelegate {
 Widget capText(Widget child, {double max = 1.3}) =>
     MediaQuery.withClampedTextScaling(maxScaleFactor: max, child: child);
 
+/// 短标签（「我的主页」「把视频当歌听」）：一行放不下时整行缩小一点，不截成「…」。
+/// 只给写死的短字用；视频标题这种长短没准的还是截断
+Widget fitText(Widget text, {Alignment at = Alignment.centerLeft}) =>
+    FittedBox(fit: BoxFit.scaleDown, alignment: at, child: text);
+
+/// 屏幕窄、字又调得很大：一行里放不下几个字，该用短一点的说法
+bool tightText(BuildContext context) =>
+    MediaQuery.sizeOf(context).width <
+    MediaQuery.textScalerOf(context).scale(14) / 14 * 260;
+
 /// 列表页在大窗口里排几列：每列大约 [each] 宽，最多 3 列。字调大了列就少
 int wideCols(BuildContext context, double each, {double max = 1720}) {
   final w = math.min(MediaQuery.sizeOf(context).width, max);

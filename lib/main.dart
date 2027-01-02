@@ -1089,7 +1089,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   ),
                   title: _modeTitle(context),
                   actions: [
-                    if (_guest) _loginButton(),
+                    if (_guest) _loginButton(context),
                     IconButton(
                       tooltip: '新对话',
                       icon: const Icon(Icons.edit_square),
@@ -1161,8 +1161,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                             onLogs: () => setState(() {}),
                             onSearch: _openSearch,
                             onPaste: _pasteOpen,
-                            middle: _modeTitle(context),
-                            extra: [if (_guest) _loginButton()],
+                            middle: _modeTitle(context, head: true),
+                            extra: [
+                              if (_guest) _loginButton(context, head: true),
+                            ],
                           ),
                         ),
                 ),
@@ -1207,10 +1209,22 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
-  Widget _loginButton() => TextButton.icon(
-    onPressed: _login,
-    icon: const Icon(Icons.qr_code_scanner, size: 18),
-    label: const Text('登录'),
+  /// 右上角的「登录」。[head]：压在主页那块毛色页头上，颜色跟页头的字走，
+  /// 不能用主题的强调色（橘字压在橘底上看不见）
+  Widget _loginButton(BuildContext context, {bool head = false}) => capText(
+    TextButton.icon(
+      onPressed: _login,
+      style: head
+          ? TextButton.styleFrom(
+              foregroundColor: headTone(context, context.mz.home).on,
+            )
+          : null,
+      // 小屏又开大字时只留字，不然会把左边的「喵载」挤没
+      icon: tightText(context)
+          ? null
+          : const Icon(Icons.qr_code_scanner, size: 18),
+      label: const Text('登录'),
+    ),
   );
 
   void _openMenu() {
@@ -1475,7 +1489,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     DiscoverTab.searchText.value = t;
   }
 
-  Widget _modeTitle(BuildContext context) {
+  Widget _modeTitle(BuildContext context, {bool head = false}) {
     final cs = Theme.of(context).colorScheme;
     return InkWell(
       borderRadius: BorderRadius.circular(12),
@@ -1497,7 +1511,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               Icon(
                 Icons.expand_more_rounded,
                 size: 20,
-                color: cs.onSurfaceVariant,
+                color: head
+                    ? headTone(context, context.mz.home).on
+                    : cs.onSurfaceVariant,
               ),
             ],
           ),

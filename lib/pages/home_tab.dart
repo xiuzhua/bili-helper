@@ -372,13 +372,14 @@ class _HomeDashboardState extends State<HomeDashboard> {
               Icon(Icons.search_rounded, size: 23, color: cs.onSurface),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  '搜视频，或粘贴 B站 链接',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 15, color: cs.onSurfaceVariant),
+                child: fitText(
+                  Text(
+                    '搜视频，或粘贴 B站 链接',
+                    style: TextStyle(fontSize: 15, color: cs.onSurfaceVariant),
+                  ),
                 ),
               ),
+              const SizedBox(width: 8),
               if (widget.onPaste != null)
                 Tooltip(
                   message: '粘贴并打开',
@@ -653,6 +654,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
         tag: '从这里开始',
         title: Plat.words('挑一个想看的，下到手机里'),
         sub: '粘贴链接，或者去发现页逛逛',
+        subLines: 3,
         icon: Icons.arrow_forward_rounded,
         onTap: () => widget.onTab(2),
       );
@@ -668,6 +670,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     required IconData icon,
     bool live = false,
     double? bar,
+    int subLines = 1,
     VoidCallback? onTap,
   }) {
     final z = context.mz;
@@ -720,11 +723,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
                         const SizedBox(width: 5),
                       ],
                       Expanded(
-                        child: Text(
-                          tag,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Ty.title(context, 14.5, color: cs.primary),
+                        child: fitText(
+                          Text(
+                            tag,
+                            style: Ty.title(context, 14.5, color: cs.primary),
+                          ),
                         ),
                       ),
                     ],
@@ -749,7 +752,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   ],
                   Text(
                     sub,
-                    maxLines: 1,
+                    maxLines: subLines,
                     overflow: TextOverflow.ellipsis,
                     style: Ty.sub(context).copyWith(fontSize: 12),
                   ),
@@ -795,7 +798,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
           ? Text('还没排', style: Ty.title(context, 38, color: Colors.white))
           : _whiteNum(d, context.mz.study, suffix: ' / $t 节'),
       sub: p == null
-          ? '点这里录月考成绩，按弱项排网课'
+          ? '录月考成绩，按弱项排网课'
           : subs.isEmpty
           ? '没挑到网课，点进去看看'
           : subs.entries
@@ -997,15 +1000,15 @@ class _HomeDashboardState extends State<HomeDashboard> {
         children: [
           Icon(icon, size: 25, color: h.on),
           const Spacer(),
-          Text(t, maxLines: 1, style: Ty.title(context, 20, color: h.on)),
-          Text(
-            sub,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 11.5,
-              height: 1.35,
-              color: h.on.withValues(alpha: 0.85),
+          fitText(Text(t, style: Ty.title(context, 20, color: h.on))),
+          fitText(
+            Text(
+              sub,
+              style: TextStyle(
+                fontSize: 11.5,
+                height: 1.35,
+                color: h.on.withValues(alpha: 0.85),
+              ),
             ),
           ),
         ],
@@ -1050,6 +1053,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
       final h = context.mz.music;
       final cur = AudioHub.I.active ? AudioHub.I.current : null;
       final n = Music.I.liked.length;
+      final sub = TextStyle(
+        fontSize: 11.5,
+        height: 1.35,
+        color: h.on.withValues(alpha: 0.85),
+      );
       return MzBlock(
         hue: h,
         radius: 18,
@@ -1058,11 +1066,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
         padding: EdgeInsets.zero,
         child: Stack(
           children: [
-            // 露出半张的唱片
+            // 从右上角露出半张的唱片：停在最下面那行字上头，字就能用满整行
             Positioned(
-              right: -30,
-              top: 8,
-              child: _Vinyl(cover: cur?.cover ?? '', size: 102),
+              right: -28,
+              top: -8,
+              child: _Vinyl(cover: cur?.cover ?? '', size: 96),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 12, 14, 11),
@@ -1075,20 +1083,16 @@ class _HomeDashboardState extends State<HomeDashboard> {
                     Icon(Icons.headphones_rounded, size: 25, color: h.on),
                   const Spacer(),
                   Text('听歌', style: Ty.title(context, 20, color: h.on)),
-                  // 唱片占着右边，字别钻到底下去
-                  Padding(
-                    padding: const EdgeInsets.only(right: 56),
-                    child: Text(
-                      cur?.title ?? (n > 0 ? '$n 首喜欢的' : '把视频当歌听'),
+                  // 歌名长短没准，放不下还是截断；自己写的短字不截
+                  if (cur != null)
+                    Text(
+                      cur.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        height: 1.35,
-                        color: h.on.withValues(alpha: 0.85),
-                      ),
-                    ),
-                  ),
+                      style: sub,
+                    )
+                  else
+                    fitText(Text(n > 0 ? '$n 首喜欢的' : '把视频当歌听', style: sub)),
                 ],
               ),
             ),
@@ -1271,7 +1275,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           FittedBox(fit: BoxFit.scaleDown, child: RollingNum(v, size: 34)),
-          Text(t, maxLines: 1, style: Ty.sub(context)),
+          fitText(Text(t, style: Ty.sub(context))),
         ],
       ),
     );

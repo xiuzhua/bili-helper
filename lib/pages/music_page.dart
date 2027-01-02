@@ -1226,7 +1226,7 @@ class _MusicHomePageState extends State<MusicHomePage> {
             textInputAction: TextInputAction.send,
             onSubmitted: _aiPick,
             decoration: InputDecoration(
-              hintText: '想听什么，跟喵说',
+              hintText: tightText(context) ? '想听什么' : '想听什么，跟喵说',
               filled: true,
               fillColor: context.mz.card,
               contentPadding: const EdgeInsets.symmetric(vertical: 14),

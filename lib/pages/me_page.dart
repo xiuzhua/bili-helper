@@ -331,12 +331,15 @@ class _MePageState extends State<MePage> with BackOnline {
                                         ),
                                       ),
                                       const SizedBox(height: 2),
-                                      Text(
-                                        'LV${nav.level} · UID ${nav.mid}',
-                                        maxLines: 1,
-                                        style: TextStyle(
-                                          color: tone.on.withValues(alpha: 0.8),
-                                          fontSize: 13,
+                                      fitText(
+                                        Text(
+                                          'LV${nav.level} · UID ${nav.mid}',
+                                          style: TextStyle(
+                                            color: tone.on.withValues(
+                                              alpha: 0.8,
+                                            ),
+                                            fontSize: 13,
+                                          ),
                                         ),
                                       ),
                                     ],

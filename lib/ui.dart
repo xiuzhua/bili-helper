@@ -2137,7 +2137,10 @@ class IconTile extends StatelessWidget {
               child: MzIcon(icon, hue: hue ?? Hue(c, c, c), size: 46),
             ),
             const SizedBox(height: 5),
-            Text(label, maxLines: 1, style: const TextStyle(fontSize: 12.5)),
+            fitText(
+              Text(label, style: const TextStyle(fontSize: 12.5)),
+              at: Alignment.center,
+            ),
           ],
         ),
       ),

@@ -307,8 +307,6 @@ class _UpsTabState extends State<UpsTab> {
                       const SizedBox(height: 2),
                       Text(
                         Plat.ios ? '投稿全部下载，一次排进队列' : '全部点赞 / 投币 / 下载，一次排进队列',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 12,
                           color: cs.onSurfaceVariant,

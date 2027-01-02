@@ -587,7 +587,8 @@ class HintBar extends StatelessWidget {
     );
     // 字调得很大时挤不下一行：提示在上，按钮在下
     final tall =
-        actions.isNotEmpty && MediaQuery.textScalerOf(context).scale(10) > 16;
+        actions.isNotEmpty &&
+        (MediaQuery.textScalerOf(context).scale(10) > 16 || tightText(context));
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 2, 8, 2),
       child: tall

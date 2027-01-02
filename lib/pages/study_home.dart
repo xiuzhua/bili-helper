@@ -333,11 +333,12 @@ class _StudyHubCardState extends State<StudyHubCard> {
               children: [
                 MzIcon(i, hue: h, size: 48),
                 const SizedBox(height: 7),
-                Text(
-                  s,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12.5, color: cs.onSurface),
+                fitText(
+                  Text(
+                    s,
+                    style: TextStyle(fontSize: 12.5, color: cs.onSurface),
+                  ),
+                  at: Alignment.center,
                 ),
               ],
             ),

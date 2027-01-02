@@ -317,7 +317,7 @@ class _SettingsPageState extends State<SettingsPage> with _SettingsKit {
         textInputAction: TextInputAction.search,
         onChanged: (v) => setState(() => _query = v.trim()),
         decoration: InputDecoration(
-          hintText: '搜索设置，比如「弹幕」「深色」',
+          hintText: tightText(context) ? '搜设置' : '搜设置，比如「弹幕」',
           prefixIcon: Icon(Icons.search_rounded, color: cs.onSurfaceVariant),
           suffixIcon: _query.isEmpty
               ? null

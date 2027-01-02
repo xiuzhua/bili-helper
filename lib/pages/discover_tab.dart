@@ -284,6 +284,8 @@ class _DiscoverTabState extends State<DiscoverTab> with BackOnline {
                               decoration: InputDecoration(
                                 hintText: _focusOn
                                     ? '搜网课，比如：高中物理 动量守恒'
+                                    : tightText(context)
+                                    ? '搜视频'
                                     : '搜视频、UP、网课',
                                 hintMaxLines: 1,
                                 isDense: true,
