@@ -406,6 +406,7 @@ final aiMoreTools = <AiTool>[
         'type': 'string',
         'enum': [
           'music',
+          'local_music',
           'now_playing',
           'playlist',
           'downloads',
@@ -446,7 +447,7 @@ final aiMoreTools = <AiTool>[
           'whats_new',
         ],
         'description':
-            'music 听歌区 / now_playing 正在听 / playlist 某个歌单（name）/ downloads 已下载 / dl_stats 下载统计 / '
+            'music 听歌区 / local_music 本地歌（扫描本来就有的歌、按文件夹建歌单、导入 m3u 歌单文件）/ now_playing 正在听 / playlist 某个歌单（name）/ downloads 已下载 / dl_stats 下载统计 / '
             'settings 设置 / theme 主题 / ai_settings AI 模型 / voice 语音朗读（文字转语音填在这）/ ai_usage AI 花费 / memory AI 记忆 / backup 备份 / '
             'cache 缓存 / lan 局域网传输 / accounts 切换账号 / update 检查更新 / subs 订阅 / focus 开始专注 / '
             'words 单词卡 / wrong_words 错词本 / gaokao 高考打卡 / lessons 网课笔记 / notebooks 学习笔记本 / '
@@ -758,7 +759,7 @@ class AiMore {
         if (p == null) return '没有叫「$name」的歌单';
         if (!await confirm(
           '删掉歌单「${p.name}」？',
-          '${p.songs.length} 首歌只是从歌单里拿掉，下载的文件不会删',
+          '${p.songs.length} 首歌只是从歌单里拿掉，歌的文件不会删',
         )) {
           return '用户取消了';
         }

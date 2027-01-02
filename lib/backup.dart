@@ -1,7 +1,7 @@
 // v1.3.0：设置备份 / 恢复。导出成一个 JSON 文件，换手机导回去；也可以放到自己的 WebDAV 网盘。
 // 备份「设置」（画质、目录、主题、屏蔽词、订阅的 UP 这些）；v1.7.3 起学习数据也在里面，
 // 导入时和这台手机上的合并，不覆盖（见 study_merge.dart）。
-// 绝不备份登录信息（Cookie 根本不在这里）、AI 的 Key、WebDAV 密码、插件的请求头、日志和下载记录。
+// 绝不备份登录信息（Cookie 根本不在这里）、AI 和语音朗读的 Key、WebDAV 密码、插件的请求头、歌单、日志和下载记录。
 // 思路参考 PiliPlus 的「导入 / 导出设置」和 WebDAV 备份（代码是自己写的）。
 import 'dart:convert';
 import 'dart:typed_data';

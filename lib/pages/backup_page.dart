@@ -89,7 +89,7 @@ class _BackupPageState extends State<BackupPage> {
             Text(
               '设置：画质、目录、主题、屏蔽词、订阅的 UP、AI 模型地址这些，恢复时会换成备份里的。\n'
               '学习数据：错题、单词进度、学习计划、打卡这些，恢复时和这台的合在一起，不会冲掉。错题的照片不在备份里。\n'
-              '不会备份登录信息、AI 的 Key、WebDAV 密码、插件的请求头、日志和下载记录。',
+              '不会备份登录信息、AI 和语音朗读的 Key、WebDAV 密码、插件的请求头、歌单、日志和下载记录。',
               style: TextStyle(color: cs.onSurfaceVariant, height: 1.5),
             ),
             const SizedBox(height: 12),
