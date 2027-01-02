@@ -171,7 +171,11 @@ void main() {
         await _some(t);
         expect(t.takeException(), isNull, reason: '$w × $h');
       }
-      // 翻到后面几张票再转也一样
+      // 翻到后面几张票再转也一样（票在「在线看」下面，矮屏幕要先滚过去）
+      await t.ensureVisible(
+        find.byType(PageView, skipOffstage: false).first,
+      );
+      await _some(t);
       await t.fling(find.byType(PageView).first, const Offset(-200, 0), 900);
       await _some(t);
       for (final (w, h) in [(640.0, 360.0), (360.0, 640.0)]) {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -21,6 +23,7 @@ import 'at_lists_page.dart';
 import 'audio_page.dart' show openAudioPage;
 import 'downloads_page.dart';
 import 'focus_page.dart';
+import 'home_watch.dart';
 import 'study_plan_page.dart';
 import 'login_warn.dart';
 import 'me_page.dart';
@@ -38,8 +41,8 @@ String wanText(int n) {
   return '$n';
 }
 
-/// 主页：一整块毛色页头（问候 + 倒计时）+ 压在下沿的搜索条 + 一叠横票（第一张是「现在」：正在听 / 正在下 / 刚下好的）
-/// + 三块大入口 + 一排小入口 + 巡检、数据、日志
+/// 主页：一整块毛色页头（问候 + 倒计时）+ 压在下沿的搜索条 + 一排在线看的视频
+/// + 一叠横票（第一张是「现在」：正在听 / 正在下 / 刚下好的）+ 三块大入口 + 一排小入口 + 巡检、数据、日志
 class HomeDashboard extends StatefulWidget {
   final NavInfo nav;
   final NavStat? stat;
@@ -90,6 +93,15 @@ class _HomeDashboardState extends State<HomeDashboard> {
   bool _allLogs = false;
 
   NavInfo get nav => widget.nav;
+  int get _mid => nav.isLogin ? nav.mid : 0;
+
+  /// 下拉：更新登录和数据；在线看上次没加载出来的话也再试一次（好好的就不换，留着慢慢看）
+  Future<void> _pull() {
+    if (HomeWatch.I.failed && !HomeWatch.hidden) {
+      unawaited(HomeWatch.I.load(_mid));
+    }
+    return widget.onRefresh();
+  }
 
   @override
   void dispose() {
@@ -167,18 +179,19 @@ class _HomeDashboardState extends State<HomeDashboard> {
         ],
       ),
     );
-    final left0 = [
+    // 在线看放在票上面：小屏幕第一眼也看得到整排封面，放票下面就被底栏挡住了。
+    // 宽屏也让它横着占满一整行，一次能多摆几张；票和下面的才分左右两栏
+    final top = [
       const OfflineBar(margin: EdgeInsets.fromLTRB(16, 12, 16, 0)),
       const LoginWarnBanner(margin: EdgeInsets.fromLTRB(16, 12, 16, 0)),
-      // 宽屏左右两栏，旁边那张票别伸到隔壁去
-      wide ? ClipRect(child: _fan(context)) : _fan(context),
+      HomeWatchRow(mid: _mid, onMore: () => widget.onTab(2)),
     ];
     Widget side(List<Widget> l) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: Sp.page),
       child: _stack(l),
     );
     return RefreshIndicator(
-      onRefresh: widget.onRefresh,
+      onRefresh: _pull,
       edgeOffset: MediaQuery.paddingOf(context).top,
       child: ListView(
         controller: _scroll,
@@ -187,6 +200,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
         ),
         children: [
           head,
+          ...top,
           if (wide)
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -195,7 +209,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      ...left0,
+                      // 左右两栏，旁边那张票别伸到隔壁去
+                      ClipRect(child: _fan(context)),
                       side([
                         const SizedBox(height: 18),
                         _shortcuts(context),
@@ -217,7 +232,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
               ],
             )
           else ...[
-            ...left0,
+            _fan(context),
             side([
               const SizedBox(height: 14),
               _bento(context),
@@ -430,10 +445,12 @@ class _HomeDashboardState extends State<HomeDashboard> {
           // 往上推时票往后退：变小、变淡、慢半拍（视差）
           builder: (context, child) {
             if (calm(context)) return child!;
-            final off = _scroll.hasClients
-                ? _scroll.offset.clamp(0.0, 460.0)
-                : 0.0;
-            final t = ((off - 160) / 300).clamp(0.0, 1.0);
+            final off = _scroll.hasClients ? _scroll.offset : 0.0;
+            // 上面多一排视频，票就低一截，晚一点再开始变
+            final t = ((off - 160 - homeWatchTall(context)) / 300).clamp(
+              0.0,
+              1.0,
+            );
             return Opacity(
               opacity: 1 - 0.55 * t,
               child: Transform.translate(

@@ -33,6 +33,7 @@ import 'ai_usage_page.dart';
 import 'backup_page.dart';
 import 'cache_page.dart';
 import 'guide_page.dart';
+import 'home_watch.dart' show HomeWatch;
 import 'ios_notes_page.dart';
 import 'dev_page.dart';
 import 'subs_page.dart';
@@ -1056,6 +1057,14 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
         () => _push(const ThemePage()),
         keys: '外观 配色 颜色 深色 暗色 夜间 纯黑${Plat.ios ? '' : ' 壁纸取色'}',
         key: const ValueKey('themeEntry'),
+      ),
+      _switch(
+        '主页放「在线看」',
+        '搜索条下面那一排推荐视频，点一下就播。专注时会自己藏起来',
+        HomeWatch.shown,
+        HomeWatch.show,
+        icon: Icons.smart_display_outlined,
+        keys: '主页 首页 推荐 视频 在线',
       ),
     ]),
     SettingGroup('看板娘', [
