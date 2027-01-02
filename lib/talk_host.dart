@@ -361,6 +361,8 @@ class _Droid extends TalkHost {
   @override
   Future<void> sayStop() => _c.invokeMethod('sayStop');
   @override
+  Future<bool> saying() async => await _c.invokeMethod<bool>('saying') ?? false;
+  @override
   bool get canSay => true;
   @override
   bool get canFree => true;

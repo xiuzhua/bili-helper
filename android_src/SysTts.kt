@@ -94,22 +94,32 @@ object SysTts {
     private val saying = java.util.concurrent.Executors.newSingleThreadExecutor()
     @Volatile private var round = 0
 
+    /** 排着队、还没交给引擎的几句 */
+    private val queued = java.util.concurrent.atomic.AtomicInteger()
+
+    /** 陪刷：还在念（或者还排着）没有 */
+    fun busy(): Boolean = queued.get() > 0 || try { tts?.isSpeaking == true } catch (_: Throwable) { false }
+
     /** 陪刷：直接念出来，一句接一句 */
     fun say(ctx: Context, text: String) {
         if (text.isBlank()) return
         val app = ctx.applicationContext
         val r = round
+        queued.incrementAndGet()
         saying.execute {
-            val t = engine(app) ?: return@execute
-            if (r != round) return@execute // 等引擎的工夫已经喊停了
             try {
+                val t = engine(app) ?: return@execute
+                if (r != round) return@execute // 等引擎的工夫已经喊停了
                 if (t.isLanguageAvailable(Locale.SIMPLIFIED_CHINESE) >= TextToSpeech.LANG_AVAILABLE) {
                     t.setLanguage(Locale.SIMPLIFIED_CHINESE)
                 }
                 t.setSpeechRate(1.05f)
                 t.setPitch(1f)
                 t.speak(text, TextToSpeech.QUEUE_ADD, Bundle(), "say_" + System.nanoTime())
-            } catch (_: Throwable) {}
+            } catch (_: Throwable) {
+            } finally {
+                queued.decrementAndGet()
+            }
         }
     }
 

@@ -12,6 +12,7 @@ import '../ai_daily.dart';
 import '../ai_home.dart';
 import '../ai_img.dart';
 import '../ai_next.dart';
+import '../aloud.dart';
 import '../batch.dart';
 import '../mcp.dart';
 import '../plat.dart';
@@ -22,10 +23,12 @@ import '../widgets.dart';
 import '../md_view.dart';
 import 'dsh_page.dart';
 import '../catfood.dart';
+import '../voice_out.dart';
 import '../adapt.dart';
 import 'chat_parts.dart';
 import 'daily_sheet.dart';
 import 'study_kit.dart';
+import 'voice_page.dart';
 import '../desk_keys.dart';
 
 /// AI 模式的主页：Claude 手机端那样的对话页（消息流 + 底部输入框）
@@ -59,6 +62,9 @@ class _AiChatViewState extends State<AiChatView> with WidgetsBindingObserver {
     _scroll.addListener(_onScroll);
     WidgetsBinding.instance.addObserver(this);
     AiIdeas.I.ensure();
+    _chat = AiAgent.I.cur;
+    AiAgent.I.addListener(_onAgent);
+    Aloud.I.onFail = _onMute;
   }
 
   @override
@@ -68,21 +74,120 @@ class _AiChatViewState extends State<AiChatView> with WidgetsBindingObserver {
     final on = TickerMode.valuesOf(context).enabled;
     if (on == _shown) return;
     _shown = on;
-    if (on) unawaited(_daily());
+    if (on) {
+      unawaited(_daily());
+    } else {
+      // 在画界面的时候不能通知别人重画，等这一帧画完
+      WidgetsBinding.instance.addPostFrameCallback((_) => Aloud.I.stop());
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
     _front = s == AppLifecycleState.resumed;
     if (_front) unawaited(_daily());
+    if (s == AppLifecycleState.paused) Aloud.I.stop();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    AiAgent.I.removeListener(_onAgent);
+    if (Aloud.I.onFail == _onMute) Aloud.I.onFail = null;
+    // 正在拆页面，同上
+    WidgetsBinding.instance.addPostFrameCallback((_) => Aloud.I.stop());
     _scroll.dispose();
     super.dispose();
   }
+
+  // ---------------- 念出来 ----------------
+
+  AiChat? _chat;
+  AiRun? _heardRun;
+
+  void _onAgent() {
+    final ag = AiAgent.I, a = Aloud.I;
+    final c = ag.cur, r = ag.runs[c];
+    // 换了个对话：上一个别念了
+    if (c != _chat) {
+      _chat = c;
+      a.stop();
+    }
+    if (c == null || r == null || r == _heardRun) return;
+    // 刚发出去、还没开始回：上一句闭嘴，开着自动念就跟着这一轮
+    _heardRun = r;
+    a.stop();
+    if (_shown && a.auto && c.msgs.isNotEmpty && c.msgs.last.role == 'user') {
+      unawaited(a.follow(c, r));
+    }
+  }
+
+  void _onMute(String why) {
+    if (mounted) toast(context, '没念出来：$why');
+  }
+
+  Future<void> _say(AiMsg m) async {
+    final a = Aloud.I;
+    if (a.reading(m)) return a.stop();
+    if (await a.say(m, m.text) || !mounted) return;
+    await _needVoice();
+  }
+
+  /// 还没有能念的：带去填。返回 true = 填好了
+  Future<bool> _needVoice() async {
+    toast(
+      context,
+      Plat.desktop
+          ? '电脑没有自带的朗读，填一个语音模型就能念了'
+          : '${Plat.words('这台手机')}没有能用的朗读，填一个语音模型就能念了',
+    );
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => const VoicePage()),
+    );
+    return VoiceOut.ready;
+  }
+
+  Future<void> _flipAuto() async {
+    final a = Aloud.I;
+    if (a.auto) {
+      await a.setAuto(false);
+      if (mounted) toast(context, '不自动念了。想听哪句，点它下面的喇叭');
+      return;
+    }
+    final sys = await Aloud.pick();
+    if (!mounted) return;
+    if (sys == null && !await _needVoice()) return;
+    await a.setAuto(true);
+    if (!mounted) return;
+    toast(
+      context,
+      VoiceOut.ready
+          ? '以后回答边写边念，用的是 ${VoiceOut.label}'
+          : '以后回答边写边念，用的是${Plat.ios ? '系统' : '手机'}自带的声音',
+    );
+  }
+
+  /// 输入框里的小喇叭：自动念开没开
+  Widget _autoSay(BuildContext context) => ListenableBuilder(
+    listenable: Aloud.I,
+    builder: (context, _) {
+      final on = Aloud.I.auto;
+      final cs = Theme.of(context).colorScheme;
+      return IconButton(
+        key: const ValueKey('autoSay'),
+        tooltip: on ? '自动念开着，点一下关掉' : '回答自动念出来',
+        isSelected: on,
+        visualDensity: VisualDensity.compact,
+        icon: Icon(
+          on ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+          size: 20,
+          color: on ? cs.primary : cs.onSurfaceVariant,
+        ),
+        onPressed: _flipAuto,
+      );
+    },
+  );
 
   // ---------------- 隔天推荐 ----------------
 
@@ -260,7 +365,11 @@ class _AiChatViewState extends State<AiChatView> with WidgetsBindingObserver {
                 onTag: () => _modelSheet(context),
                 onPlus: widget.onPlus,
                 busy: ag.busy,
-                onStop: ag.stop,
+                extra: _autoSay(context),
+                onStop: () {
+                  Aloud.I.stop();
+                  ag.stop();
+                },
                 sendAction: TextInputAction.newline,
                 onSubmit: _send,
               ),
@@ -829,9 +938,14 @@ class _AiChatViewState extends State<AiChatView> with WidgetsBindingObserver {
                   child: _catMd(m.text),
                 ),
                 if (last)
-                  AnswerActions(
-                    text: plain,
-                    onMore: () => copyMenu(context, plain),
+                  ListenableBuilder(
+                    listenable: Aloud.I,
+                    builder: (context, _) => AnswerActions(
+                      text: plain,
+                      saying: Aloud.I.reading(m),
+                      onSay: () => _say(m),
+                      onMore: () => copyMenu(context, plain),
+                    ),
                   ),
               ],
             ),
@@ -1187,11 +1301,6 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
   );
   late final _fast = TextEditingController(text: _c.fastModel);
   late final _asr = TextEditingController(text: Store.I.str('aiAsrModel', ''));
-  // v1.5：语音合成（复习音频用）
-  late final _tts = TextEditingController(text: Store.I.str('aiTtsModel', ''));
-  late final _ttsVoice = TextEditingController(
-    text: Store.I.str('aiTtsVoice', ''),
-  );
   late final _base = TextEditingController(text: _c.base);
   late final _key = TextEditingController(text: _c.key);
   late final _model = TextEditingController(text: _c.model);
@@ -1264,8 +1373,6 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
     _pull();
     await _c.save();
     await Store.I.setStr('aiAsrModel', _asr.text.trim());
-    await Store.I.setStr('aiTtsModel', _tts.text.trim());
-    await Store.I.setStr('aiTtsVoice', _ttsVoice.text.trim());
     if (!mounted) return;
     Navigator.pop(context, true);
   }
@@ -1426,31 +1533,30 @@ class _AiSettingsPageState extends State<AiSettingsPage> {
                 helper: '没字幕的视频先用它把声音转成文字，再做总结、笔记、测验',
               ),
             ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: TextField(
-                    controller: _tts,
-                    decoration: dec(
-                      azure ? '语音合成的部署名（可空）' : '语音合成模型（可空）',
-                      hint: 'tts-1',
-                      helper: '把网课笔记读成复习音频用',
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 2,
-                  child: TextField(
-                    controller: _ttsVoice,
-                    decoration: dec('声音', hint: 'alloy'),
-                  ),
-                ),
-              ],
-            ),
           ],
+          const SizedBox(height: 12),
+          // 声音单独一页：能用别家的，也能跟上面用同一个 Key
+          MzGroup(
+            margin: EdgeInsets.zero,
+            children: [
+              MzRow(
+                key: const ValueKey('aiVoice'),
+                icon: Icons.record_voice_over_rounded,
+                hue: context.mz.ai,
+                title: '语音朗读（文字转语音）',
+                sub: VoiceOut.ready
+                    ? '现在用：${VoiceOut.label}'
+                    : '还没填。填了就能把回答念出来，不用实时语音模型',
+                onTap: () async {
+                  await Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(builder: (_) => const VoicePage()),
+                  );
+                  if (mounted) setState(() {});
+                },
+              ),
+            ],
+          ),
           const SizedBox(height: 18),
           Row(
             children: [

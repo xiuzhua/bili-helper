@@ -47,7 +47,9 @@ import 'notebook_page.dart';
 import '../adapt.dart';
 import '../desk_keys.dart';
 import '../talk_host.dart';
+import '../voice_out.dart';
 import 'talk_page.dart';
+import 'voice_page.dart';
 
 // v1.6.0：设置从一长页拆成「设置中心」：顶上搜索框 + 7 个分类，各分类一页。
 // 结构参考 Seal（设置首页按类别分组，点进二级页）。侧栏、主页都没动。
@@ -1137,6 +1139,16 @@ mixin _SettingsKit<T extends StatefulWidget> on State<T> {
             : '未配置：填上 OpenAI 兼容 / Azure / Anthropic 的地址和 Key 就能用对话操控',
         () => _push(const AiSettingsPage()),
         keys: 'Key 密钥 DeepSeek Claude OpenAI Dsh 插件库',
+      ),
+      _link(
+        Icons.record_voice_over_outlined,
+        '语音朗读',
+        VoiceOut.ready
+            ? '把 AI 的回答念出来，现在用 ${VoiceOut.label}'
+            : '把 AI 的回答念出来。有文字转语音的模型就能用，不用实时语音模型',
+        () => _push(const VoicePage()),
+        keys: '语音 朗读 念 读出来 文字转语音 TTS 语音合成 声音 音色 试听 复习音频',
+        key: const ValueKey('voiceEntry'),
       ),
       // 苹果不许 App 浮在别的 App 上面
       if (!Plat.ios)

@@ -413,6 +413,7 @@ final aiMoreTools = <AiTool>[
           'settings',
           'theme',
           'ai_settings',
+          'voice',
           'ai_usage',
           'memory',
           'backup',
@@ -446,7 +447,7 @@ final aiMoreTools = <AiTool>[
         ],
         'description':
             'music 听歌区 / now_playing 正在听 / playlist 某个歌单（name）/ downloads 已下载 / dl_stats 下载统计 / '
-            'settings 设置 / theme 主题 / ai_settings AI 模型 / ai_usage AI 花费 / memory AI 记忆 / backup 备份 / '
+            'settings 设置 / theme 主题 / ai_settings AI 模型 / voice 语音朗读（文字转语音填在这）/ ai_usage AI 花费 / memory AI 记忆 / backup 备份 / '
             'cache 缓存 / lan 局域网传输 / accounts 切换账号 / update 检查更新 / subs 订阅 / focus 开始专注 / '
             'words 单词卡 / wrong_words 错词本 / gaokao 高考打卡 / lessons 网课笔记 / notebooks 学习笔记本 / '
             'wrong_book 错题本（先看今天该复习的）/ diagnosis 错题考点诊断 / plan 明天预告（App 自动做的事）/ '

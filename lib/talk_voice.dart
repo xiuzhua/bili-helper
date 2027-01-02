@@ -104,6 +104,9 @@ abstract class Ear {
   /// 说完了
   Future<void> finish();
 
+  /// 听到过人声没有。手机自带的听写没人说话会自己收，当成听到了
+  bool get heard => true;
+
   static Future<Ear?> pick(TalkHost h) async {
     final c = TalkCfg.ear;
     switch (TalkCfg.way) {
@@ -151,6 +154,9 @@ class CloudEar extends Ear {
   final _buf = BytesBuilder(copy: false);
   final _done = Completer<void>();
   bool _spoke = false;
+
+  @override
+  bool get heard => _spoke;
 
   @override
   Future<String> start({

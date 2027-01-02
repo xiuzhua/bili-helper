@@ -408,15 +408,22 @@ class _TalkPanelState extends State<TalkPanel>
       },
       child: Material(
         type: MaterialType.transparency,
-        child: Column(
-          children: [
-            _head(context, v),
-            if (v.auto) _autoBar(context, v),
-            if (_more) _switches(context, v),
-            Expanded(child: _body(context, v)),
-            if (v.shot && !v.auto) _shotBar(context),
-            _foot(context, v),
-          ],
+        child: LayoutBuilder(
+          builder: (context, box) => Column(
+            children: [
+              _head(context, v),
+              if (v.auto) _autoBar(context, v),
+              if (_more)
+                // 窗口拖得很小时，几排开关不能把聊天挤没了
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: box.maxHeight * 0.34),
+                  child: SingleChildScrollView(child: _switches(context, v)),
+                ),
+              Expanded(child: _body(context, v)),
+              if (v.shot && !v.auto) _shotBar(context),
+              _foot(context, v),
+            ],
+          ),
         ),
       ),
     );
@@ -530,7 +537,7 @@ class _TalkPanelState extends State<TalkPanel>
           onTap: () => widget.onAct('live', false),
         ),
         MzChip(
-          '语音模型',
+          '实时通话',
           icon: Icons.graphic_eq_rounded,
           on: v.live,
           onTap: () => widget.onAct('live', true),
@@ -542,13 +549,22 @@ class _TalkPanelState extends State<TalkPanel>
             on: v.hands,
             onTap: () => widget.onAct('hands', !v.hands),
           )
-        else if (!v.live && v.canSay)
+        // 还没有能念的也摆着：点了会说去哪儿填
+        else if (!v.live) ...[
           MzChip(
             '念出来',
             icon: Icons.volume_up_rounded,
-            on: v.say,
-            onTap: () => widget.onAct('say', !v.say),
+            on: v.say && v.canSay,
+            onTap: () => widget.onAct('say', !(v.say && v.canSay)),
           ),
+          if (v.canSay)
+            MzChip(
+              '接着听',
+              icon: Icons.hearing_rounded,
+              on: v.loop,
+              onTap: () => widget.onAct('loop', !v.loop),
+            ),
+        ],
         if (v.autoOk && !v.auto)
           MzChip(
             '自动看',
@@ -882,7 +898,7 @@ class _TalkPanelState extends State<TalkPanel>
           else
             _round(
               v.live ? Icons.graphic_eq_rounded : Icons.mic_rounded,
-              v.live ? '跟语音模型说话' : '说话',
+              v.live ? '跟实时语音模型说话' : '说话',
               () {
                 HapticFeedback.lightImpact();
                 widget.onAct('mic');
@@ -962,6 +978,8 @@ class _TalkPanelState extends State<TalkPanel>
                   ? v.draft
                   : free
                   ? '麦克风一直开着，直接说就行'
+                  : v.loop && !v.live
+                  ? '接着说，我听着。不聊了点叉'
                   : '在听你说，说完点一下',
               maxLines: 3,
               overflow: TextOverflow.ellipsis,

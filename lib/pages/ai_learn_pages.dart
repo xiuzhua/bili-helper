@@ -31,7 +31,9 @@ import 'player_page.dart';
 import 'study_page.dart';
 import '../adapt.dart';
 import 'study_kit.dart';
+import 'voice_page.dart';
 import '../plat.dart';
+import '../voice_out.dart';
 
 void _push(BuildContext c, Widget w) =>
     Navigator.push(c, MaterialPageRoute(builder: (_) => w));
@@ -1442,7 +1444,7 @@ class _ReviewAudioPageState extends State<ReviewAudioPage> {
     final sysTts = ReviewAudio.useSystem;
     final sysOk = _sys?.$1 ?? false;
     final ready =
-        AiConfig.current.ready && (sysTts ? sysOk : Tts.model.isNotEmpty);
+        AiConfig.current.ready && (sysTts ? sysOk : VoiceOut.ready);
     final pls = Music.I.playlists;
     final only = widget.only;
     return Scaffold(
@@ -1493,10 +1495,27 @@ class _ReviewAudioPageState extends State<ReviewAudioPage> {
                       : _sys!.$2
                       ? '用手机自带的朗读：不花钱，声音没 AI 的自然。'
                       : '手机自带的朗读引擎好像不带中文，读出来可能不对。可以在系统设置「文字转语音」里换引擎。')
-                : Tts.model.isEmpty
-                ? '还没设语音合成模型：在 AI 设置里填「语音合成模型」（比如 tts-1）。你的 AI 服务要支持 /audio/speech。'
-                : '用你 AI 服务的语音合成（${Tts.model}），声音更自然，会花一点额度。',
+                : !VoiceOut.ready
+                ? '还没填语音模型。点下面的「语音朗读」填一个文字转语音的，通义、硅基流动这些都行。'
+                : '用你填的语音模型（${VoiceOut.label}），声音更自然，会花一点额度。',
           ),
+          if (!sysTts)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () async {
+                        await Navigator.push<void>(
+                          context,
+                          MaterialPageRoute(builder: (_) => const VoicePage()),
+                        );
+                        if (mounted) setState(() {});
+                      },
+                icon: const Icon(Icons.record_voice_over_rounded, size: 18),
+                label: const Text('语音朗读'),
+              ),
+            ),
           if (sysTts && sysOk)
             Row(
               children: [

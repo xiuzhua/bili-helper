@@ -2,7 +2,8 @@
 //
 // 分工：
 //  - 这里（Talk）管聊天本身：记着说过的话、拼给模型的内容、边想边吐字、停下、存记录
-//  - talk_voice.dart 管声音：听写、语音模型
+//  - talk_voice.dart 管声音：听写、实时语音模型
+//  - speaker.dart 把回的字一句句念出来（文字转语音模型，不用实时那种）
 //  - talk_host.dart 管这台机器能做什么：安卓靠悬浮窗服务，电脑靠置顶小窗
 //  - pages/talk_panel.dart 是看得见的小球和面板，只认 [TalkVm]，不碰别的
 //
@@ -21,15 +22,18 @@ import 'package:flutter/foundation.dart';
 import 'ai.dart';
 import 'ai_next.dart';
 import 'ai_usage.dart';
+import 'aloud.dart';
 import 'api.dart' show ApiError, friendly;
 import 'catfood.dart';
 import 'oops.dart';
 import 'plat.dart';
 import 'secret_screen.dart';
+import 'speaker.dart';
 import 'store.dart';
 import 'talk_cfg.dart';
 import 'talk_voice.dart';
 import 'talk_watch.dart';
+import 'voice_out.dart';
 
 /// 现在在干什么
 enum TalkPhase {
@@ -115,6 +119,9 @@ class TalkVm {
   /// 回的话读出来
   final bool say;
 
+  /// 念完自己接着听
+  final bool loop;
+
   /// 还记着刚才那一眼
   final bool shot;
 
@@ -149,6 +156,7 @@ class TalkVm {
     this.hands = false,
     this.mic = false,
     this.say = false,
+    this.loop = false,
     this.shot = false,
     this.tok = 0,
     this.cant = '',
@@ -186,6 +194,7 @@ class TalkVm {
     hands: hands,
     mic: mic,
     say: say,
+    loop: loop,
     shot: shot,
     tok: tok,
     cant: cant,
@@ -213,6 +222,7 @@ class TalkVm {
     'hands': hands,
     'mic': mic,
     'say': say,
+    if (loop) 'lp': true,
     'shot': shot,
     'tok': tok,
     'cant': cant,
@@ -243,6 +253,7 @@ class TalkVm {
     hands: j['hands'] == true,
     mic: j['mic'] == true,
     say: j['say'] == true,
+    loop: j['lp'] == true,
     shot: j['shot'] == true,
     tok: (j['tok'] as num?)?.toInt() ?? 0,
     cant: '${j['cant'] ?? ''}',
@@ -339,6 +350,11 @@ abstract class TalkHost {
   /// 用系统的声音读一句
   Future<void> say(String text) async {}
   Future<void> sayStop() async {}
+
+  /// 系统的声音还在念没有
+  Future<bool> saying() async => false;
+
+  /// 有没有系统自带的朗读。没有的话要填语音模型才能念
   bool get canSay => false;
 
   /// 能一直开着麦克风聊（有回声消除）
@@ -424,6 +440,7 @@ class Talk extends ChangeNotifier {
     hands: TalkCfg.hands,
     mic: phase == TalkPhase.hearing || (_live?.talking ?? false),
     say: TalkCfg.say,
+    loop: TalkCfg.loop,
     shot: shotAlive,
     tok: _tokNow,
     cant: AiConfig.current.ready || TalkCfg.live
@@ -431,7 +448,7 @@ class Talk extends ChangeNotifier {
         : '${AiConfig.notReadyWhy}。打开喵载 → 设置 → AI 助手 → AI 模型',
     cat: CatFood.on,
     fish: CatFood.on && !CatFood.cat,
-    canSay: host?.canSay ?? true,
+    canSay: VoiceOut.ready || (host?.canSay ?? true),
     canFree: host?.canFree ?? true,
     autoOk: (host?.canWatch ?? false) && TalkCfg.auto,
     auto: watch.on || watch.opening,
@@ -470,6 +487,7 @@ class Talk extends ChangeNotifier {
     if (phase == p) return;
     phase = p;
     if (p != TalkPhase.hearing) level = 0;
+    _hushSong();
     _push(now: true);
   }
 
@@ -496,10 +514,63 @@ class Talk extends ChangeNotifier {
   /// 自动看屏时它自己接的一句。不进聊天记录、不写长记忆
   void chime(String text) {
     _add('ai', text, look: true, auto: true);
+    final r = _reader(auto: true);
+    if (r == null) return;
+    r
+      ..feed(text)
+      ..end();
+    unawaited(_finish(r, _run));
+  }
+
+  // ---------------- 念出来 ----------------
+
+  _Reader? _rd;
+
+  /// 自动看屏一会儿说一句，同一个毛病别每句都报
+  String _sayWhy = '';
+
+  /// 这次回答用什么念。null = 没开，或者什么都没有
+  _Reader? _reader({bool auto = false}) {
     final h = host;
-    if (h == null || !TalkCfg.say || !h.canSay) return;
-    final s = speakable(text);
-    if (s.isNotEmpty) unawaited(_quiet(h.say(s)));
+    _shut();
+    if (h != null) Aloud.I.stop(); // 「AI 对话」里正念着的也别念了
+    if (h == null || !TalkCfg.say || !(VoiceOut.ready || h.canSay)) return null;
+    return _rd = _Reader(h, (why) {
+      if (auto && why == _sayWhy) return;
+      _sayWhy = why;
+      _err('没念出来：$why');
+    });
+  }
+
+  /// 马上闭嘴
+  void _shut() {
+    final r = _rd;
+    _rd = null;
+    if (r != null) unawaited(_quiet(r.stop()));
+  }
+
+  /// 字都有了，等它念完。返回 true = 好好念完了；半路被打断、念不出来都是 false
+  Future<bool> _finish(_Reader r, int run) async {
+    if (r.talking) _to(TalkPhase.speaking);
+    await r.done;
+    if (run != _run || !identical(_rd, r)) return false;
+    _rd = null;
+    _to(TalkPhase.idle);
+    await r.close();
+    return run == _run && !r.failed;
+  }
+
+  bool _hush = false;
+
+  /// 喵载自己在放歌的话：它说话、接着听的时候歌先停
+  void _hushSong() {
+    final v =
+        phase == TalkPhase.speaking ||
+        phase == TalkPhase.answering && _rd != null ||
+        phase != TalkPhase.idle && looping;
+    if (v == _hush) return;
+    _hush = v;
+    v ? SongHush.hold() : SongHush.release();
   }
 
   /// 那一眼不要了（不多说）
@@ -565,6 +636,7 @@ class Talk extends ChangeNotifier {
     await _live?.close();
     _live = null;
     phase = TalkPhase.idle;
+    _hushSong();
     host = null;
     _chat = null;
     if (h != null) {
@@ -602,6 +674,8 @@ class Talk extends ChangeNotifier {
     _cancel?.cancel();
     _cancel = null;
     _earT?.cancel();
+    _blankT?.cancel();
+    _shut();
   }
 
   /// 停下正在做的事（想到一半、说到一半、听到一半）
@@ -709,6 +783,7 @@ class Talk extends ChangeNotifier {
   // ---------------- 打字聊 ----------------
 
   Future<void> _begin() async {
+    Aloud.I.stop();
     if (phase != TalkPhase.idle) await halt();
     watch.yield_();
     _dropNext();
@@ -809,7 +884,7 @@ ${watch.on ? '（TA 开着「自动看屏」：TA 每次说话你都会收到当
     _to(TalkPhase.thinking);
     final cancel = _cancel = CancelToken();
     TalkLine? ai;
-    final reader = TalkCfg.say && h.canSay ? _Reader(h) : null;
+    final reader = _reader();
     try {
       final r = await client(cfg).chatStream(
         system(t),
@@ -831,15 +906,21 @@ ${watch.on ? '（TA 开着「自动看屏」：TA 每次说话你都会收到当
       if (text.isEmpty && (ai?.text.trim().isEmpty ?? true)) {
         throw const TalkFail('模型什么都没回，再问一次试试');
       }
+      if (ai == null) reader?.feed(text); // 整段一起来的，前面没喂过
       final l = ai ??= _add('ai', text);
       if (text.isNotEmpty) l.text = text;
       TalkCost.add(r.inTok, r.outTok, msgs, text);
       reader?.end();
-      _to(TalkPhase.idle);
+      // 念到一半被关了念出来，就不算在说
+      final talk = reader != null && identical(_rd, reader) && reader.talking;
+      _to(talk ? TalkPhase.speaking : TalkPhase.idle);
       _push(now: true);
       await _keep(me, l, look: fresh || pic != null);
+      if (reader == null || run != _run) return;
+      if (await _finish(reader, run) && voice) unawaited(_again(run));
     } catch (e) {
       if (run != _run) return;
+      _shut();
       if (ai != null && ai!.text.trim().isEmpty) lines.remove(ai);
       _to(TalkPhase.idle);
       if (e is DioException && e.type == DioExceptionType.cancel) return;
@@ -917,13 +998,60 @@ ${watch.on ? '（TA 开着「自动看屏」：TA 每次说话你都会收到当
   // ---------------- 说话 ----------------
 
   Ear? _ear;
-  Timer? _earT;
+  Timer? _earT, _blankT;
 
   /// 点麦克风：没在听就开始听，正在听就算说完了
   Future<void> mic() async {
     if (host == null) return;
     if (TalkCfg.live) return _micLive();
-    if (phase == TalkPhase.hearing) return _earDone();
+    if (phase == TalkPhase.hearing) {
+      _byHand = true;
+      return _earDone();
+    }
+    _blank = 0;
+    await _listen();
+  }
+
+  // ---- 说完接着听：你说 → 变成字 → 它回 → 念出来 → 又轮到你说 ----
+
+  /// 开着，而且不是实时语音那条路
+  bool get looping => TalkCfg.loop && !TalkCfg.live;
+
+  /// 接着听的时候，这么久没人说话就先收
+  @visibleForTesting
+  static Duration blankWait = const Duration(seconds: 8);
+
+  /// 念完等一下再开麦，不然会听到它自己最后那个字
+  @visibleForTesting
+  static Duration loopGap = const Duration(milliseconds: 350);
+
+  /// 连着几次没听到人声
+  int _blank = 0;
+
+  /// 这次是自己按的「说完了」
+  bool _byHand = false;
+
+  Future<void> _again(int run) async {
+    if (!looping) return;
+    await Future<void>.delayed(loopGap);
+    if (run != _run || phase != TalkPhase.idle || !looping) return;
+    await _listen();
+  }
+
+  /// 一个字都没听到
+  void _heardNone(int run) {
+    _to(TalkPhase.idle);
+    if (!looping || _byHand) return note('没听清，再说一遍？');
+    if (++_blank >= 2) {
+      return note('连着两次没听到你说话，麦克风先关了。想接着聊再点一下');
+    }
+    note('没听清，再说一遍？');
+    unawaited(_again(run));
+  }
+
+  Future<void> _listen() async {
+    if (host == null) return;
+    _byHand = false;
     await _begin();
     final run = _run;
     final ear = _ear = await Ear.pick(host!);
@@ -961,16 +1089,20 @@ ${watch.on ? '（TA 开着「自动看屏」：TA 每次说话你都会收到当
       _earT = Timer(Ear.longest, () {
         if (run == _run && phase == TalkPhase.hearing) unawaited(_earDone());
       });
+      if (looping) {
+        _blankT = Timer(blankWait, () {
+          if (run != _run || phase != TalkPhase.hearing || ear.heard) return;
+          unawaited(_earDone());
+        });
+      }
       final t = (await f).trim();
       if (run != _run) return;
       _ear = null;
       _earT?.cancel();
+      _blankT?.cancel();
       draft = '';
-      if (t.isEmpty) {
-        _to(TalkPhase.idle);
-        note('没听清，再说一遍？');
-        return;
-      }
+      if (t.isEmpty) return _heardNone(run);
+      _blank = 0;
       if (watch.obey(t)) return _to(TalkPhase.idle);
       final seen = await _glance(run);
       if (run != _run) return;
@@ -980,6 +1112,7 @@ ${watch.on ? '（TA 开着「自动看屏」：TA 每次说话你都会收到当
       if (run != _run) return;
       _ear = null;
       _earT?.cancel();
+      _blankT?.cancel();
       draft = '';
       _to(TalkPhase.idle);
       if (e is TalkFail && e.quiet) {
@@ -995,14 +1128,14 @@ ${watch.on ? '（TA 开着「自动看屏」：TA 每次说话你都会收到当
     await _ear?.finish();
   }
 
-  // ---------------- 语音模型 ----------------
+  // ---------------- 实时语音模型 ----------------
 
   Future<LiveTalk?> _link(int run) async {
     final had = _live;
     if (had != null && had.ready) return had;
     final c = TalkCfg.voice;
     if (!c.ready) {
-      _err('语音模型还没填好。打开喵载 → 设置 → AI 助手 → 陪刷悬浮窗 → 语音模型');
+      _err('语音模型还没填好。打开喵载 → 设置 → AI 助手 → 陪刷悬浮窗 → 实时语音通话');
       return null;
     }
     _to(TalkPhase.linking);
@@ -1087,6 +1220,7 @@ ${watch.on ? '（TA 开着「自动看屏」：TA 每次说话你都会收到当
       _push(now: true);
       return;
     }
+    Aloud.I.stop();
     if (phase != TalkPhase.idle) await halt();
     final run = ++_run;
     final l = await _link(run);
@@ -1139,7 +1273,16 @@ ${watch.on ? '（TA 开着「自动看屏」：TA 每次说话你都会收到当
         clear();
       case 'say':
         await TalkCfg.setSay(arg == true);
-        if (arg != true) await _quiet(host?.sayStop() ?? Future.value());
+        if (arg != true) await _mum();
+        if (arg == true && !vm().canSay) {
+          note('${Plat.desktop ? '电脑' : '这里'}没有自带的朗读，要填一个文字转语音的模型：打开喵载 → 设置 → AI 助手 → 语音朗读');
+        }
+        refresh();
+      case 'loop':
+        await TalkCfg.setLoop(arg == true);
+        if (arg == true && host != null && await Ear.pick(host!) == null) {
+          note('要接着聊得先能听你说话：打开喵载 → 设置 → AI 助手 → 陪刷悬浮窗 → 听写，填一个听写模型');
+        }
         refresh();
       case 'live':
         if (phase != TalkPhase.idle) await halt();
@@ -1163,18 +1306,45 @@ ${watch.on ? '（TA 开着「自动看屏」：TA 每次说话你都会收到当
     }
   }
 
+  /// 关了「念出来」：正念着的停下，字接着出
+  Future<void> _mum() async {
+    if (phase == TalkPhase.speaking) return halt();
+    _shut();
+    _hushSong();
+    await _quiet(host?.sayStop() ?? Future.value());
+  }
+
   /// 点了面板上的关闭：由 talk_host 收掉窗口
   Future<void> Function()? onClose;
 }
 
-/// 边吐字边念：凑够一句就念一句
+/// 边吐字边念：填了语音模型就用它，没填用系统的声音
 class _Reader {
-  _Reader(this.h);
+  _Reader(this.h, void Function(String why) onError) {
+    if (!VoiceOut.ready) return;
+    _sp = Speaker(
+      PcmSink(play: h.play, stop: h.playStop, left: h.playLeft),
+      onError: (why) {
+        failed = true;
+        onError(why);
+      },
+    );
+  }
   final TalkHost h;
+  Speaker? _sp;
+  bool failed = false;
+  bool _off = false, _said = false;
+
+  /// 正念着，或者正准备念
+  bool get talking => !_off && (_sp?.busy ?? _said);
+
   final _b = StringBuffer();
   static final _end = RegExp(r'[。！？!?；;\n]');
 
   void feed(String d) {
+    if (_off) return;
+    final sp = _sp;
+    if (sp != null) return sp.feed(d);
     _b.write(d);
     final s = _b.toString();
     final i = s.lastIndexOf(_end);
@@ -1186,13 +1356,41 @@ class _Reader {
   }
 
   void end() {
+    if (_off) return;
+    final sp = _sp;
+    if (sp != null) return sp.end();
     _go(_b.toString());
     _b.clear();
   }
 
   void _go(String s) {
     final t = speakable(s);
-    if (t.isNotEmpty) unawaited(h.say(t).catchError((_) {}));
+    if (t.isEmpty) return;
+    _said = true;
+    unawaited(h.say(t).catchError((Object _) {}));
+  }
+
+  Future<void> get done async {
+    final sp = _sp;
+    if (sp != null) return sp.done;
+    try {
+      // 系统的声音念完了不会来说一声，隔一会儿问一下
+      while (!_off && _said && await h.saying()) {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+    } catch (_) {
+      // 问不到就当念完了
+    }
+  }
+
+  /// 好好念完了：喇叭放掉，空开着费电
+  Future<void> close() async {
+    if (_sp != null) await Talk._quiet(h.playStop());
+  }
+
+  Future<void> stop() {
+    _off = true;
+    return _sp?.stop() ?? h.sayStop();
   }
 }
 

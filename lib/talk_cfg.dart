@@ -67,7 +67,10 @@ class TalkCfg {
   /// 回的话读出来
   static bool get say => _b('say');
 
-  /// 走语音模型
+  /// 说完接着听：念完自己再开麦克风。只在不用实时语音模型的时候有意义
+  static bool get loop => _b('loop');
+
+  /// 走实时语音模型
   static bool get live => _b('live');
 
   /// 语音模型：不用按着说（一直开着麦克风）
@@ -122,10 +125,14 @@ class TalkCfg {
 
   static Future<void> set(String k, Object? v) async {
     _m[k] = v;
+    // 接着听是「听 → 念 → 听」，不念就没法接：两个开关跟着走
+    if (k == 'loop' && v == true) _m['say'] = true;
+    if (k == 'say' && v != true) _m['loop'] = false;
     await _save();
   }
 
   static Future<void> setSay(bool v) => set('say', v);
+  static Future<void> setLoop(bool v) => set('loop', v);
   static Future<void> setLive(bool v) => set('live', v);
   static Future<void> setHands(bool v) => set('hands', v);
 

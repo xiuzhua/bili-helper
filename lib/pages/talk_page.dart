@@ -11,10 +11,12 @@ import '../talk.dart';
 import '../talk_cfg.dart';
 import '../talk_host.dart';
 import '../ui.dart';
+import '../voice_out.dart';
 import '../widgets.dart';
 import '../win.dart';
 import 'ai_chat_page.dart' show AiSettingsPage;
 import 'talk_panel.dart';
+import 'voice_page.dart';
 
 String tokText(int n) => n < 10000
     ? '$n'
@@ -96,7 +98,12 @@ class _TalkPageState extends State<TalkPage> with WidgetsBindingObserver {
   }
 
   Future<void> _set(String k, Object? v) async {
-    await TalkCfg.set(k, v);
+    // 正陪着的时候关掉「念出来」，它得马上闭嘴
+    if (Talk.I.on && (k == 'say' || k == 'loop')) {
+      await Talk.I.act(k, v);
+    } else {
+      await TalkCfg.set(k, v);
+    }
     if (Talk.I.on) Talk.I.refresh();
     if (mounted) setState(() {});
   }
@@ -111,7 +118,10 @@ class _TalkPageState extends State<TalkPage> with WidgetsBindingObserver {
         children: [
           HeadLap((z) => z.ai, child: _hero(context, s)),
           if (!Plat.desktop) ...[const MzSection('权限'), _perms(context, s)],
-          const MzSection('用哪个模型'),
+          const MzSection(
+            '用哪个模型',
+            sub: '想用声音聊，填「听写」和「语音朗读」就行，不用实时语音模型',
+          ),
           _models(context, s),
           const MzSection('看一眼有多清楚'),
           _sharp(context),
@@ -291,11 +301,32 @@ class _TalkPageState extends State<TalkPage> with WidgetsBindingObserver {
           onTap: () => edit('ear'),
         ),
         MzRow(
+          key: const ValueKey('talkVoice'),
+          icon: Icons.record_voice_over_rounded,
+          hue: z.ai,
+          title: '语音朗读（把回的字念出来）',
+          sub: VoiceOut.ready
+              ? VoiceOut.label
+              : Plat.desktop
+              ? '还没填。有文字转语音的模型就能念'
+              : '手机自带的，不花钱。有文字转语音的模型，填上更好听',
+          onTap: () async {
+            await Navigator.push<void>(
+              context,
+              MaterialPageRoute(builder: (_) => const VoicePage()),
+            );
+            if (Talk.I.on) Talk.I.refresh();
+            if (mounted) setState(() {});
+          },
+        ),
+        MzRow(
           key: const ValueKey('talkLive'),
           icon: Icons.graphic_eq_rounded,
           hue: z.music,
-          title: '语音模型（直接用声音聊）',
-          sub: TalkCfg.voice.ready ? TalkCfg.voice.model : '还没填。不填也能用上面那种',
+          title: '实时语音通话（可不填）',
+          sub: TalkCfg.voice.ready
+              ? TalkCfg.voice.model
+              : '声音进、声音出，要专门的实时语音模型。跟上面的语音朗读是两回事，没有也不耽误聊',
           onTap: () => edit('live'),
         ),
         if (TalkCfg.keyLost)
@@ -351,15 +382,29 @@ class _TalkPageState extends State<TalkPage> with WidgetsBindingObserver {
         );
     return MzGroup(
       children: [
-        if (!Plat.desktop) ...[
-          sw(
-            Icons.volume_up_rounded,
-            z.music,
-            '把回的话念出来',
-            '用手机自带的声音，不花钱',
-            'say',
-            TalkCfg.say,
-          ),
+        sw(
+          Icons.volume_up_rounded,
+          z.music,
+          '把回的话念出来',
+          VoiceOut.ready
+              ? '用 ${VoiceOut.label}'
+              : Plat.desktop
+              ? '电脑没有自带的朗读，先在上面填「语音朗读」'
+              : '用手机自带的声音，不花钱',
+          'say',
+          TalkCfg.say,
+        ),
+        sw(
+          Icons.hearing_rounded,
+          z.ai,
+          '说完接着听',
+          '你说一句，它念完自己再开麦克风。连着两次没听到你说话就关掉'
+              '${Plat.desktop && TalkCfg.ear == null ? '。电脑上要先填听写模型' : ''}'
+              '${TalkCfg.live ? '。实时语音通话开着的时候用不上' : ''}',
+          'loop',
+          TalkCfg.loop,
+        ),
+        if (!Plat.desktop)
           sw(
             Icons.pause_circle_rounded,
             z.find,
@@ -368,7 +413,6 @@ class _TalkPageState extends State<TalkPage> with WidgetsBindingObserver {
             'hush',
             TalkCfg.hush,
           ),
-        ],
         sw(
           Icons.history_rounded,
           z.ai,
@@ -408,13 +452,14 @@ class _TalkPageState extends State<TalkPage> with WidgetsBindingObserver {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           row('看一眼', '约 $look token'),
-          row('语音模型听你说一分钟', '约 $i token'),
-          row('语音模型说一分钟', '约 $o token'),
+          row('实时语音听你说一分钟', '约 $i token'),
+          row('实时语音说一分钟', '约 $o token'),
           row('今天陪刷用了', '${tokText(TalkCost.today)} token'),
           const SizedBox(height: 4),
           Text(
             '图按通义的算法估的，别家差不太多。看完三分钟里接着问，每问一句都会再带一次那张图；'
-            '点「忘掉」就不带了。语音模型每轮都会把前面的话重新算一遍，三分钟没人说话会自己挂断。',
+            '点「忘掉」就不带了。实时语音每轮都会把前面的话重新算一遍，三分钟没人说话会自己挂断。'
+            '语音朗读按字数收钱，要看你填的那家。',
             style: Ty.sub(context),
           ),
         ],
@@ -540,13 +585,15 @@ class _SideModelSheetState extends State<SideModelSheet> {
               Text(switch (widget.kind) {
                 'eye' => '看图用哪个模型',
                 'ear' => '听写用什么',
-                _ => '语音模型',
+                _ => '实时语音通话',
               }, style: Ty.card(context)),
               const SizedBox(height: 4),
               Text(switch (widget.kind) {
                 'eye' => '不填就跟聊天用同一个。像 DeepSeek 这种看不了图的，要在这里填一个能看图的。',
                 'ear' => '说完的话先变成字，再拿去问。手机自带的不花钱，但不是每台都给用。',
-                _ => '声音直接送过去，它直接用声音回。要能「实时语音」的模型，普通聊天模型不行。',
+                _ =>
+                  '声音直接送过去，它直接用声音回。要能「实时语音」的模型，聊天模型、文字转语音的模型都不行。'
+                      '只有文字转语音的，回去填「语音朗读」。',
               }, style: Ty.sub(context)),
               const SizedBox(height: Sp.m),
               if (ear && !Plat.desktop) ...[

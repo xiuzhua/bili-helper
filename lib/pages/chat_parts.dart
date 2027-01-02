@@ -311,25 +311,44 @@ class _DotsPainter extends CustomPainter {
   bool shouldRepaint(_DotsPainter o) => o.c != c;
 }
 
-/// 一段回答写完后，下面的小按钮：复制全文、选一部分
+/// 一段回答写完后，下面的小按钮：念出来、复制全文、选一部分
 class AnswerActions extends StatelessWidget {
   final String text;
   final VoidCallback onMore;
-  const AnswerActions({super.key, required this.text, required this.onMore});
+
+  /// 念这一段；正念着（[saying]）时再点就是停
+  final VoidCallback? onSay;
+  final bool saying;
+  const AnswerActions({
+    super.key,
+    required this.text,
+    required this.onMore,
+    this.onSay,
+    this.saying = false,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme.onSurfaceVariant;
-    Widget b(IconData i, String tip, VoidCallback f) => IconButton(
-      tooltip: tip,
-      visualDensity: VisualDensity.compact,
-      icon: Icon(i, size: 17, color: c),
-      onPressed: f,
-    );
+    final cs = Theme.of(context).colorScheme;
+    Widget b(IconData i, String tip, VoidCallback f, [bool hot = false]) =>
+        IconButton(
+          tooltip: tip,
+          visualDensity: VisualDensity.compact,
+          icon: Icon(
+            i,
+            size: hot ? 20 : 17,
+            color: hot ? cs.primary : cs.onSurfaceVariant,
+          ),
+          onPressed: f,
+        );
     return Transform.translate(
       offset: const Offset(-8, 0),
       child: Row(
         children: [
+          if (onSay case final f?)
+            saying
+                ? b(Icons.stop_circle_rounded, '停', f, true)
+                : b(Icons.volume_up_rounded, '念出来', f),
           b(Icons.copy_rounded, '复制全文', () {
             Clipboard.setData(ClipboardData(text: text));
             ScaffoldMessenger.maybeOf(

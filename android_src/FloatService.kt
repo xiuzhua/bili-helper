@@ -40,6 +40,9 @@ object FloatHub {
     private var app: Context? = null
     private var main: MethodChannel? = null
     var svc: FloatService? = null
+
+    /** 悬浮窗没开着时，「AI 对话」里念回答用的喇叭。只放声音，不录音 */
+    private var mouth: FloatEar? = null
     val on: Boolean get() = svc != null
 
     /** 从快捷开关点进来的：主界面准备好了来取 */
@@ -227,14 +230,16 @@ object FloatHub {
                     r.success(null)
                 }
                 "play" -> {
-                    s?.ear?.play(call.argument<ByteArray>("pcm") ?: ByteArray(0), call.argument<Int>("rate") ?: 24000)
+                    val e = s?.ear ?: mouth ?: FloatEar(c).also { mouth = it }
+                    e.play(call.argument<ByteArray>("pcm") ?: ByteArray(0), call.argument<Int>("rate") ?: 24000)
                     r.success(null)
                 }
                 "playStop" -> {
                     s?.ear?.playStop()
+                    mouth?.playStop()
                     r.success(null)
                 }
-                "playLeft" -> r.success(s?.ear?.playLeft() ?: 0)
+                "playLeft" -> r.success(maxOf(s?.ear?.playLeft() ?: 0, mouth?.playLeft() ?: 0))
                 "say" -> {
                     SysTts.say(c, call.arguments as? String ?: "")
                     r.success(null)
@@ -243,6 +248,7 @@ object FloatHub {
                     SysTts.hush()
                     r.success(null)
                 }
+                "saying" -> r.success(SysTts.busy())
                 else -> r.notImplemented()
             }
         } catch (e: Throwable) {

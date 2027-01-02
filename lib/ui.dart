@@ -2264,6 +2264,9 @@ class Composer extends StatefulWidget {
   final bool lift; // 自己顶起键盘高度（放在 bottomNavigationBar 时要）；放在 body 里就不用
   final TextInputAction sendAction;
   final bool autofocus;
+
+  /// 放在发送键左边的小东西（AI 对话的「自动念」）
+  final Widget? extra;
   const Composer({
     super.key,
     required this.onSubmit,
@@ -2276,6 +2279,7 @@ class Composer extends StatefulWidget {
     this.lift = true,
     this.sendAction = TextInputAction.search,
     this.autofocus = false,
+    this.extra,
   });
 
   /// 外面往输入框里塞字（比如点了示例问题）
@@ -2451,6 +2455,7 @@ class _ComposerState extends State<Composer> {
                             ),
                           ],
                           const Spacer(),
+                          ?widget.extra,
                           AnimatedSwitcher(
                             duration: const Duration(milliseconds: 160),
                             child: _round(

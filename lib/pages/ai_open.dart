@@ -35,6 +35,7 @@ import 'study_page.dart';
 import 'subs_page.dart';
 import 'theme_page.dart';
 import 'update_page.dart';
+import 'voice_page.dart';
 import 'words_page.dart';
 
 /// 页面名 → 中文（回给 AI 的话里用）
@@ -47,6 +48,7 @@ const aiPageNames = {
   'settings': '设置',
   'theme': '主题',
   'ai_settings': 'AI 模型设置',
+  'voice': '语音朗读',
   'ai_usage': 'AI 花费',
   'memory': 'AI 记忆',
   'backup': '备份',
@@ -121,6 +123,8 @@ Future<String> openAiPage(String page, Map<String, dynamic> a) async {
       return push(const ThemePage());
     case 'ai_settings':
       return push(const AiSettingsPage());
+    case 'voice':
+      return push(const VoicePage());
     case 'ai_usage':
       return push(const AiUsagePage());
     case 'memory':

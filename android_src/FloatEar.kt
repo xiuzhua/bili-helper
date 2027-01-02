@@ -240,16 +240,21 @@ class FloatEar(private val ctx: Context) {
 
     private var track: AudioTrack? = null
     private var rate = 24000
-    private val q = LinkedBlockingQueue<ByteArray>()
+
+    /** 每个喇叭一条队。共用一条的话，刚停又开时旧线程会把新的第一句拿走扔掉 */
+    private var q = LinkedBlockingQueue<ByteArray>()
+    private val lock = Any()
     @Volatile private var gen = 0
     @Volatile private var written = 0L
     @Volatile private var pending = 0L
 
     fun play(pcm: ByteArray, r: Int) {
         if (pcm.isEmpty()) return
+        // 语音朗读各家给的采样率不一样：换了就重开一个，不然快慢、音高全不对
+        if (track != null && r != rate) playStop()
         val t = track ?: make(r) ?: return
         if (t.playState != AudioTrack.PLAYSTATE_PLAYING) t.play()
-        synchronized(q) { pending += pcm.size }
+        synchronized(lock) { pending += pcm.size }
         q.put(pcm)
     }
 
@@ -274,17 +279,26 @@ class FloatEar(private val ctx: Context) {
         track = t
         written = 0
         val g = ++gen
+        val mine = LinkedBlockingQueue<ByteArray>()
+        q = mine
         Thread({
             while (gen == g) {
-                val b = q.poll(200, java.util.concurrent.TimeUnit.MILLISECONDS) ?: continue
+                val b = mine.poll(200, java.util.concurrent.TimeUnit.MILLISECONDS) ?: continue
                 var n = 0
                 while (n < b.size && gen == g) {
                     val k = try { t.write(b, n, b.size - n) } catch (_: Throwable) { -1 }
                     if (k <= 0) break
                     n += k
-                    written += k
+                    // 写进去多少减多少：一句话有十来秒，整段写完才减的话会把它算两遍
+                    synchronized(lock) {
+                        if (gen == g) {
+                            written += k
+                            pending = maxOf(0, pending - k)
+                        }
+                    }
                 }
-                synchronized(q) { pending = maxOf(0, pending - b.size) }
+                // 写到一半写不进去的，剩下的也不算了
+                if (n < b.size) synchronized(lock) { if (gen == g) pending = maxOf(0, pending - (b.size - n)) }
             }
             try {
                 t.pause()
@@ -300,7 +314,7 @@ class FloatEar(private val ctx: Context) {
         track = null
         gen++
         q.clear()
-        synchronized(q) { pending = 0 }
+        synchronized(lock) { pending = 0 }
         // 马上静下来，放掉的事交给播放线程
         try { t.pause() } catch (_: Throwable) {}
     }
@@ -309,7 +323,7 @@ class FloatEar(private val ctx: Context) {
     fun playLeft(): Int {
         val t = track ?: return 0
         val head = try { t.playbackHeadPosition.toLong() and 0xffffffffL } catch (_: Throwable) { return 0 }
-        val left = maxOf(0L, written / 2 - head) + synchronized(q) { pending } / 2
+        val left = maxOf(0L, written / 2 - head) + synchronized(lock) { pending } / 2
         return (left * 1000 / rate).toInt()
     }
 
