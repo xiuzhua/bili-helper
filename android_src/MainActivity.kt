@@ -1,7 +1,7 @@
 package com.xiuzhu.bili_helper
 
 // CI 会把这个文件（以及同目录的其他 .kt）复制到 android/app/src/main/kotlin/com/xiuzhu/bili_helper/
-// 提供：下载完的文件 打开 / 分享 / 删除 / 让相册扫到、读本机系统信息、
+// 提供：下载完的文件 打开 / 分享 / 删除 / 让相册扫到、读本机系统信息、手机里的歌、
 //      后台下载前台服务、登录信息加密、解码能力检测、电池优化引导、接收别的 App 分享过来的链接、壁纸主色
 
 import android.annotation.SuppressLint
@@ -146,6 +146,16 @@ class MainActivity : AudioServiceActivity() {
                             "abis" to Build.SUPPORTED_ABIS.joinToString(","),
                         )
                     )
+
+                    // ---- 本地歌：问系统的媒体库。几千首要好一会儿，单开一个线程，不占着别的后台活 ----
+                    "localSongs" -> Thread {
+                        try {
+                            val r = LocalMusic.list(applicationContext)
+                            main.post { result.success(r) }
+                        } catch (e: Throwable) {
+                            main.post { result.error("ERR", e.message ?: e.toString(), null) }
+                        }
+                    }.start()
 
                     // ---- 分享进来的链接 ----
                     "sharedText" -> {

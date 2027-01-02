@@ -1,13 +1,112 @@
 // 听歌区的零件：拼图封面、接着听的大卡、快捷三格、歌单卡、页头底色
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../adapt.dart';
 import '../cover_tone.dart';
+import '../local_songs.dart';
 import '../media.dart';
 import '../music.dart';
 import '../ui.dart';
 import 'music_page.dart' show songCover;
 import 'now_widgets.dart';
+
+/// 现在就有的封面。扫进来的本地歌，封面在歌文件里头，取出来过的才有
+String artOf(Song s) {
+  if (s.cover.isNotEmpty || !s.local) return s.cover;
+  final c = LocalSongs.I.coverNow(s);
+  return c.isNotEmpty ? c : LocalSongs.I.info(s.path)?.cover ?? '';
+}
+
+/// 一首歌的封面：本地歌没有现成的，就去歌文件里取一次
+class SongArt extends StatefulWidget {
+  final Song song;
+  final double width, height, radius;
+  const SongArt(
+    this.song, {
+    super.key,
+    required this.width,
+    required this.height,
+    required this.radius,
+  });
+  @override
+  State<SongArt> createState() => _SongArtState();
+}
+
+class _SongArtState extends State<SongArt> {
+  late String _c = artOf(widget.song);
+  Timer? _t;
+
+  @override
+  void initState() {
+    super.initState();
+    _find();
+  }
+
+  @override
+  void didUpdateWidget(SongArt old) {
+    super.didUpdateWidget(old);
+    if (old.song.id == widget.song.id && old.song.cover == widget.song.cover) {
+      return;
+    }
+    _c = artOf(widget.song);
+    _find();
+  }
+
+  void _find() {
+    _t?.cancel();
+    final s = widget.song;
+    // 只有扫进来的才值得去文件里翻；快速划过去的那些不取，停下来看到的才取
+    if (_c.isNotEmpty || !s.local || LocalSongs.I.info(s.path) == null) return;
+    _t = Timer(const Duration(milliseconds: 200), () async {
+      final c = await LocalSongs.I.coverOf(s);
+      if (mounted && c.isNotEmpty && widget.song.id == s.id) {
+        setState(() => _c = c);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => songCover(
+    _c,
+    size: widget.width,
+    height: widget.height,
+    radius: widget.radius,
+  );
+}
+
+/// 多选时行尾的勾。null = 只勾了里面的一部分
+class PickMark extends StatelessWidget {
+  final bool? on;
+  const PickMark(this.on, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Semantics(
+      checked: on ?? false,
+      mixed: on == null,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        child: Icon(
+          switch (on) {
+            true => Icons.check_circle_rounded,
+            false => Icons.circle_outlined,
+            null => Icons.remove_circle_rounded,
+          },
+          color: on == false ? cs.outline : cs.primary,
+        ),
+      ),
+    );
+  }
+}
 
 /// 一串歌里不重样的封面，最多 [n] 张
 List<String> coversOf(List<Song> songs, {int n = 4, int skip = 0}) {
@@ -15,7 +114,7 @@ List<String> coversOf(List<Song> songs, {int n = 4, int skip = 0}) {
   final out = <String>[];
   final l = songs.length;
   for (var k = 0; k < l && k < 80 && out.length < n; k++) {
-    final c = songs[(k + skip) % l].cover;
+    final c = artOf(songs[(k + skip) % l]);
     if (c.isNotEmpty && seen.add(c)) out.add(c);
   }
   return out;
@@ -354,7 +453,7 @@ class RecentCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            songCover(song.cover, size: w, height: h, radius: 16),
+            SongArt(song, width: w, height: h, radius: 16),
             const SizedBox(height: 8),
             Text(
               song.title,

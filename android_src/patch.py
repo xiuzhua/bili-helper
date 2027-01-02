@@ -1,5 +1,5 @@
 # CI 在 `flutter create` 之后运行：把 android_src 里的原生代码接进生成的安卓工程
-#  1. 所有 .kt（MainActivity、后台下载服务、登录信息加密、解码能力检测、系统语音朗读）
+#  1. 所有 .kt（MainActivity、后台下载服务、登录信息加密、解码能力检测、系统语音朗读、本地歌）
 #  2. Manifest：FileProvider、前台服务、通知 / 唤醒锁 / 电池优化权限、接收分享（SEND text/plain）、画中画、多播
 #  3. FileProvider 能访问的目录 xml
 #  4. androidx.core 依赖（FileProvider、NotificationCompat、ServiceCompat 在这里面）
@@ -48,6 +48,7 @@ for p in [
     'FOREGROUND_SERVICE_MEDIA_PROJECTION',
     'REQUEST_INSTALL_PACKAGES',  # v1.5：检查更新后打开系统安装界面（还是要用户自己点安装）
     'CAMERA',  # 隔空手势：默认关，拨开关时才向用户要
+    'READ_MEDIA_AUDIO',  # 安卓 13+：扫手机里的歌，点了「扫描」才问。12 及以下用下面的 READ_EXTERNAL_STORAGE
 ]:
     s = add_perm(s, p)
 
@@ -55,6 +56,17 @@ for p in [
 # 这个权限要用户自己去系统设置里打开，写在这里只是让喵载出现在那张单子上
 if 'PACKAGE_USAGE_STATS' not in s:
     s = add_perm(s, 'PACKAGE_USAGE_STATS', ' tools:ignore="ProtectedPermissions"')
+
+# 安卓 11、12 读别的 App 存的歌也要这个权限，工作流里只写到 29（安卓 10），改到 32。
+# 选文件之类的插件也可能写它、上限不一样，和下面的「写存储」一样说清楚听喵载的
+s = re.sub(r'(android\.permission\.READ_EXTERNAL_STORAGE"\s+android:maxSdkVersion=")29(")', r'\g<1>32\2', s)
+s = re.sub(
+    r'(<uses-permission android:name="android\.permission\.READ_EXTERNAL_STORAGE"[^>]*maxSdkVersion[^>]*?)\s*/>',
+    lambda m: m.group(0)
+    if 'tools:replace' in m.group(0)
+    else m.group(1) + ' tools:replace="android:maxSdkVersion"/>',
+    s,
+)
 
 # camera 插件自己也写了「写存储」权限，上限是 28，和喵载的 29 对不上，不说清楚听谁的就编不过
 s = re.sub(
@@ -214,8 +226,6 @@ if 'EnableImpeller' not in s:
     i = s.rindex('</application>')
     s = s[:i] + flag + s[i:]
 
-# 安卓 10 及以下读写公共目录（安卓 11+ 写 Movies / Music / Pictures 不需要权限）
-s = re.sub(r'(android\.permission\.READ_EXTERNAL_STORAGE"\s+android:maxSdkVersion=")29(")', r'\g<1>32\2', s)
 mf.write_text(s, encoding='utf-8')
 print(s)
 

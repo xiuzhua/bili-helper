@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'local_songs.dart';
 import 'oops.dart';
 import 'plat.dart';
 import 'win.dart';
@@ -51,14 +52,32 @@ class Native {
     }
   }
 
-  /// 删除文件，返回删掉（或本来就不在）的个数
+  /// 删除文件，返回删掉（或本来就不在）的个数。
+  /// 扫进曲库的本地歌是用户自己的文件，不管从哪里来的都不删
   static Future<int> delete(List<String> paths) async {
+    paths = [
+      for (final p in paths)
+        if (!LocalSongs.I.isMine(p)) p,
+    ];
+    if (paths.isEmpty) return 0;
     if (Plat.desktop) return Win.delete(paths);
     try {
       return await _c.invokeMethod<int>('delete', {'paths': paths}) ?? 0;
     } catch (e) {
       Oops.note('文件', '删文件没成功', e);
       return 0;
+    }
+  }
+
+  /// 系统媒体库里的歌（LocalMusic.kt）：songs 每首的位置、标签、大小，lists 歌单文件，
+  /// flac 这台手机放不放得了。没读出来返回 null。要先有读音乐的权限（见 LocalSongs）
+  static Future<Map<String, Object?>?> localSongs() async {
+    if (Plat.desktop || Plat.ios) return null;
+    try {
+      return await _c.invokeMapMethod<String, Object?>('localSongs');
+    } catch (e) {
+      Oops.note('本地歌', '系统的媒体库没读出来', e);
+      return null;
     }
   }
 

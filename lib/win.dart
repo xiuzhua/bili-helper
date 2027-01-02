@@ -258,6 +258,70 @@ class Win {
     }
   }
 
+  /// 「音乐」文件夹现在在哪（可能被挪到 D 盘了），问不到返回 null
+  static String? musicDir() {
+    final shell32 = DynamicLibrary.open('shell32.dll');
+    final ole32 = DynamicLibrary.open('ole32.dll');
+    final ask = shell32
+        .lookupFunction<
+          Int32 Function(
+            Pointer<Uint8>,
+            Uint32,
+            IntPtr,
+            Pointer<Pointer<Utf16>>,
+          ),
+          int Function(Pointer<Uint8>, int, int, Pointer<Pointer<Utf16>>)
+        >('SHGetKnownFolderPath');
+    final free = ole32
+        .lookupFunction<
+          Void Function(Pointer<Utf16>),
+          void Function(Pointer<Utf16>)
+        >('CoTaskMemFree');
+    // FOLDERID_Music {4BD8D571-6D19-48D3-BE97-422220080E43}
+    const id = [
+      0x71, 0xD5, 0xD8, 0x4B, 0x19, 0x6D, 0xD3, 0x48, //
+      0xBE, 0x97, 0x42, 0x22, 0x20, 0x08, 0x0E, 0x43,
+    ];
+    final guid = calloc<Uint8>(16);
+    final out = calloc<Pointer<Utf16>>();
+    try {
+      for (var i = 0; i < 16; i++) {
+        guid[i] = id[i];
+      }
+      final ok = ask(guid, 0, 0, out) == 0;
+      final p = ok && out.value != nullptr ? out.value.toDartString() : null;
+      free(out.value); // 没成功也要还，给空的它不介意
+      return p;
+    } finally {
+      calloc.free(guid);
+      calloc.free(out);
+    }
+  }
+
+  /// 文件属性，问不到返回 0。扫本地歌时在别的线程里用
+  static int _attrs(String path) {
+    if (!Platform.isWindows) return 0;
+    final p = Plat.winPath(path).toNativeUtf16();
+    try {
+      final v = _getAttrs(p);
+      return v == 0xFFFFFFFF ? 0 : v;
+    } finally {
+      calloc.free(p);
+    }
+  }
+
+  static final _getAttrs = DynamicLibrary.open('kernel32.dll')
+      .lookupFunction<
+        Uint32 Function(Pointer<Utf16>),
+        int Function(Pointer<Utf16>)
+      >('GetFileAttributesW');
+
+  /// 隐藏的、系统的文件夹
+  static bool hiddenDir(String path) => _attrs(path) & 0x6 != 0;
+
+  /// 只在 OneDrive 这类网盘上、还没下到电脑里的文件：一读就会去下
+  static bool cloudOnly(String path) => _attrs(path) & 0x441000 != 0;
+
   static Uint8List _crypt(List<int> data, bool protect) {
     final crypt32 = DynamicLibrary.open('crypt32.dll');
     final kernel32 = DynamicLibrary.open('kernel32.dll');
