@@ -667,18 +667,21 @@ void main() {
       c.msgs.add(AiMsg('user', '再讲一个'));
       ag.notifyListeners();
       await go(t, 2);
-      final a = AiMsg('assistant', '我先去查一下资料。');
+      final a = AiMsg('assistant', '好的秀猪等一下，我先去查一下资料');
       c.msgs.add(a);
       ag.notifyListeners();
       await go(t, 2);
-      expect(made.join(), contains('查一下资料'), reason: '没写完就该开始念了');
+      expect(made.join(), contains('秀猪等一下'), reason: '没写完就该开始念了');
       expect(made.join(), isNot(contains('先求导')), reason: '老的不念');
       // 写完时换成定稿，接着用了工具
       c.msgs[c.msgs.length - 1] = AiMsg(
         'assistant',
-        '我先去查一下资料。',
+        '好的秀猪等一下，我先去查一下资料',
         calls: [const AiCall('1', 'find_up', {})],
       );
+      ag.notifyListeners();
+      await go(t, 10);
+      expect(made.join(), contains('查一下资料'), reason: '工具要跑很久，最后半句别压着');
       c.msgs.add(AiMsg('tool', '查到了一堆', callId: '1', name: 'find_up'));
       ag.notifyListeners();
       // 压缩上下文会在前面插一行，位置挪了也不能念第二遍

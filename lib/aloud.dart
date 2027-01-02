@@ -427,6 +427,9 @@ class Aloud extends ChangeNotifier {
   int _at = 0;
   String _fed = '';
 
+  /// 这条已经断过句了
+  bool _cut = false;
+
   /// 念过的几条。中途压缩上下文会在前面插一行，位置会挪，靠它不念第二遍
   final _read = Set<AiMsg>.identity();
 
@@ -438,6 +441,7 @@ class Aloud extends ChangeNotifier {
     _run = r;
     _at = c.msgs.length;
     _fed = '';
+    _cut = false;
     _read.clear();
     _what = r;
     notifyListeners();
@@ -475,13 +479,17 @@ class Aloud extends ChangeNotifier {
         if (m.text.length > _fed.length && m.text.startsWith(_fed)) {
           s.feed(m.text.substring(_fed.length));
           _fed = m.text;
-          // 说完这句就去用工具了：最后半句别压着，先念
-          if (m.calls.isNotEmpty) s.feed('\n');
+        }
+        // 说完这句就去用工具了：最后半句没标点也别压着，先念
+        if (m.calls.isNotEmpty && _fed.isNotEmpty && !_cut) {
+          _cut = true;
+          s.feed('\n');
         }
       }
       if (_at == c.msgs.length - 1 && going) return; // 这条还在写
-      if (_fed.isNotEmpty) s.feed('\n');
+      if (_fed.isNotEmpty && !_cut) s.feed('\n');
       _fed = '';
+      _cut = false;
       _read.add(m);
       _at++;
     }
