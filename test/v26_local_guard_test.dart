@@ -382,6 +382,26 @@ void main() {
     expect(Store.I.logs.first, contains('400 首'));
   });
 
+  test('U 盘没插的时候重新扫：上次扫到的不丢，插回来又有了', () async {
+    final usb = Directory('${tmp.path}/U盘')..createSync();
+    File('${usb.path}/盘里的.mp3').writeAsBytesSync(song());
+    put('本机.mp3', song());
+    List<String> names() => [for (final s in me.songs) s.title]..sort();
+    await me.addRoot(usb.path);
+    await me.scan();
+    expect(names(), ['本机', '盘里的']);
+    usb.renameSync('${tmp.path}/拔了');
+    await me.scan();
+    expect(names(), ['本机']);
+    Directory('${tmp.path}/拔了').renameSync(usb.path);
+    await me.refresh();
+    expect(names(), ['本机', '盘里的']);
+    // 文件夹在、歌删掉了的，重新扫就没了
+    File('${usb.path}/盘里的.mp3').deleteSync();
+    await me.scan();
+    expect(me.info('${usb.path}/盘里的.mp3'), isNull);
+  });
+
   test('曲库几千首时，点了名的歌手、文件夹一定给 AI 看得到', () {
     final lib = [
       for (var i = 0; i < 3000; i++)

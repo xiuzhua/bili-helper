@@ -453,6 +453,19 @@ class LocalSongs extends ChangeNotifier {
       for (final r in _recs)
         if (r.picked && !now.contains(_key(r.path))) r,
     ];
+    // 自己加的文件夹这会儿不在（U 盘、移动硬盘没插）：上次扫到的留着，插回来就又有了
+    final off = [
+      for (final d in roots)
+        if (!await Directory(d).exists())
+          _key(d).endsWith('/') ? _key(d) : '${_key(d)}/',
+    ];
+    final have = {for (final r in all) _key(r.path)};
+    final away = [
+      for (final r in _recs)
+        if (_key(r.path) case final k
+            when !have.contains(k) && off.any(k.startsWith))
+          r,
+    ];
     lists = {...lists, ...count.lists}.toList();
     final found = await compute(
       resolveLists,
@@ -460,8 +473,8 @@ class LocalSongs extends ChangeNotifier {
     );
     if (gen != _gen) return LocalScan(_withLib(recs).$1, cancelled: true);
     all.addAll(_fresh(all, [for (final f in found) ...f.songs]));
-    _gone = {};
-    _use(all, [
+    _gone = {for (final r in away) r.path};
+    _use([...all, ...away], [
       for (final f in found)
         if (!f.failed) f.path,
     ]);

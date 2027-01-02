@@ -889,7 +889,13 @@ class _MusicHomePageState extends State<MusicHomePage> {
             song: first,
             now: now,
             playing: playing,
-            label: now ? '正在听' : (_recent.isEmpty ? '最新下载' : '上次听到'),
+            label: now
+                ? '正在听'
+                : _recent.isNotEmpty
+                ? '上次听到'
+                : _src.info(first.path)?.own == false
+                ? '本地歌'
+                : '最新下载',
             onOpen: () {
               if (now) {
                 openAudioPage(context);
