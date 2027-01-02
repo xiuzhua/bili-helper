@@ -11,6 +11,7 @@ import 'ai.dart';
 import 'ai_daily.dart';
 import 'api.dart';
 import 'batch.dart';
+import 'devtools.dart';
 import 'local_songs.dart';
 import 'memory.dart';
 import 'oops.dart';
@@ -21,12 +22,17 @@ import 'talk_watch.dart';
 import 'voice_cfg.dart';
 import 'whats_new.dart';
 
-/// 删掉 [dirs] 里的全部内容（目录本身留着）。返回删掉的条目数；单个删不掉的跳过
-Future<int> wipeDirContents(List<Directory> dirs) async {
+/// 删掉 [dirs] 里的全部内容（目录本身留着）。返回删掉的条目数；单个删不掉的跳过。
+/// [only] 给了就只删它说可以的
+Future<int> wipeDirContents(
+  List<Directory> dirs, {
+  bool Function(FileSystemEntity)? only,
+}) async {
   var n = 0, left = 0;
   for (final d in dirs) {
     if (!await d.exists()) continue;
     await for (final e in d.list(followLinks: false)) {
+      if (only != null && !only(e)) continue;
       try {
         await e.delete(recursive: true);
         n++;
@@ -53,7 +59,7 @@ Future<void> wipeAllData() async {
   AiConfig.current = AiConfig(); // 内存里的 Key 也扔掉
   await TalkCfg.load(); // 存档已经空了，读一遍就是全忘掉
   await VoiceSet.load();
-  final dirs = <Directory>[];
+  final dirs = <Directory>[], temps = <Directory>[];
   try {
     dirs.add(
       await getApplicationSupportDirectory(),
@@ -64,8 +70,9 @@ Future<void> wipeAllData() async {
     if (Platform.isAndroid) dirs.add(Directory(await LocalSongs.keepDir()));
   } catch (_) {}
   try {
-    dirs.add(await getTemporaryDirectory());
-    if (Platform.isIOS) dirs.add(Directory.systemTemp); // iPhone 有两个临时目录
+    temps.add(await getTemporaryDirectory());
+    if (Platform.isIOS) temps.add(Directory.systemTemp); // iPhone 有两个临时目录
   } catch (_) {}
   await wipeDirContents(dirs);
+  await wipeDirContents(temps, only: CacheInfo.ours);
 }

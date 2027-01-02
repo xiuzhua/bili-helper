@@ -55,9 +55,10 @@ class Native {
   /// 删除文件，返回删掉（或本来就不在）的个数。
   /// 扫进曲库的本地歌是用户自己的文件，不管从哪里来的都不删
   static Future<int> delete(List<String> paths) async {
+    final mine = await LocalSongs.I.keep(paths);
     paths = [
       for (final p in paths)
-        if (!LocalSongs.I.isMine(p)) p,
+        if (!mine.contains(p)) p,
     ];
     if (paths.isEmpty) return 0;
     if (Plat.desktop) return Win.delete(paths);

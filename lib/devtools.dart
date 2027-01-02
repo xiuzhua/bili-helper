@@ -125,6 +125,27 @@ class CrashLog {
 class CacheInfo {
   CacheInfo._();
 
+  /// 电脑上的临时文件夹是所有程序合用的：只认喵载自己放进去的名字，别的一个都不碰
+  static final _ours = RegExp(
+    r'^(voice_|mz_(say|sys)_\d|dyn\d+_\d|img\d+\.|review_\d{8}|asr_\d{8}|share_card_|'
+    r'cache_merge$|playable$|just_audio_(asset_)?cache$|bili_helper_log_|喵载|AI总结_)',
+  );
+  static bool ours(FileSystemEntity e) =>
+      !Plat.desktop || _ours.hasMatch(Plat.norm(e.path).split('/').last);
+
+  static Future<int> _temp(Directory d) async {
+    if (!Plat.desktop) return _size(d);
+    var n = 0;
+    if (!await d.exists()) return 0;
+    await for (final e in d.list(followLinks: false)) {
+      if (!ours(e)) continue;
+      try {
+        n += e is Directory ? await _size(e) : await File(e.path).length();
+      } catch (_) {}
+    }
+    return n;
+  }
+
   static Future<int> _size(Directory d) async {
     var n = 0;
     if (!await d.exists()) return 0;
@@ -145,7 +166,7 @@ class CacheInfo {
   static Future<(int, int)> sizes() async {
     var tmp = 0;
     for (final d in await _temps()) {
-      tmp += await _size(d);
+      tmp += await _temp(d);
     }
     return (tmp, await _size(await _parts()));
   }
@@ -159,10 +180,12 @@ class CacheInfo {
   /// 清缓存。keepParts：有下载在跑 / 暂停时留着半成品，免得断点续传失效
   static Future<int> clear({bool keepParts = true}) async {
     var freed = 0;
-    final dirs = [...await _temps(), if (!keepParts) await _parts()];
+    final temps = await _temps();
+    final dirs = [...temps, if (!keepParts) await _parts()];
     for (final d in dirs) {
       if (!await d.exists()) continue;
       await for (final e in d.list(followLinks: false)) {
+        if (temps.contains(d) && !ours(e)) continue;
         try {
           if (e is File) {
             freed += await e.length();

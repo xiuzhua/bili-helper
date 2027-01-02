@@ -284,12 +284,17 @@ class SongScanner {
       return;
     }
     final base = dir.endsWith('/') ? dir : '$dir/';
-    final names = [
-      for (final e in all)
-        // 快捷方式（包括 Windows 的目录联接）不跟进去：会绕圈，也会翻到别处去
-        if (e is! Link)
-          (_name(ask.win ? Plat.norm(e.path) : e.path), e is Directory),
-    ]..sort((a, b) => a.$1.compareTo(b.$1));
+    final names = <(String, bool)>[];
+    for (final e in all) {
+      final n = _name(ask.win ? Plat.norm(e.path) : e.path);
+      // 快捷方式（包括 Windows 的目录联接）不跟进去：会绕圈，也会翻到别处去。
+      // OneDrive 里的东西看着也像快捷方式，要多问一句
+      final d = e is Link
+          ? (ask.win ? Win.behindLink('$base$n') : null)
+          : e is Directory;
+      if (d != null) names.add((n, d));
+    }
+    names.sort((a, b) => a.$1.compareTo(b.$1));
     // 放了这个的文件夹是说「别当媒体」（游戏音效这类）。用户自己指的那个照扫
     if (!root && names.any((x) => x.$1 == '.nomedia')) return;
     final pics = {
@@ -528,8 +533,9 @@ ListText parseSongList(Uint8List bytes, {bool pls = false}) {
   return out;
 }
 
-/// 歌单里写的位置 → 可能在哪（按先后试）。[dir] 是歌单文件自己所在的文件夹
-List<String> listTargets(String where, String dir) {
+/// 歌单里写的位置 → 可能在哪（按先后试）。[dir] 是歌单文件自己所在的文件夹。
+/// Windows 上反斜杠一定是分隔号；别的系统上文件名里可以真有反斜杠，先照原样试
+List<String> listTargets(String where, String dir, {bool win = false}) {
   var w = where;
   final out = <String>[];
   if (w.toLowerCase().startsWith('file://')) {
@@ -557,9 +563,9 @@ List<String> listTargets(String where, String dir) {
     return '$dir/$p';
   }
 
-  out.add(tidyPath(join(w)));
+  if (!win) out.add(tidyPath(join(w)));
   final n = tidyPath(join(Plat.norm(w)));
-  if (n != out.first) out.add(n);
+  if (!out.contains(n)) out.add(n);
   return out;
 }
 
@@ -642,7 +648,7 @@ ListFound _resolve(
       continue;
     }
     LocalRec? r;
-    for (final p in listTargets(l.where, localDirOf(path))) {
+    for (final p in listTargets(l.where, localDirOf(path), win: a.win)) {
       final k = localKey(p, win: a.win);
       final old = a.known[k] ?? read[k];
       r = readRec(p, old: old, win: a.win);
@@ -714,7 +720,8 @@ LocalRec? _sameName(Map<String, List<LocalRec>> byName, String where) {
 /// 取出来的封面最多占这么多，多了从最早的删起
 const _coversMax = 80 * 1048576;
 
-/// 找几首歌的封面：先看歌里带的（存一份到 [a] 的文件夹），再看旁边的图。没有的是空串
+/// 找几首歌的封面：先看歌里带的（存一份到 [a] 的文件夹），再看旁边的图。没有的是空串。
+/// 还在网盘上的歌只看旁边：列表划过去时不能把整首整首的歌拖下来
 Map<String, String> findCovers((List<String>, String) a) {
   final (paths, dir) = a;
   final out = <String, String>{};
@@ -722,7 +729,9 @@ Map<String, String> findCovers((List<String>, String) a) {
   for (final p in paths) {
     var hit = '';
     try {
-      final b = readSongTags(p, picture: true).picture;
+      final b = Win.cloudOnly(p)
+          ? null
+          : readSongTags(p, picture: true).picture;
       if (b != null) {
         final name = sha1.convert(utf8.encode(p)).toString().substring(0, 24);
         final f = File('$dir/$name.${pictureExt(b)}');
@@ -751,7 +760,7 @@ String _besideCover(String path) {
       final f = File('$dir/$n.$e');
       RandomAccessFile? r;
       try {
-        if (!f.existsSync()) continue;
+        if (!f.existsSync() || Win.cloudOnly(f.path)) continue;
         // 安卓 13 起只给了「音乐」权限时，图片看得到、打不开
         r = f.openSync();
         if (pictureExt(r.readSync(16)) != null) return f.path;

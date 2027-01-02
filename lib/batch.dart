@@ -14,6 +14,7 @@ import 'api.dart';
 import 'clip.dart';
 import 'danmaku.dart';
 import 'dl_meta.dart';
+import 'dl_recover.dart';
 import 'ff.dart';
 import 'ios_home.dart';
 import 'ios_life.dart';
@@ -24,6 +25,8 @@ import 'dl_guard.dart';
 import 'fastdl.dart';
 import 'login_watch.dart';
 import 'keep.dart';
+import 'local_songs.dart';
+import 'media.dart' show isAudioPath;
 import 'native.dart';
 import 'online.dart';
 import 'runner.dart';
@@ -1664,6 +1667,17 @@ class Batch extends ChangeNotifier {
     throw ApiError(-1, why);
   }
 
+  /// 这个位置上已经有一首用户自己的歌（「周杰伦 - 晴天.mp3」这种名字很容易撞上）：不能盖掉
+  static bool theirSong(String p) {
+    if (!isAudioPath(p) || !File(p).existsSync()) return false;
+    if (Store.I.dlHistory.any(
+      (r) => r.label != '找回' && r.paths.any((x) => LocalSongs.same(x, p)),
+    )) {
+      return false;
+    }
+    return !DlRecover.songMark(p).$1;
+  }
+
   /// 成品交付：移到目标文件夹，记下路径，通知相册 / 音乐扫描。返回给用户看的位置说明
   Future<String> _deliver(Job j, File tmp, String name, String dir) async {
     // v1.4.0：同时下载的两个任务撞了同一个文件名时，后来的加编号，不覆盖别人刚下好的
@@ -1672,7 +1686,11 @@ class Batch extends ChangeNotifier {
         if (!identical(o, j)) ...o.files,
     };
     final target = File(
-      uniquePath(dir, name, (p) => mine.contains(p) || _claimed.contains(p)),
+      uniquePath(
+        dir,
+        name,
+        (p) => mine.contains(p) || _claimed.contains(p) || theirSong(p),
+      ),
     );
     _claimed.add(target.path);
     // v1.4-B：空文件不交出去，删掉重下

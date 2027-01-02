@@ -298,29 +298,59 @@ class Win {
     }
   }
 
-  /// 文件属性，问不到返回 0。扫本地歌时在别的线程里用
-  static int _attrs(String path) {
-    if (!Platform.isWindows) return 0;
-    final p = Plat.winPath(path).toNativeUtf16();
+  /// 测试里换掉 [_look]
+  @visibleForTesting
+  static (int, int) Function(String path)? testLook;
+
+  /// 文件、文件夹的 (属性, 重解析标记)，问不到是两个 0。扫本地歌时在别的线程里用
+  static (int, int) _look(String path) {
+    if (testLook case final f?) return f(path);
+    if (!Platform.isWindows) return (0, 0);
+    final p = longPath(path).toNativeUtf16();
+    final d = calloc<Uint32>(148); // WIN32_FIND_DATAW，592 个字节
     try {
-      final v = _getAttrs(p);
-      return v == 0xFFFFFFFF ? 0 : v;
+      final h = _findFirst(p, d);
+      if (h == -1) return (0, 0);
+      _findClose(h);
+      final a = d[0]; // 标记在 dwReserved0，有重解析点时才算数
+      return (a, a & _reparse != 0 ? d[9] : 0);
     } finally {
       calloc.free(p);
+      calloc.free(d);
     }
   }
 
-  static final _getAttrs = DynamicLibrary.open('kernel32.dll')
+  static const _reparse = 0x400;
+  static final _kernel = DynamicLibrary.open('kernel32.dll');
+  static final _findFirst = _kernel
       .lookupFunction<
-        Uint32 Function(Pointer<Utf16>),
-        int Function(Pointer<Utf16>)
-      >('GetFileAttributesW');
+        IntPtr Function(Pointer<Utf16>, Pointer<Uint32>),
+        int Function(Pointer<Utf16>, Pointer<Uint32>)
+      >('FindFirstFileW');
+  static final _findClose = _kernel
+      .lookupFunction<Int32 Function(IntPtr), int Function(int)>('FindClose');
 
-  /// 隐藏的、系统的文件夹
-  static bool hiddenDir(String path) => _attrs(path) & 0x6 != 0;
+  /// 直接问系统时用的写法：反斜杠；太长的（260 个字以上系统默认不认）前面加 \\?\
+  static String longPath(String path) {
+    final p = Plat.winPath(path);
+    if (p.length < 248 || p.startsWith(r'\\?\')) return p;
+    return p.startsWith(r'\\') ? r'\\?\UNC' + p.substring(1) : r'\\?\' + p;
+  }
+
+  /// 隐藏的文件夹。只看「隐藏」不看「系统」：换过图标的音乐文件夹也会带上「系统」
+  static bool hiddenDir(String path) => _look(path).$1 & 0x2 != 0;
 
   /// 只在 OneDrive 这类网盘上、还没下到电脑里的文件：一读就会去下
-  static bool cloudOnly(String path) => _attrs(path) & 0x441000 != 0;
+  static bool cloudOnly(String path) => _look(path).$1 & 0x441000 != 0;
+
+  /// Dart 把 OneDrive 里的东西也报成「快捷方式」（它们带着网盘自己的标记）。
+  /// 返回 true = 其实是文件夹，false = 其实是文件，null = 真的快捷方式、目录联接，或者问不到
+  static bool? behindLink(String path) {
+    final (a, tag) = _look(path);
+    // 0x20000000 这一位：指向别处的（快捷方式、目录联接都有），网盘的没有
+    if (a & _reparse == 0 || tag == 0 || tag & 0x20000000 != 0) return null;
+    return a & 0x10 != 0;
+  }
 
   static Uint8List _crypt(List<int> data, bool protect) {
     final crypt32 = DynamicLibrary.open('crypt32.dll');

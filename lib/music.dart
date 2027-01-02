@@ -631,6 +631,23 @@ class Music {
 
   // ------------------------- AI -------------------------
 
+  /// 给 AI 看的那一批，最多 [max] 首。扫了本地歌以后曲库能有几千首，点了名的歌手、
+  /// 歌名、文件夹先放进去，剩下的位置随便抽
+  static List<Song> aiPool(List<Song> lib, String want, {int max = 400}) {
+    if (lib.length <= max) return lib;
+    final w = want.toLowerCase();
+    bool named(String s) => s.length > 1 && w.contains(s.toLowerCase());
+    final l = lib.toList()..shuffle(Random(want.hashCode));
+    final hit = [
+      for (final s in l)
+        if (named(s.title) ||
+            named(s.folder) ||
+            s.artist.split(RegExp(r'[/、&,，;；]')).any((x) => named(x.trim())))
+          s,
+    ];
+    return {...hit, ...l}.take(max).toList();
+  }
+
   /// 按心情 / 场景从曲库里挑歌。返回 (歌单名, 挑中的歌, 一句话说明)
   Future<(String, List<Song>, String)> aiPick(
     List<Song> lib,
@@ -641,9 +658,7 @@ class Music {
     final c = AiConfig.current.light;
     if (!c.ready) throw StateError(AiConfig.notReadyWhy);
     if (lib.isEmpty) throw StateError('曲库是空的，先下载几首 MP3，或者扫一下本地的歌');
-    final pool = lib.length > 400
-        ? (lib.toList()..shuffle(Random(want.hashCode))).take(400).toList()
-        : lib;
+    final pool = aiPool(lib, want);
     final b = StringBuffer();
     for (var i = 0; i < pool.length; i++) {
       b.writeln(

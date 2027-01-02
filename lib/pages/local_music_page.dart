@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../adapt.dart';
 import '../desk_keys.dart';
-import '../local_scan.dart' show songListExts;
+import '../local_scan.dart' show localKey, songListExts;
 import '../local_songs.dart';
 import '../media.dart' show extOf;
 import '../music.dart';
@@ -348,13 +348,14 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
 
   /// 几千首分组、排序只在东西变了的时候算一次，不放在 build 里
   void _fill() {
+    String key(String p) => localKey(p, win: Plat.desktop);
     final lib = {
       for (final s in LocalTools.I.library())
-        if (s.local) s.path: s,
+        if (s.local) key(s.path): s,
     };
     // 喵载下载过的，用下载时的名字和封面，和曲库里是同一首
     Song same(Song s) =>
-        lib[s.path] ?? lib[_src.info(s.path)?.twin ?? ''] ?? s;
+        lib[key(s.path)] ?? lib[key(_src.info(s.path)?.twin ?? '')] ?? s;
     final all = <String, Song>{};
     for (final s in _src.songs) {
       final x = same(s);

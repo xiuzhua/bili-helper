@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'batch.dart';
+import 'dl_recover.dart' show unmarkedSongs;
 import 'local_scan.dart';
 import 'media.dart' show extOf, isAudioPath;
 import 'music.dart';
@@ -261,10 +262,13 @@ class LocalSongs extends ChangeNotifier {
     return r == null || r.own ? null : _song(r);
   }
 
-  /// 喵载下载记录里的位置
-  static Set<String> _downloads() => {
+  /// 喵载下载记录里的位置。「找回记录」是照文件夹翻的，以前会把用户放在下载目录里的歌也记进来：
+  /// 那样找回的、歌里又没有喵载写的专辑名的，不算喵载的
+  Set<String> _downloads() => {
     for (final r in Store.I.dlHistory)
-      for (final p in r.paths) _key(p),
+      for (final p in r.paths)
+        if (r.label != '找回' || (info(p)?.album ?? Batch.album) == Batch.album)
+          _key(p),
   };
 
   /// 这一串里，哪些是用户自己的文件（扫到的，又不是喵载下载的）
@@ -279,11 +283,38 @@ class LocalSongs extends ChangeNotifier {
     ];
   }
 
-  /// 是不是用户自己的文件。是的话喵载哪里都不许删它
-  bool isMine(String path) {
-    final k = _key(path);
-    return _byKey.containsKey(k) && !_downloads().contains(k);
+  /// 是不是用户自己的文件。是的话喵载哪里都不许删它、改它的名
+  bool isMine(String path) => mineIn([path]).isNotEmpty;
+
+  /// 这些位置里，哪些是用户自己的文件
+  Set<String> mineIn(Iterable<String> paths) {
+    if (_recs.isEmpty) return const {};
+    final dl = _downloads();
+    return {
+      for (final p in paths)
+        if (_key(p) case final k when _byKey.containsKey(k) && !dl.contains(k)) p,
+    };
   }
+
+  /// 删、改名之前问：这些里哪些不能动。除了扫到过的，「找回记录」翻出来的歌也要看一眼文件，
+  /// 里面没有喵载留的记号，就当是用户自己放在那儿的
+  Future<Set<String>> keep(Iterable<String> paths) async {
+    await load(); // 刚打开 App 时可能还没读完，那会儿分不清是谁的
+    final out = {...mineIn(paths)};
+    final found = {
+      for (final r in Store.I.dlHistory)
+        if (r.label == '找回') ...r.paths,
+    };
+    final ask = [
+      for (final p in paths)
+        if (isAudioPath(p) && found.contains(p) && !out.contains(p)) p,
+    ];
+    if (ask.isNotEmpty) out.addAll(await compute(unmarkedSongs, ask));
+    return out;
+  }
+
+  /// 两个位置是不是同一个文件（Windows 不分大小写）
+  static bool same(String a, String b) => _key(a) == _key(b);
 
   // ------------------------- 文件夹、权限 -------------------------
 
@@ -458,7 +489,7 @@ class LocalSongs extends ChangeNotifier {
   }
 
   /// [l] 里还不在 [all] 里的，当成手挑的收进来（下次扫的文件夹不一定包括它们）
-  static List<LocalRec> _fresh(List<LocalRec> all, List<LocalRec> l) {
+  List<LocalRec> _fresh(List<LocalRec> all, List<LocalRec> l) {
     final have = {for (final r in all) _key(r.path)};
     final dl = _downloads();
     return [

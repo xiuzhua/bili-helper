@@ -337,6 +337,7 @@ class AudioHub {
     final sources = <AudioSource>[];
     // v1.4-D：一串里有几首放不了（在线的没音轨、本地文件被删了）就跳过，不让整串都放不了
     final kept = <AudioEntry>[];
+    final lost = <String>[]; // 放不了的，最后合成一条日志
     var at = 0, skipped = 0;
     for (var i = 0; i < items.length; i++) {
       final e = items[i];
@@ -385,8 +386,15 @@ class AudioHub {
       } catch (err) {
         if (items.length == 1) rethrow;
         skipped++;
-        await Store.I.addLog('播放列表跳过《${e.title}》：$err');
+        lost.add('《${e.title}》：${Oops.text(err)}');
       }
+      if (stale()) return;
+    }
+    // 拔了 U 盘，一下就是几千首。一首记一条的话，光写日志就要卡好久
+    if (lost.isNotEmpty) {
+      await Store.I.addLog(
+        '播放列表跳过 ${lost.length} 首：${lost.take(5).join('；')}${lost.length > 5 ? '…' : ''}',
+      );
       if (stale()) return;
     }
     if (kept.isEmpty) throw ApiError(-1, '这一串都放不了');
