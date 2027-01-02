@@ -238,7 +238,7 @@ class AudioHub {
     final p = AudioPlayer(useProxyForRequestHeaders: Plat.desktop);
     DeskMedia.I.attach(p); // 电脑版：键盘播放键、系统的播放卡片
     if (Plat.ios) _iosWatch(p);
-    SleepTimer.I.register('audio', () async => p.pause());
+    SleepTimer.I.register('audio', halt);
     SleepTimer.I.registerVolume('audio', (v) => p.setVolume(v)); // v1.5：淡出
     p.positionDiscontinuityStream.listen((e) async {
       if (e.reason == PositionDiscontinuityReason.autoAdvance &&
@@ -299,6 +299,15 @@ class AudioHub {
   }
 
   bool get active => _p != null && queue.isNotEmpty;
+
+  /// 念回答时歌会先停着，念完自己接着放（aloud.dart 的 SongHush 接在这里）
+  static void Function()? onHalt;
+
+  /// 真的要停（点开视频、AI 按暂停、定时到点）：念完了也别再接着放
+  Future<void> halt() async {
+    onHalt?.call();
+    if (_p?.playing ?? false) await _p!.pause();
+  }
 
   /// 放一串（本地连播 / 在线单个）。在线的先换成真实地址，带上 B站 要的请求头
   Future<void> play(List<AudioEntry> items, {int start = 0}) async {
@@ -517,7 +526,8 @@ class AudioHub {
   /// 换成一定放得了的本地文件：在线的整首下来重新装，本地的换格式。不行返回 null
   Future<String?> _iosLocal(AudioEntry e) async {
     try {
-      if (e.path.isNotEmpty) return await IosPlayable.audio(e.path, force: true);
+      if (e.path.isNotEmpty)
+        return await IosPlayable.audio(e.path, force: true);
       return await IosPlayable.fetchAudio(
         '${e.bvid}_${e.cid}',
         sortCdn(await BiliApi.I.audioUrls(e.bvid, e.cid)),

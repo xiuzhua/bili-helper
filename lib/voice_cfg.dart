@@ -14,6 +14,7 @@ import 'ai.dart';
 import 'keep.dart';
 import 'native.dart';
 import 'oops.dart';
+import 'plat.dart';
 import 'store.dart';
 
 /// 请求怎么写。同一种写法可以有好几家
@@ -252,7 +253,8 @@ const voiceMakers = <VoiceMaker>[
       ],
     },
     max: 300,
-    tip: 'Key 在阿里云百炼拿。qwen-audio、cosyvoice 这两种，官方要把地址换成你自己业务空间的那个'
+    tip:
+        'Key 在阿里云百炼拿。qwen-audio、cosyvoice 这两种，官方要把地址换成你自己业务空间的那个'
         '（https://业务空间编号.cn-beijing.maas.aliyuncs.com）',
   ),
   // 接口：https://docs.siliconflow.cn/cn/api-reference/audio/create-speech.md （官方上限 128000 字，切小点好停）
@@ -337,7 +339,8 @@ const voiceMakers = <VoiceMaker>[
       ],
     },
     max: 300,
-    tip: 'Key 要在火山引擎的「豆包语音」控制台拿，跟豆包聊天模型的 Key 不是同一个；地址不用填。'
+    tip:
+        'Key 要在火山引擎的「豆包语音」控制台拿，跟豆包聊天模型的 Key 不是同一个；地址不用填。'
         '老控制台没有 API Key 的，填「应用编号:Access Token」',
   ),
   // 接口：https://mimo.mi.com/docs/en-US/quick-start/usage-guide/audio/speech-synthesis-v2.5
@@ -417,7 +420,8 @@ const voiceMakers = <VoiceMaker>[
       ],
     },
     max: 4096,
-    tip: '别的中转站、自己电脑上搭的，只要有 /audio/speech 就能用。'
+    tip:
+        '别的中转站、自己电脑上搭的，只要有 /audio/speech 就能用。'
         'OpenAI 官方那几个语音合成模型 2027 年 1 月 6 日关停',
   ),
   // 接口：https://ai.google.dev/gemini-api/docs/generate-content/speech-generation （没写上限）
@@ -707,7 +711,7 @@ class VoiceSet {
     }
     if (u.key.isEmpty && !(u.keyFree && !c.same)) {
       return keyLost
-          ? '存着的语音合成 Key 解不开了（换过手机、恢复过系统），到 $where 里重新填'
+          ? '存着的语音合成 Key 解不开了（换过${Plat.desktop ? '电脑' : '手机'}、恢复过系统），到 $where 里重新填'
           : '还没填${u.maker.name}的 Key：$where';
     }
     return null;

@@ -118,6 +118,10 @@ class _Fake extends ChangeNotifier implements LocalSongs {
 
   @override
   Future<LocalList> readList(String path) async => files[path]!;
+  @override
+  Future<List<LocalList>> readLists(List<String> paths) async => [
+    for (final p in paths) files[p]!,
+  ];
 
   @override
   Future<void> forget() async {
@@ -175,9 +179,10 @@ Future<void> _open(
     MaterialApp(
       theme: appTheme(b),
       builder: (c, child) => MediaQuery(
-        data: MediaQuery.of(
-          c,
-        ).copyWith(textScaler: TextScaler.linear(scale), disableAnimations: true),
+        data: MediaQuery.of(c).copyWith(
+          textScaler: TextScaler.linear(scale),
+          disableAnimations: true,
+        ),
         child: child!,
       ),
       home: page,
@@ -575,7 +580,8 @@ void main() {
 
   testWidgets('几千首只画看得见的那些', (t) async {
     _fake.now = [
-      for (var i = 0; i < 4000; i++) _song('/sd/Music/$i', '歌$i', '人${i % 900}'),
+      for (var i = 0; i < 4000; i++)
+        _song('/sd/Music/$i', '歌$i', '人${i % 900}'),
     ];
     await _open(t, const LocalMusicPage());
     await _tap(t, find.text('全部 4000'));
@@ -589,12 +595,17 @@ void main() {
     for (var i = 0; i < 6; i++)
       _song('/sd/Music/$long$i', '一首名字很长很长很长很长很长很长的歌$i', '名字也很长很长很长的歌手$i'),
   ];
-  for (final (w, h, scale) in [(320.0, 568.0, 2.0), (568.0, 320.0, 2.0), (1400.0, 900.0, 1.0)]) {
+  for (final (w, h, scale) in [
+    (320.0, 568.0, 2.0),
+    (568.0, 320.0, 2.0),
+    (1400.0, 900.0, 1.0),
+  ]) {
     for (final b in Brightness.values) {
       testWidgets('${w.round()}×${h.round()}、字号 ×$scale、${b.name}：哪种样子都不溢出', (
         t,
       ) async {
-        void fine(String what) => expect(t.takeException(), isNull, reason: what);
+        void fine(String what) =>
+            expect(t.takeException(), isNull, reason: what);
         Future<void> see(Widget p, String what) async {
           await t.pumpWidget(const SizedBox());
           await _open(t, p, w: w, h: h, scale: scale, b: b);
@@ -619,7 +630,14 @@ void main() {
           ..next = longs
           ..short = 3
           ..nextLists = [
-            LocalList('/sd/$long.m3u', long, longs, missing: 3, urls: 2, bad: 1),
+            LocalList(
+              '/sd/$long.m3u',
+              long,
+              longs,
+              missing: 3,
+              urls: 2,
+              bad: 1,
+            ),
           ]
           ..gate = Completer();
         await see(const LocalMusicPage(), '没扫过');

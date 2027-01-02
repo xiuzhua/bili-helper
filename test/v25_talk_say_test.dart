@@ -12,6 +12,7 @@ import 'package:bili_helper/pages/ai_chat_page.dart';
 import 'package:bili_helper/pages/talk_page.dart';
 import 'package:bili_helper/pages/talk_panel.dart';
 import 'package:bili_helper/pages/voice_page.dart';
+import 'package:bili_helper/media.dart';
 import 'package:bili_helper/plat.dart';
 import 'package:bili_helper/speaker.dart';
 import 'package:bili_helper/store.dart';
@@ -385,10 +386,7 @@ void main() {
       final e = t.lines.where((l) => l.who == 'err').toList();
       expect(e, hasLength(1));
       expect(e.single.text, startsWith('没念出来'));
-      expect(
-        t.lines.firstWhere((l) => l.who == 'ai').text,
-        '这道题先求导。再看正负就行了。',
-      );
+      expect(t.lines.firstWhere((l) => l.who == 'ai').text, '这道题先求导。再看正负就行了。');
       expect(t.phase, TalkPhase.idle);
     });
 
@@ -434,10 +432,7 @@ void main() {
       h.speak();
       // 这之后两次都没人说话
       await until(() => h.mics == 4 && !h.micOn, '第三、四次');
-      await until(
-        () => t.lines.last.text.contains('麦克风先关了'),
-        '说一声关了',
-      );
+      await until(() => t.lines.last.text.contains('麦克风先关了'), '说一声关了');
       await nap(150);
       expect(h.mics, 4);
       expect(h.micOn, isFalse);
@@ -448,7 +443,12 @@ void main() {
     test('「AI 对话」要念了：这边正听着的关麦，正念着的闭嘴', () async {
       await begin();
       await TalkCfg.setSay(true);
-      TalkCfg.earSet = SideModel(same: false, base: api.base, key: 'k', model: 'w');
+      TalkCfg.earSet = SideModel(
+        same: false,
+        base: api.base,
+        key: 'k',
+        model: 'w',
+      );
       unawaited(t.mic());
       await until(() => h.micOn);
       await t.makeWay();
@@ -787,6 +787,23 @@ void main() {
     expect(resumed, 0, reason: '本来就在放，不用再点一次');
   });
 
+  test('念的时候点开视频、AI 按暂停、定时到点：念完歌不再自己响', () async {
+    song = true;
+    SongHush.hold();
+    expect((song, paused), (false, 1));
+    await AudioHub.I.halt();
+    SongHush.release();
+    await nap(1300);
+    expect(resumed, 0);
+    // 念完、还没接着放的那一下空当里喊停，也算
+    song = true;
+    SongHush.hold();
+    SongHush.release();
+    await AudioHub.I.halt();
+    await nap(1300);
+    expect(resumed, 0);
+  });
+
   test('喇叭一直说没放完：到点就当放完了，不会卡住', () async {
     final s = PcmSink(
       play: (_, _) async {},
@@ -938,7 +955,12 @@ void main() {
     testWidgets('AI 模型、陪刷两页都有入口，写着现在用谁', (t) async {
       AiConfig.current = AiConfig(base: 'http://x/v1', key: 'k', model: 'm');
       await voice('http://y/v1');
-      await page(t, const AiSettingsPage(), size: const Size(320, 3600), text: 1.6);
+      await page(
+        t,
+        const AiSettingsPage(),
+        size: const Size(320, 3600),
+        text: 1.6,
+      );
       expect(t.takeException(), isNull);
       expect(find.textContaining('my-tts'), findsOneWidget);
       await t.tap(find.byKey(const ValueKey('aiVoice')));

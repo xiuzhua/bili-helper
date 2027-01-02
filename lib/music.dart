@@ -464,7 +464,7 @@ class Music {
   /// 扫了本地歌以后，按歌手、按文件夹各最多这么多个合集（几千首能分出几百个，首数多的在前）
   static const maxGroups = 60;
 
-  /// 按曲库算的合集：最近下载、本地歌曲、最常听、我喜欢、学习时听、按 UP（≥2 首）、按文件夹（≥2 首）
+  /// 按曲库算的合集：最近下载、本地歌、最常听、我喜欢、学习时听、按 UP（≥2 首）、按文件夹（≥2 首）
   List<AutoMix> autoMixes(List<Song> lib, {DateTime? now}) {
     final t = now ?? DateTime.now();
     final p = plays;
@@ -483,7 +483,7 @@ class Music {
       out.add(AutoMix('recent', '最近下载', '30 天里下的 ${recent.length} 首', recent));
     if (mine.isNotEmpty)
       out.add(
-        AutoMix('local', '本地歌曲', Plat.words('手机里扫到的 ${mine.length} 首'), mine),
+        AutoMix('local', '本地歌', Plat.words('手机里扫到的 ${mine.length} 首'), mine),
       );
     final most = sortSongs(
       lib.where((s) => (p[s.id] ?? 0) > 0).toList(),

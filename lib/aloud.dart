@@ -251,7 +251,15 @@ class SongHush {
     if (AudioHub.I.active) await AudioHub.I.player.play();
   }
 
+  /// 有人真的要歌停：刚才是我们停的也不接着放了
+  static void drop() {
+    _t?.cancel();
+    _t = null;
+    _mine = false;
+  }
+
   static void hold() {
+    AudioHub.onHalt = drop;
     _n++;
     _t?.cancel();
     _t = null;

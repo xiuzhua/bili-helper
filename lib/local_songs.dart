@@ -292,7 +292,8 @@ class LocalSongs extends ChangeNotifier {
     final dl = _downloads();
     return {
       for (final p in paths)
-        if (_key(p) case final k when _byKey.containsKey(k) && !dl.contains(k)) p,
+        if (_key(p) case final k when _byKey.containsKey(k) && !dl.contains(k))
+          p,
     };
   }
 
@@ -469,15 +470,23 @@ class LocalSongs extends ChangeNotifier {
     lists = {...lists, ...count.lists}.toList();
     final found = await compute(
       resolveLists,
-      ListAsk(lists, {for (final r in all) _key(r.path): r}, exts, Plat.desktop),
+      ListAsk(
+        lists,
+        {for (final r in all) _key(r.path): r},
+        exts,
+        Plat.desktop,
+      ),
     );
     if (gen != _gen) return LocalScan(_withLib(recs).$1, cancelled: true);
     all.addAll(_fresh(all, [for (final f in found) ...f.songs]));
     _gone = {for (final r in away) r.path};
-    _use([...all, ...away], [
-      for (final f in found)
-        if (!f.failed) f.path,
-    ]);
+    _use(
+      [...all, ...away],
+      [
+        for (final f in found)
+          if (!f.failed) f.path,
+      ],
+    );
     _checked = DateTime.now();
     await _save();
     notifyListeners();
@@ -607,14 +616,21 @@ class LocalSongs extends ChangeNotifier {
   }
 
   /// 读一个歌单文件
-  Future<LocalList> readList(String path) async {
+  Future<LocalList> readList(String path) async =>
+      (await readLists([path])).first;
+
+  /// 一次读好几个。歌曲表只往那边线程拷一遍，别一个歌单拷一次
+  Future<List<LocalList>> readLists(List<String> paths) async {
+    if (paths.isEmpty) return const [];
     await load();
     final l = await compute(
       resolveLists,
-      ListAsk([_norm(path)], _byKey, _exts, Plat.desktop),
+      ListAsk([for (final p in paths) _norm(p)], _byKey, _exts, Plat.desktop),
     );
-    await _take(l.first.songs);
-    return _list(l.first, _withLib(l.first.songs).$2);
+    final recs = [for (final f in l) ...f.songs];
+    await _take(recs);
+    final lib = _withLib(recs).$2;
+    return [for (final f in l) _list(f, lib)];
   }
 
   Future<void> _take(List<LocalRec> recs) async {

@@ -308,8 +308,8 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
         }
       }
       // 正在听的歌先停，不然两边一起响
-      if (AudioHub.I.active && AudioHub.I.player.playing) {
-        unawaited(AudioHub.I.player.pause());
+      if (AudioHub.I.active) {
+        unawaited(AudioHub.I.halt());
       }
       if (_speed != 1) await c.setPlaybackSpeed(_speed);
       if (_vol != 1) await c.setVolume(_vol);
@@ -1187,7 +1187,7 @@ class _PlayerPageState extends State<PlayerPage> with BackOnline {
                     '在线看${src == null ? '' : ' ${qnLabel(src.qn)}'}',
                     if (_pages.length > 1) '共 ${_pages.length} P',
                   ].join(' · ')
-                : '手机里的视频',
+                : Plat.words('手机里的视频'),
             style: Ty.sub(context),
           ),
         ),

@@ -66,7 +66,9 @@ Future<String?> openLocalMusic(
   Playlist? into,
 }) => Navigator.push<String>(
   context,
-  MaterialPageRoute(builder: (_) => LocalMusicPage(pick: pick, into: into)),
+  MaterialPageRoute(
+    builder: (_) => LocalMusicPage(pick: pick, into: into),
+  ),
 );
 
 // =========================== 新建歌单的三种办法 ===========================
@@ -409,7 +411,10 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
     _picked.removeWhere((id, _) => !all.containsKey(id));
     if (_view == LocalView.lists && _lists.isEmpty) _view = LocalView.folder;
     if (_open case final o?) {
-      _open = [..._folders, ..._artists].where((g) => g.key == o.key).firstOrNull;
+      _open = [
+        ..._folders,
+        ..._artists,
+      ].where((g) => g.key == o.key).firstOrNull;
     }
     _filter();
   }
@@ -448,7 +453,7 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
   Future<void> _readLists() async {
     try {
       await _src.load();
-      final l = [for (final p in _src.listFiles) await _src.readList(p)];
+      final l = await _src.readLists(_src.listFiles);
       // 读的工夫里重新扫过了，以扫的为准
       if (!mounted || _scanned || l.isEmpty) return;
       setState(() {
@@ -551,10 +556,7 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
         toast(context, '选的文件都放不了，要选 mp3、m4a、flac 这些');
         return;
       }
-      toast(
-        context,
-        '收进来 ${got.length} 首${no > 0 ? '，有 $no 个放不了或者重复了' : ''}',
-      );
+      toast(context, '收进来 ${got.length} 首${no > 0 ? '，有 $no 个放不了或者重复了' : ''}');
       // 刚挑的直接勾上，点一下就能建成歌单
       _show(() {
         _fill();
@@ -758,9 +760,7 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
     itemBuilder: (_) => [
       PopupMenuItem(
         value: _scan,
-        child: Text(
-          _scanned || _src.songs.isNotEmpty ? '重新扫一遍' : '扫描本地歌',
-        ),
+        child: Text(_scanned || _src.songs.isNotEmpty ? '重新扫一遍' : '扫描本地歌'),
       ),
       PopupMenuItem(value: _pickFiles, child: const Text('自己挑文件')),
       PopupMenuItem(
@@ -859,10 +859,7 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
         actionIcon: Icons.search_rounded,
         onAction: _scan,
       );
-      more = [
-        ('自己挑文件', _pickFiles),
-        if (Plat.desktop) ('先加文件夹', _addDir),
-      ];
+      more = [('自己挑文件', _pickFiles), if (Plat.desktop) ('先加文件夹', _addDir)];
     } else {
       main = MzEmpty(
         sticker: 'audio',
@@ -934,20 +931,18 @@ class _LocalMusicPageState extends State<LocalMusicPage> {
   Widget? _strip(BuildContext context) {
     if (_busy) return _scanning(context);
     final z = context.mz;
-    Widget row(IconData i, String t, String sub, [VoidCallback? f, Widget? x]) =>
-        MzGroup(
-          margin: EdgeInsets.zero,
-          children: [
-            MzRow(
-              icon: i,
-              hue: z.music,
-              title: t,
-              sub: sub,
-              onTap: f,
-              trailing: x,
-            ),
-          ],
-        );
+    Widget row(
+      IconData i,
+      String t,
+      String sub, [
+      VoidCallback? f,
+      Widget? x,
+    ]) => MzGroup(
+      margin: EdgeInsets.zero,
+      children: [
+        MzRow(icon: i, hue: z.music, title: t, sub: sub, onTap: f, trailing: x),
+      ],
+    );
     if (_denied) {
       return row(
         Icons.lock_outline_rounded,

@@ -364,11 +364,11 @@ class LiveTalk {
     try {
       ws = await _connect(c.url, {'Authorization': 'Bearer ${c.key}'});
     } on WebSocketException catch (e) {
-      throw TalkFail('语音模型不让连：Key、地址或者模型名「${c.model}」有一个不对（${e.message}）');
+      throw TalkFail('实时语音模型不让连：Key、地址或者模型名「${c.model}」有一个不对（${e.message}）');
     } on TimeoutException {
-      throw const TalkFail('连语音模型超时了，看看网络');
+      throw const TalkFail('连实时语音模型超时了，看看网络');
     } on SocketException {
-      throw const TalkFail('连不上语音模型的服务器，看看网络');
+      throw const TalkFail('连不上实时语音模型的服务器，看看网络');
     }
     if (_dead) {
       unawaited(ws.close());
@@ -384,7 +384,7 @@ class LiveTalk {
     _send(_session());
     await w.future.timeout(
       const Duration(seconds: 12),
-      onTimeout: () => throw const TalkFail('语音模型接通了却没回话，换个模型名试试'),
+      onTimeout: () => throw const TalkFail('实时语音模型接通了却没回话，换个模型名试试'),
     );
     _open = true;
     _stir();
@@ -645,10 +645,10 @@ class LiveTalk {
     if (code.contains('cancel') || m.contains('cancel')) return;
     final w = _wait;
     if (w != null && !w.isCompleted) {
-      w.completeError(TalkFail('语音模型不肯开始：$m'));
+      w.completeError(TalkFail('实时语音模型不肯开始：$m'));
       return;
     }
-    _end('语音模型报错：${m.isEmpty ? code : m}');
+    _end('实时语音模型报错：${m.isEmpty ? code : m}');
   }
 
   void _end(String why, {bool byIdle = false}) {
