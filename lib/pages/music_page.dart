@@ -21,6 +21,7 @@ import '../widgets.dart';
 import 'assist_page.dart';
 import 'audio_page.dart';
 import 'bedtime_page.dart';
+import 'local_music_page.dart';
 import 'music_widgets.dart';
 import 'now_widgets.dart';
 import 'study_page.dart' show errText, msgView;
@@ -76,9 +77,8 @@ Widget songCover(
   );
 }
 
-String _firstCover(List<Song> l) => l
-    .firstWhere((s) => s.cover.isNotEmpty, orElse: () => const Song(title: ''))
-    .cover;
+String _firstCover(List<Song> l) =>
+    l.map(artOf).firstWhere((c) => c.isNotEmpty, orElse: () => '');
 
 /// 放一串歌，出错就提示
 Future<void> playSongs(
@@ -113,9 +113,9 @@ Future<Song?> songOfVideo(BuildContext context, VideoItem v) async {
   }
 }
 
-/// 加到歌单：选一个已有的，或者新建
-Future<void> addToPlaylistSheet(BuildContext context, List<Song> songs) async {
-  if (songs.isEmpty) return;
+/// 加到歌单：选一个已有的，或者新建。返回加了没有（没选就关掉是 false）
+Future<bool> addToPlaylistSheet(BuildContext context, List<Song> songs) async {
+  if (songs.isEmpty) return false;
   final pls = Music.I.playlists;
   final pick = await showModalBottomSheet<String>(
     context: context,
@@ -182,19 +182,20 @@ Future<void> addToPlaylistSheet(BuildContext context, List<Song> songs) async {
       );
     },
   );
-  if (pick == null || !context.mounted) return;
+  if (pick == null || !context.mounted) return false;
   if (pick.isEmpty) {
     final name = await askText(context, '新歌单的名字', hint: '比如：写作业听的');
-    if (name == null || name.trim().isEmpty) return;
+    if (name == null || name.trim().isEmpty) return false;
     await Music.I.createPlaylist(name.trim(), songs: songs);
     if (context.mounted)
       toast(context, '建好了「${name.trim()}」，放进去 ${songs.length} 首');
-    return;
+    return true;
   }
   final n = await Music.I.addTo(pick, songs);
   if (context.mounted) {
     toast(context, n == 0 ? '都已经在这个歌单里了' : '加进去 $n 首');
   }
+  return true;
 }
 
 /// 简单的输入框
@@ -611,13 +612,16 @@ class _MusicHomePageState extends State<MusicHomePage> {
   List<Playlist> _pls = const [];
   List<Song> _liked = const [], _recent = const [];
   int _heard = 0;
+  (int, int) _local = (0, 0); // 扫到的本地歌几首、在几个文件夹里
   final _want = TextEditingController();
   bool _ai = false;
   CancelToken? _cancel;
+  final _src = LocalTools.I.src;
 
   @override
   void initState() {
     super.initState();
+    _src.addListener(_load); // 开 App 时存档读得慢、扫描在后面跑完：歌到了就刷新
     _load();
   }
 
@@ -631,6 +635,7 @@ class _MusicHomePageState extends State<MusicHomePage> {
       _liked = Music.I.liked;
       _recent = _lately();
       _heard = Music.I.plays.values.fold(0, (a, b) => a + b);
+      _local = localCount();
     });
   }
 
@@ -655,6 +660,7 @@ class _MusicHomePageState extends State<MusicHomePage> {
 
   @override
   void dispose() {
+    _src.removeListener(_load);
     _cancel?.cancel();
     _want.dispose();
     super.dispose();
@@ -796,9 +802,25 @@ class _MusicHomePageState extends State<MusicHomePage> {
   }
 
   Future<void> _newList() async {
-    final n = await askText(context, '新歌单的名字', hint: '比如：通勤路上');
-    if (n == null || n.trim().isEmpty) return;
-    await Music.I.createPlaylist(n.trim());
+    final how = await newPlaylistSheet(context);
+    if (how == null || !mounted) return;
+    switch (how) {
+      case NewList.empty:
+        final n = await askText(context, '新歌单的名字', hint: '比如：通勤路上');
+        if (n == null || n.trim().isEmpty) return;
+        await Music.I.createPlaylist(n.trim());
+      case NewList.local:
+        final id = await openLocalMusic(context, pick: true);
+        // 建好了就直接进去看看
+        if (id != null && mounted) await _open(PlaylistPage(id: id));
+      case NewList.file:
+        await importListFile(context);
+    }
+    _load();
+  }
+
+  Future<void> _openLocal() async {
+    await openLocalMusic(context);
     _load();
   }
 
@@ -1015,7 +1037,7 @@ class _MusicHomePageState extends State<MusicHomePage> {
           ),
         ),
         const SizedBox(height: 14),
-        if (empty)
+        if (empty) ...[
           Padding(
             padding: side,
             child: MzEmpty(
@@ -1027,11 +1049,21 @@ class _MusicHomePageState extends State<MusicHomePage> {
                   '下载几首 MP3 就会自动出现在这里；在线的歌可以在视频菜单里点「加到歌单」。\n重装过 App 的话，先到已下载里「从下载目录找回记录」。',
             ),
           ),
+          Padding(
+            padding: side,
+            child: LocalEntry(count: _local, onTap: _openLocal),
+          ),
+        ],
         if (!(wide && hero != null)) ...[
           if (!empty) Padding(padding: side, child: quick),
           const SizedBox(height: 18),
           _ask(context, pad),
         ],
+        if (!empty)
+          Padding(
+            padding: side + const EdgeInsets.only(top: 14),
+            child: LocalEntry(count: _local, onTap: _openLocal),
+          ),
         if (_recent.length > 1) ...[
           MzSection('最近听过', padding: EdgeInsets.fromLTRB(pad, 24, pad, 12)),
           SizedBox(
@@ -1078,7 +1110,7 @@ class _MusicHomePageState extends State<MusicHomePage> {
           Padding(
             padding: side + const EdgeInsets.only(bottom: 8),
             child: Text(
-              '还没有歌单。点「新建」，或者在任意一首歌的菜单里「加到歌单」。',
+              '还没有歌单。点「新建」，可以从本地歌里挑，也能导入歌单文件；或者在任意一首歌的菜单里「加到歌单」。',
               style: TextStyle(color: cs.onSurfaceVariant),
             ),
           )
@@ -1515,6 +1547,11 @@ class _PlaylistPageState extends State<PlaylistPage> {
     _load();
   }
 
+  Future<void> _add() async {
+    await openLocalMusic(context, into: _p);
+    _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = _p;
@@ -1548,9 +1585,9 @@ class _PlaylistPageState extends State<PlaylistPage> {
           },
           itemBuilder: (context, i) => ListTile(
             key: ValueKey(p.songs[i].id),
-            leading: songCover(
-              p.songs[i].cover,
-              size: 64,
+            leading: SongArt(
+              p.songs[i],
+              width: 64,
               height: 44,
               radius: 11,
             ),
@@ -1627,11 +1664,12 @@ class _PlaylistPageState extends State<PlaylistPage> {
           const PlayModeButton(),
         ],
       ),
+      extra: _AddRow(onTap: _add),
       empty: MzEmpty(
         icon: Icons.queue_music_rounded,
         hue: context.mz.music,
         title: '还是空的',
-        sub: '在听歌区的合集里，或者任意视频的菜单里点「加到歌单」。',
+        sub: '点上面的「加歌」挑几首；也可以在任意视频的菜单里点「加到歌单」。',
       ),
       songs: songs,
       plays: plays,
@@ -1639,6 +1677,59 @@ class _PlaylistPageState extends State<PlaylistPage> {
         p.songs.removeWhere((x) => x.id == s.id);
         await _save();
       },
+    );
+  }
+}
+
+/// 歌单最上面的「加歌」：和下面的歌排成一样的一行
+class _AddRow extends StatelessWidget {
+  final VoidCallback onTap;
+  const _AddRow({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return LayoutBuilder(
+      builder: (context, box) => Padding(
+        padding: EdgeInsets.symmetric(horizontal: 8 + wideInset(box.maxWidth)),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(18),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(12).copyWith(top: 8, bottom: 8),
+              child: Row(
+                children: [
+                  Container(
+                    width: 72,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: cs.primary.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(Icons.add_rounded, color: cs.primary),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '加歌',
+                          style: TextStyle(fontSize: 15.5, color: cs.onSurface),
+                        ),
+                        Text('从本地歌、下载过的歌里挑', style: Ty.sub(context)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1763,7 +1854,7 @@ Future<void> songMenu(BuildContext context, Song song) async {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: songCover(song.cover, size: 64, height: 44, radius: 11),
+              leading: SongArt(song, width: 64, height: 44, radius: 11),
               title: Text(
                 song.title,
                 maxLines: 1,
@@ -1817,7 +1908,13 @@ class SongTile extends StatelessWidget {
   final int plays;
   final bool now, playing;
   final VoidCallback onTap;
-  final VoidCallback? onRemove;
+  final VoidCallback? onRemove, onLongPress;
+
+  /// 多选时：勾没勾上（右边的菜单换成勾）。null = 没在多选
+  final bool? picked;
+
+  /// 歌手后面多写一句，比如「已经在歌单里」
+  final String note;
   const SongTile({
     super.key,
     required this.song,
@@ -1826,6 +1923,9 @@ class SongTile extends StatelessWidget {
     this.now = false,
     this.playing = false,
     this.onRemove,
+    this.onLongPress,
+    this.picked,
+    this.note = '',
   });
 
   @override
@@ -1835,6 +1935,7 @@ class SongTile extends StatelessWidget {
       if (song.artist.isNotEmpty) song.artist,
       if (!song.local) '在线',
       if (plays > 0) '听过 $plays 次',
+      if (note.isNotEmpty) note,
     ].join(' · ');
     return Material(
       color: now ? cs.primary.withValues(alpha: 0.10) : Colors.transparent,
@@ -1842,6 +1943,8 @@ class SongTile extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
+        onLongPress: onLongPress,
+        onSecondaryTap: onLongPress,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 0, 8),
           child: Row(
@@ -1852,7 +1955,7 @@ class SongTile extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    songCover(song.cover, size: 72, height: 48, radius: 12),
+                    SongArt(song, width: 72, height: 48, radius: 12),
                     if (now)
                       DecoratedBox(
                         decoration: BoxDecoration(
@@ -1898,28 +2001,31 @@ class SongTile extends StatelessWidget {
                   ],
                 ),
               ),
-              PopupMenuButton<String>(
-                iconColor: cs.onSurfaceVariant,
-                onSelected: (a) => a == 'remove'
-                    ? onRemove?.call()
-                    : _songAct(context, song, a),
-                itemBuilder: (_) => [
-                  const PopupMenuItem(value: 'add', child: Text('加到歌单')),
-                  PopupMenuItem(
-                    value: 'like',
-                    child: Text(Music.I.isLiked(song.id) ? '取消喜欢' : '喜欢'),
-                  ),
-                  const PopupMenuItem(
-                    value: 'about',
-                    child: Text('这首歌的故事（AI）'),
-                  ),
-                  if (onRemove != null)
-                    const PopupMenuItem(
-                      value: 'remove',
-                      child: Text('从这个歌单移除'),
+              if (picked != null)
+                PickMark(picked!)
+              else
+                PopupMenuButton<String>(
+                  iconColor: cs.onSurfaceVariant,
+                  onSelected: (a) => a == 'remove'
+                      ? onRemove?.call()
+                      : _songAct(context, song, a),
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(value: 'add', child: Text('加到歌单')),
+                    PopupMenuItem(
+                      value: 'like',
+                      child: Text(Music.I.isLiked(song.id) ? '取消喜欢' : '喜欢'),
                     ),
-                ],
-              ),
+                    const PopupMenuItem(
+                      value: 'about',
+                      child: Text('这首歌的故事（AI）'),
+                    ),
+                    if (onRemove != null)
+                      const PopupMenuItem(
+                        value: 'remove',
+                        child: Text('从这个歌单移除'),
+                      ),
+                  ],
+                ),
             ],
           ),
         ),
