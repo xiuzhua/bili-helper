@@ -132,7 +132,7 @@ void main() {
     );
     await t.pump(const Duration(milliseconds: 600));
     expect(find.byType(VideoCard), findsWidgets);
-    await t.tap(find.byType(VideoCard).first);
+    await t.tap(find.bySemanticsLabel(RegExp('^选中：')).first);
     await t.pump(const Duration(milliseconds: 500));
     expect(find.byType(SelectionBar), findsOneWidget);
     expect(find.textContaining('已选 1'), findsOneWidget);

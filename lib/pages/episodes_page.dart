@@ -7,6 +7,7 @@ import '../widgets.dart';
 import '../ui.dart';
 import 'at_page.dart';
 import 'notebook_page.dart';
+import 'video_menu.dart';
 import '../desk_keys.dart';
 
 /// 长按视频 / 分享页点「选集」：先拿详情，有分P或合集就打开选集页，没有就提示一句
@@ -50,7 +51,7 @@ Future<void> openEpisodes(BuildContext context, VideoItem v, int myMid) async {
   );
 }
 
-/// 选集：合集里挑几个视频 / 多 P 视频挑几个分P，再点赞、投币、@、下载
+/// 选集：点一下就看；勾上几个视频 / 几个分P，再点赞、投币、@、下载
 class EpisodesPage extends StatefulWidget {
   final VideoDetail detail;
   final int myMid;
@@ -201,9 +202,12 @@ class _EpisodesPageState extends State<EpisodesPage> {
       body: Column(
         children: [
           HintBar(
-            _tab == _Tab.season
-                ? '合集「${d.seasonTitle.isEmpty ? '未命名' : d.seasonTitle}」共 $total 个视频'
-                : '「${d.video.title}」共 $total P',
+            [
+              _count > 0 ? '点一行接着选，清空后点开就看' : '点开就看，勾小框选中',
+              _tab == _Tab.season
+                  ? '合集「${d.seasonTitle.isEmpty ? '未命名' : d.seasonTitle}」共 $total 个视频'
+                  : '「${d.video.title}」共 $total P',
+            ].join(' · '),
           ),
           if (both)
             Padding(
@@ -312,8 +316,11 @@ class _EpisodesPageState extends State<EpisodesPage> {
           e,
           selected: on,
           extra: ['第 ${i + 1} 个', if (e.aid == d.video.aid) '当前'].join(' · '),
-          onTap: () =>
+          picking: _selEp.isNotEmpty,
+          onTap: () => watchVideo(context, e),
+          onPick: () =>
               setState(() => on ? _selEp.remove(e.aid) : _selEp.add(e.aid)),
+          onLongPress: () => videoMenu(context, e, widget.myMid),
         );
         // 合集分了小节（「正片」「番外」之类）就加个小标题
         final multiSec = d.episodeSections.toSet().length > 1;
@@ -347,10 +354,10 @@ class _EpisodesPageState extends State<EpisodesPage> {
       itemBuilder: (_, k) {
         final p = items[k];
         final on = _selPart.contains(p.cid);
-        return CheckboxListTile(
-          value: on,
-          tileColor: on ? cs.primaryContainer.withValues(alpha: 0.5) : null,
-          secondary: CircleAvatar(
+        return PickRow(
+          selected: on,
+          picking: _selPart.isNotEmpty,
+          lead: CircleAvatar(
             radius: 18,
             backgroundColor: cs.secondaryContainer,
             child: Text(
@@ -358,13 +365,10 @@ class _EpisodesPageState extends State<EpisodesPage> {
               style: TextStyle(fontSize: 12, color: cs.onSecondaryContainer),
             ),
           ),
-          title: Text(
-            p.title.isEmpty ? 'P${p.page}' : p.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          subtitle: p.duration.isEmpty ? null : Text(p.duration),
-          onChanged: (_) =>
+          title: p.title.isEmpty ? 'P${p.page}' : p.title,
+          sub: p.duration,
+          onTap: () => watchVideo(context, d.video, cid: p.cid),
+          onPick: () =>
               setState(() => on ? _selPart.remove(p.cid) : _selPart.add(p.cid)),
         );
       },

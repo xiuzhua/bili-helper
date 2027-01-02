@@ -629,8 +629,10 @@ class _FeedViewState extends State<FeedView>
       if (!selecting && total != null) '已加载 ${_items.length}',
       if (_feed.note.isNotEmpty) _feed.note,
       if (_loadingAll) '· 正在加载全部…',
-      if (!_loadingAll && !selecting && _items.isNotEmpty)
-        Plat.words('· 点一下选中，长按看更多'),
+      if (!_loadingAll && _items.isNotEmpty)
+        selecting
+            ? '· 点卡片接着选，清空后点开就看'
+            : Plat.words('· 点开就看，勾小框选中，长按更多'),
     ].join(' ');
     final Widget body;
     if (_items.isEmpty && (_loading || _loadingAll)) {
@@ -713,7 +715,9 @@ class _FeedViewState extends State<FeedView>
                       v,
                       showUp: widget.showUp,
                       selected: on,
-                      onTap: () => setState(
+                      picking: selecting,
+                      onTap: () => watchVideo(context, v),
+                      onPick: () => setState(
                         () => on ? _sel.remove(v.aid) : _sel.add(v.aid),
                       ),
                       onLongPress: () => videoMenu(context, v, widget.myMid),

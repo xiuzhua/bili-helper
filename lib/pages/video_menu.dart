@@ -22,9 +22,22 @@ import 'words_page.dart';
 import '../adapt.dart';
 import '../ui.dart';
 
-/// v1.2.0：长按视频弹出的菜单：在线预览 / AI 总结（v1.3.0）/ 只听声音 / 分享卡片 / 选集分P
-Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
-  return showModalBottomSheet<void>(
+/// 点一下视频：在线看。[cid] 指定哪一P，不给就从第一P（或上次看到的地方）放
+Future<void> watchVideo(BuildContext context, VideoItem v, {int cid = 0}) =>
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => PlayerPage.online(v, cid: cid)),
+    );
+
+/// v1.2.0：长按视频弹出的菜单：在线看 / AI 总结（v1.3.0）/ 只听声音 / 分享卡片 / 选集分P。
+/// 返回挑了一样没有（false = 关掉了）。[inPlayer]：从播放页里打开的，不再给「在线看」
+Future<bool> videoMenu(
+  BuildContext context,
+  VideoItem v,
+  int myMid, {
+  bool inPlayer = false,
+}) async {
+  final did = await showModalBottomSheet<bool>(
     isScrollControlled: true,
     context: context,
     showDragHandle: true,
@@ -86,22 +99,20 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
                 ],
               ),
             ),
-            ListTile(
-              leading: MzIcon(
-                Icons.play_circle_outline,
-                hue: ctx.mz.find,
-                size: 38,
+            if (!inPlayer)
+              ListTile(
+                leading: MzIcon(
+                  Icons.play_circle_outline,
+                  hue: ctx.mz.find,
+                  size: 38,
+                ),
+                title: const Text('在线看'),
+                subtitle: const Text('不用先下载，可换清晰度和分P'),
+                onTap: () {
+                  Navigator.pop(ctx, true);
+                  watchVideo(context, v);
+                },
               ),
-              title: const Text('在线预览'),
-              subtitle: const Text('下载前先看一眼，可换清晰度和分P'),
-              onTap: () {
-                Navigator.pop(ctx);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => PlayerPage.online(v)),
-                );
-              },
-            ),
             // v1.5：只下载其中一段
             ListTile(
               leading: MzIcon(
@@ -112,7 +123,7 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
               title: const Text('只下载其中一段'),
               subtitle: const Text('填开始和结束时间，或让 AI 从字幕里挑'),
               onTap: () {
-                Navigator.pop(ctx);
+                Navigator.pop(ctx, true);
                 openClip(context, v);
               },
             ),
@@ -125,7 +136,7 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
               title: const Text('AI 总结'),
               subtitle: const Text('打开前先看看讲了什么，点时间直接跳过去'),
               onTap: () {
-                Navigator.pop(ctx);
+                Navigator.pop(ctx, true);
                 showAiSummary(context, v);
               },
             ),
@@ -138,7 +149,7 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
               title: const Text('用这个视频学习'),
               subtitle: const Text('章节、问答、笔记、导图、测验和错题本'),
               onTap: () {
-                Navigator.pop(ctx);
+                Navigator.pop(ctx, true);
                 openStudy(context, v);
               },
             ),
@@ -152,7 +163,7 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
               title: const Text('课后小结'),
               subtitle: const Text('看完这节课：AI 出知识点小结和几道小测，记进网课笔记'),
               onTap: () {
-                Navigator.pop(ctx);
+                Navigator.pop(ctx, true);
                 openLesson(context, v);
               },
             ),
@@ -165,7 +176,7 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
               title: const Text('挑生词做单词卡'),
               subtitle: const Text('英文视频：从字幕里挑高考生词，加进每日单词卡'),
               onTap: () {
-                Navigator.pop(ctx);
+                Navigator.pop(ctx, true);
                 wordsFromVideo(context, v);
               },
             ),
@@ -180,7 +191,7 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
                 title: const Text('改标题 / 封面'),
                 subtitle: const Text('只能改自己的投稿，改完会重新审核'),
                 onTap: () {
-                  Navigator.pop(ctx);
+                  Navigator.pop(ctx, true);
                   Navigator.push(
                     context,
                     MaterialPageRoute(
@@ -197,7 +208,7 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
               ),
               title: const Text('稍后再看'),
               onTap: () async {
-                Navigator.pop(ctx);
+                Navigator.pop(ctx, true);
                 final m = ScaffoldMessenger.of(context);
                 if (Store.I.readOnly) {
                   m.showSnackBar(const SnackBar(content: Text('只读模式开着，没加')));
@@ -220,7 +231,7 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
               title: const Text('取消点赞'),
               subtitle: const Text('只能撤销赞，投出去的硬币撤不回'),
               onTap: () async {
-                Navigator.pop(ctx);
+                Navigator.pop(ctx, true);
                 final m = ScaffoldMessenger.of(context);
                 if (Store.I.readOnly) {
                   m.showSnackBar(const SnackBar(content: Text('只读模式开着，没动')));
@@ -239,7 +250,7 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
               title: const Text('不感兴趣'),
               subtitle: const Text('发现页不再显示这个视频'),
               onTap: () {
-                Navigator.pop(ctx);
+                Navigator.pop(ctx, true);
                 Store.I.addNotInterested(v.bvid);
                 ScaffoldMessenger.of(
                   context,
@@ -256,7 +267,7 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
                 title: Text('屏蔽 UP「${v.upName}」'),
                 subtitle: const Text('发现页不再显示 TA 的视频，可在筛选里删掉'),
                 onTap: () {
-                  Navigator.pop(ctx);
+                  Navigator.pop(ctx, true);
                   final b = Store.I.dfBlock.trim();
                   Store.I.dfBlock = b.isEmpty ? v.upName : '$b ${v.upName}';
                   ScaffoldMessenger.of(
@@ -269,7 +280,7 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
               title: const Text('互动视频分支'),
               subtitle: const Text('一段段选剧情，记住走过的，重看时跳过'),
               onTap: () {
-                Navigator.pop(ctx);
+                Navigator.pop(ctx, true);
                 Navigator.push(
                   context,
                   MaterialPageRoute(builder: (_) => SteinPage(video: v)),
@@ -286,7 +297,7 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
                 title: const Text('评论区'),
                 subtitle: const Text('看全部评论和楼中楼，可以一条条回复'),
                 onTap: () {
-                  Navigator.pop(ctx);
+                  Navigator.pop(ctx, true);
                   Navigator.push(
                     context,
                     MaterialPageRoute(builder: (_) => CommentsPage(video: v)),
@@ -303,7 +314,7 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
                 title: const Text('抓取评论'),
                 subtitle: const Text('导出成网页 / Excel / CSV，可以让 AI 总结大家在说什么'),
                 onTap: () {
-                  Navigator.pop(ctx);
+                  Navigator.pop(ctx, true);
                   openCmtScrape(context, v);
                 },
               ),
@@ -316,7 +327,7 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
               title: const Text('只听声音'),
               subtitle: const Text('不看画面，切到后台也接着放'),
               onTap: () async {
-                Navigator.pop(ctx);
+                Navigator.pop(ctx, true);
                 await listenOnline(context, v);
               },
             ),
@@ -329,7 +340,7 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
               title: const Text('加到歌单'),
               subtitle: const Text('在线的歌也能放进听歌区的歌单'),
               onTap: () async {
-                Navigator.pop(ctx);
+                Navigator.pop(ctx, true);
                 final s = await songOfVideo(context, v);
                 if (s != null && context.mounted) {
                   await addToPlaylistSheet(context, [s]);
@@ -341,7 +352,7 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
               title: const Text('分享卡片'),
               subtitle: const Text('做成带封面和二维码的图片'),
               onTap: () {
-                Navigator.pop(ctx);
+                Navigator.pop(ctx, true);
                 Navigator.push(
                   context,
                   MaterialPageRoute(builder: (_) => ShareCardPage(video: v)),
@@ -357,7 +368,7 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
               title: const Text('选集 / 分P'),
               subtitle: const Text('合集里挑几个，或者多 P 视频挑几P'),
               onTap: () {
-                Navigator.pop(ctx);
+                Navigator.pop(ctx, true);
                 openEpisodes(context, v, myMid);
               },
             ),
@@ -366,6 +377,7 @@ Future<void> videoMenu(BuildContext context, VideoItem v, int myMid) {
       ),
     ),
   );
+  return did ?? false;
 }
 
 /// 在线听一个视频的声音（多 P 的听 P1，或挑好的那 P）

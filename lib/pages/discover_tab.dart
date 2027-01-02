@@ -370,12 +370,12 @@ class _DiscoverTabState extends State<DiscoverTab> with BackOnline {
                 context,
                 HintBar(
                   selecting
-                      ? '已选 ${_sel.length} 个（可跨标签页选）'
+                      ? '已选 ${_sel.length} 个（可跨标签页）· 点卡片接着选，清空后点开就看'
                       : _filter.isOn
                       ? Plat.words(
-                          '显示 ${shown.length} / ${_items.length} 个（已筛选）· 长按预览 / 听 / 分享',
+                          '显示 ${shown.length} / ${_items.length} 个（已筛选）· 点开就看，勾小框选中，长按更多',
                         )
-                      : Plat.words('点一下选中 · 长按看更多'),
+                      : Plat.words('点开就看 · 勾小框选中 · 长按更多'),
                   actions: [
                     if (selecting)
                       TextButton(
@@ -470,7 +470,10 @@ class _DiscoverTabState extends State<DiscoverTab> with BackOnline {
                                   child: VideoHero(
                                     shown.first,
                                     selected: _sel.containsKey(shown.first.aid),
-                                    onTap: () => pick(shown.first),
+                                    picking: selecting,
+                                    onTap: () =>
+                                        watchVideo(context, shown.first),
+                                    onPick: () => pick(shown.first),
                                     onLongPress: () => videoMenu(
                                       context,
                                       shown.first,
@@ -491,7 +494,9 @@ class _DiscoverTabState extends State<DiscoverTab> with BackOnline {
                                     v,
                                     showUp: true,
                                     selected: on,
-                                    onTap: () => pick(v),
+                                    picking: selecting,
+                                    onTap: () => watchVideo(context, v),
+                                    onPick: () => pick(v),
                                     onLongPress: () =>
                                         videoMenu(context, v, widget.myMid),
                                   );
