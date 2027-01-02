@@ -51,6 +51,7 @@ class PcmSink extends VoiceSink {
 
   @override
   Future<void> play(Uint8List pcm, int rate) async {
+    SongHush.touch();
     await _play(pcm, rate);
     final now = DateTime.now();
     _end = (_end.isAfter(now) ? _end : now).add(
@@ -112,6 +113,7 @@ class FileSink extends VoiceSink {
 
   @override
   Future<void> play(Uint8List pcm, int rate) {
+    SongHush.touch();
     final g = _gen;
     final f = _line.then((_) => _add(pcm, rate, g));
     _line = f.catchError((Object _) {});
@@ -245,6 +247,16 @@ class SongHush {
     _n++;
     _t?.cancel();
     _t = null;
+    _take();
+  }
+
+  /// 又要出声了。让 AI 放首歌，歌会在它说话中间才响起来，这时也得停一下；
+  /// 已经停过一次、用户又自己点开的，就不跟他抢
+  static void touch() {
+    if (_n > 0) _take();
+  }
+
+  static void _take() {
     if (_mine || !playing()) return;
     _mine = true;
     unawaited(pause().catchError((Object _) {}));

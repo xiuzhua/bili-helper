@@ -733,6 +733,24 @@ void main() {
     });
   });
 
+  test('说到一半才响起来的歌也停一下；用户又自己点开的不抢', () async {
+    final s = PcmSink(
+      play: (_, _) async {},
+      stop: () async {},
+      left: () async => 0,
+    );
+    SongHush.hold();
+    song = true;
+    await s.play(Uint8List(480), 24000);
+    expect((song, paused), (false, 1));
+    song = true;
+    await s.play(Uint8List(480), 24000);
+    expect((song, paused), (true, 1));
+    SongHush.release();
+    await nap(1300);
+    expect(resumed, 0, reason: '本来就在放，不用再点一次');
+  });
+
   test('喇叭一直说没放完：到点就当放完了，不会卡住', () async {
     final s = PcmSink(
       play: (_, _) async {},

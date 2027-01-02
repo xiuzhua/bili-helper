@@ -60,7 +60,7 @@ class _VoicePageState extends State<VoicePage> {
     final c = VoiceSet.cur;
     _same = c.same;
     _maker = c.maker;
-    _speed = c.speed;
+    _speed = c.speed.clamp(0.5, 2.0);
     _put((base: c.base, key: c.key, model: c.model, voice: c.voice));
     // 头一次来：聊天那家有语音就把推荐的模型摆上，没有就直接让填一家
     if (c.same && c.model.isEmpty) {

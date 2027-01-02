@@ -298,7 +298,13 @@ class FloatEar(private val ctx: Context) {
                     }
                 }
                 // 写到一半写不进去的，剩下的也不算了
-                if (n < b.size) synchronized(lock) { if (gen == g) pending = maxOf(0, pending - (b.size - n)) }
+                if (n < b.size) {
+                    synchronized(lock) {
+                        if (gen == g) {
+                            pending = maxOf(0, pending - (b.size - n))
+                        }
+                    }
+                }
             }
             try {
                 t.pause()
