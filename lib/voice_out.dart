@@ -139,6 +139,26 @@ Uint8List? _to16(Uint8List b, int kind, int ch, int bits) {
   return out.buffer.asUint8List();
 }
 
+/// 换个采样率。念话用的，两点之间连直线就够了
+Uint8List reRate(Uint8List pcm, int from, int to) {
+  final n = pcm.length ~/ 2;
+  if (from == to || from < 1 || to < 1 || n == 0) return pcm;
+  final d = ByteData.sublistView(pcm);
+  int at(int i) => d.getInt16(min(i, n - 1) * 2, Endian.little);
+  final m = n * to ~/ from;
+  final out = ByteData(m * 2);
+  for (var i = 0; i < m; i++) {
+    final x = i * from, k = x ~/ to;
+    final a = at(k);
+    out.setInt16(
+      i * 2,
+      a + (at(k + 1) - a) * (x % to) ~/ to,
+      Endian.little,
+    );
+  }
+  return out.buffer.asUint8List();
+}
+
 /// 拿回来的东西
 class _Got {
   final Uint8List b;
@@ -155,6 +175,14 @@ class _Busy implements Exception {
   const _Busy(this.why, [this.wait]);
 }
 
+/// 就这一段念不了（那边嫌内容敏感、全是怪字），别的段不受影响
+class VoiceSkip extends StateError {
+  VoiceSkip(super.message);
+}
+
+/// 出错以后怎么办：算了 / 等一下再试一次 / 跳过这一段
+enum _Act { stop, again, skip }
+
 class VoiceOut {
   VoiceOut._();
 
@@ -169,6 +197,9 @@ class VoiceOut {
 
   /// 一次最多送几个字
   static int get max => VoiceSet.use?.maker.max ?? 1200;
+
+  /// 一句句念的时候凑到几个字才送
+  static int get enough => VoiceSet.use?.maker.enough ?? 14;
 
   /// 说太快了，歇多久再试那一次
   @visibleForTesting
@@ -197,14 +228,25 @@ class VoiceOut {
   }
 
   /// 一段字变成裸声音。太长会切开来要、再接上。
-  /// 失败抛 [StateError]，话能直接给人看；取消抛 dio 的取消错误
-  static Future<VoicePcm> pcm(String text, {CancelToken? cancel}) async {
+  /// 失败抛 [StateError]，话能直接给人看；取消抛 dio 的取消错误。
+  /// [patient] = 那边嫌请求太快时多等几回（最多半分钟）：念到一半，停一会儿接着念比断掉强
+  static Future<VoicePcm> pcm(
+    String text, {
+    CancelToken? cancel,
+    bool patient = false,
+  }) async {
     final u = _need();
     final parts = cutText(text, max: u.maker.max);
     if (parts.isEmpty) throw StateError('没有能念的字');
     final all = <VoicePcm>[];
     for (final p in parts) {
-      all.add(await _pcmOf(u, await _ask(u, p, false, cancel), cancel));
+      all.add(
+        await _pcmOf(
+          u,
+          await _ask(u, p, false, cancel, patient: patient),
+          cancel,
+        ),
+      );
     }
     if (all.length == 1) return all.single;
     // 同一家、同一个模型，采样率都一样
@@ -350,9 +392,12 @@ class VoiceOut {
     VoiceUse u,
     String text,
     bool mp3,
-    CancelToken? cancel,
-  ) async {
-    for (var again = false; ; again = true) {
+    CancelToken? cancel, {
+    bool patient = false,
+  }) async {
+    final waits = patient ? const [1, 3, 6, 10] : const [1];
+    for (var i = 0; ; i++) {
+      final again = i > 0;
       _gone(cancel);
       try {
         return await switch (u.maker.wire) {
@@ -364,15 +409,24 @@ class VoiceOut {
           VoiceWire.gemini => _gemini(u, text, cancel),
         };
       } on _Busy catch (e) {
-        if (again) throw StateError(e.why);
-        final t = Future<void>.delayed(e.wait ?? rest);
+        if (i >= waits.length) throw StateError(e.why);
+        final t = Future<void>.delayed(e.wait ?? rest * waits[i]);
         await (cancel == null ? t : Future.any([t, cancel.whenCancel]));
       } on DioException catch (e) {
         if (e.type == DioExceptionType.cancel) rethrow;
-        throw StateError(_netWhy(u, e));
+        // 网抖了一下、连着的线被那边掐了：再来一次多半就好，别为这个把后面的都丢了
+        final blip =
+            e.type == DioExceptionType.connectionError || e.error is IOException;
+        if (again || !blip) throw StateError(_netWhy(u, e));
+        final t = Future<void>.delayed(rest);
+        await (cancel == null ? t : Future.any([t, cancel.whenCancel]));
       } on FormatException catch (e) {
-        // 报错里会带着原文，别往外说
-        Oops.note('语音朗读', '${u.maker.name}回来的东西看不懂', e);
+        // 报错里会带着原文，可能还抄着 Key
+        Oops.note(
+          '语音朗读',
+          '${u.maker.name}回来的东西看不懂',
+          _mask(e.message, u.key),
+        );
         throw StateError('${u.maker.name}回来的东西看不懂，看看地址填对没有');
       }
     }
@@ -590,6 +644,19 @@ class VoiceOut {
     CancelToken? cancel,
   ) async {
     const rate = 24000;
+    // 看不见的字、自造的字多了（超过一成）它整段不念
+    text = text
+        .replaceAll(
+          RegExp(
+            r'[\u0000-\u0008\u000b-\u001f\u007f\u200b-\u200f\u2028-\u202e'
+            r'\u2060-\u206f\ue000-\uf8ff\ufe00-\ufe0f\ufeff]',
+          ),
+          '',
+        )
+        // 英文括号里的拼音、(laughs) 这些它当成「怎么念」，不念出来；换成中文括号就没事了
+        .replaceAll('(', '（')
+        .replaceAll(')', '）');
+    if (text.trim().isEmpty) throw VoiceSkip('没有能念的字');
     final j = _json(
       u,
       await _post(
@@ -620,7 +687,18 @@ class VoiceOut {
     final d = j['data'];
     final hex = d is Map ? '${d['audio'] ?? ''}' : '';
     if (hex.isEmpty) throw StateError('${u.maker.name}没给声音，再试一次');
-    return _Got(_unhex(hex), mp3 ? null : rate);
+    // 中转站有时不照着要的给：以它自己报的格式、采样率为准，不然会变成一阵噪音
+    final x = j['extra_info'];
+    final kind = x is Map ? '${x['audio_format'] ?? ''}' : '';
+    final hz = x is Map ? x['audio_sample_rate'] : null;
+    return _Got(
+      _unhex(hex),
+      mp3 || kind.isNotEmpty && kind != 'pcm'
+          ? null
+          : hz is int && hz >= 8000
+          ? hz
+          : rate,
+    );
   }
 
   static Uint8List _unhex(String s) {
@@ -850,8 +928,9 @@ class VoiceOut {
     }
     if (http == 200 && !bad) return;
     final after = int.tryParse(r.headers.value('retry-after') ?? '');
-    final (busy, why) = _why(u, http, code, _mask(msg, u.key));
-    if (busy) {
+    final (act, why) = _why(u, http, code, _mask(msg, u.key));
+    if (act == _Act.skip) throw VoiceSkip(why);
+    if (act == _Act.again) {
       throw _Busy(
         why,
         // 让等太久就不等了，那不是「说快了」
@@ -878,12 +957,83 @@ class VoiceOut {
     return t.length > 100 ? '${t.substring(0, 100)}…' : t;
   }
 
-  /// (等一下再试有没有用, 给人看的话)
-  static (bool, String) _why(VoiceUse u, int http, String code, String msg) {
+  /// Key 不认。分国内、国际的，最常见的是两边弄混了，直接说点哪个
+  static String _keyWhy(VoiceUse u, String no) {
+    final m = u.maker, at = m.siteOf(u.base);
+    final other = at == null
+        ? null
+        : m.sites.where((s) => s.name != at.name).firstOrNull;
+    if (at == null || other == null) {
+      return '${m.name}不认这个 Key（$no），看看是不是复制漏了，地址和 Key 是不是同一家的';
+    }
+    return '${m.name}不认这个 Key（$no）。现在连的是${at.name}的地址，'
+        'Key 要是在${other.name}站（${other.home}）拿的，把地址点成「${other.name}」再试；'
+        '不是的话看看是不是复制漏了';
+  }
+
+  /// MiniMax 自己的编号，一个个说清楚。认不出来的返回 null
+  static (_Act, String)? _mini(VoiceUse u, String code) {
+    final n = u.maker.name, v = '「${u.voice}」', m = '「${u.model}」';
+    return switch (code) {
+      '1004' || '2049' => (_Act.stop, _keyWhy(u, code)),
+      '2057' => (_Act.stop, '$n说这种 Key 用不了（$code），要用套餐的那个 Key'),
+      '2072' || '2073' => (_Act.stop, '$n说这是临时的 Key，过期了或者不让念（$code），换一个长期的'),
+      '1008' => (_Act.stop, '$n那边没钱了（$code），去开放平台充一点，或者换一家'),
+      '2053' ||
+      '2067' => (_Act.stop, '$n那边没钱了：套餐、积分用完了（$code），充一点或者换一家'),
+      '2056' => (_Act.stop, '$n的套餐这几个小时的额度用完了（$code），等下一个时段，或者换一家'),
+      '1002' => (
+        _Act.again,
+        '$n说请求太快（$code）：没充过值的一分钟只让念 10 次，充过的 20 次。歇一分钟再试',
+      ),
+      '1039' ||
+      '1041' ||
+      '1045' ||
+      '2045' ||
+      '2046' ||
+      '2047' ||
+      '2062' ||
+      '2064' => (_Act.again, '$n那边太挤了或者请求太快（$code），过一会儿再试'),
+      '1000' ||
+      '1001' ||
+      '1024' ||
+      '1033' ||
+      '2066' => (_Act.again, '$n那边出毛病了（$code），过一会儿再试'),
+      '1026' || '1027' => (_Act.skip, '$n不肯念这段话（$code）'),
+      '1042' || '2014' => (_Act.skip, '这段话里没有$n能念的字（$code）'),
+      '2054' ||
+      '20132' => (_Act.stop, '$n那边没有$v这个音色（$code），在音色里换一个，自己填的看看是不是抄错了'),
+      '2042' => (_Act.stop, '$v这个音色是别人的，你的 Key 用不了（$code），换一个'),
+      '2043' => (_Act.stop, '$m念不了$v这个音色（$code），音色或者模型换一个'),
+      '2022' => (_Act.stop, '$n那边没找到$m，要么是还没开通（$code），换一个模型'),
+      '2069' => (_Act.stop, '$m已经下线了（$code），换一个新的模型'),
+      '2061' ||
+      '2068' => (_Act.stop, '你的$n套餐不带$m（$code），换一个模型，或者用按量付费的 Key'),
+      _ => null,
+    };
+  }
+
+  /// 那边回了这个，会跟人怎么说（测试）
+  @visibleForTesting
+  static String whyOf(VoiceUse u, int http, Map j) {
+    try {
+      _check(
+        u,
+        Response(requestOptions: RequestOptions(), statusCode: http),
+        j,
+      );
+    } on _Busy catch (e) {
+      return e.why;
+    } on StateError catch (e) {
+      return e.message;
+    }
+    return '';
+  }
+
+  /// (接下来怎么办, 给人看的话)
+  static (_Act, String) _why(VoiceUse u, int http, String code, String msg) {
     final n = u.maker.name, low = '$code $msg'.toLowerCase();
     bool has(List<String> l) => l.any(low.contains);
-    bool mini(List<String> l) =>
-        u.maker.wire == VoiceWire.minimax && l.contains(code);
     final no = code.isEmpty || code == '$http'
         ? '$http'
         : http == 200
@@ -891,50 +1041,51 @@ class VoiceOut {
         : '$http，$code';
     final said = msg.isEmpty ? '' : '。它说：$msg';
 
+    if (u.maker.wire == VoiceWire.minimax) {
+      final w = _mini(u, code);
+      if (w != null) return w;
+    }
     // 没钱要放在「太快」前面看：智谱欠费也回 429
     if (http == 402 ||
-        mini(const ['1008', '2053', '2056', '2067']) ||
         u.maker.id == 'zhipu' && code == '1113' ||
         has(const ['arrearage', 'insufficient balance', '余额', '欠费']) ||
         // 阿里拿同一个词说「太快了」
         u.maker.id != 'qwen' && has(const ['insufficient_quota'])) {
-      return (false, '$n那边没钱了或者额度用完了（$no），充一点或者换一家');
+      return (_Act.stop, '$n那边没钱了或者额度用完了（$no），充一点或者换一家');
     }
     if (http == 401 ||
-        mini(const ['1004', '2049', '2072']) ||
         has(const ['api key not valid', 'invalidapikey', 'authentication'])) {
-      return (false, '$n不认这个 Key（$no），看看是不是复制漏了，地址和 Key 是不是同一家的');
+      return (_Act.stop, _keyWhy(u, no));
     }
     if (http == 429 ||
         http == 503 ||
-        mini(const ['1002', '1039', '1041', '1045', '2045', '2046', '2064']) ||
         has(const ['concurrency', 'throttling'])) {
-      return (true, '$n那边太挤了或者请求太快（$no），过一会儿再试');
+      return (_Act.again, '$n那边太挤了或者请求太快（$no），过一会儿再试');
     }
     if (has(const ['exceededtextlimit', '40402003', 'input length'])) {
-      return (false, '$n说这段太长了（$no）');
+      return (_Act.stop, '$n说这段太长了（$no）');
     }
-    if (mini(const ['2042', '2043', '2054', '20132']) ||
-        has(const ['voice', 'speaker', '音色', 'error code: 418'])) {
+    if (has(const ['voice', 'speaker', '音色', 'error code: 418'])) {
       return (
-        false,
+        _Act.stop,
         '$n用不了「${u.voice}」这个音色（$no），多半是和模型「${u.model}」对不上，换一个$said',
       );
     }
-    if (http == 404 || mini(const ['2022', '2069'])) {
-      return (false, '$n那边没找到（$no）：地址或者模型名「${u.model}」不对，要么就是这家没有语音合成');
+    if (http == 404) {
+      return (
+        _Act.stop,
+        '$n那边没找到（$no）：地址或者模型名「${u.model}」不对，要么就是这家没有语音合成',
+      );
     }
-    if (http == 403 || mini(const ['2061', '2068', '2073'])) {
-      return (false, '$n不让用「${u.model}」（$no），多半是还没开通$said');
+    if (http == 403) {
+      return (_Act.stop, '$n不让用「${u.model}」（$no），多半是还没开通$said');
     }
-    if (mini(const ['1026', '1027']) || http == 421) {
-      return (false, '$n不肯念这段话（$no）');
-    }
+    if (http == 421) return (_Act.skip, '$n不肯念这段话（$no）');
     if (http >= 500 || code.startsWith('55')) {
-      return (false, '$n那边出毛病了（$no），过一会儿再试');
+      return (_Act.stop, '$n那边出毛病了（$no），过一会儿再试');
     }
     return (
-      false,
+      _Act.stop,
       '$n没念成（$no）：模型名「${u.model}」、音色「${u.voice}」或者地址多半有一个不对$said',
     );
   }

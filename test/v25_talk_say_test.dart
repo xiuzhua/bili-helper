@@ -445,6 +445,23 @@ void main() {
       expect(api.chats, 2);
     });
 
+    test('「AI 对话」要念了：这边正听着的关麦，正念着的闭嘴', () async {
+      await begin();
+      await TalkCfg.setSay(true);
+      TalkCfg.earSet = SideModel(same: false, base: api.base, key: 'k', model: 'w');
+      unawaited(t.mic());
+      await until(() => h.micOn);
+      await t.makeWay();
+      expect(h.micOn, isFalse);
+      expect(t.phase, TalkPhase.idle);
+      h.leftMs = 60000;
+      unawaited(t.send('这题怎么做'));
+      await until(() => t.phase == TalkPhase.speaking && h.played.isNotEmpty);
+      await t.makeWay();
+      expect(h.leftMs, 0);
+      expect(t.phase, TalkPhase.idle);
+    });
+
     test('它还在念就不开麦，免得听到自己', () async {
       await begin();
       TalkCfg.earSet = SideModel(model: 'my-asr');
@@ -622,6 +639,22 @@ void main() {
       await go(t, 10);
       expect(find.byType(VoicePage), findsOneWidget);
       expect(mouth.played, isEmpty);
+      await t.pumpWidget(const SizedBox());
+      await go(t, 30);
+    });
+
+    testWidgets('填好回来：刚才点的那条自己念出来，不用再点', (t) async {
+      talked();
+      await t.pumpWidget(app());
+      await go(t);
+      await t.tap(find.byTooltip('念出来'));
+      await go(t, 10);
+      expect(find.byType(VoicePage), findsOneWidget);
+      await VoiceSet.save(VoiceChoice(same: false, maker: 'zhipu', key: 'k'));
+      await t.binding.handlePopRoute();
+      await go(t, 10);
+      expect(find.byType(VoicePage), findsNothing);
+      expect(made.join(), contains('先求导'));
       await t.pumpWidget(const SizedBox());
       await go(t, 30);
     });
@@ -839,6 +872,44 @@ void main() {
       expect(VoiceOut.ready, isTrue);
       expect(VoiceOut.label, contains(model));
       expect(Store.I.str('voiceCfg'), isNot(contains('sk-mine')));
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('海螺：什么都没填时摆的就是它，国内、国际一点就换，走到哪边写着哪边', (t) async {
+      AiConfig.current = AiConfig(
+        base: 'https://api.deepseek.com/v1',
+        key: 'chat-key',
+        model: 'deepseek-chat',
+      );
+      final nav = GlobalKey<NavigatorState>();
+      await page(t, const SizedBox(), nav: nav);
+      unawaited(
+        nav.currentState!.push<void>(
+          MaterialPageRoute(builder: (_) => const VoicePage()),
+        ),
+      );
+      await t.pumpAndSettle();
+      final base = t
+          .widget<TextField>(find.byKey(const ValueKey('voiceBase')))
+          .controller!;
+      expect(find.textContaining('platform.minimax.cn'), findsOneWidget);
+      await t.tap(find.text('国际'));
+      await t.pump();
+      expect(base.text, 'https://api.minimax.io/v1');
+      expect(find.textContaining('platform.minimax.io'), findsOneWidget);
+      await t.tap(find.text('国内'));
+      await t.pump();
+      expect(base.text, '');
+      await t.tap(find.text('国际'));
+      await t.enterText(find.byKey(const ValueKey('voiceKey')), 'mm-key');
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      final u = VoiceSet.use!;
+      expect(
+        (u.maker.id, u.base, u.key, u.model),
+        ('minimax', 'https://api.minimax.io/v1', 'mm-key', 'speech-2.8-turbo'),
+      );
       await t.pumpWidget(const SizedBox());
       await t.pump(const Duration(seconds: 5));
     });

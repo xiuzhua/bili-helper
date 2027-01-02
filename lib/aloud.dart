@@ -21,7 +21,7 @@ import 'oops.dart';
 import 'plat.dart';
 import 'speaker.dart';
 import 'store.dart';
-import 'talk.dart' show Talk, TalkPhase;
+import 'talk.dart' show Talk;
 import 'talk_host.dart' show TalkCtl;
 import 'talk_voice.dart' show wavOf;
 import 'voice_out.dart';
@@ -48,10 +48,18 @@ class PcmSink extends VoiceSink {
 
   static const slack = Duration(milliseconds: 600);
   DateTime _end = DateTime(0);
+  int _rate = 0;
 
   @override
   Future<void> play(Uint8List pcm, int rate) async {
     SongHush.touch();
+    // 念到一半换了一家，采样率会变。喇叭换采样率要重开，还没放完的就没了：
+    // 前面的没放完时，新的跟着前面的走
+    if (_rate > 0 && rate != _rate && _end.isAfter(DateTime.now())) {
+      pcm = reRate(pcm, rate, _rate);
+      rate = _rate;
+    }
+    _rate = rate;
     await _play(pcm, rate);
     final now = DateTime.now();
     _end = (_end.isAfter(now) ? _end : now).add(
@@ -350,6 +358,9 @@ class Aloud extends ChangeNotifier {
   }
 
   int _gen = 0;
+
+  /// 上一个正在收尾。安卓上大家共用一个喇叭，等它收完再开，不然会把新的也停了
+  Future<void>? _closing;
   Speaker? _sp;
   SongTie? _song;
   Object? _what;
@@ -379,15 +390,22 @@ class Aloud extends ChangeNotifier {
       stop();
       return false;
     }
+    await _clear();
+    if (g != _gen) return true;
     _open(sys)
       ..feed(text)
       ..end();
     return true;
   }
 
+  /// 出声之前：上一个收完尾，陪刷那边正说着、听着的也停下
+  Future<void> _clear() async {
+    final c = _closing;
+    if (c != null) await c;
+    await Talk.I.makeWay();
+  }
+
   Speaker _open(bool sys) {
-    // 陪刷正好也在说：两边用的是同一个喇叭，让它停
-    if (Talk.I.phase == TalkPhase.speaking) unawaited(Talk.I.halt());
     final out = sink();
     final s = _sp = Speaker(
       out,
@@ -416,7 +434,18 @@ class Aloud extends ChangeNotifier {
     _song = null;
     _sp = null;
     _what = null;
-    if (s != null) unawaited(s.stop().catchError((Object _) {}));
+    if (s != null) {
+      // 喇叭卡住了也别拖着后面的不让念
+      late final Future<void> f;
+      f = s
+          .stop()
+          .catchError((Object _) {})
+          .timeout(const Duration(seconds: 1), onTimeout: () {})
+          .whenComplete(() {
+            if (identical(_closing, f)) _closing = null;
+          });
+      _closing = f;
+    }
     if (had) notifyListeners();
   }
 
@@ -448,6 +477,8 @@ class Aloud extends ChangeNotifier {
     final sys = await pick();
     if (g != _gen) return;
     if (sys == null) return stop();
+    await _clear();
+    if (g != _gen) return;
     _open(sys);
     AiAgent.I.addListener(_pump);
     _pump();

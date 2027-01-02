@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../adapt.dart';
 import '../ai.dart';
 import '../oops.dart';
 import '../plat.dart';
@@ -114,7 +115,10 @@ class _TalkPageState extends State<TalkPage> with WidgetsBindingObserver {
     return Scaffold(
       appBar: HueBar((z) => z.ai, title: const Text('陪刷悬浮窗')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(Sp.page, Sp.s, Sp.page, 40),
+        padding: padWide(
+          context,
+          const EdgeInsets.fromLTRB(Sp.page, Sp.s, Sp.page, 40),
+        ),
         children: [
           HeadLap((z) => z.ai, child: _hero(context, s)),
           if (!Plat.desktop) ...[const MzSection('权限'), _perms(context, s)],

@@ -31,7 +31,11 @@ class Speaker extends ChangeNotifier {
     this.sink, {
     Future<VoicePcm> Function(String text, {CancelToken? cancel})? make,
     this.onError,
-  }) : _make = make ?? VoiceOut.pcm;
+  }) : _make = make ?? _real,
+       _enough = make == null ? VoiceOut.enough : 14;
+
+  static Future<VoicePcm> _real(String text, {CancelToken? cancel}) =>
+      VoiceOut.pcm(text, cancel: cancel, patient: true);
 
   final VoiceSink sink;
   final Future<VoicePcm> Function(String text, {CancelToken? cancel}) _make;
@@ -43,7 +47,7 @@ class Speaker extends ChangeNotifier {
   static const cap = 90;
 
   /// 平时凑到这么多字才去合成
-  static const _enough = 14;
+  final int _enough;
 
   /// 头一句、或者快没声了的时候，有这么多字就行
   static const _few = 4;
@@ -64,7 +68,10 @@ class Speaker extends ChangeNotifier {
   /// 在合成的、等着放的，按先后排
   final _jobs = <Future<VoicePcm>>[];
   bool _ended = false, _begun = false, _running = false, _failed = false;
-  bool _gone = false;
+  bool _gone = false, _sounded = false;
+
+  /// 有一段那边不肯念，跳过去了。全跳过了才说
+  String _skipped = '';
   Future<void>? _playing;
   DateTime _till = DateTime(0);
   Timer? _tick;
@@ -302,6 +309,7 @@ class Speaker extends ChangeNotifier {
         _playing = p.then((_) {}, onError: (Object _) {});
         await p;
         _playing = null;
+        _sounded = true;
         final now = DateTime.now();
         _till = (_till.isAfter(now) ? _till : now).add(
           Duration(milliseconds: v.ms),
@@ -309,6 +317,13 @@ class Speaker extends ChangeNotifier {
       } catch (e) {
         _playing = null;
         if (_over.isCompleted) return;
+        // 就这一段念不了：后面的照念，不为一句话整条都不出声
+        if (e is VoiceSkip) {
+          _skipped = e.message;
+          if (_jobs.isNotEmpty) _jobs.removeAt(0);
+          _pump();
+          continue;
+        }
         _fail(e);
         break;
       }
@@ -354,6 +369,9 @@ class Speaker extends ChangeNotifier {
       final n = await _left();
       if (n <= 0) break;
       await Future<void>.delayed(Duration(milliseconds: n.clamp(20, 300)));
+    }
+    if (!_over.isCompleted && !_sounded && !_failed && _skipped.isNotEmpty) {
+      onError?.call(_skipped);
     }
     _finish();
   }

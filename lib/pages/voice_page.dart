@@ -67,7 +67,7 @@ class _VoicePageState extends State<VoicePage> {
       final m = VoiceSet.guess(AiConfig.current);
       final none =
           !AiConfig.current.ready ||
-          AiConfig.current.provider == AiProvider.anthropic ||
+          VoiceSet.mute(AiConfig.current) ||
           m.id == 'openai';
       if (none) {
         _same = false;
@@ -227,6 +227,7 @@ class _VoicePageState extends State<VoicePage> {
       return;
     }
     Aloud.I.stop();
+    await Talk.I.makeWay();
     final watch = Stopwatch()..start();
     var msg = '', good = false;
     try {
@@ -364,7 +365,7 @@ class _VoicePageState extends State<VoicePage> {
                   ? '聊天那家也有语音合成的话，打开就不用再填一遍'
                   : !ai.ready
                   ? '聊天的模型还没填好，先去填，或者关掉这个单独填'
-                  : ai.provider == AiProvider.anthropic
+                  : VoiceSet.mute(ai)
                   ? 'Anthropic 没有语音合成，关掉这个单独填一家'
                   : m.id == 'openai'
                   ? '聊天那家要有语音合成（/audio/speech）才行。DeepSeek、Kimi 没有，关掉这个单独填一家'
@@ -390,6 +391,33 @@ class _VoicePageState extends State<VoicePage> {
             if (m.tip.isNotEmpty) ...[
               const SizedBox(height: Sp.m),
               Text(m.tip, style: Ty.sub(context)),
+            ],
+            if (m.sites.isNotEmpty) ...[
+              const SizedBox(height: Sp.m),
+              Text('Key 在哪边拿的', style: Ty.row(context)),
+              const SizedBox(height: Sp.s),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final s in m.sites)
+                    _chip(
+                      s.name,
+                      on: m.siteOf(_base.text)?.name == s.name,
+                      // 跟官方默认的一样就空着，以后官方换地址也跟得上
+                      onTap: () =>
+                          _base.text = s.base == m.base ? '' : s.base,
+                    ),
+                ],
+              ),
+              const SizedBox(height: Sp.s),
+              Text(
+                switch (m.siteOf(_base.text)) {
+                  final s? => '拿 Key 的网站是 ${s.home}',
+                  null => '现在用的是你自己填的地址，中转站就填中转站给的 Key',
+                },
+                style: Ty.sub(context),
+              ),
             ],
             const SizedBox(height: Sp.m),
             TextField(
@@ -483,7 +511,10 @@ class _VoicePageState extends State<VoicePage> {
             decoration: InputDecoration(
               labelText: '音色',
               hintText: voices.isEmpty ? '照你那家的文档填' : '不填就用 ${voices.first.id}',
-              helperText: voices.isEmpty ? null : '点下面的，或者自己填',
+              helperText: voices.isEmpty
+                  ? null
+                  : '点下面的，或者自己填。不填就用「${voices.first.name}」',
+              helperMaxLines: 3,
             ),
           ),
           if (shown.isNotEmpty) ...[

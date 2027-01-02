@@ -25,6 +25,14 @@ class VoiceName {
   const VoiceName(this.id, this.name);
 }
 
+/// 同一家分国内、国际两边的，一边一个：[base] 接口地址，[home] 去哪儿拿 Key，
+/// [hosts] 算这一边的网址（老地址也认）
+class VoiceSite {
+  final String name, base, home;
+  final List<String> hosts;
+  const VoiceSite(this.name, this.base, this.home, this.hosts);
+}
+
 /// 一家
 class VoiceMaker {
   final String id, name;
@@ -32,6 +40,9 @@ class VoiceMaker {
 
   /// 默认地址；空 = 没有默认的，要自己填
   final String base;
+
+  /// 分国内、国际的，点一下就换；不分的是空的
+  final List<VoiceSite> sites;
 
   /// 常用模型，第一个是推荐的
   final List<String> models;
@@ -42,6 +53,9 @@ class VoiceMaker {
   /// 一次最多送几个字
   final int max;
 
+  /// 一句句念的时候，平时凑到几个字才送一次。一分钟不让请求几次的，凑多一点
+  final int enough;
+
   /// 给人看的一句提醒：Key 去哪儿拿、哪儿容易填错
   final String tip;
 
@@ -50,11 +64,25 @@ class VoiceMaker {
     required this.name,
     required this.wire,
     required this.base,
+    this.sites = const [],
     required this.models,
     required this.packs,
     required this.max,
+    this.enough = 14,
     required this.tip,
   });
+
+  /// [base] 是哪一边的；空着用的是默认那边，中转站之类的哪边都不是
+  VoiceSite? siteOf(String base) {
+    if (sites.isEmpty) return null;
+    final t = base.trim().isEmpty ? this.base : base.trim();
+    final h = (Uri.tryParse(t.contains('://') ? t : 'https://$t')?.host ?? '')
+        .toLowerCase();
+    for (final s in sites) {
+      if (s.hosts.any((x) => h == x || h.endsWith('.$x'))) return s;
+    }
+    return null;
+  }
 
   /// 这个模型能用的音色。认不出来的模型返回空，让人自己填
   List<VoiceName> voicesFor(String model) {
@@ -80,8 +108,66 @@ const _openaiVoices = [
   VoiceName('fable', 'Fable，讲故事'),
 ];
 
-/// 排前面的是国内常用的
+/// 排前面的是国内常用的。头一个是没填过时默认选中的
 const voiceMakers = <VoiceMaker>[
+  // 接口：https://platform.minimax.cn/docs/api-reference/speech-t2a-http.md （一次要少于 10000 字）
+  // 音色：https://platform.minimax.cn/docs/faq/system-voice-id
+  // 出错的编号：https://platform.minimax.cn/docs/api-reference/errorcode.md
+  // 国际站：https://platform.minimax.io/docs/api-reference/speech-t2a-http.md （写法一样，只是地址不同）
+  // 国内的官网和接口 2026 年从 minimaxi.com 搬到了 minimax.cn。GroupId 现在不用填了
+  VoiceMaker(
+    id: 'minimax',
+    name: 'MiniMax（海螺）',
+    wire: VoiceWire.minimax,
+    base: 'https://api.minimax.cn/v1',
+    sites: [
+      VoiceSite('国内', 'https://api.minimax.cn/v1', 'platform.minimax.cn', [
+        'minimax.cn',
+        'minimaxi.com',
+        'minimax.chat',
+      ]),
+      VoiceSite('国际', 'https://api.minimax.io/v1', 'platform.minimax.io', [
+        'minimax.io',
+      ]),
+    ],
+    models: [
+      'speech-2.8-turbo',
+      'speech-2.8-hd',
+      'speech-2.6-turbo',
+      'speech-2.6-hd',
+      'speech-02-turbo',
+      'speech-02-hd',
+    ],
+    packs: {
+      '': [
+        VoiceName('female-shaonv', '少女'),
+        VoiceName('female-tianmei', '甜美女声'),
+        VoiceName('female-yujie', '御姐'),
+        VoiceName('female-chengshu', '成熟女声'),
+        VoiceName('qiaopi_mengmei', '俏皮萌妹'),
+        VoiceName('tianxin_xiaoling', '甜心小玲'),
+        VoiceName('diadia_xuemei', '嗲嗲学妹'),
+        VoiceName('danya_xuejie', '淡雅学姐'),
+        VoiceName('lovely_girl', '萌萌女童'),
+        VoiceName('Chinese (Mandarin)_Mature_Woman', '傲娇御姐'),
+        VoiceName('Chinese (Mandarin)_Warm_Girl', '温暖少女'),
+        VoiceName('Chinese (Mandarin)_Cute_Spirit', '憨憨萌兽'),
+        VoiceName('Chinese (Mandarin)_News_Anchor', '新闻女声'),
+        VoiceName('male-qn-qingse', '青涩青年'),
+        VoiceName('male-qn-jingying', '精英青年'),
+        VoiceName('male-qn-daxuesheng', '青年大学生'),
+        VoiceName('junlang_nanyou', '俊朗男友'),
+        VoiceName('chunzhen_xuedi', '纯真学弟'),
+        VoiceName('Chinese (Mandarin)_Gentleman', '温润男声'),
+        VoiceName('Chinese (Mandarin)_Radio_Host', '电台男主播'),
+        VoiceName('Cantonese_CuteGirl', '可爱女孩，粤语'),
+      ],
+    },
+    max: 1200,
+    // https://platform.minimax.cn/docs/guides/rate-limits ：一分钟没充过值的 10 次，充过的 20 次
+    enough: 45,
+    tip: 'Key 在 MiniMax 开放平台的「接口密钥」里拿。国内、国际两边的 Key 不通用，在哪边拿的就点哪边',
+  ),
   // 接口：https://help.aliyun.com/zh/model-studio/qwen-tts-api （qwen3-tts，一次最多 600 字符）
   //      https://help.aliyun.com/zh/model-studio/cosyvoice-tts-http-api （qwen-audio、cosyvoice，没写上限）
   // 音色：https://help.aliyun.com/zh/model-studio/qwen-tts-voice-list
@@ -212,49 +298,6 @@ const voiceMakers = <VoiceMaker>[
     },
     max: 1000,
     tip: 'Key 在智谱开放平台（open.bigmodel.cn）拿',
-  ),
-  // 接口：https://platform.minimax.cn/docs/api-reference/speech-t2a-http.md （一次要少于 10000 字）
-  // 音色：https://platform.minimax.cn/docs/faq/system-voice-id
-  VoiceMaker(
-    id: 'minimax',
-    name: 'MiniMax',
-    wire: VoiceWire.minimax,
-    base: 'https://api.minimax.cn/v1',
-    models: [
-      'speech-2.8-turbo',
-      'speech-2.8-hd',
-      'speech-2.6-turbo',
-      'speech-2.6-hd',
-      'speech-02-turbo',
-      'speech-02-hd',
-    ],
-    packs: {
-      '': [
-        VoiceName('female-shaonv', '少女'),
-        VoiceName('female-tianmei', '甜美女声'),
-        VoiceName('female-yujie', '御姐'),
-        VoiceName('female-chengshu', '成熟女声'),
-        VoiceName('qiaopi_mengmei', '俏皮萌妹'),
-        VoiceName('tianxin_xiaoling', '甜心小玲'),
-        VoiceName('diadia_xuemei', '嗲嗲学妹'),
-        VoiceName('danya_xuejie', '淡雅学姐'),
-        VoiceName('lovely_girl', '萌萌女童'),
-        VoiceName('Chinese (Mandarin)_Mature_Woman', '傲娇御姐'),
-        VoiceName('Chinese (Mandarin)_Warm_Girl', '温暖少女'),
-        VoiceName('Chinese (Mandarin)_Cute_Spirit', '憨憨萌兽'),
-        VoiceName('Chinese (Mandarin)_News_Anchor', '新闻女声'),
-        VoiceName('male-qn-qingse', '青涩青年'),
-        VoiceName('male-qn-jingying', '精英青年'),
-        VoiceName('male-qn-daxuesheng', '青年大学生'),
-        VoiceName('junlang_nanyou', '俊朗男友'),
-        VoiceName('chunzhen_xuedi', '纯真学弟'),
-        VoiceName('Chinese (Mandarin)_Gentleman', '温润男声'),
-        VoiceName('Chinese (Mandarin)_Radio_Host', '电台男主播'),
-        VoiceName('Cantonese_CuteGirl', '可爱女孩，粤语'),
-      ],
-    },
-    max: 1200,
-    tip: '国内账号用 api.minimax.cn，国际账号要换成 api.minimax.io，两边的 Key 不通用',
   ),
   // 3.0：https://docs.volcengine.com/docs/doubao-voice/seed-tts-3-0-http-streaming?lang=zh （一次最多 10000 字）
   // 2.0：https://docs.volcengine.com/docs/doubao-voice/unidirectional-streaming-text-to-speech-http?lang=zh
@@ -424,9 +467,12 @@ class VoiceChoice {
   /// 语速 0.5～2
   double speed;
 
+  /// 没选过的时候用哪家：摆在头一个的
+  static const first = 'minimax';
+
   VoiceChoice({
     this.same = true,
-    this.maker = 'qwen',
+    this.maker = first,
     this.base = '',
     this.key = '',
     this.model = '',
@@ -445,7 +491,7 @@ class VoiceChoice {
 
   factory VoiceChoice.fromJson(Map<String, Object?> j) => VoiceChoice(
     same: j['s'] != false,
-    maker: '${j['k'] ?? 'qwen'}',
+    maker: '${j['k'] ?? first}',
     base: '${j['b'] ?? ''}',
     model: '${j['m'] ?? ''}',
     voice: '${j['v'] ?? ''}',
@@ -500,9 +546,9 @@ class VoiceSet {
     final same = c?.same ?? true;
     return VoiceChoice(
       same: same,
-      maker: c?.maker ?? 'qwen',
+      maker: c?.maker ?? VoiceChoice.first,
       base: c?.base ?? '',
-      key: keyOf(c?.maker ?? 'qwen'),
+      key: keyOf(c?.maker ?? VoiceChoice.first),
       model: same ? Store.I.str('aiTtsModel') : c!.model,
       voice: same ? Store.I.str('aiTtsVoice') : c!.voice,
       speed: c?.speed ?? 1,
@@ -566,12 +612,19 @@ class VoiceSet {
 
   /// 复制 Key 常会多带空格、换行，或者把前面的 Bearer 也带上
   static String _cleanKey(String k) => k
+      // 从网页、聊天里复制来的，中间会夹着看不见的字
+      .replaceAll(RegExp(r'[\u200b-\u200f\u2060\ufeff]'), '')
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim()
       .replaceFirst(RegExp(r'^Bearer ', caseSensitive: false), '')
       .replaceAll(' ', '');
 
   // ---------------- 用的时候 ----------------
+
+  /// 聊天那家用的是 Anthropic 的写法，又不是另有语音接口的那两家：没有语音合成
+  static bool mute(AiConfig c) =>
+      c.provider == AiProvider.anthropic &&
+      !const {'minimax', 'qwen'}.contains(guess(c).id);
 
   /// 聊天用的是哪家，看地址
   static VoiceMaker guess(AiConfig c) {
@@ -635,7 +688,7 @@ class VoiceSet {
     final ai = AiConfig.current;
     if (c.same) {
       if (!ai.ready) return AiConfig.notReadyWhy;
-      if (ai.provider == AiProvider.anthropic) {
+      if (mute(ai)) {
         return 'Anthropic 没有语音合成。到 $where 里单独填一家';
       }
     }

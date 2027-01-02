@@ -1306,6 +1306,14 @@ ${watch.on ? '（TA 开着「自动看屏」：TA 每次说话你都会收到当
     }
   }
 
+  /// 「AI 对话」要念了：这边正说着、正听着的停下。不停的话两个一起响，
+  /// 开着麦还会把它念的当成你说的
+  Future<void> makeWay() async {
+    if (host == null) return;
+    if (phase == TalkPhase.hearing) return halt();
+    if (_rd != null) await _mum();
+  }
+
   /// 关了「念出来」：正念着的停下，字接着出
   Future<void> _mum() async {
     if (phase == TalkPhase.speaking) return halt();
@@ -1464,14 +1472,42 @@ String plainMath(String s, {bool say = false}) {
   return t;
 }
 
+/// 颜文字的胳膊、星星：贴着脸的才算，单独的不动
+const _arm =
+    r'(?:[ヾヽノﾉシゞづつっｏ٩۶وง✧✿♡♥☆★*⊂⊃゛ﾟ~〜～╰╯╮╭┐┌└┘┴┬━─︵ε彡═=≡Σ\\/|･｡ ]'
+    r'|(?<![A-Za-z])[oO](?![A-Za-z])){0,8}';
+final _face = RegExp('$_arm[(（]([^()（）\\n]{1,16})[)）]$_arm');
+
+/// T_T、x_x 这种两边一样的
+final _eyes = RegExp(r'^\s*([A-Za-z;；])[_.﹏▽ωw]+\1[;；]?\s*$');
+
+/// 平常写字、写算式、写音标用不到的
+final _odd = RegExp(
+  r'[^\s!-~·×÷±°²³À-ʯˈˌːα-ψΑ-Ω‐-―‘-”…′″⁰-₟℀-⇿①-⑳△∀-≥≨-⊘⊚-⋿，。、！-～]',
+);
+
+/// 括号里是不是一张脸：没有汉字，字母数字最多三个，还夹着平常用不到的符号。
+/// (x+1)、(α+β)、(2)、(laughs) 都不是
+bool _isFace(String t) =>
+    _eyes.hasMatch(t) ||
+    RegExp(r'^[\s<>^_=;:.~\-]*[\^_~][\s<>^_=;:.~\-]*$').hasMatch(t) ||
+    !RegExp(r'[\u4e00-\u9fa5]').hasMatch(t) &&
+        RegExp(r'[A-Za-z0-9]').allMatches(t).length <= 3 &&
+        RegExp(r'[\u3040-\u30ff]').allMatches(t).length < 3 && // 日文
+        _odd.hasMatch(t);
+
+final _cry = RegExp(
+  r'(?<![A-Za-z])(?:QAQ|QwQ|qwq|OwO|owo|TwT|T_T|orz|Orz)(?![A-Za-z])',
+);
+
 /// 念出来之前去掉表情标记、Markdown 符号和颜文字
 String speakable(String s) => plainMath(s, say: true)
     .replaceAll(CatFood.tagRe, '')
     .replaceAll(RegExp(r'```[\s\S]*?```'), '')
+    .replaceAllMapped(_face, (m) => _isFace(m[1]!) ? ' ' : m[0]!)
+    .replaceAll(_cry, '')
     .replaceAll(RegExp(r'[*_`#>|~]+'), '')
-    .replaceAll(RegExp(r'\[(.*?)\]\(.*?\)'), r'$1')
-    // 括号里一个汉字、字母、数字都没有的，多半是颜文字
-    .replaceAll(RegExp(r'[(（][^()（）\u4e00-\u9fa5A-Za-z0-9]{2,}[)）]'), '')
+    .replaceAllMapped(RegExp(r'\[(.*?)\]\(.*?\)'), (m) => m[1]!)
     .replaceAll(RegExp(r'\s+'), ' ')
     .trim();
 

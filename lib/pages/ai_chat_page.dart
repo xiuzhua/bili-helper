@@ -130,7 +130,8 @@ class _AiChatViewState extends State<AiChatView> with WidgetsBindingObserver {
     final a = Aloud.I;
     if (a.reading(m)) return a.stop();
     if (await a.say(m, m.text) || !mounted) return;
-    await _needVoice();
+    // 填好回来了：刚才点的那条接着念，不用再点一次
+    if (await _needVoice() && mounted && !a.on) await a.say(m, m.text);
   }
 
   /// 还没有能念的：带去填。返回 true = 填好了

@@ -153,42 +153,96 @@ class WinEar {
   }
 }
 
-class WinMouth {
+/// 喇叭的几个动作，测试里换成假的（开发用的电脑不是 Windows）
+abstract class WaveOut {
+  /// 返回 (句柄, 错误码)
+  (int, int) open(int rate);
+
+  /// 送一段去放；返回 (这一段, 错误码)
+  (Object, int) push(int h, Uint8List pcm);
+  bool done(Object p);
+  void drop(int h, Object p);
+
+  /// 马上停，没放完的都不放了
+  void reset(int h);
+  void close(int h);
+}
+
+class _WinWave implements WaveOut {
   static final _m = _Mm('Out');
+  @override
+  (int, int) open(int rate) => _m.go(rate);
+  @override
+  (Object, int) push(int h, Uint8List pcm) {
+    final p = _m.make(h, pcm.length, pcm);
+    return (p, _m.push(h, p, sizeOf<_Hdr>()));
+  }
+
+  @override
+  bool done(Object p) => (p as Pointer<_Hdr>).ref.flags & _done != 0;
+  @override
+  void drop(int h, Object p) => _m.drop(h, p as Pointer<_Hdr>);
+  @override
+  void reset(int h) => _m.reset(h);
+  @override
+  void close(int h) => _m.close(h);
+}
+
+class WinMouth {
+  WinMouth([WaveOut? out]) : _out = out ?? _WinWave();
+  final WaveOut _out;
   int _h = 0, _rate = 24000;
   Timer? _t;
-  final _bufs = <(Pointer<_Hdr>, int)>[];
+  final _bufs = <(Object, int)>[];
   DateTime _head = DateTime(0);
 
   void play(Uint8List pcm, int rate) {
     if (pcm.isEmpty) return;
+    // 采样率换了要重开，没放完的就没了；谁在排队由 PcmSink 管，它会先换成一样的再送来
     if (_h == 0 || rate != _rate) {
       stop();
-      final (h, e) = _m.go(rate);
-      if (e != 0) throw TalkFail('这台电脑放不出声音（$e）');
+      final (h, e) = _out.open(rate);
+      if (e != 0) {
+        throw TalkFail(switch (e) {
+          2 || 6 => '这台电脑没找到喇叭、耳机，插上再试',
+          4 => '喇叭被别的程序占着',
+          _ => '这台电脑放不出声音（$e）',
+        });
+      }
       _h = h;
       _rate = rate;
       _t = Timer.periodic(const Duration(milliseconds: 40), (_) => _sweep());
     }
-    final p = _m.make(_h, pcm.length, pcm);
     if (_bufs.isEmpty) _head = DateTime.now();
+    final (p, e) = _out.push(_h, pcm);
+    if (e != 0) {
+      // 半路拔了耳机之类的：关掉，下次重新开，会开到新的喇叭上
+      _out.drop(_h, p);
+      stop();
+      throw const TalkFail('喇叭放不了了，是不是刚换了耳机、音箱？再点一次试试');
+    }
     _bufs.add((p, pcm.length));
-    _m.push(_h, p, sizeOf<_Hdr>());
   }
 
   void _sweep() {
-    while (_bufs.isNotEmpty && _bufs.first.$1.ref.flags & _done != 0) {
-      _m.drop(_h, _bufs.removeAt(0).$1);
+    while (_bufs.isNotEmpty && _out.done(_bufs.first.$1)) {
+      _out.drop(_h, _bufs.removeAt(0).$1);
       _head = DateTime.now();
     }
   }
 
+  /// 最后一段交完差以后，声音还要过一会儿才真的从喇叭里出来
+  static const _tail = 120;
+
   /// 还有多少毫秒没放完
   int get left {
-    if (_bufs.isEmpty) return 0;
-    final all = _bufs.fold<int>(0, (s, e) => s + e.$2) * 1000 ~/ (_rate * 2);
+    if (_h == 0) return 0;
+    _sweep();
     final past = DateTime.now().difference(_head).inMilliseconds;
-    return (all - past).clamp(0, 1 << 30);
+    if (_bufs.isEmpty) return (_tail - past).clamp(0, _tail);
+    final all = _bufs.fold<int>(0, (s, e) => s + e.$2) * 1000 ~/ (_rate * 2);
+    // 喇叭刚开时要愣一下才响，算着到点了也得等它自己说放完，不然最后一个字会被掐掉
+    return (all - past).clamp(0, 1 << 30) + _tail;
   }
 
   void stop() {
@@ -197,11 +251,11 @@ class WinMouth {
     final h = _h;
     if (h == 0) return;
     _h = 0;
-    _m.reset(h);
+    _out.reset(h);
     for (final (p, _) in _bufs) {
-      _m.drop(h, p);
+      _out.drop(h, p);
     }
     _bufs.clear();
-    _m.close(h);
+    _out.close(h);
   }
 }
