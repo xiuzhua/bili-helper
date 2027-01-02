@@ -11,6 +11,7 @@
 // Language Reactor（字幕点词、例句进生词本）、MoonDigest（收藏夹分拣），代码都是自己写的。
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show min;
 
 import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
@@ -28,6 +29,8 @@ import 'native.dart';
 import 'plat.dart';
 import 'store.dart';
 import 'tex.dart';
+import 'voice_cfg.dart';
+import 'voice_out.dart';
 import 'words.dart';
 
 String _mm(num s) {
@@ -714,89 +717,28 @@ class Snap {
 
 // ============================ 7. 笔记变复习音频 ============================
 
+/// 复习音频用的语音合成。设置在 voice_cfg.dart，请求在 voice_out.dart，这里只是接过来
 class Tts {
   Tts._();
-  static String get model => Store.I.str('aiTtsModel', '');
-  static String get voice {
-    final v = Store.I.str('aiTtsVoice', '').trim();
-    return v.isEmpty ? 'alloy' : v;
-  }
 
-  static String url(AiConfig c) {
-    var b = c.base.trim();
-    while (b.endsWith('/')) {
-      b = b.substring(0, b.length - 1);
-    }
-    if (c.provider == AiProvider.azure) {
-      return '$b/openai/deployments/$model/audio/speech?api-version=${c.apiVersion.trim()}';
-    }
-    if (b.endsWith('/chat/completions')) b = b.substring(0, b.length - 17);
-    return Uri.parse(b).path.isEmpty ? '$b/v1/audio/speech' : '$b/audio/speech';
-  }
+  /// 填的语音合成模型；没填好是空的
+  static String get model => VoiceOut.model;
+
+  /// 跟聊天模型用同一个地址时，语音合成请求哪儿
+  static String url(AiConfig c) =>
+      VoiceOut.urlOf(
+        VoiceSet.fill(VoiceChoice(model: Store.I.str('aiTtsModel')), c),
+      );
+
+  /// 一段最多几个字：长了要等很久，也不能超过那家的上限
+  static int get max => min(1200, VoiceOut.max);
 
   /// 按句子切成每段不超过 [max] 字
-  static List<String> chunks(String text, {int max = 1200}) {
-    final parts = text.split(RegExp(r'(?<=[。！？!?；;\n])'));
-    final out = <String>[];
-    var cur = StringBuffer();
-    for (final p in parts) {
-      if (cur.length + p.length > max && cur.isNotEmpty) {
-        out.add(cur.toString().trim());
-        cur = StringBuffer();
-      }
-      if (p.length > max) {
-        for (var i = 0; i < p.length; i += max) {
-          out.add(p.substring(i, (i + max).clamp(0, p.length)).trim());
-        }
-      } else {
-        cur.write(p);
-      }
-    }
-    if (cur.toString().trim().isNotEmpty) out.add(cur.toString().trim());
-    return out.where((s) => s.isNotEmpty).toList();
-  }
+  static List<String> chunks(String text, {int max = 1200}) =>
+      cutText(text, max: max);
 
-  static Future<List<int>> speak(String text, {CancelToken? cancel}) async {
-    final c = AiConfig.current;
-    if (!c.ready) throw StateError(AiConfig.notReadyWhy);
-    if (model.isEmpty)
-      throw StateError('先在 AI 设置里填「语音合成模型」（比如 tts-1），你的 AI 服务要支持语音合成');
-    try {
-      final r =
-          await Dio(
-            BaseOptions(receiveTimeout: const Duration(minutes: 3)),
-          ).post<List<int>>(
-            url(c),
-            data: {
-              'model': model,
-              'voice': voice,
-              'input': text,
-              'response_format': 'mp3',
-            },
-            cancelToken: cancel,
-            options: Options(
-              responseType: ResponseType.bytes,
-              headers: {
-                if (c.provider == AiProvider.azure)
-                  'api-key': c.key
-                else
-                  'Authorization': 'Bearer ${c.key}',
-              },
-            ),
-          );
-      final b = r.data ?? const [];
-      if (b.length < 200) throw StateError('语音合成返回的不是音频');
-      return b;
-    } on DioException catch (e) {
-      if (e.type == DioExceptionType.cancel) rethrow;
-      final code = e.response?.statusCode ?? -1;
-      throw StateError(
-        code == 404 || code == 400
-            ? '你的 AI 服务好像不支持语音合成（$code），换个支持 /audio/speech 的服务或模型名'
-            : '语音合成失败（$code）：${e.message}',
-      );
-    }
-  }
+  static Future<List<int>> speak(String text, {CancelToken? cancel}) =>
+      VoiceOut.mp3(text, cancel: cancel);
 }
 
 class ReviewAudio {
@@ -818,7 +760,7 @@ class ReviewAudio {
   static bool get useSystem => switch (engine) {
     'system' => true,
     'ai' => false,
-    _ => Tts.model.isEmpty,
+    _ => !VoiceOut.ready,
   };
 
   /// 手机自带朗读的语速（0.5～2.0）
@@ -968,8 +910,10 @@ class ReviewAudio {
               : '这台手机没有能用的语音朗读引擎。可以在系统设置里装一个（比如「讯飞语记」「谷歌语音服务」），或者在 AI 设置里填语音合成模型',
         );
       }
-    } else if (Tts.model.isEmpty) {
-      throw StateError('还没设语音合成模型。可以改用「${Plat.ios ? '系统' : '手机'}自带朗读」');
+    } else if (!VoiceOut.ready) {
+      throw StateError(
+        '${VoiceSet.notReadyWhy}。也可以改用「${Plat.ios ? '系统' : '手机'}自带朗读」',
+      );
     }
     onStatus?.call('AI 在写复习稿…');
     final text = await script(
@@ -978,7 +922,7 @@ class ReviewAudio {
       onStatus: onStatus,
       cancel: cancel,
     );
-    final parts = Tts.chunks(text, max: sysTts ? 900 : 1200);
+    final parts = Tts.chunks(text, max: sysTts ? 900 : Tts.max);
     final tmp = Directory(
       '${(await getTemporaryDirectory()).path}/review_${DateTime.now().millisecondsSinceEpoch}',
     );

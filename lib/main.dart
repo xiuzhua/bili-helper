@@ -69,6 +69,7 @@ import 'subs.dart';
 import 'theme_ctl.dart';
 import 'share_parse.dart';
 import 'ui.dart';
+import 'voice_cfg.dart';
 import 'whats_new.dart';
 import 'widgets.dart';
 import 'adapt.dart';
@@ -122,6 +123,7 @@ Future<void> main([List<String> args = const []]) async {
   await step('后台播放', AudioHub.initBackground); // v1.2.0：后台听音频
   await step('登录信息', BiliApi.I.init);
   await step('AI 设置', AiConfig.load);
+  await step('语音朗读', VoiceSet.load);
   await step('AI 对话', AiAgent.I.load);
   await step('AI 记忆', AiMemory.I.load); // v1.3：全局记忆
   AiAgent.I.memoryPrompt = AiMemory.I.prompt;
