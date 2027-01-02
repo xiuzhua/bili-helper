@@ -207,6 +207,12 @@ void main() {
         ),
       );
       await t.pump(const Duration(milliseconds: 300));
+      // 票在「在线看」下面，矮屏幕、大字时要先滚过去；等那一排定下来再滚
+      await t.pump(const Duration(milliseconds: 300));
+      await t.ensureVisible(
+        find.byType(PageView, skipOffstage: false).first,
+      );
+      await t.pump(const Duration(milliseconds: 300));
       for (var i = 0; i < 5; i++) {
         await t.drag(find.byType(PageView).first, const Offset(-260, 0));
         await t.pump(const Duration(milliseconds: 700));
